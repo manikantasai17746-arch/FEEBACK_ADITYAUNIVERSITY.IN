@@ -625,6 +625,14 @@ def admin_list():
                            total_all=counts['n'], with_photo=int(counts['w']))
 
 
+def employees_without_photo():
+    """Active teachers/HODs/Deans who still have no photo, ordered by name."""
+    base, clause, args = _admin_list_query('', 'without')
+    rows = db.query(f'SELECT * FROM ({base}) x{clause} ORDER BY name, emp_code', args)
+    # A legacy static/img/teachers/<emp>.jpg also counts as a photo.
+    return [dict(r) for r in rows if not _legacy_static_path(r['emp_code'])]
+
+
 @bp.route('/admin/photos/import', methods=['GET', 'POST'])
 @role_required('admin')
 def admin_import():
@@ -648,8 +656,9 @@ def admin_import():
                   f"skipped={len(result['skipped'])} unmatched={len(result['unmatched'])} "
                   f"invalid={len(result['invalid'])}")
     status = 400 if result['problems'] else 200
+    missing = [] if result['problems'] else employees_without_photo()
     return render_template('admin_photos_import.html', result=result, overwrite=overwrite,
-                           max_mb=max_mb), status
+                           max_mb=max_mb, missing=missing), status
 
 
 @bp.route('/admin/photos/<emp_code>/delete', methods=['POST'])

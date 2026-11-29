@@ -38,6 +38,17 @@
     <tr><td>Rows with no picture</td><td>{{ result.no_image|length }}</td></tr>
   </tbody></table></div>
 
+  <h3>Teachers still without a photo ({{ missing|length }})</h3>
+  {% if missing %}
+  <p class="sub">Active teachers, HODs and Deans who have no photo yet.</p>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name</th><th>Role</th><th>Action</th></tr></thead><tbody>
+    {% for e in missing %}<tr><td>{{ e.emp_code }}</td><td class="wrap">{{ e.name }}</td><td>{{ e.role|title }}</td>
+      <td><a class="btn btn-ghost btn-sm" href="{{ url_for('photos.manage', emp_code=e.emp_code, next=url_for('photos.admin_list', status='without')) }}">Add photo</a></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}
+  <p class="sub">Everyone has a photo.</p>
+  {% endif %}
+
   {% if result.unmatched %}
   <h3>Not found in the system</h3>
   <p class="sub">These Emp.Codes have no active teacher/HOD/Dean account, so no photo was saved.</p>
