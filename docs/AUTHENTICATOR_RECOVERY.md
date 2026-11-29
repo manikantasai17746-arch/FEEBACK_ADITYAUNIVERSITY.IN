@@ -75,14 +75,14 @@ This is a firm rule and it is tested:
 
 ## 4. Lost-device recovery (separate path) — implemented, Checkpoint 3
 
-A Student, Teacher, HOD or Dean who has lost the phone but still has an unused backup code uses **`/lost-phone`** ("I lost my phone"). It is separate from the forgotten-password page and is never reached from it. It is not a password reset: the user must still know the current password (if the password is forgotten, reset it first through the normal flow, then come back).
+A Student, HOD or Dean who has lost the phone but still has an unused backup code uses **`/lost-phone`** ("I lost my phone"). Students use their roll number and one backup code; they do not have or enter a password. HOD and Dean users provide their current password and one backup code. This is separate from the forgotten-password page and is never reached from it.
 
-**One request, no session state.** The form takes role, ID, **current password** and **one backup code**. In order:
+**One request, no session state.** The form takes role, ID and **one backup code**; non-students also provide their **current password**. In order:
 1. Per-IP limit (every request counts, `LOST_DEVICE_IP_MAX_ATTEMPTS`, default 10 per window).
-2. Account lookup. A password hash is always compared (a dummy hash if the account is unknown) so timing is the same.
+2. Account lookup. Staff password hashes are checked (a dummy hash if the account is unknown); student password fields are ignored because students authenticate with a college e-mail code or Microsoft.
 3. Unknown account or no active authenticator: generic failure (not counted per account).
 4. One attempt is **reserved** under the account's own `otplost:<id>` key. Locked: generic failure.
-5. Wrong password: generic failure; the backup code is **not** spent.
+5. A wrong staff password gives a generic failure; the backup code is **not** spent.
 6. `authenticator.recover_lost_device(user_id, code, reserve=False)` — the single verify-then-remove step:
    - accepts a backup code only (a 6-digit app code is rejected before anything is spent);
    - checks the encryption key first, so a bad key fails closed and spends nothing;
@@ -93,7 +93,7 @@ A Student, Teacher, HOD or Dean who has lost the phone but still has an unused b
 
 **Re-enrollment required at next sign-in.** The marker is a `pending` row in `student_authenticators` whose `enrolled_at` is set (a voluntary, unfinished setup is also `pending` but has `enrolled_at` NULL, so they cannot be confused; confirming the new device activates the row and clears the marker). No schema change. `authenticator.needs_reenrollment(user_id)` reads it. The sign-in gate redirects such a user to `/setup/authenticator` for **every role and whatever the enforcement config says**, and the setup page then has no "Not now" option. The pending secret is newly generated; the old secret is never reused. Enrollment needs the password proof as usual (students also the e-mailed code), and ends by showing 10 new backup codes once.
 
-**Browser response.** Every failure (unknown ID, no authenticator, wrong password, wrong, used or malformed code, locked) shows the same message and page, tested byte for byte apart from the CSRF token and the echoed ID. A success redirects to the role's sign-in page with a notice.
+**Browser response.** Every failure (unknown ID, no authenticator, wrong staff password, wrong, used or malformed code, locked) shows the same message and page, tested byte for byte apart from the CSRF token and the echoed ID. A success redirects to the role's sign-in page with a notice; students continue with college e-mail-code or Microsoft sign-in.
 
 **Audit and notices.** `user.lost_device_recovery` (success) and `user.lost_device_recovery_failed` (with a short reason, never the code or password). The existing `lost_device_reset` e-mail goes to the user's registered address; it contains no code, link or secret. A failed e-mail is audited and never blocks or undoes the recovery.
 

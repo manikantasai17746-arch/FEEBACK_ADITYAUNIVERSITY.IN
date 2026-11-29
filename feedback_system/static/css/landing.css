@@ -659,6 +659,12 @@ body.lp-login-open { overflow: hidden; }
 .lp-mail-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
 .lp-mail-form { margin-top: .9rem; }
 .lp-mail-form[hidden] { display: none; }
+/* Student sign-in: choice / code steps */
+.lp-btn-outline { background: #fff; color: var(--blue) !important; border: 1.5px solid var(--blue); cursor: pointer; font: inherit; font-weight: 600; padding: .7rem 1rem; }
+.lp-login-modal form.lp-login-form + form.lp-login-form { margin-top: .6rem; }
+.lp-trust { display: flex; align-items: center; gap: .55rem; font-size: .92rem; font-weight: 600; color: var(--ink); margin: .1rem 0 0; cursor: pointer; }
+.lp-trust input { width: 18px; height: 18px; accent-color: var(--blue); }
+.lp-trust-hint { margin: .25rem 0 .9rem; }
 @media (max-width: 420px) {
   .lp-login-modal { padding: 1.1rem 1rem 1.2rem; border-radius: 14px; }
   .lp-login-modal h2 { font-size: 1.35rem; }
