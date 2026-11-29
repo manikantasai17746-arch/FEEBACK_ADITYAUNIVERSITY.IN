@@ -28,7 +28,21 @@
       <button class="btn btn-block" type="submit"{% if locked %} disabled{% endif %}>Create new backup codes</button>
       {% if locked %}<p class="sub">Too many incorrect codes. Try again in {{ [1, locked // 60]|max }} minutes.</p>{% endif %}
     </form>
-    <p class="sub" style="margin-top:1rem">Lost your phone? Sign out and use
+    {% if role == 'student' %}
+    <form method="post" action="{{ url_for('auth.replace_student_authenticator') }}" autocomplete="off" class="card" style="margin-top:1rem">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h3 style="margin-top:0">Change authenticator app</h3>
+      <p class="sub">Enter a code from your current app to remove it and its backup codes. You will set up a new app next.</p>
+      <div class="field">
+        <label for="replacement-code">Current 6-digit code</label>
+        <input type="text" id="replacement-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+               placeholder="123456" autocomplete="one-time-code" required
+               style="font-size:1.4rem;letter-spacing:.35em;text-align:center">
+      </div>
+      <button class="btn btn-block" type="submit"{% if locked %} disabled{% endif %}>Verify and change authenticator</button>
+    </form>
+    {% endif %}
+    <p class="sub" style="margin-top:1rem">Lost your phone? Use
       <a href="{{ url_for('lost_device.lost_phone') }}">Lost device recovery</a> with a backup code, or ask an administrator. Changing your password does not remove this authenticator.</p>
     {% else %}
     <p class="sub" style="margin-bottom:1rem">You have <strong>not</strong> set up an authenticator app yet.
@@ -43,6 +57,16 @@
     {% else %}
     <p class="sub">Authenticator setup is not available yet. Please contact the administrator.</p>
     {% endif %}
+    {% endif %}
+
+    {% if role == 'student' and trusted_count %}
+    <form method="post" action="{{ url_for('auth.student_forget_devices') }}" class="card" style="margin-top:1rem">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h3 style="margin-top:0">Trusted devices</h3>
+      <p class="sub">{{ trusted_count }} device{{ '' if trusted_count == 1 else 's' }} can sign in without an e-mailed code.
+        Remove them if you lost a phone or used a shared computer.</p>
+      <button class="btn btn-block" type="submit">Remove all trusted devices</button>
+    </form>
     {% endif %}
 
     {% if admin_enforcement_disabled %}

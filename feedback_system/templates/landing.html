@@ -469,6 +469,43 @@
     <div class="lp-login-panel{% if active_login_role == 'student' %} active{% endif %}" data-role="student">
       <p class="lp-login-eyebrow">STUDENT LOGIN</p>
       <h2 id="lpLoginTitle-student">Welcome back</h2>
+      {% if login_role == 'student' and student_step == 'choose' %}
+      <p class="lp-login-sub">How would you like to sign in as <strong>{{ student_email }}</strong>? Your feedback stays <strong>anonymous</strong>.</p>
+      <form method="post" action="{{ url_for('auth.student_login_code_send') }}" class="lp-login-form" id="lpCodeSendForm">
+        {{ login_fields('student') }}
+        <input type="hidden" name="student_email" value="{{ student_email }}">
+        <button class="lp-btn lp-btn-primary lp-btn-block" type="submit" data-busy="Sending code…">Email me a 6-digit code</button>
+      </form>
+      <form method="post" action="{{ url_for('auth.student_login_microsoft') }}" class="lp-login-form">
+        {{ login_fields('student') }}
+        <input type="hidden" name="student_email" value="{{ student_email }}">
+        <button class="lp-btn lp-btn-outline lp-btn-block" type="submit" data-busy="Opening Microsoft…">Continue with Microsoft</button>
+      </form>
+      <p class="lp-login-forgot"><a href="{{ url_for('auth.student_login') }}">Use a different mail ID</a></p>
+      {% elif login_role == 'student' and student_step == 'code' %}
+      <p class="lp-login-sub">Enter the 6-digit code we e-mailed to <strong>{{ student_email }}</strong>.</p>
+      <form method="post" action="{{ url_for('auth.student_login_code_verify') }}" class="lp-login-form" id="lpCodeForm" autocomplete="off">
+        {{ login_fields('student') }}
+        <div class="field">
+          <label for="lp_student_code">6-digit code</label>
+          <input type="text" id="lp_student_code" name="code" inputmode="numeric" pattern="[0-9]{6}"
+                 maxlength="6" placeholder="123456" required autocomplete="one-time-code"
+                 autocapitalize="off" spellcheck="false">
+        </div>
+        <label class="lp-trust">
+          <input type="checkbox" name="trust_device" value="1">
+          <span>Trust this device for 30 days</span>
+        </label>
+        <p class="hint lp-trust-hint">Only tick this on your own phone or laptop, never on a shared or lab computer. You can remove trusted devices later under Account security.</p>
+        <button class="lp-btn lp-btn-primary lp-btn-block" type="submit" data-busy="Checking…">Verify and sign in</button>
+      </form>
+      <form method="post" action="{{ url_for('auth.student_login_code_send') }}" class="lp-login-form">
+        {{ login_fields('student') }}
+        <input type="hidden" name="student_email" value="{{ student_email }}">
+        <button class="lp-btn lp-btn-outline lp-btn-block" type="submit" data-busy="Sending code…">Send a new code</button>
+      </form>
+      <p class="lp-login-forgot"><a href="{{ url_for('auth.student_login') }}">Use a different mail ID</a> · Didn't get it? You can still <a href="{{ url_for('auth.student_sso_start', next=login_next) if login_next else url_for('auth.student_sso_start') }}">continue with Microsoft</a>.</p>
+      {% else %}
       <p class="lp-login-sub">Sign in with your college Microsoft account to give feedback. Your responses are <strong>anonymous</strong> — teachers never see your name or roll number.</p>
       <a class="lp-btn lp-btn-primary lp-btn-block" id="lpStudentMicrosoft" href="{{ url_for('auth.student_sso_start', next=login_next) if login_next else url_for('auth.student_sso_start') }}">Continue with Microsoft</a>
       {% set mail_open = login_role == 'student' and login_values and login_values.get('student_email') %}
@@ -487,10 +524,11 @@
                  value="{{ login_values.get('student_email', '') if mail_open else '' }}"
                  placeholder="rollnumber@adityauniversity.in" required autocomplete="username"
                  autocapitalize="off" spellcheck="false" inputmode="email" maxlength="254">
-          <p class="hint">You'll finish signing in on the Microsoft page. Your feedback stays anonymous.</p>
+          <p class="hint">Next, choose an e-mailed code or Microsoft. Your feedback stays anonymous.</p>
         </div>
         <button class="lp-btn lp-btn-primary lp-btn-block" type="submit">Continue</button>
       </form>
+      {% endif %}
     </div>
 
     <!-- HOD -->
@@ -701,7 +739,7 @@
   overlay.querySelectorAll('form').forEach(function (f) {
     f.addEventListener('submit', function () {
       var b = f.querySelector('button[type=submit]');
-      if (b) { b.dataset.label = b.textContent; b.disabled = true; b.textContent = 'Signing in…'; }
+      if (b) { b.dataset.label = b.textContent; b.disabled = true; b.textContent = b.getAttribute('data-busy') || 'Signing in…'; }
     });
   });
 

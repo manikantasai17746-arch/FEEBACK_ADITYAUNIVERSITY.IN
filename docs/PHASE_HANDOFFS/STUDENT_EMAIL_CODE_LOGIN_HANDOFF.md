@@ -1,0 +1,102 @@
+# Student sign-in by e-mailed code and "Trust this device"
+
+**Date:** 2026-11-29 · **Branch:** `student-email-code-login` (from `main` at `3a08aca`, not deployed, not pushed)
+
+## 1. Goal and decisions
+
+After a student types their college mail ID on the sign-in modal they now choose how to continue:
+
+- **Email me a 6-digit code** (new), or
+- **Continue with Microsoft** (unchanged; the typed mail ID is passed as a hint).
+
+On the code screen there is an optional **Trust this device for 30 days** box, unticked by default and labelled
+"only on your own phone or laptop". A trusted browser skips the code the next time the same college mail ID is typed.
+
+Owner decisions (2026-11-29): build the e-mailed code plus trusted device (not passkeys); accepted that anyone who can
+read a student's college mailbox can sign in with the code, without Microsoft's own sign-in.
+
+## 2. Behaviour
+
+| Step | Route | Notes |
+|---|---|---|
+| Type mail ID | `POST /student/login` | Must be `name@STUDENT_EMAIL_DOMAIN`. Shows the choice. A valid trusted-device cookie for that same student signs in directly. |
+| Send code | `POST /student/login/code` | Only an **active student** whose roll number is the part before `@` gets a code. Same page and message for every well-formed college mail ID. |
+| Check code | `POST /student/login/code/verify` | Signs in, sets `users.email` / `email_verified` like the Microsoft sign-in, grants the authenticator-setup proof, optionally trusts the device. |
+| Microsoft | `POST /student/login/microsoft` | Starts the existing Microsoft sign-in with a `login_hint`. |
+| Remove devices | `POST /student/devices/forget` | Student-only; button on Account security when at least one device is trusted. |
+
+Existing code rules are reused (`verification.py`): 6 digits, 10-minute expiry, 5 wrong guesses destroy the code,
+60 seconds between sends, only a keyed hash stored.
+
+Extra limits (per mail ID / per IP, 15-minute window, 15-minute lock): sending 5 / 20, checking 10 / 40.
+
+Trusted devices: random 32-byte token in an HttpOnly, SameSite=Lax cookie (path `/student`, `Secure` in production);
+only its SHA-256 hash is stored. 30 days, at most 5 per student. Trust ends on expiry, on "Remove all trusted devices",
+when the student is deactivated, and when the authenticator is reset (admin reset or lost-device recovery:
+`authenticator.remove_authenticator` / `apply_lost_device_reset` now call `trusted_devices.revoke_all`).
+A trusted-device sign-in does **not** grant the authenticator-setup proof, and forms that need the authenticator code still ask for it.
+
+## 3. Files
+
+- New: `feedback_system/trusted_devices.py`, `tests/test_student_email_code_login.py` (38 tests).
+- Changed: `feedback_system/auth.py`, `authenticator.py`, `account_security.py`, `mailer.py` (sign-in wording),
+  `schema.py`, `import_data.py` (`USER_REFERENCES`), `templates/landing.html`, `templates/account_security.html`,
+  `static/css/landing.css` (new classes only), `tests/test_student_mail_hint.py` (typing a mail ID used to redirect
+  to Microsoft; now it shows the choice, and the Microsoft hint test posts to `/student/login/microsoft`).
+
+## 4. Schema
+
+Migration **v30** (additive): table `student_trusted_devices(user_id → users ON DELETE CASCADE, token_hash UNIQUE,
+created_ts, expires_ts, last_used_ts)` plus an index. Migration **v31** additively restores the same table and index if a
+database was recorded at v30 without them. The table is listed in `import_data.USER_REFERENCES`, so an imported-timetable
+deletion keeps a student account that still has an unexpired trusted device (same treatment as e-mail codes and authenticators).
+No new dependency, no new environment variable. **Mail must work:** `MAIL_USER` and `MAIL_APP_PASSWORD` (see `DEPLOY.md`).
+
+## 5. Privacy and security checks
+
+- Feedback anonymity is untouched: no answer, submission or completion table is read or written.
+- The code form cannot be used to find out which roll numbers exist (same page, same message, same limits; a mail
+  failure is only logged). Not hidden: timing, because a real student's request also sends an e-mail.
+- Tests cover: wrong/expired/reused code, 5-guess destruction, per-ID guess limit, code of one student on another,
+  CSRF, mail already on another account, forged / expired / other-student / deactivated trusted-device cookies,
+  hash-only storage, 5-device cap, removal, and revocation on authenticator reset.
+
+## 6. Tests
+
+See the "Test results" section of `docs/DEVELOPMENT_STATUS.md` for the exact commands and counts.
+`pyotp` and `segno` are not installable in the build sandbox; throwaway stand-ins kept outside the repository were used.
+Browser check (headless Chrome, 390 px and 1280 px, real Flask server, mail captured): mail ID → choice → code → trust →
+signed in, then logout and typing the mail ID signs straight in; no JavaScript errors; cookie is HttpOnly, SameSite=Lax, path `/student`.
+
+## 7. Known limitations
+
+- A trusted browser can sign in as that student without a code for 30 days. The checkbox is opt-in and warns about shared
+  computers; a lost phone is covered only by "Remove all trusted devices" (needs a sign-in first) or an authenticator reset.
+- Not tested against PostgreSQL or a real mail server.
+- Signing out does not remove trust (that is the point of the option); there is no per-device list or name, only "remove all".
+- `docs/DEVELOPMENT_STATUS.md` → "Student sign-in flow (current)" is older text (it still mentions roll number + password);
+  the code already had Microsoft-only sign-in before this change. This handoff supersedes it.
+
+## 8. Deployment
+
+Restart the local Flask app or deploy the release; migrations v30 and v31 run on start-up. V31 repairs a database already
+stamped v30 if the trusted-device table is missing. Confirm `MAIL_USER` / `MAIL_APP_PASSWORD` are set on the live site first.
+Passkeys (option C) were not built.
+
+## Student account-security follow-up (2026-11-29)
+
+- The student Password menu item is removed, and direct GET/POST requests to `/change-password` redirect to Security.
+  Staff password changes and student forgotten-password recovery are unchanged.
+- Security offers **Change authenticator app** to students with an active authenticator. The current six-digit TOTP must
+  verify; backup codes are not accepted. On success, the old authenticator and backup codes are replaced atomically by
+  a pending enrollment, trusted devices are revoked, and the student must finish setting up the new authenticator.
+- Lost-device recovery remains the separate backup-code recovery flow. No schema change is needed.
+- `python -m pytest -q tests/test_student_email_code_login.py tests/test_student_mail_hint.py tests/test_student_microsoft_login.py tests/test_import_delete.py`: 71 passed. Python syntax compilation and `git diff --check` passed.
+- Broader existing password/authenticator modules were attempted but had 4 failures and 56 errors because their fixtures lack seeded student/staff accounts in this checkout; those legacy results are unverified.
+
+## Student lost-device recovery follow-up (2026-11-29)
+
+- The backup-code recovery form no longer asks students for a current password. Staff still provide their current password.
+- If students have no backup code, their verified college e-mail code or Microsoft sign-in can remove the lost authenticator without creating or changing a password. Staff retain the existing new-password step.
+- Successful student recovery sends the student back to passwordless student sign-in and requires authenticator re-enrollment. No schema change.
+- Added self-contained regression coverage for all three student recovery paths and for the staff password field. Test results are recorded after verification.

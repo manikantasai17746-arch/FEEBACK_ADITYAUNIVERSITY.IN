@@ -7,9 +7,15 @@
   <div class="auth-card">
     <div class="eyebrow">Lost device recovery</div>
     <h2>I lost my phone</h2>
-    <p class="sub" style="margin-bottom:1.2rem">Use one of your <strong>backup codes</strong> to remove your old
-      authenticator app. You will set up a new one the next time you sign in. This is not a password reset:
-      you still need your current password. Forgot your password? Reset it first, then come back here.</p>
+    <p class="sub" id="recovery-intro" style="margin-bottom:1.2rem">
+      {% if role == 'student' %}
+      Use one of your <strong>backup codes</strong> to remove your old authenticator app. Students sign in with a
+      college e-mail code or Microsoft, so no password is needed here.
+      {% else %}
+      Use your current password and one of your <strong>backup codes</strong> to remove your old authenticator app.
+      You will set up a new one the next time you sign in.
+      {% endif %}
+    </p>
     <form method="post" autocomplete="off" class="card">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <div class="field">
@@ -24,9 +30,10 @@
         <label for="ident">Your ID (roll number or employee code)</label>
         <input type="text" id="ident" name="ident" value="{{ ident }}" required autofocus>
       </div>
-      <div class="field">
+      <div class="field" id="password-field"{% if role == 'student' %} hidden{% endif %}>
         <label for="password">Current password</label>
-        <input type="password" id="password" name="password" autocomplete="current-password" required>
+        <input type="password" id="password" name="password" autocomplete="current-password"
+               {% if role == 'student' %}disabled{% else %}required{% endif %}>
       </div>
       <div class="field">
         <label for="code">One backup code</label>
@@ -41,4 +48,25 @@
     <p class="sub"><a href="{{ url_for('auth.student_login') }}">← Back to login</a></p>
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  var role = document.getElementById('role');
+  var field = document.getElementById('password-field');
+  var password = document.getElementById('password');
+  var intro = document.getElementById('recovery-intro');
+  function sync() {
+    var student = role.value === 'student';
+    field.hidden = student;
+    password.required = !student;
+    password.disabled = student;
+    intro.innerHTML = student
+      ? 'Use one of your <strong>backup codes</strong> to remove your old authenticator app. Students sign in with a college e-mail code or Microsoft, so no password is needed here.'
+      : 'Use your current password and one of your <strong>backup codes</strong> to remove your old authenticator app. You will set up a new one the next time you sign in.';
+  }
+  role.addEventListener('change', sync);
+  sync();
+})();
+</script>
 {% endblock %}

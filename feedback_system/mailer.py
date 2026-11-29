@@ -154,6 +154,9 @@ def code_email(code, purpose, minutes):
     elif purpose == 'setup_authenticator':
         subject = 'Set up your authenticator app'
         lead = 'Use this code to set up the authenticator app for your feedback account:'
+    elif purpose == 'student_login':
+        subject = 'Your sign-in code'
+        lead = 'Use this code to sign in to the Faculty Feedback portal:'
     else:
         subject = 'Confirm your email address'
         lead = 'Use this code to confirm your email address:'
@@ -290,7 +293,7 @@ def account_removed_email(role, name, emp_id):
 
 
 def authenticator_notice(to, name, action):
-    """Tell a student their authenticator app was set up ('added') or reset ('reset').
+    """Tell a user their authenticator app was set up, changed, or reset.
 
     The message never contains a secret, a setup key or a code. Returns True only if
     the mail was accepted for sending.
@@ -302,6 +305,10 @@ def authenticator_notice(to, name, action):
     if action == 'added':
         subject = 'An authenticator app was set up on your feedback account'
         body = f'An authenticator app was set up for your feedback account on {when}.'
+    elif action == 'replaced':
+        subject = 'The authenticator app on your feedback account was changed'
+        body = (f'The authenticator app on your feedback account was changed on {when}. '
+                'Set up your new authenticator before using protected feedback forms.')
     else:
         subject = 'The authenticator app on your feedback account was reset'
         body = (f'The authenticator app on your feedback account was reset by the administrator on '

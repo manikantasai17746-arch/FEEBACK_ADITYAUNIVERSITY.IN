@@ -40,7 +40,7 @@ def _client(app, student):
 
 def test_student_pages_use_student_theme_only(app, student):
     c = _client(app, student)
-    for path in ('/student/', '/student/notifications', '/change-password'):
+    for path in ('/student/', '/student/notifications', '/account/security'):
         html = c.get(path).get_data(as_text=True)
         assert 'css/student-theme.css' in html, path
         assert 'css/teacher-theme.css' not in html, path
@@ -93,19 +93,21 @@ def test_other_roles_do_not_load_student_theme(app):
     assert 'student-theme.css' not in html
 
 
-def test_student_change_password_page_has_new_layout(app, student):
+def test_student_password_menu_is_replaced_by_security(app, student):
     c = _client(app, student)
-    html = c.get('/change-password').get_data(as_text=True)
-    for needle in ('id="pw-meter"', 'Keep your account safe', 'js/password-form.js',
-                   'name="current_password"', 'name="new_password"', 'name="confirm_password"'):
-        assert needle in html, needle
+    html = c.get('/student/').get_data(as_text=True)
+    assert '>Password</a>' not in html
+    assert '>Security</a>' in html
+    response = c.get('/change-password', follow_redirects=False)
+    assert response.status_code == 302
+    assert '/account/security' in response.headers['Location']
 
 
 def test_current_menu_item_is_highlighted(app, student):
     import re
     c = _client(app, student)
     for path, label in (('/student/', 'My Feedback'), ('/student/notifications', 'Notifications'),
-                        ('/change-password', 'Password'), ('/account/security', 'Security')):
+                        ('/account/security', 'Security')):
         html = c.get(path).get_data(as_text=True)
         active = re.findall(r'<a[^>]*class="active"[^>]*>([^<]+)</a>', html)
         assert [a.strip() for a in active] == [label], (path, active)

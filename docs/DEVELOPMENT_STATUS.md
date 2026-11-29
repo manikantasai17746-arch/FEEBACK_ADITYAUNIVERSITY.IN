@@ -1,11 +1,15 @@
 # Development Status
 
-**Last updated:** 2026-11-22  
+**Last updated:** 2026-11-29
 **Repository:** `manikantasai17746-arch/FEEBACK_ADITYAUNIVERSITY.IN`  
 **Documentation branch:** `docs/ai-agent-knowledge-base`  
 **Source baseline inspected:** GitHub `main` at `78c3cb9baa38b1e0168e9d4be2e63953e80216cd` (latest commit observed during preparation).
 
 ## 1. Current state
+
+- 2026-11-29 (branch `student-email-code-login`, not deployed, not pushed): after typing the college mail ID, students choose an e-mailed 6-digit code or Microsoft; the code screen has an unticked-by-default "Trust this device for 30 days". Migrations v30/v31 (additive; v31 repairs a missing trusted-device table on databases already stamped v30). [Handoff and test results](PHASE_HANDOFFS/STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md)
+- 2026-11-29 follow-up: students no longer have a Password menu or signed-in password-change route; Security lets them replace an authenticator after verifying its current app code. Lost-device recovery remains separate.
+- 2026-11-29 recovery follow-up: student lost-device recovery now uses a backup code, college e-mail code, or Microsoft verification without requesting or changing a password. Staff recovery password requirements remain unchanged.
 
 - 2026-11-28 (branch `teacher-report-pdf`, not deployed): per-teacher PDF report replaces HOD publishing. [Teacher report handoff](PHASE_HANDOFFS/TEACHER_REPORT_HANDOFF.md)
 
@@ -254,7 +258,7 @@ After each approved checkpoint/phase, update actual commit/branch, implemented f
 Completed, each as a separate patch with focused tests:
 
 - C1 / C1.1 / C1.2: encrypted TOTP secrets, replay protection, backup codes, atomic lockout counter, H1/H2/M1/M3 fixes.
-- C1.1 default password: detection from the stored hash; students cannot choose the shared default (change or reset). **Revised:** students are no longer forced to change the shared default (see "Student sign-in flow" below); the Password page stays available.
+- C1.1 default password: detection from the stored hash; students are not forced to change the shared default. **2026-11-29 follow-up:** student password changes through the signed-in menu/route are disabled; the Security page offers authenticator replacement after current-code verification.
 - Step A: a confirmed student e-mail is locked; only an administrator can clear it.
 - Step B: authenticator setup after the e-mail step, proved by a code e-mailed to the registered address; secret shown only with that proof, never stored in the session.
 - Step C: the authenticator code is required before a form marked "Authentication Required" can be opened or submitted; verified for the login session only.
@@ -273,7 +277,7 @@ Verification status: each patch was applied to a clean repository with `git appl
 
 ## Student sign-in flow (current)
 
-1. Student logs in with roll number + the shared default password. No forced password change; the Password menu always allows an optional change. A student still cannot choose the shared default as the new password.
+1. Students sign in with Microsoft or an e-mailed code (see the newer sign-in section below). Legacy password login remains available. No forced password change; students cannot change passwords from the signed-in Password page.
 2. First login, no e-mail on file: **Continue with Microsoft** (students never see Google). The Microsoft account must equal `<roll in lower case>@STUDENT_EMAIL_DOMAIN` (default `adityauniversity.in`), e.g. `26b21cs073@adityauniversity.in`. Microsoft for students only works when `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and a tenant GUID in `MICROSOFT_TENANT_ID` are set.
 3. **Try another way**: a box for the college e-mail only (same `<roll>@domain` rule); a 6-digit code is sent to it.
 4. After either proof, the authenticator QR code is shown straight away (no second code, no password prompt). A student who already has the college e-mail on file can use Continue with Microsoft instead of the e-mailed code.
@@ -289,7 +293,7 @@ The mobile dashboard also displays Pending, Submitted and Closed in a single thr
 
 At phone widths each entry under Waiting for your feedback displays its form title, such as Phase 1. Available titles open the form. Locked titles follow the existing submission order. Wider screens retain the detailed pending card.
 
-The student Change password page uses compact field spacing, headings and safety tips at widths up to 560px. The [student UI handoff](PHASE_HANDOFFS/STUDENT_FORM_CATEGORY_HANDOFF.md#compact-change-password-page) records the browser checks.
+The student Change password page previously used compact field spacing, headings and safety tips at widths up to 560px. Since 2026-11-29, its student menu entry is removed and direct requests redirect to Security; the [student UI handoff](PHASE_HANDOFFS/STUDENT_FORM_CATEGORY_HANDOFF.md#compact-change-password-page) is historical.
 
 The My Feedback header now uses a 20px title, 13px introduction and 12px student details at the default mobile text setting. Roll and year share the first row, the department spans the middle row, and timetable and academic year share the last row.
 
@@ -466,3 +470,20 @@ For forms marked "Authentication Required":
 Forms without the requirement behave as before. No schema change or new dependency.
 Tests: new cases in `tests/test_feedback_gate_stepc.py`; run with a synthetic timetable and temporary
 `pyotp`/`segno` stand-ins, so rerun with the real packages and workbook before deploying.
+
+## Student e-mailed code sign-in and trusted devices (2026-11-29)
+
+Supersedes the older "Student sign-in flow (current)" text above (students already signed in with Microsoft only). Details: [handoff](PHASE_HANDOFFS/STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md).
+
+- After the college mail ID is typed: **Email me a 6-digit code** or **Continue with Microsoft**. Only an active student's own `<roll>@<STUDENT_EMAIL_DOMAIN>` gets a code; every well-formed college mail ID sees the same page and message. Limits: sending 5 per mail ID / 20 per IP, checking 10 / 40, per 15 minutes; the existing code rules (10 min, 5 guesses, 60 s between sends) apply.
+- **Trust this device for 30 days**: opt-in, unticked, warns about shared computers; HttpOnly cookie, only a SHA-256 hash stored, at most 5 per student, removable under Account security, revoked on authenticator reset or deactivation. A trusted sign-in does not grant the authenticator-setup proof and does not skip the authenticator code on protected forms.
+- Schema v30 (new table `student_trusted_devices`); additive migration v31 repairs that table if a database was already recorded at v30 without it. No new dependency or setting. Needs working `MAIL_USER` / `MAIL_APP_PASSWORD`.
+- Owner decision recorded: a college mailbox alone may sign a student in (no Microsoft sign-in required for the code path). Passkeys not built.
+
+**Tests (2026-11-29, SQLite, Python 3.12, real pytest 9.1.1; `pyotp` and `segno` were not installable here, so throwaway stand-ins kept outside the repository were used; the repository contains no timetable workbook):**
+- `python -m pytest -q tests/test_student_email_code_login.py tests/test_student_mail_hint.py tests/test_student_microsoft_login.py tests/test_import_delete.py`: 71 passed (38 in `test_student_email_code_login.py`, 1 new and 1 rewritten in `test_student_mail_hint.py`).
+- Full suite `python3 -m pytest -q -p no:cacheprovider -rfE --ignore=tests/test_student_default_password.py tests`, run on an untouched copy of `main` and on this branch before the v31 repair regression test was added (counts taken from the progress marks, because both logs lack pytest's final summary line): `main` 457 passed, 258 failed, 307 errors, 34 skipped (1056 tests); branch 489 passed, 258 failed, 307 errors, 34 skipped (1088 tests). The 565 failing/erroring test IDs are identical on both; they are **unverified, not passing** (most need imported timetable data that this checkout does not contain). The 32 additional tests all pass.
+- Browser (headless Chrome, 390 px and 1280 px, real server, mail captured): mail ID, choice, code, trust, signed in; after logout, typing the mail ID signed straight in; no JavaScript errors.
+- `python -m pytest -q tests/test_student_email_code_login.py`: 38 passed, covering v31 migration repair, student password-change blocking, and student authenticator replacement.
+- Broader legacy regression command `python -m pytest -q tests/test_default_password_c11.py tests/test_student_portal_theme.py tests/test_authenticator_enroll_cp2.py tests/test_authenticator_lost_device_cp3.py tests/test_authenticator_notices_stepe.py`: 4 failed and 56 errors. Fixtures in this checkout lack the seeded student/staff records these modules require, so those legacy cases remain unverified.
+- Not run: PostgreSQL, a real mail server, the real `pyotp`/`segno`.

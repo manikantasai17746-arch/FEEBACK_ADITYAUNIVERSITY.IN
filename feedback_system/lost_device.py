@@ -1,14 +1,14 @@
 """Lost-device recovery (Checkpoint 3). Separate from normal password reset.
 
-* ``/lost-phone``  Student, Teacher, HOD, Dean: ID + current password + ONE unused backup
-  code, in a single request (no session state to tamper with).
+* ``/lost-phone``  Student: ID + ONE unused backup code; HOD and Dean: ID + current
+  password + ONE unused backup code, in a single request (no session state to tamper with).
 * ``/lost-phone/no-codes``  Student, Teacher, HOD, Dean with NO phone and NO backup codes
-  (Checkpoint B2): an e-mailed 6-digit code to the confirmed address, a new password, then
-  the same atomic removal. The 2-hour recovery lock (``recovery_lock``) covers this page and
-  the backup-code page above.
+  (Checkpoint B2): an e-mailed 6-digit code to the confirmed address; staff also set a new
+  password. The 2-hour recovery lock (``recovery_lock``) covers this page and the backup-code
+  page above.
 * ``/lost-phone/sso/<provider>/start|callback`` + ``/lost-phone/sso/finish``  (Checkpoint B3)
   the same recovery, but the mailbox is proved with a Microsoft (college tenant) or Google
-  sign-in instead of an e-mailed code (free, no mail cost). Works before login.
+  sign-in instead of an e-mailed code (free, no mail cost). Students do not set a password.
 * ``/admin/lost-authenticator``  Admin: both registered recovery e-mails, a code to each,
   and both codes must be right in one submission.
 
@@ -101,8 +101,13 @@ def lost_phone():
               'Blocked: too many requests from one address', actor=_SYSTEM)
         return fail('Too many attempts. Please try again later.')
     user = _existing_user(ident, role) if ident else None
-    # Always one password check, even for an unknown account (same cost either way).
-    password_ok = verify_password(user['password_hash'] if user else _dummy_hash(), password)
+    if role == 'student':
+        # Students sign in with a college e-mail code or Microsoft, not a password.
+        verify_password(_dummy_hash(), '')
+        password_ok = True
+    else:
+        # Always one password check, even for an unknown account (same cost either way).
+        password_ok = verify_password(user['password_hash'] if user else _dummy_hash(), password)
     if not user or not authenticator.is_active(user['id']):
         audit('user.lost_device_recovery_failed', 'users', user['id'] if user else None,
               'Failed: unknown account or no authenticator', actor=_SYSTEM)
@@ -142,8 +147,13 @@ def lost_phone():
           'Lost-device recovery: authenticator and backup codes removed; new setup required',
           actor=user)
     _notify([user['email']], user['name'], 'lost_device_reset', uid)
-    flash('Recovery complete. Your old authenticator and backup codes were removed. '
-          'Sign in with your password and set up a new authenticator app.', 'success')
+    if role == 'student':
+        flash('Recovery complete. Your old authenticator and backup codes were removed. '
+              'Sign in with your college e-mail code or Microsoft, then set up a new '
+              'authenticator app.', 'success')
+    else:
+        flash('Recovery complete. Your old authenticator and backup codes were removed. '
+              'Sign in with your password and set up a new authenticator app.', 'success')
     return redirect(url_for(_LOGIN[user['role']]))
 
 
@@ -153,8 +163,8 @@ def lost_phone():
 MAILBOX_PURPOSE = 'lost_device'
 MAILBOX_STATE_SECONDS = 10 * 60
 CODE_FAIL = 'That code is not correct or has expired.'
-MAILBOX_INFO = ('If that account has an authenticator app and a confirmed email, we sent a '
-                '6-digit code to it. Enter the code and choose a new password.')
+MAILBOX_INFO = ('If that account has an authenticator app and a confirmed email, a 6-digit '
+                'code was sent. Enter the code to complete recovery.')
 
 
 def _mailbox_state():
@@ -214,9 +224,9 @@ def _password_problem(role, new, confirm):
 def _finish_recovery(user, new, method):
     """The shared last step once a mailbox is proved (e-mailed code or Microsoft/Google).
 
-    Removes the authenticator and all backup codes atomically, changes the password, e-mails
-    a notice and writes the audit entry. Returns None on success, else a user-facing message
-    (nothing was changed in that case).
+    Removes the authenticator and all backup codes atomically. Staff also get a new password;
+    student passwordless sign-in remains unchanged. Returns None on success, else a
+    user-facing message (nothing was changed in that case).
     """
     uid = user['id']
     try:
@@ -226,21 +236,28 @@ def _finish_recovery(user, new, method):
         return 'Recovery is not available right now. Please contact the administrator.'
     if not removed:
         return CODE_FAIL
-    db.execute('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?',
-               (hash_password(new), uid))
+    if user['role'] != 'student':
+        db.execute('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?',
+                   (hash_password(new), uid))
     for key in ('recov', 'recov_sso', 'recov_proof'):
         session.pop(key, None)
     audit('user.lost_device_recovery', 'users', uid,
           f'Lost-device recovery by {method}: authenticator and backup codes removed, '
-          'password changed; new setup required', actor=user)
+          f'{"password changed; " if user["role"] != "student" else ""}new setup required',
+          actor=user)
     event = 'lost_device_reset_mailbox' if method == 'e-mailed code' else 'lost_device_reset_signin'
     _notify([user['email']], user['name'], event, uid)
     return None
 
 
-RECOVERY_DONE = ('Recovery complete. Sign in with your new password, then set up a new '
-                 'authenticator app and enter its code to confirm it. You will get new backup '
-                 'codes.')
+def _recovery_done(role):
+    if role == 'student':
+        return ('Recovery complete. Sign in with your college e-mail code or Microsoft, then '
+                'set up a new authenticator app and enter its code to confirm it. You will '
+                'get new backup codes.')
+    return ('Recovery complete. Sign in with your new password, then set up a new '
+            'authenticator app and enter its code to confirm it. You will get new backup '
+            'codes.')
 
 
 @bp.route('/lost-phone/no-codes', methods=['GET', 'POST'])
@@ -298,12 +315,14 @@ def lost_phone_no_codes_verify():
               'info')
         return page()
 
-    new = request.form.get('new_password') or ''
-    confirm = request.form.get('confirm_password') or ''
-    # Password rules are checked first and do not count as a wrong code.
-    problem = _password_problem(role, new, confirm)
-    if problem:
-        return fail(problem)
+    new = ''
+    if role != 'student':
+        new = request.form.get('new_password') or ''
+        confirm = request.form.get('confirm_password') or ''
+        # Password rules are checked first and do not count as a wrong code.
+        problem = _password_problem(role, new, confirm)
+        if problem:
+            return fail(problem)
 
     if not recovery_lock.ip_code_allowed():
         audit('user.lost_device_recovery_failed', None, None,
@@ -326,7 +345,7 @@ def lost_phone_no_codes_verify():
     problem = _finish_recovery(user, new, 'e-mailed code')
     if problem:
         return fail(problem)
-    flash(RECOVERY_DONE, 'success')
+    flash(_recovery_done(role), 'success')
     return redirect(url_for(_LOGIN[role]))
 
 
@@ -443,15 +462,17 @@ def lost_phone_sso_finish():
 
     def page():
         return render_template('lost_phone_sso_finish.html', ident=proof['ident'],
-                               provider=method.title())
+                               provider=method.title(), role=role)
 
     if request.method != 'POST':
         return page()
-    new = request.form.get('new_password') or ''
-    problem = _password_problem(role, new, request.form.get('confirm_password') or '')
-    if problem:                                   # the proof stays valid: just try again
-        flash(problem, 'error')
-        return page()
+    new = ''
+    if role != 'student':
+        new = request.form.get('new_password') or ''
+        problem = _password_problem(role, new, request.form.get('confirm_password') or '')
+        if problem:                               # the proof stays valid: just try again
+            flash(problem, 'error')
+            return page()
     user = _recovery_user(role, proof['ident'])
     if (not user or user['id'] != proof['uid']
             or recovery_lock.locked_seconds(user)):
@@ -461,7 +482,7 @@ def lost_phone_sso_finish():
     problem = _finish_recovery(user, new, f'{method.title()} sign-in')
     if problem:
         return _back_to_start(problem)
-    flash(RECOVERY_DONE, 'success')
+    flash(_recovery_done(role), 'success')
     return redirect(url_for(_LOGIN[role]))
 
 
