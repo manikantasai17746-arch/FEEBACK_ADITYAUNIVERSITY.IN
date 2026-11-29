@@ -238,12 +238,11 @@
           if (!p.teacher_name) p.teacher_name = p.faculty_name || r.teacher_name || '';
           if (!p.section_code) p.section_code = r.section || '';
         });
-        var SHOW = 8;
         $('hfPreview').innerHTML = previews.map(function (p) {
-          var all = p.students || [], shown = all.slice(0, SHOW);
+          var all = p.students || [];
           return '<div class="hf-preview-block"><h3>' + esc(p.subject_code) + ' · Section ' + esc(p.section_code || '') + ' · ' + esc(p.teacher_name || '') + '</h3>' +
-            '<p class="sub">' + (p.eligible_count || 0) + ' eligible student(s)' + (all.length > SHOW ? ' (first ' + SHOW + ' shown)' : '') + '</p><div class="hf-student-list">' +
-            (shown.map(function (st) {
+            '<p class="sub">' + (p.eligible_count || 0) + ' eligible student(s)' + '</p><div class="hf-student-list">' +
+            (all.map(function (st) {
               var nm = st.name && st.name !== st.roll ? ' — ' + esc(st.name) : '';
               return '<div><strong>' + esc(st.roll) + '</strong>' + nm + '</div>'; }).join('') ||
               '<div class="sub">No eligible students.</div>') + '</div></div>';
