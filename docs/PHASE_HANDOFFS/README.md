@@ -46,6 +46,10 @@ Keep old reports as historical evidence. Add a dated follow-up rather than silen
 - Design and operations guide (secret, backup codes, recovery, roles, configuration): `../AUTHENTICATOR_RECOVERY.md`
 - First-login order for Teacher / HOD / Dean (photo → password → e-mail → authenticator → Assignment Setup): `FIRST_LOGIN_ORDER_HANDOFF.md`
 
+## Student sign-in
+
+- E-mailed 6-digit code and "Trust this device" after typing the college mail ID (migration v30): `STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md`
+
 ## Dean UI
 
 - Dean pages redesign, HOD timetable scoping, tests and open items: `DEAN_UI_HANDOFF.md`

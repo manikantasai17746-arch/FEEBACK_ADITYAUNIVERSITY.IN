@@ -9,10 +9,11 @@ import time
 from flask import (Blueprint, current_app, flash, jsonify, make_response, redirect,
                    render_template, request, url_for, session)
 
-from . import authenticator, db, mailer, sso, verification
+from . import authenticator, db, mailer, sso, trusted_devices, verification
 from .security import (audit, clear_login_failures, current_user, hash_password,
                        is_safe_next, login_locked, login_user, logout_user,
-                       register_login_failure, role_required, verify_password,
+                       register_login_failure, reserve_login_attempt, role_required,
+                       verify_password,
                        is_default_student_hash, is_default_student_password,
                        student_college_email, is_college_email)
 
@@ -79,8 +80,7 @@ def _login_attempt(role, username, password, redirect_endpoint):
                        (1 if still_default else 0, user['id']))
         if role == 'student' and user['must_change_password']:
             # Students are not forced to replace the shared default password (most would
-            # forget a new one). Changing it stays available from the Password menu, so
-            # an old forced-change flag is cleared at login.
+            # forget a new one). An old forced-change flag is cleared at login.
             db.execute('UPDATE users SET must_change_password=0 WHERE id=?', (user['id'],))
         login_user(user)
         return redirect(_safe_next(redirect_endpoint))
@@ -198,8 +198,8 @@ def _authenticator_gate(user):
     During a role's grace period nothing is blocked: a reminder is shown once per login
     session. See ``authenticator.enforcement_state`` for the configuration.
     """
-    # After a lost-device or admin recovery the new authenticator is mandatory for every
-    # role, whatever the enforcement config says (including Admin).
+    # Recovery and verified student replacement require a new authenticator regardless of
+    # the normal role enforcement policy.
     if authenticator.needs_reenrollment(user['id']):
         return redirect(url_for('auth.setup_authenticator'))
     state, until = authenticator.enforcement_state(user['role'], current_app.config)
@@ -260,8 +260,9 @@ def _enforce_account_setup():
                 return redirect(url_for('teacher.assignment_setup'))
         return None
 
-    # Password change is always enforced for any other role that has the flag.
-    if user.get('must_change_password'):
+    # Student passwords are not changed in the signed-in flow; a stale temporary-password
+    # flag must not block their portal or authenticator setup.
+    if role != 'student' and user.get('must_change_password'):
         return redirect(url_for('auth.change_password'))
 
     # Student email setup (existing behaviour, gated by config).
@@ -301,9 +302,11 @@ def _student_email_rule(user):
 
 
 def _grant_enrollment_proofs():
-    """A student has just proved the mailbox (Microsoft sign-in or e-mailed code) right after
-    typing the password, so the authenticator QR can be shown without asking again.
-    Both proofs expire on their own after AUTH_SETUP_PROOF_SECONDS."""
+    """Record the student's recent identity proof so the setup key can be shown safely.
+
+    Proof can come from Microsoft/e-mail sign-in or from verifying the current authenticator
+    before replacement. Both markers expire after AUTH_SETUP_PROOF_SECONDS.
+    """
     until = int(time.time()) + AUTH_SETUP_PROOF_SECONDS
     session['auth_setup_until'] = until
     session['auth_pw_until'] = until
@@ -421,8 +424,8 @@ def _clear_enrollment_proofs():
 
 def _on_temporary_password(user):
     """Enrollment is refused while an account is flagged to replace a temporary password
-    (teachers on the default password, accounts reset by the administrator)."""
-    return bool(user.get('must_change_password'))
+    (staff on the default password or accounts reset by the administrator)."""
+    return user['role'] != 'student' and bool(user.get('must_change_password'))
 
 
 def _no_store(resp):
@@ -616,6 +619,55 @@ def setup_authenticator_confirm():
         flash(f'Too many incorrect codes. Try again in {max(1, locked // 60)} minutes.', 'error')
     else:
         flash('That code is not correct. Check the app and try again.', 'error')
+    return redirect(url_for('auth.setup_authenticator'))
+
+
+@bp.route('/setup/authenticator/replace', methods=['POST'])
+@role_required('student')
+def replace_student_authenticator():
+    user = current_user()
+    uid = user['id']
+    if not authenticator.is_active(uid):
+        flash('There is no active authenticator to change. Set one up first.', 'warning')
+        return redirect(url_for('auth.setup_authenticator'))
+
+    code = (request.form.get('code') or '').strip()
+    if not authenticator.CODE_RE.fullmatch(code):
+        flash('Enter the current 6-digit code from your authenticator app.', 'error')
+        return redirect(url_for('account_security.index'))
+    try:
+        ok, reason = authenticator.verify_second_factor(uid, code)
+    except authenticator.AuthenticatorConfigError:
+        flash('The authenticator cannot be checked right now. Please contact the administrator.',
+              'error')
+        return redirect(url_for('account_security.index'))
+    if reason == 'locked':
+        flash(f'Too many incorrect codes. Try again in '
+              f'{max(1, authenticator.otp_locked_seconds(uid) // 60)} minutes.', 'error')
+        return redirect(url_for('account_security.index'))
+    if not ok or reason != 'totp':
+        flash('That code is not correct. Wait for the next code in the app and try again.',
+              'error')
+        return redirect(url_for('account_security.index'))
+
+    try:
+        replaced = authenticator.replace_active_authenticator(uid)
+    except authenticator.AuthenticatorConfigError:
+        flash('The authenticator cannot be changed right now. Please contact the administrator.',
+              'error')
+        return redirect(url_for('account_security.index'))
+    if not replaced:
+        flash('Your authenticator changed in another request. Refresh Security and try again.',
+              'warning')
+        return redirect(url_for('account_security.index'))
+
+    _grant_enrollment_proofs()
+    session.pop('feedback_code_ok', None)
+    audit('user.authenticator_replaced', 'users', uid,
+          'Student replaced authenticator after verifying its current code')
+    _notify_authenticator(user, 'replaced')
+    flash('Your old authenticator and backup codes were removed. Set up your new authenticator now.',
+          'success')
     return redirect(url_for('auth.setup_authenticator'))
 
 
@@ -1037,26 +1089,189 @@ def _landing_stats():
     return stats
 
 
-def _render_landing_login(role):
+def _render_landing_login(role, **extra):
     target = request.args.get('next') or request.form.get('next')
     return render_template('landing.html', stats=_landing_stats(),
                            login_role=role, login_values=request.form,
-                           login_next=target if is_safe_next(target) else None)
+                           login_next=target if is_safe_next(target) else None, **extra)
 
 
 # --------------------------------------------------------------------------- #
 # Student
 # --------------------------------------------------------------------------- #
+_STUDENT_CODE_PURPOSE = 'student_login'
+_STUDENT_CODE_WINDOW_SECONDS = 15 * 60
+_STUDENT_CODE_LOCK_SECONDS = 15 * 60
+# (attempts per college mail ID, attempts per IP address) in each window.
+_STUDENT_CODE_LIMITS = {'send': (5, 20), 'verify': (10, 40)}
+_STUDENT_CODE_SESSION_SECONDS = 15 * 60       # how long the "enter your code" step stays open
+
+
+def _clean_student_email(raw):
+    """The typed college mail ID if it is well formed and on the college domain, else None."""
+    email = (raw or '').strip().lower()
+    if not email or len(email) > 254 or not _EMAIL_RE.match(email) or not is_college_email(email):
+        return None
+    return email
+
+
+def _flash_bad_college_mail():
+    domain = (current_app.config.get('STUDENT_EMAIL_DOMAIN') or '').strip().lower().lstrip('@')
+    flash(f'Please enter your college mail ID (name@{domain or "adityauniversity.in"}).', 'error')
+
+
+def _student_for_email(email):
+    """The ACTIVE student a college mail ID belongs to (roll number = part before the @)."""
+    roll = email.rpartition('@')[0].strip().upper()
+    if not roll:
+        return None
+    return db.query("SELECT * FROM users WHERE role='student' AND is_active=1 "
+                    "AND UPPER(username)=?", (roll,), one=True)
+
+
+def _student_code_attempt_allowed(kind, email):
+    """Count one send/verify attempt per mail ID and per IP. False once either is over its
+    limit (the key is then locked for a while). Both are always counted."""
+    per_mail, per_ip = _STUDENT_CODE_LIMITS[kind]
+    ip = request.remote_addr or '-'
+    ok_mail = reserve_login_attempt(f'student-code-{kind}:{email}', per_mail,
+                                    _STUDENT_CODE_LOCK_SECONDS, _STUDENT_CODE_WINDOW_SECONDS)
+    ok_ip = reserve_login_attempt(f'student-code-{kind}-ip:{ip}', per_ip,
+                                  _STUDENT_CODE_LOCK_SECONDS, _STUDENT_CODE_WINDOW_SECONDS)
+    return ok_mail and ok_ip
+
+
+def _student_code_step(email):
+    return _render_landing_login('student', student_step='code', student_email=email)
+
+
 @bp.route('/student/login', methods=['GET', 'POST'])
 def student_login():
-    """Student sign-in page: Microsoft (college account) only. No roll number/password."""
+    """Student sign-in page: Microsoft, or a 6-digit code e-mailed to the college mail ID.
+
+    The only POST here is the typed college mail ID. Typing an address never signs anyone in
+    by itself: the student is then offered an e-mailed code or Microsoft. The one exception is
+    a browser the student has chosen to trust (see ``trusted_devices``), which skips the code.
+    """
     user = current_user()
     if user and user['role'] == 'student':
         return redirect(url_for('student.dashboard'))
     if request.method == 'POST':
-        # The old roll-number + password form no longer exists.
-        return redirect(url_for('auth.student_login'))
+        if not (request.form.get('student_email') or '').strip():
+            return redirect(url_for('auth.student_login'))
+        email = _clean_student_email(request.form.get('student_email'))
+        if not email:
+            _flash_bad_college_mail()
+            return _render_landing_login('student')
+        student = _student_for_email(email)
+        trusted = trusted_devices.student_for_token(
+            request.cookies.get(trusted_devices.COOKIE_NAME))
+        if student and trusted and trusted['id'] == student['id']:
+            login_user(student)
+            audit('user.trusted_device_login', 'users', student['id'],
+                  'Student signed in from a trusted device')
+            flash('Welcome back!', 'success')
+            nxt = request.form.get('next')
+            return redirect(nxt if is_safe_next(nxt) else url_for('student.dashboard'))
+        # The same choice is shown whether or not the mail ID belongs to a student.
+        return _render_landing_login('student', student_step='choose', student_email=email)
     return _render_landing_login('student')
+
+
+@bp.route('/student/login/microsoft', methods=['POST'])
+def student_login_microsoft():
+    """'Continue with Microsoft' after typing the mail ID: Microsoft gets it as a hint."""
+    email = _clean_student_email(request.form.get('student_email'))
+    if not email:
+        _flash_bad_college_mail()
+        return _render_landing_login('student')
+    return _begin_student_sso(request.form.get('next'), login_hint=email)
+
+
+@bp.route('/student/login/code', methods=['POST'])
+def student_login_code_send():
+    """E-mail a 6-digit sign-in code to the college mail ID.
+
+    Only an active student's own college mail ID gets a code, but the page, the message and
+    the limits are identical for every well-formed college mail ID, so nobody can use this
+    form to find out which roll numbers exist.
+    """
+    email = _clean_student_email(request.form.get('student_email'))
+    if not email:
+        _flash_bad_college_mail()
+        return _render_landing_login('student')
+    if not _student_code_attempt_allowed('send', email):
+        flash('Too many code requests. Please wait a few minutes, or continue with Microsoft.',
+              'error')
+        return _student_code_step(email)
+    student = _student_for_email(email)
+    if student:
+        ok, problem = _send_code(student['id'], _STUDENT_CODE_PURPOSE, email)
+        if not ok:
+            # Not shown to the browser: a different message would reveal that the ID exists.
+            logger.warning('Student sign-in code not sent for user %s: %s', student['id'], problem)
+    session['student_code'] = {'email': email, 'until': int(time.time()) + _STUDENT_CODE_SESSION_SECONDS,
+                               'next': request.form.get('next') if is_safe_next(request.form.get('next')) else None}
+    flash('If that college mail ID belongs to an active student, we have sent a 6-digit code '
+          'to it. It works for 10 minutes.', 'success')
+    return _student_code_step(email)
+
+
+@bp.route('/student/login/code/verify', methods=['POST'])
+def student_login_code_verify():
+    """Check the e-mailed code and sign the student in. Optionally trust this browser."""
+    pending = session.get('student_code') or {}
+    email = pending.get('email')
+    if not email or int(pending.get('until') or 0) < time.time():
+        session.pop('student_code', None)
+        flash('That sign-in has expired. Please enter your college mail ID again.', 'warning')
+        return redirect(url_for('auth.student_login'))
+    if not _student_code_attempt_allowed('verify', email):
+        flash('Too many incorrect codes. Please wait a few minutes, or continue with Microsoft.',
+              'error')
+        return _student_code_step(email)
+    student = _student_for_email(email)
+    proved = (verification.check(student['id'], _STUDENT_CODE_PURPOSE,
+                                 request.form.get('code')) if student else None)
+    if not student or proved != email:
+        flash('That code is not correct or has expired. Check the latest e-mail, '
+              'or ask for a new code.', 'error')
+        return _student_code_step(email)
+    taken = db.query('SELECT id FROM users WHERE LOWER(email)=? AND id<>? LIMIT 1',
+                     (email, student['id']), one=True)
+    if taken:
+        flash('This email address is linked to another account. Please contact your '
+              'administrator.', 'error')
+        return _student_code_step(email)
+    for kind in _STUDENT_CODE_LIMITS:
+        clear_login_failures(f'student-code-{kind}:{email}')
+    db.execute('UPDATE users SET email=?, email_verified=1, must_change_password=0 WHERE id=?',
+               (email, student['id']))
+    nxt = pending.get('next')
+    trust = request.form.get('trust_device') == '1'
+    login_user(student)
+    # Reading the mailbox proves the student, exactly as the Microsoft sign-in does, so the
+    # authenticator QR can be shown straight away. The proof expires on its own.
+    _grant_enrollment_proofs()
+    audit('user.email_code_login', 'users', student['id'],
+          'Student signed in with an e-mailed code' + (' and trusted this device' if trust else ''))
+    flash('Welcome!', 'success')
+    resp = redirect(nxt if is_safe_next(nxt) else url_for('student.dashboard'))
+    if trust:
+        trusted_devices.set_cookie(resp, trusted_devices.issue(student['id']))
+    return resp
+
+
+@bp.route('/student/devices/forget', methods=['POST'])
+@role_required('student')
+def student_forget_devices():
+    """Remove every trusted device of the signed-in student (and this browser's cookie)."""
+    user = current_user()
+    removed = trusted_devices.revoke_all(user['id'])
+    audit('user.trusted_devices_removed', 'users', user['id'],
+          f'Student removed {removed} trusted device(s)')
+    flash('All trusted devices were removed. You will get an e-mailed code next time.', 'success')
+    return trusted_devices.clear_cookie(redirect(url_for('account_security.index')))
 
 
 def _student_sso_redirect_uri():
@@ -1123,13 +1338,10 @@ def student_sso_callback():
     if not domain or not is_college_email(email):
         return fail(f'Please sign in with your college Microsoft account '
                     f'(@{domain or "adityauniversity.in"}).')
-    roll = email.rpartition('@')[0].strip().upper()
-    student = db.query(
-        "SELECT * FROM users WHERE role='student' AND is_active=1 AND UPPER(username)=?",
-        (roll,), one=True) if roll else None
+    student = _student_for_email(email)
     if not student:
-        return fail('We could not find a student account for this Microsoft account. '
-                    'Please contact your administrator.')
+        return fail('No active student record was found for your college email. '
+                    'Ask your department to check your roll number in the feedback system.')
     taken = db.query('SELECT id FROM users WHERE LOWER(email)=? AND id<>? LIMIT 1',
                      (email, student['id']), one=True)
     if taken:
@@ -1239,6 +1451,10 @@ def logout():
 @role_required('student', 'teacher', 'admin', 'hod', 'dean')
 def change_password():
     user = current_user()
+    if user['role'] == 'student':
+        flash('Student password changes are not available here. Manage your authenticator in Security.',
+              'info')
+        return redirect(url_for('account_security.index'))
     if user['role'] in _FIRST_LOGIN_ROLES and _setup_on() and _photo_step_pending(user):
         return redirect(_step_url(user, 'photo'))      # the photo step comes first
     if request.method == 'POST':
@@ -1255,8 +1471,6 @@ def change_password():
         elif new != confirm:
             flash('The new passwords do not match.', 'error')
         elif user['role'] == 'teacher' and new == current_app.config['DEFAULT_TEACHER_PASSWORD']:
-            flash('Please choose a new password — not the default one.', 'error')
-        elif user['role'] == 'student' and is_default_student_password(new):
             flash('Please choose a new password — not the default one.', 'error')
         else:
             db.execute('UPDATE users SET password_hash=?, must_change_password=0 WHERE id=?',

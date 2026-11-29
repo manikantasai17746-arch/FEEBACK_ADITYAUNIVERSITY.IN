@@ -2,18 +2,19 @@
 
 * ``GET  /account/security``               status, backup-code count, enrollment policy;
 * ``POST /account/security/backup-codes``  new backup codes; needs a current 6-digit TOTP code.
+* Student authenticator replacement is handled by ``auth.replace_student_authenticator``;
+  it also requires a current 6-digit TOTP code.
 
-Deliberately NOT here: removing or replacing an active authenticator. Only the separate
-lost-device recovery (Checkpoint 3) or an audited administrator reset may do that; a normal
-password reset never does. Backup codes are rendered once, in the response that creates
-them, and are never kept in the session, a redirect or a log.
+Students can replace an active authenticator only after verifying its current TOTP code.
+Lost-device recovery remains separate. Backup codes are rendered once, in the response
+that creates them, and are never kept in the session, a redirect or a log.
 """
 import logging
 import re
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 
-from . import authenticator, mailer
+from . import authenticator, mailer, trusted_devices
 from .security import audit, current_user, role_required
 
 logger = logging.getLogger(__name__)
@@ -35,7 +36,8 @@ def index():
         total=authenticator.BACKUP_CODE_COUNT, state=state, until=until,
         locked=authenticator.otp_locked_seconds(uid) if active else 0,
         key_ready=bool(current_app.config.get('TOTP_ENCRYPTION_KEY')),
-        admin_enforcement_disabled=(user['role'] == 'admin'))
+        admin_enforcement_disabled=(user['role'] == 'admin'),
+        trusted_count=trusted_devices.count(uid) if user['role'] == 'student' else 0)
 
 
 @bp.route('/security/backup-codes', methods=['POST'])

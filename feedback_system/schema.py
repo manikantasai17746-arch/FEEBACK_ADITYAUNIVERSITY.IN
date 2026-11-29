@@ -848,7 +848,32 @@ MIGRATIONS = [
         "CREATE INDEX IF NOT EXISTS ix_ia_creator ON improvement_actions(created_by, raised_by_role)",
         "CREATE INDEX IF NOT EXISTS ix_ia_owner ON improvement_actions(owner_user_id)",
     ]),
-    (30, "Teacher leave / removal, class replacement, student TC / removal", [
+    # ------------------------------------------------------------------ v30
+    # "Trust this device" for the student e-mailed-code sign-in.  Only a SHA-256 hash of the
+    # random cookie token is stored, so a copy of the database cannot be used to sign in.
+    # Purely additive: one new table, no change to existing data.
+    (30, "Student trusted devices (skip the e-mailed code for 30 days)", [
+        """CREATE TABLE IF NOT EXISTS student_trusted_devices(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_ts BIGINT NOT NULL,
+            expires_ts BIGINT NOT NULL,
+            last_used_ts BIGINT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS ix_trusted_devices_user ON student_trusted_devices(user_id)",
+    ]),
+    # Repair databases that recorded v30 without creating its table.
+    (31, "Repair missing student trusted devices table", [
+        """CREATE TABLE IF NOT EXISTS student_trusted_devices(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_ts BIGINT NOT NULL,
+            expires_ts BIGINT NOT NULL,
+            last_used_ts BIGINT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS ix_trusted_devices_user ON student_trusted_devices(user_id)",
+    ]),
+    (32, "Teacher leave / removal, class replacement, student TC / removal", [
         # users.status NULL means active.  users.is_active stays the switch that
         # blocks sign-in and eligibility; status says WHY it was switched off.
         "ALTER TABLE users ADD COLUMN status TEXT",

@@ -1,14 +1,15 @@
-"""C1.1 (revised): students may keep the shared default password; changing it is optional.
+"""C1.1 (revised): students may keep the shared default password; changing it is not exposed.
 
 * detection uses the stored hash (not ``must_change_password``) and the configured
   default, never a hard-coded value;
-* a student cannot CHOOSE the shared default (change-password or reset);
+* a student cannot choose a password from the signed-in change-password page;
 * a default-password student is NOT forced to change it: login (and ID-card scan) clear any
-  old forced-change flag and the protected pages open; the Password page always works;
+  old forced-change flag and the protected pages open;
 * personal-password students are unaffected;
 * teacher and admin password changes are unchanged;
 * missing or changed configuration is handled safely.
 """
+import re
 from unittest import mock
 
 import pytest
@@ -22,7 +23,13 @@ from helpers import login, token_from
 
 ROLL = '25B11CS016'            # a student no other test depends on
 PERSONAL = 'Own-pass-C11-1'
-PERSONAL_2 = 'Own-pass-C11-2'
+
+
+def _change(client, current, new):
+    tok = token_from(client, '/change-password')
+    return client.post('/change-password', data={
+        '_csrf': tok, 'current_password': current,
+        'new_password': new, 'confirm_password': new})
 
 
 @pytest.fixture()
@@ -124,40 +131,25 @@ def test_empty_default_still_refuses_an_empty_password_at_login(app, client, stu
 
 
 # --------------------------------------------------------------------------- #
-# 3. Students cannot choose the shared default
+# 3. Students cannot change passwords from the signed-in page
 # --------------------------------------------------------------------------- #
-def _change(client, current, new):
-    tok = token_from(client, '/change-password')
-    return client.post('/change-password', data={
-        '_csrf': tok, 'current_password': current,
-        'new_password': new, 'confirm_password': new})
-
-
-def test_student_cannot_change_password_to_the_shared_default(app, client, student):
+def test_student_password_change_page_and_post_redirect_without_changing_password(app, client, student):
     _set(app, student, PERSONAL)
     assert login(client, '/student/login', {'roll': ROLL, 'password': PERSONAL}).status_code == 302
-    r = _change(client, PERSONAL, app.config['DEFAULT_STUDENT_PASSWORD'])
-    assert b'not the default one' in r.data
-    stored, _ = _stored(app, student)
-    assert check_password_hash(stored, PERSONAL)               # unchanged
-    with app.app_context():
-        assert not is_default_student_hash(stored)
+    home = client.get('/student/').get_data(as_text=True)
+    assert '>Password</a>' not in home
+    assert '>Security</a>' in home
 
-
-def test_student_cannot_change_to_a_previous_default_either(app, client, student, key_override):
-    _set(app, student, PERSONAL)
-    key_override('PREVIOUS_DEFAULT_STUDENT_PASSWORDS', ['old-default-C11'])
-    assert login(client, '/student/login', {'roll': ROLL, 'password': PERSONAL}).status_code == 302
-    r = _change(client, PERSONAL, 'old-default-C11')
-    assert b'not the default one' in r.data
+    page = client.get('/change-password', follow_redirects=False)
+    assert page.status_code == 302 and '/account/security' in page.headers['Location']
+    token = client.get('/account/security').get_data(as_text=True)
+    csrf = re.search(r'name="_csrf" value="([^"]+)"', token).group(1)
+    result = client.post('/change-password', data={
+        '_csrf': csrf, 'current_password': PERSONAL,
+        'new_password': 'Changed-pass-2', 'confirm_password': 'Changed-pass-2'},
+        follow_redirects=False)
+    assert result.status_code == 302 and '/account/security' in result.headers['Location']
     assert check_password_hash(_stored(app, student)[0], PERSONAL)
-
-
-def test_student_can_still_choose_a_personal_password(app, client, student):
-    _set(app, student, PERSONAL)
-    assert login(client, '/student/login', {'roll': ROLL, 'password': PERSONAL}).status_code == 302
-    _change(client, PERSONAL, PERSONAL_2)
-    assert check_password_hash(_stored(app, student)[0], PERSONAL_2)
 
 
 def test_student_reset_by_email_code_cannot_set_the_shared_default(app, client, student):
@@ -182,16 +174,6 @@ def test_default_password_student_is_not_forced_to_change(app, client, student):
     assert login(client, '/student/login', {'roll': ROLL, 'password': default}).status_code == 302
     assert _flag(app, student) == 0
     assert client.get('/student/').status_code == 200      # opens straight away
-
-
-def test_password_page_is_always_available_and_works_for_a_default_student(app, client, student):
-    default = app.config['DEFAULT_STUDENT_PASSWORD']
-    _set(app, student, default, must_change=0)
-    assert login(client, '/student/login', {'roll': ROLL, 'password': default}).status_code == 302
-    assert client.get('/change-password').status_code == 200
-    _change(client, default, PERSONAL)                    # optional change still works
-    assert check_password_hash(_stored(app, student)[0], PERSONAL)
-    assert client.get('/student/').status_code == 200
 
 
 def test_an_old_forced_change_flag_is_cleared_at_student_login(app, client, student):

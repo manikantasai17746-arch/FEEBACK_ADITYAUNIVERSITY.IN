@@ -458,6 +458,16 @@ def complete_lost_device_reset(user_id):
     return removed
 
 
+def _forget_trusted_devices(user_id):
+    """A lost phone is the main reason to reset an authenticator, so any "trusted device"
+    (skip the e-mailed code) is revoked at the same moment. Never blocks the reset."""
+    try:
+        from . import trusted_devices
+        trusted_devices.revoke_all(user_id)
+    except Exception:  # pragma: no cover - the reset itself has already succeeded
+        logging.getLogger(__name__).warning('could not revoke trusted devices', exc_info=True)
+
+
 def remove_authenticator(user_id):
     """Delete an account's authenticator (active or pending) and backup codes.
 
@@ -474,6 +484,7 @@ def remove_authenticator(user_id):
         raise
     clear_otp_failures(user_id)
     clear_reset_failures(user_id)
+    _forget_trusted_devices(user_id)
     return cur.rowcount > 0
 
 
@@ -597,8 +608,7 @@ def clear_lost_failures(user_id):
 
 
 def needs_reenrollment(user_id):
-    """True if a lost-device or admin recovery removed this account's authenticator and
-    the new one has not been confirmed yet."""
+    """True if recovery or a verified student replacement is awaiting confirmation."""
     row = _row(user_id)
     if row is None or row['status'] != 'pending':
         return False
@@ -607,15 +617,12 @@ def needs_reenrollment(user_id):
     return bool(marker and marker['enrolled_at'])
 
 
-def apply_lost_device_reset(user_id):
-    """Atomically remove an ACTIVE authenticator and every backup code, and leave the
-    re-enrollment marker. Returns True only for the one caller that removed it.
+def _stage_reenrollment(user_id):
+    """Atomically replace an active authenticator with a pending secret.
 
-    The first statement deletes the row only while it is still ``active``, so two
-    simultaneous recoveries cannot both succeed: the loser sees no row, rolls back and gets
-    False. All three changes commit together or not at all. The new pending secret is
-    created (and encrypted) BEFORE anything is deleted, so a missing or bad encryption key
-    fails closed with nothing removed.
+    Callers must verify the appropriate current-device or recovery proof first. The pending
+    secret is encrypted before existing credentials are removed, so configuration failures
+    leave the active authenticator untouched.
     """
     token = encrypt_secret(new_secret())
     stamp = _now_iso()
@@ -636,7 +643,22 @@ def apply_lost_device_reset(user_id):
     clear_otp_failures(user_id)
     clear_reset_failures(user_id)
     clear_lost_failures(user_id)
+    _forget_trusted_devices(user_id)
     return True
+
+
+def replace_active_authenticator(user_id):
+    """Start a student-initiated replacement after the caller verifies a current TOTP code."""
+    return _stage_reenrollment(user_id)
+
+
+def apply_lost_device_reset(user_id):
+    """Atomically replace an ACTIVE authenticator after lost-device recovery has succeeded.
+
+    The route must first prove the user with an unused backup code. This operation leaves a
+    re-enrollment marker and returns True only for the one caller that removed it.
+    """
+    return _stage_reenrollment(user_id)
 
 
 def recover_lost_device(user_id, backup_code, reserve=True):
