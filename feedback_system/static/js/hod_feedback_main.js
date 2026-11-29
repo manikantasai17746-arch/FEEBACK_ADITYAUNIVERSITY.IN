@@ -238,12 +238,11 @@
           if (!p.teacher_name) p.teacher_name = p.faculty_name || r.teacher_name || '';
           if (!p.section_code) p.section_code = r.section || '';
         });
-        var SHOW = 8;
         $('hfPreview').innerHTML = previews.map(function (p) {
-          var all = p.students || [], shown = all.slice(0, SHOW);
+          var all = p.students || [];
           return '<div class="hf-preview-block"><h3>' + esc(p.subject_code) + ' · Section ' + esc(p.section_code || '') + ' · ' + esc(p.teacher_name || '') + '</h3>' +
-            '<p class="sub">' + (p.eligible_count || 0) + ' eligible student(s)' + (all.length > SHOW ? ' (first ' + SHOW + ' shown)' : '') + '</p><div class="hf-student-list">' +
-            (shown.map(function (st) {
+            '<p class="sub">' + (p.eligible_count || 0) + ' eligible student(s)' + '</p><div class="hf-student-list">' +
+            (all.map(function (st) {
               var nm = st.name && st.name !== st.roll ? ' — ' + esc(st.name) : '';
               return '<div><strong>' + esc(st.roll) + '</strong>' + nm + '</div>'; }).join('') ||
               '<div class="sub">No eligible students.</div>') + '</div></div>';
@@ -326,10 +325,16 @@
     var kept = ((curSet.questions || []).filter(function (q, i) { return !excluded[i]; }).length) + cleanExtras().length;
     if (!kept) { alertBox('A form needs at least one question.', 'error'); return; }
     alertBox('');
-    var html = '<p><strong>' + selectedIds().length + '</strong> section(s) selected.</p><ul>';
-    previews.forEach(function (p) {
-      html += '<li>' + esc(p.teacher_name || '') + ' - ' + esc(p.subject_code) + ' / ' + esc(p.section_code || '') + ' — ' + (p.eligible_count || 0) + ' eligible</li>'; });
-    html += '</ul><p>Question set: <strong>' + esc(setLabel(curSet)) + '</strong></p>' +
+    var total = 0;
+    var html = '<p><strong>' + selectedIds().length + '</strong> section(s) selected.</p>' +
+      '<div class="hfc-table-wrap"><table class="hfc-table"><thead><tr><th>S.No</th><th>Faculty</th><th>Subject code</th>' +
+      '<th>Section</th><th>Eligible students</th></tr></thead><tbody>';
+    previews.forEach(function (p, i) {
+      total += p.eligible_count || 0;
+      html += '<tr><td>' + (i + 1) + '</td><td>' + esc(p.teacher_name || '') + '</td><td>' + esc(p.subject_code) +
+        '</td><td>' + esc(p.section_code || '') + '</td><td>' + (p.eligible_count || 0) + '</td></tr>'; });
+    html += '<tr><td colspan="4"><strong>Total</strong></td><td><strong>' + total + '</strong></td></tr></tbody></table></div>';
+    html += '<p>Question set: <strong>' + esc(setLabel(curSet)) + '</strong></p>' +
       '<p>Form name: <strong>' + esc(formName()) + '</strong></p>' +
       '<p>Deadline: <strong>' + esc(($('hfDeadline').value || '').replace('T', ' ') || 'None') + '</strong></p>' +
       '<p>Authenticator-app code: <strong>' + ($('hfAuth').checked ? 'Required before students open or submit' : 'Not required') + '</strong></p>' +

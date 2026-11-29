@@ -2,7 +2,6 @@
 import hashlib
 import os
 import json
-import math
 from datetime import datetime
 
 from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
@@ -17,17 +16,6 @@ bp = Blueprint('admin', __name__, url_prefix='/admin')
 
 def admin_only(view):
     return role_required('admin')(view)
-
-
-def _page():
-    return max(1, request.args.get('page', 1, type=int))
-
-
-def _paginate(total, page, per_page):
-    pages = max(1, math.ceil(total / per_page))
-    page = min(max(1, page), pages)
-    return {'page': page, 'pages': pages, 'per_page': per_page,
-            'offset': (page - 1) * per_page, 'total': total}
 
 
 # --------------------------------------------------------------------------- #
@@ -114,9 +102,8 @@ def subjects():
 @admin_only
 def teachers():
     q = (request.args.get('q') or '').strip()
-    pg = _paginate(services.teachers_count(q or None), _page(), 25)
-    rows = services.teachers_list(search=q or None, limit=pg['per_page'], offset=pg['offset'])
-    return render_template('admin_teachers.html', user=current_user(), rows=rows, q=q, pg=pg)
+    rows = services.teachers_list(search=q or None)
+    return render_template('admin_teachers.html', user=current_user(), rows=rows, q=q)
 
 
 @bp.route('/teachers/<int:uid>')
@@ -136,10 +123,8 @@ def teacher_detail(uid):
 def students():
     q = (request.args.get('q') or '').strip()
     branch_id = request.args.get('branch_id', type=int)
-    pg = _paginate(services.students_count(q or None, branch_id), _page(), 25)
-    rows = services.students_list(search=q or None, branch=branch_id,
-                                  limit=pg['per_page'], offset=pg['offset'])
-    return render_template('admin_students.html', user=current_user(), rows=rows, q=q, pg=pg,
+    rows = services.students_list(search=q or None, branch=branch_id)
+    return render_template('admin_students.html', user=current_user(), rows=rows, q=q,
                            branch_id=branch_id, branches=services.branches())
 
 
@@ -232,12 +217,9 @@ def forms():
         'teacher_id': request.args.get('teacher_id', type=int),
         'include_deleted': request.args.get('include_deleted') == '1',
     }
-    per_page = 20
-    total = services.forms_count(filters)
-    pg = _paginate(total, _page(), per_page)
-    rows = services.list_forms(filters, limit=pg['per_page'], offset=pg['offset'])
+    rows = services.list_forms(filters)
     return render_template('admin_forms.html', user=current_user(), rows=rows, filters=filters,
-                           pg=pg, years=services.academic_years(),
+                           years=services.academic_years(),
                            semesters=services.semesters(), branches=services.branches())
 
 
@@ -700,10 +682,10 @@ def result_detail(fid):
     if not form:
         abort(404)
     stats = services.question_stats(fid)
-    suggestions = services.suggestions_paged(fid, page=_page(), per_page=10)
+    comments = services.suggestions_all(fid)
     pub = services.publication_info(fid, form['session_id']) if form['session_id'] else None
     return render_template('admin_result_detail.html', user=current_user(), form=form, stats=stats,
-                           suggestions=suggestions, pub=pub,
+                           comments=comments, pub=pub,
                            responses=services.response_count(fid),
                            eligible=services.eligible_count_for_form(fid),
                            covered_sessions=services.form_sessions_rows(fid))
@@ -944,10 +926,8 @@ def report_not_submitted_pdf():
 @bp.route('/audit')
 @admin_only
 def audit_log():
-    pg = _paginate(db.query('SELECT COUNT(*) c FROM audit_log', one=True)['c'], _page(), 50)
-    rows = db.query('SELECT * FROM audit_log ORDER BY id DESC LIMIT ? OFFSET ?',
-                    (pg['per_page'], pg['offset']))
-    return render_template('admin_audit.html', user=current_user(), rows=rows, pg=pg)
+    rows = db.query('SELECT * FROM audit_log ORDER BY id DESC')
+    return render_template('admin_audit.html', user=current_user(), rows=rows)
 
 
 def _current_academic_year():
@@ -1018,7 +998,10 @@ def import_excel():
                 'This workbook is already being imported for the selected semester and '
                 'academic year. Please wait for the current import to finish.']
             return render_template('admin_import.html', **ctx), 409
-        stats = import_timetable(current_app, semester, year, progress=lambda *_: None,
+        def note(message):
+            if message.startswith('Warning:'):
+                report['warnings'].append(message)
+        stats = import_timetable(current_app, semester, year, progress=note,
                                  raw_data=(raw, branch_names, extras))
         complete_timetable_import(conn, import_id)
     except Exception as exc:
@@ -1221,6 +1204,10 @@ def _agg_branches_sql():
 @bp.route('/accounts/hod-dean')
 @role_required('admin')
 def hod_dean_accounts():
+    return _hod_dean_page()
+
+
+def _hod_dean_page(preview=None):
     from flask import session as _session
     agg = _agg_branches_sql()
     hods = db.query(
@@ -1300,7 +1287,7 @@ def hod_dean_accounts():
         'admin_hod_dean.html',
         hods=hods, deans=deans, allocations=allocations, alloc_groups=alloc_groups,
         dean_hods=dean_hods,
-        import_creds=import_creds)
+        import_creds=import_creds, preview=preview)
 
 
 @bp.route('/accounts/hod-dean/template.csv')
@@ -1331,14 +1318,19 @@ def hod_dean_import():
     import secrets as _secrets
     from flask import session as _session
 
-    f = request.files.get('csv_file')
-    if not f or not f.filename:
-        flash('Please choose a CSV file.', 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
-    if not f.filename.lower().endswith('.csv'):
-        flash('Only .csv files are accepted.', 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
-    raw = f.read()
+    mode = request.form.get('mode')
+    confirmed_text = request.form.get('csv_text')   # sent back by the preview
+    if confirmed_text:
+        raw = confirmed_text.encode('utf-8')
+    else:
+        f = request.files.get('csv_file')
+        if not f or not f.filename:
+            flash('Please choose a CSV file.', 'error')
+            return redirect(url_for('admin.hod_dean_accounts'))
+        if not f.filename.lower().endswith('.csv'):
+            flash('Only .csv files are accepted.', 'error')
+            return redirect(url_for('admin.hod_dean_accounts'))
+        raw = f.read()
     if len(raw) > 512 * 1024:
         flash('CSV file is too large (max 512 KB).', 'error')
         return redirect(url_for('admin.hod_dean_accounts'))
@@ -1433,6 +1425,18 @@ def hod_dean_import():
             'designation': (designation[:80] if designation else None),
             'dept_codes': dept_codes, 'is_active': is_active,
         })
+
+    if mode == 'preview':           # same checks as the import; nothing is saved
+        problems = {}
+        for e in errors:
+            label, _, message = e.partition(': ')
+            problems[int(label.split()[1])] = message
+        rows = [{'row': i, 'error': problems.get(i),
+                 **{k: cell(row, k) for k in required}}
+                for i, row in enumerate(rows_in, start=2)]
+        return _hod_dean_page(preview={
+            'rows': rows, 'ready': len(valid), 'rejected': len(errors),
+            'csv_text': text_data})
 
     if not valid:
         flash('Import rejected. ' + '; '.join(errors[:8]), 'error')

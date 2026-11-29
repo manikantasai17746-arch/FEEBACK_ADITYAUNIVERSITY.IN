@@ -10,7 +10,7 @@
     <a class="btn btn-accent" href="{{ url_for('admin.form_new') }}">+ Create feedback form</a>
   </div>
 </div>
-<p class="sub">{{ pg.total }} form(s). Status distinguishes <strong>draft</strong>,
+<p class="sub">{{ rows|length }} form(s). Status distinguishes <strong>draft</strong>,
   <strong>published/open</strong>, <strong>closed</strong> and <strong>archived</strong>.</p>
 
 <form method="get" class="filter-bar">
@@ -100,9 +100,6 @@
   <div class="btn-row" style="justify-content:flex-end;padding:1rem">
     <button class="btn btn-danger" type="submit" form="bulk-delete-forms">Delete selected</button>
   </div>
-  {{ m.pagination(pg, 'admin.forms', {'q': filters.q or '', 'status': filters.status or '',
-      'branch_id': filters.branch_id or '', 'semester_id': filters.semester_id or '',
-      'include_deleted': '1' if filters.include_deleted else ''}) }}
 </div>
 <script>
   const selectAllForms = document.getElementById('select-all-forms');

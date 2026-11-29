@@ -66,17 +66,8 @@
 
 <div class="card">
   <h2>Anonymous written suggestions</h2>
-  {% if suggestions.comments %}
-    {% for s in suggestions.comments %}<div class="suggestion">{{ s }}</div>{% endfor %}
-    {% if suggestions.pages > 1 %}
-    <nav class="pagination">
-      {% if suggestions.page > 1 %}<a class="btn btn-ghost btn-sm"
-        href="{{ url_for('admin.result_detail', fid=form.id, page=suggestions.page-1) }}">← Prev</a>{% endif %}
-      <span class="page-info">Page {{ suggestions.page }} of {{ suggestions.pages }}</span>
-      {% if suggestions.page < suggestions.pages %}<a class="btn btn-ghost btn-sm"
-        href="{{ url_for('admin.result_detail', fid=form.id, page=suggestions.page+1) }}">Next →</a>{% endif %}
-    </nav>
-    {% endif %}
+  {% if comments %}
+    {% for s in comments %}<div class="suggestion">{{ s }}</div>{% endfor %}
   {% else %}{{ m.empty('No written suggestions for this session.') }}{% endif %}
 </div>
 {% endblock %}
