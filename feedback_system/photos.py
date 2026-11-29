@@ -612,16 +612,10 @@ def admin_list():
     if status not in ('with', 'without'):
         status = ''
     base, clause, args = _admin_list_query(q, status)
-    total = db.query(f'SELECT COUNT(*) AS n FROM ({base}) x{clause}', args, one=True)['n']
-    per_page = 25
-    pages = max(1, -(-total // per_page))
-    page = min(max(1, request.args.get('page', 1, type=int)), pages)
-    rows = db.query(f'SELECT * FROM ({base}) x{clause} ORDER BY name LIMIT ? OFFSET ?',
-                    args + (per_page, (page - 1) * per_page))
+    rows = db.query(f'SELECT * FROM ({base}) x{clause} ORDER BY name', args)
     counts = db.query(f'SELECT COUNT(*) AS n, COALESCE(SUM(has_photo),0) AS w FROM ({base}) x',
                       (), one=True)
-    pg = {'page': page, 'pages': pages, 'per_page': per_page, 'total': total}
-    return render_template('admin_photos.html', rows=rows, q=q, status=status, pg=pg,
+    return render_template('admin_photos.html', rows=rows, q=q, status=status,
                            total_all=counts['n'], with_photo=int(counts['w']))
 
 

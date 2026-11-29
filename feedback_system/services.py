@@ -1561,6 +1561,14 @@ def form_has_submissions(form_id):
                     (form_id,), one=True)['c'] > 0
 
 
+def suggestions_all(form_id):
+    """Every anonymous written answer for a form (same content-based order)."""
+    rows = db.query("""SELECT text_value FROM anonymous_answers
+        WHERE form_id=? AND text_value IS NOT NULL AND TRIM(text_value)<>''
+        ORDER BY """ + _COMMENT_ORDER, (form_id,))
+    return [r['text_value'] for r in rows]
+
+
 def suggestions_paged(form_id, page=1, per_page=10, session_ids=None):
     """Anonymous written answers for a form, paginated."""
     page = max(1, int(page))
