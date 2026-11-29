@@ -683,74 +683,99 @@ def band_list_rows(bands):
 
 def build_band_list_pdf(bands, title, subtitle=None, generated_at='', footer='',
                         filter_lines=None, notice=None):
-    """Landscape PDF listing the teachers of each given score band.
+    """PDF listing the teachers of each given score band.
 
-    ``notice`` is an optional free-text message from the HOD, printed in a box
-    under the header (plain text only; it is escaped)."""
-    from xml.sax.saxutils import escape
+    Same look as the pending-submissions PDF: the university logo, a centred title and
+    black-bordered tables in a serif face.  ``filter_lines`` ("Label: value") and the
+    ``subtitle`` ("Prepared for NAME") become rows of the details table.  ``notice`` is an
+    optional free-text message from the HOD, printed in a bordered box under it (plain
+    text only; it is escaped)."""
+    import re
+    from html import escape
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image
 
-    styles = _styles()
-    styles['h2'] = ParagraphStyle(
-        'BH2', parent=styles['subtitle'], fontName='Helvetica-Bold',
-        fontSize=11.5, textColor=NAVY, spaceBefore=10, spaceAfter=4)
+    def style(name, bold=False, **kw):
+        kw.setdefault('fontSize', 10.5)
+        kw.setdefault('leading', kw['fontSize'] * 1.3)
+        return ParagraphStyle(name, fontName='Times-Bold' if bold else 'Times-Roman', **kw)
+
+    cell, bold = style('BCell', fontSize=9.5), style('BBold', bold=True, fontSize=9.5)
+    head = style('BHead', bold=True, fontSize=9.5, alignment=1)
+    cellc, boldc = style('BCellC', fontSize=9.5, alignment=1), style('BBoldC', bold=True, fontSize=9.5, alignment=1)
+    midb = style('BMidB', bold=True, alignment=1)
+    ttl = style('BTitle', bold=True, alignment=1, fontSize=13, leading=17)
+    band_h = style('BBand', bold=True, fontSize=11.5, leading=15)
+    plain = style('BPlain')
+    mail = style('BMail', fontSize=8, textColor=colors.HexColor('#444444'), leading=10)
+    note_st = style('BNote', fontSize=10, leading=13.5)
+
     buffer = BytesIO()
     doc = BaseDocTemplate(
-        buffer, pagesize=landscape(A4),
-        leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
+        buffer, pagesize=A4,
+        leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
         title=title, author='Faculty Feedback System')
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id='main',
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate(id='page', frames=[frame])])
+    width = doc.width
+    grid = [('GRID', (0, 0), (-1, -1), 0.6, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+            ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]
+
+    def p(text, st=cell):
+        return Paragraph(escape(str(text)), st)
 
     total = sum(len(b['rows']) for b in bands)
-    story = [Paragraph(escape(title), styles['title'])]
-    if subtitle:
-        story.append(Paragraph(escape(subtitle), styles['subtitle']))
-    if generated_at:
-        story.append(Paragraph(f'Generated: {escape(str(generated_at))}', styles['meta']))
+    pairs = []
+    m = re.match(r'^(Prepared for)\s+(.*)$', subtitle or '')
+    if m:
+        pairs.append((m.group(1), m.group(2)))
     for line in (filter_lines or []):
-        story.append(Paragraph(escape(str(line)), styles['meta']))
-    story.append(Paragraph(f'Total: <b>{total}</b> teacher card(s).', styles['meta']))
+        k, sep, v = str(line).partition(': ')
+        pairs.append((k, v) if sep else (str(line), ''))
+    if generated_at:
+        pairs.append(('Generated', str(generated_at)))
+    pairs.append(('Total teacher cards', str(total)))
+
+    logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
+    story = [Image(_PENDING_LOGO, width=62 * mm, height=62 * mm * logo_h / logo_w),
+             Spacer(1, 3 * mm), Paragraph(escape(title), ttl), Spacer(1, 2 * mm)]
+    details = Table([[p(k, bold), p(v, bold)] for k, v in pairs],
+                    colWidths=[width * 0.3, width * 0.7])
+    details.setStyle(TableStyle(grid))
+    story += [details, Spacer(1, 4 * mm)]
+
     notice = (notice or '').strip()
     if notice:
-        note_style = ParagraphStyle('BNote', parent=styles['meta'], fontSize=9.5, leading=13.5)
-        head_style = ParagraphStyle('BNoteH', parent=styles['meta'], fontName='Helvetica-Bold',
-                                    fontSize=9.5, textColor=NAVY, spaceAfter=3)
-        box = Table([[Paragraph('Notice to the teachers', head_style)],
-                     [Paragraph(escape(notice).replace('\n', '<br/>'), note_style)]],
-                    colWidths=[doc.width])
-        box.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, -1), NAVY_SOFT),
-            ('BOX', (0, 0), (-1, -1), 0.8, NAVY),
-            ('LEFTPADDING', (0, 0), (-1, -1), 8), ('RIGHTPADDING', (0, 0), (-1, -1), 8),
-            ('TOPPADDING', (0, 0), (-1, -1), 5), ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
-        ]))
-        story.append(Spacer(1, 6))
-        story.append(box)
+        box = Table([[p('Notice to the teachers', midb)],
+                     [Paragraph(escape(notice).replace('\n', '<br/>'), note_st)]],
+                    colWidths=[width])
+        box.setStyle(TableStyle(grid + [('ALIGN', (0, 1), (-1, 1), 'LEFT')]))
+        story += [box, Spacer(1, 4 * mm)]
 
-    widths = [8, 50, 20, 22, 56, 26, 22, 18, 45]            # mm
-    scale = doc.width / (sum(widths) * mm)
+    headers = ['#', 'Teacher', 'Emp code', 'Subject', 'Category', 'Responses', 'Score (%)']
+    widths = [8, 50, 18, 56, 22, 20, 18]                  # mm
+    scale = width / (sum(widths) * mm)
     col_w = [w * mm * scale for w in widths]
     for b in bands:
         story.append(CondPageBreak(40 * mm))
-        story.append(Paragraph(f"{escape(b['label'])} · {len(b['rows'])}", styles['h2']))
+        story += [Paragraph(f"{escape(b['label'])} \u2014 {len(b['rows'])} teacher(s)", band_h),
+                  Spacer(1, 1.5 * mm)]
         if not b['rows']:
-            story.append(Paragraph('No teachers in this score band.', styles['empty']))
+            story += [p('No teachers in this score band.', plain), Spacer(1, 3 * mm)]
             continue
-        data = [[_cell(h, styles['head']) for h in BAND_LIST_HEADERS]]
-        for _label, cells in band_list_rows([b]):
-            data.append([_cell(escape(f'{c:.2f}' if j == 7 else str(c)),
-                               styles['cellb'] if j == 7 else styles['cell'])
-                         for j, c in enumerate(cells)])
+        data = [[p(h, head) for h in headers]]
+        for _label, c in band_list_rows([b]):
+            idx, name, emp, code, subj, cat, resp, score, email = c
+            teacher = escape(str(name)) + (f'<br/><font size="8">{escape(str(email))}</font>' if email else '')
+            subject = ' \u2014 '.join(x for x in (code, subj) if x) or '\u2014'
+            data.append([p(idx, cellc), Paragraph(teacher, bold), p(emp or '\u2014'), p(subject),
+                         p(cat or '\u2014', cellc), p(resp, cellc), p(f'{score:.2f}', boldc)])
         t = Table(data, colWidths=col_w, repeatRows=1)
-        t.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), NAVY),
-            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, NAVY_SOFT]),
-            ('GRID', (0, 0), (-1, -1), 0.4, LINE),
-            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-            ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
-        ]))
-        story.append(t)
+        t.setStyle(TableStyle(grid + [('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e9e9e9'))]))
+        story += [t, Spacer(1, 4 * mm)]
     doc.build(story, canvasmaker=_numbered_canvas(footer or title))
     return buffer.getvalue()
 

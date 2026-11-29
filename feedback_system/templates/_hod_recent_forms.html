@@ -2,8 +2,7 @@
 <div class="card" style="margin-top:{{ top }}">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">{{ title }}</h2>{% if edit_sets_url %}<a class="btn btn-sm btn-edit-sets" href="{{ edit_sets_url }}">&#9998; Edit sets</a>{% endif %}</div>
   {% if forms %}
-  <form method="post" action="{{ url_for('hod.forms_publish_selected') }}" id="rfForm">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div id="rfForm">
     <div class="rf-bar">
       <div class="rf-chips" role="group" aria-label="Filter forms by status">
         {% set n_all = forms|length %}
@@ -13,27 +12,42 @@
         <button type="button" class="rf-chip" data-flt="closed" data-lbl="Closed" aria-pressed="false">Closed ({{ forms|selectattr('status','equalto','closed')|list|length }})</button>
       </div>
       <span class="rf-sp"></span>
-      {% set sems = forms|map(attribute='semester')|select|unique|sort|list %}
-      {% if sems %}
-      <select id="rfSem" class="rf-sem" aria-label="Filter forms by semester">
-        <option value="">All semesters</option>
-        {% for s in sems %}<option value="{{ s }}">Semester {{ s }}</option>{% endfor %}
-      </select>
-      {% endif %}
       <span class="rf-search"><input type="search" id="rfQ" placeholder="Search by emp ID or subject…" aria-label="Search forms by employee ID or subject" autocomplete="off"><button type="button" class="rf-x" id="rfQx" aria-label="Clear search" hidden>&times;</button></span>
-      <label class="rf-selall"><input type="checkbox" id="rfAll"> Select all drafts</label>
-      <button type="submit" class="btn btn-primary btn-sm" id="rfPubSel" disabled>Publish selected (0)</button>
+    </div>
+    {% set sems = forms|map(attribute='semester')|select|unique|sort|list %}
+    {% set cat_labels = {'main': 'Main Faculty Feedback', 'second': 'Second Faculty Feedback', 'lab': 'Lab Faculty Feedback'} %}
+    {% set cats_present = forms|map(attribute='category')|map('default', 'main', true)|unique|list %}
+    <div class="rf-filters">
+      {% if sems %}
+      <div class="rf-fld"><label for="rfSem">Semester</label>
+        <select id="rfSem" class="rf-select" aria-label="Filter forms by semester">
+          <option value="">All semesters</option>
+          {% for s in sems %}<option value="{{ s }}">Semester {{ s }}</option>{% endfor %}
+        </select></div>
+      {% endif %}
+      <div class="rf-fld"><label for="rfCat">Feedback form</label>
+        <select id="rfCat" class="rf-select" aria-label="Filter forms by feedback form">
+          <option value="">All feedback forms</option>
+          {% for k, lbl in cat_labels.items() if k in cats_present %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}
+        </select></div>
+      {% set names = forms|map(attribute='title')|map('trim')|select|unique|sort(case_sensitive=false)|list %}
+      {% if names %}
+      <div class="rf-fld"><label for="rfName">Form name</label>
+        <select id="rfName" class="rf-select" aria-label="Filter forms by form name">
+          <option value="">All form names</option>
+          {% for n in names %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+        </select></div>
+      {% endif %}
     </div>
     <div class="rf-wrap">
       <table class="rf-tbl">
-        <thead><tr><th style="width:34px"></th><th>Form</th><th>Type</th><th>Sections</th><th>Status</th><th class="rf-act">Action</th></tr></thead>
+        <thead><tr><th>Form</th><th>Type</th><th>Sections</th><th>Status</th><th class="rf-act">Action</th></tr></thead>
         <tbody>
         {% for f in forms %}
         {% set dr = f.status == 'draft' %}
         {% set late = f.status == 'open' and f.deadline_passed %}
-        <tr data-status="{{ f.status }}" data-sem="{{ f.semester or '' }}" data-deadline="{{ f.deadline_at or '' }}"
+        <tr data-status="{{ f.status }}" data-sem="{{ f.semester or '' }}" data-cat="{{ f.category or 'main' }}" data-name="{{ (f.title or '')|trim }}" data-fid="{{ f.id }}" data-deadline="{{ f.deadline_at or '' }}"
             data-q="{{ ([f.snapshot_subject_code or '', f.snapshot_subject_name or '', f.teachers|join(' ')]|join(' '))|lower }}">
-          <td><input type="checkbox" name="form_ids" value="{{ f.id }}" {% if not dr %}disabled title="Only draft forms can be selected"{% endif %} aria-label="Select {{ f.title }}"></td>
           <td><span class="rf-t">{{ f.title }}</span>
             <span class="rf-s rf-sub">{{ f.snapshot_subject_code or '—' }}{% if f.snapshot_subject_name %} {{ f.snapshot_subject_name }}{% endif %} · {{ f.teachers|join(', ') if f.teachers else '—' }}</span></td>
           <td>{{ (f.category or 'main')|capitalize }}</td>
@@ -48,9 +62,11 @@
               <button type="button" class="btn btn-ghost btn-sm" disabled title="The deadline has passed. This form closes automatically.">Close feedback</button>
               <span class="rf-note rf-late">Deadline passed — closes automatically</span>
             {% elif f.status == 'open' %}
-              <button type="button" class="btn btn-ghost btn-sm" data-act="closed" data-fid="{{ f.id }}" data-title="{{ f.title }}">Close feedback</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-act="closed" data-fid="{{ f.id }}" data-title="{{ f.title }}"
+                      data-phase="{{ f.phase or '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}">Close feedback</button>
             {% else %}
-              <button type="button" class="btn btn-ghost btn-sm" data-act="open" data-fid="{{ f.id }}" data-title="{{ f.title }}">Reopen</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-act="open" data-reopen="1" data-fid="{{ f.id }}" data-title="{{ f.title }}"
+                      data-phase="{{ f.phase if f.status == 'closed' and f.phase else '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}">Reopen</button>
             {% endif %}
             {% if f.status != 'archived' %}
               <div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-sm rf-dl" data-dl="{{ url_for('hod.form_deadline', fid=f.id) }}"
@@ -65,10 +81,11 @@
       </table>
       <p class="rf-empty" id="rfEmpty" hidden></p>
     </div>
-  </form>
-  <form method="post" id="rfStatusForm" hidden>
+  </div>
+  <form method="post" id="rfStatusForm" hidden data-phase-url="{{ url_for('hod.form_close_phase') }}" data-reopen-url="{{ url_for('hod.form_reopen_phase') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="status" id="rfStatusVal">
+    <input type="hidden" name="phase" id="rfStatusPhase" value="">
     <input type="hidden" name="next" value="{{ next_url }}">
   </form>
   {% else %}
@@ -80,6 +97,13 @@
     <div class="rv-body">
       <h3 id="rfMt" style="margin-top:0">Confirm</h3>
       <p id="rfMs"></p>
+      <div class="field" id="rfScope" role="radiogroup" aria-label="Apply to" hidden>
+        <label class="opt" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+          <input type="radio" name="rfscope" value="current" checked> <span>This form only (current)</span></label>
+        <label class="opt" style="display:flex;gap:8px;align-items:center">
+          <input type="radio" name="rfscope" value="phase"> <span>All <strong id="rfScopePh"></strong> forms in my department</span></label>
+      </div>
+      <p class="hint" id="rfScopeH" hidden></p>
     </div>
     <div class="rv-foot">
       <button type="button" class="btn btn-ghost" id="rfNo">Cancel</button>

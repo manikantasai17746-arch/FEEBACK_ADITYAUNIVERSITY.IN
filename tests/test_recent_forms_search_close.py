@@ -65,7 +65,7 @@ def _status(app, fid):
 
 
 def _row_html(page, fid):
-    m = re.search(r'<tr data-status="[^"]*"[^>]*>(?:(?!</tr>).)*?name="form_ids" value="%d".*?</tr>'
+    m = re.search(r'<tr data-status="[^"]*"[^>]*data-fid="%d"[^>]*>.*?</tr>'
                   % fid, page, re.S)
     assert m, 'row for form %d not found' % fid
     return m.group(0)

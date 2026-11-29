@@ -157,3 +157,27 @@ def test_notice_box_is_added_to_pdf_unit():
     plain = reports.build_band_list_pdf(BANDS, 'T')
     noted = reports.build_band_list_pdf(BANDS, 'T', notice='Please meet HOD <script>')
     assert noted[:4] == b'%PDF' and len(noted) != len(plain)
+
+
+def _pdf_text(data):
+    pytest.importorskip('pypdf')
+    from pypdf import PdfReader
+    return '\n'.join(pg.extract_text() for pg in PdfReader(BytesIO(data)).pages)
+
+
+def test_band_pdf_uses_the_pending_pdf_layout():
+    pytest.importorskip('pypdf')
+    pdf = reports.build_band_list_pdf(
+        BANDS, 'Teachers by Score Band \u2014 All score bands', subtitle='Prepared for HOD One',
+        generated_at='now', filter_lines=['HOD scope: MCA', 'Score band: All score bands'],
+        notice='Meet me <b>Monday</b>')
+    from pypdf import PdfReader
+    page = PdfReader(BytesIO(pdf)).pages[0]
+    assert float(page.mediabox.width) < float(page.mediabox.height)         # portrait, like the pending PDF
+    assert len(page.images) == 1                                           # the university logo
+    text = _pdf_text(pdf)
+    for needle in ('Teachers by Score Band', 'Prepared for', 'HOD One', 'HOD scope', 'MCA',
+                   'Total teacher cards', 'Notice to the teachers', 'Meet me <b>Monday</b>',
+                   '75% or less', '2 teacher(s)', 'A One', 'a@x.edu', 'CS1', 'Data Structures',
+                   '62.50', 'B Two', '52.08', 'Above 75', 'No teachers in this score band.'):
+        assert needle in text, needle

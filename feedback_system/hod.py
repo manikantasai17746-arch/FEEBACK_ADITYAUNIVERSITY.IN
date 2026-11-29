@@ -779,6 +779,102 @@ def form_status(fid):
     return redirect(request.form.get('next') or url_for('hod.forms'))
 
 
+@bp.route('/forms/close-phase', methods=['POST'])
+@role_required('hod')
+def form_close_phase():
+    """Close every published form of a phase (Phase 1 or Phase 2) in the HOD's
+    department(s) in one go.  Each form follows the same rule as closing it by hand:
+    a form whose deadline has passed closes by itself, so it is skipped here; drafts
+    and already-closed forms are left unchanged."""
+    user = current_user()
+    back = request.form.get('next') or url_for('hod.forms')
+    phase = (request.form.get('phase') or '').strip().lower()
+    if phase not in services.PHASE_LABELS:
+        abort(400)
+    label = services.PHASE_LABELS[phase]
+    branch_ids = scoped_branch_ids_or_none(user) or []
+    rows = []
+    if branch_ids:
+        ph = ','.join('?' * len(branch_ids))
+        rows = db.query(
+            f"""SELECT id, deadline_at FROM feedback_forms
+                WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=? AND status='open'""",
+            tuple(branch_ids) + (phase,))
+    if not rows:
+        flash(f'No published {label} forms to close.', 'error')
+        return redirect(back)
+    closed, late, failed = 0, 0, 0
+    for r in rows:
+        if services.deadline_passed(r):
+            late += 1                         # closes automatically; no manual close
+            continue
+        try:
+            category_forms.change_status(user, r['id'], 'closed')
+        except ScopeError:
+            failed += 1
+            continue
+        audit('hod.form.status', 'feedback_forms', r['id'], f'Status -> closed ({label}, all)')
+        closed += 1
+    if closed:
+        flash(f'Closed {closed} {label} form(s).', 'success')
+    if late:
+        flash(f'{late} {label} form(s) are past their deadline and close automatically.', 'warning')
+    if failed:
+        flash(f'{failed} {label} form(s) could not be closed. Close those one by one.', 'error')
+    if not closed and not late and not failed:
+        flash(f'No published {label} forms to close.', 'error')
+    return redirect(back)
+
+
+@bp.route('/forms/reopen-phase', methods=['POST'])
+@role_required('hod')
+def form_reopen_phase():
+    """Reopen every closed form of a phase (Phase 1 or Phase 2) in the HOD's
+    department(s) in one go.  Each form must pass the same checks as reopening it by
+    hand; one whose deadline has passed needs a new deadline first, so it is left as
+    it is.  Drafts, published and archived forms are not touched."""
+    user = current_user()
+    back = request.form.get('next') or url_for('hod.forms')
+    phase = (request.form.get('phase') or '').strip().lower()
+    if phase not in services.PHASE_LABELS:
+        abort(400)
+    label = services.PHASE_LABELS[phase]
+    branch_ids = scoped_branch_ids_or_none(user) or []
+    rows = []
+    if branch_ids:
+        ph = ','.join('?' * len(branch_ids))
+        rows = db.query(
+            f"""SELECT id, deadline_at FROM feedback_forms
+                WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=? AND status='closed'""",
+            tuple(branch_ids) + (phase,))
+    if not rows:
+        flash(f'No closed {label} forms to reopen.', 'error')
+        return redirect(back)
+    reopened, late, failed = 0, 0, 0
+    for r in rows:
+        if services.deadline_passed(r):
+            late += 1                         # needs "Change deadline" first
+            continue
+        if services.validate_form_for_publish(r['id']):
+            failed += 1
+            continue
+        try:
+            category_forms.change_status(user, r['id'], 'open')
+        except ScopeError:
+            failed += 1
+            continue
+        audit('hod.form.status', 'feedback_forms', r['id'], f'Status -> open ({label}, all)')
+        reopened += 1
+    if reopened:
+        flash(f'Reopened {reopened} {label} form(s).', 'success')
+    if late:
+        flash(f'{late} closed {label} form(s) are past their deadline. '
+              'Use Change deadline on those to open them again.', 'warning')
+    if failed:
+        flash(f'{failed} closed {label} form(s) could not be reopened. Reopen those one by one.', 'error')
+    return redirect(back)
+
+
 @bp.route('/forms/publish-selected', methods=['POST'])
 @role_required('hod')
 def forms_publish_selected():

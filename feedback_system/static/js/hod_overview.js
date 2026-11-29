@@ -50,45 +50,37 @@
   /* ---- recent forms ---- */
   var rf = document.getElementById('rfForm');
   if (rf) {
-    var rows = $$('tbody tr', rf), chips = $$('.rf-chip', rf), all = $('#rfAll'), pub = $('#rfPubSel');
+    var rows = $$('tbody tr', rf), chips = $$('.rf-chip', rf);
     var qBox = $('#rfQ'), qClr = $('#rfQx'), emptyMsg = $('#rfEmpty'), flt = 'all', term = '';
-    var semSel = $('#rfSem'), sem = '';
+    var semSel = $('#rfSem'), sem = '', catSel = $('#rfCat'), cat = '', nameSel = $('#rfName'), fname = '';
     rows.forEach(function (r) { var s = r.querySelector('.rf-sub'); if (s) s.setAttribute('data-orig', s.textContent); });
     function esc(t) { return t.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function mark(el) {                       /* highlight the search term in the subject / faculty line */
       var t = el.getAttribute('data-orig'), i = term ? t.toLowerCase().indexOf(term) : -1;
       el.innerHTML = i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + term.length)) + '</mark>' + esc(t.slice(i + term.length));
     }
-    function drafts() { return $$('input[name=form_ids]:not(:disabled)', rf).filter(function (c) { return !c.closest('tr').hidden; }); }
-    function upd() {
-      var d = drafts(), n = $$('input[name=form_ids]:checked:not(:disabled)', rf).length;
-      pub.disabled = !n; pub.textContent = 'Publish selected (' + n + ')';
-      if (all) { all.checked = d.length > 0 && n === d.length; all.indeterminate = n > 0 && n < d.length; }
-      rows.forEach(function (r) { var c = r.querySelector('input[name=form_ids]'); r.classList.toggle('rf-sel', !!(c && c.checked && !c.disabled)); });
-    }
     function matches(r) {
       return (!sem || r.getAttribute('data-sem') === sem) &&
+             (!cat || r.getAttribute('data-cat') === cat) &&
+             (!fname || r.getAttribute('data-name') === fname) &&
              (!term || (r.getAttribute('data-q') || '').indexOf(term) > -1);
     }
-    function apply() {                        /* status chip + semester + search together; counts follow semester and search */
+    function apply() {                        /* status chip + semester + feedback form + form name + search together; counts follow the filters */
       var counts = { all: 0, draft: 0, open: 0, closed: 0 }, shown = 0;
       rows.forEach(function (r) {
         var st = r.getAttribute('data-status'), m = matches(r);
         if (m) { counts.all++; if (counts[st] !== undefined) counts[st]++; }
         var vis = m && (flt === 'all' || st === flt);
         r.hidden = !vis; if (vis) shown++;
-        var c = r.querySelector('input[name=form_ids]');
-        if (c && !vis) c.checked = false;     /* never publish a draft the person cannot see */
         var sub = r.querySelector('.rf-sub'); if (sub) mark(sub);
       });
       chips.forEach(function (c) { var k = c.getAttribute('data-flt'); c.textContent = c.getAttribute('data-lbl') + ' (' + counts[k] + ')'; });
       if (emptyMsg) {
         emptyMsg.hidden = shown > 0;
         emptyMsg.textContent = term ? 'No forms match \u201c' + qBox.value.trim() + '\u201d. Try an employee ID or a subject code or name.'
-          : sem ? 'No forms for this semester in this status.' : 'No forms in this status.';
+          : (sem || cat || fname) ? 'No forms match these filters in this status.' : 'No forms in this status.';
       }
       if (qClr) qClr.hidden = !term;
-      upd();
     }
     chips.forEach(function (c) {
       c.addEventListener('click', function () {
@@ -98,6 +90,23 @@
       });
     });
     if (semSel) semSel.addEventListener('change', function () { sem = semSel.value; apply(); });
+    /* Form name list offers only names that exist for the chosen Feedback form (never an empty result). */
+    function syncNames() {
+      if (!nameSel) return;
+      var seen = {}, names = [];
+      rows.forEach(function (r) {
+        var n = r.getAttribute('data-name');
+        if (n && !seen[n] && (!cat || r.getAttribute('data-cat') === cat)) { seen[n] = 1; names.push(n); }
+      });
+      names.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0; });
+      if (fname && !seen[fname]) fname = '';
+      nameSel.innerHTML = '';
+      var o = document.createElement('option'); o.value = ''; o.textContent = 'All form names'; nameSel.appendChild(o);
+      names.forEach(function (n) { var x = document.createElement('option'); x.value = n; x.textContent = n; nameSel.appendChild(x); });
+      nameSel.value = fname;
+    }
+    if (catSel) catSel.addEventListener('change', function () { cat = catSel.value; syncNames(); apply(); });
+    if (nameSel) nameSel.addEventListener('change', function () { fname = nameSel.value; apply(); });
     if (qBox) {
       qBox.addEventListener('input', function () { term = qBox.value.trim().toLowerCase(); apply(); });
       qBox.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
@@ -118,41 +127,49 @@
       });
     }
     lateSweep(); setInterval(lateSweep, 30000);
-    if (all) all.addEventListener('change', function () { drafts().forEach(function (c) { c.checked = all.checked; }); upd(); });
-    rf.addEventListener('change', function (e) { if (e.target.name === 'form_ids') upd(); });
 
     var ov = $('#rfOv'), pend = null;
-    function ask(title, msg, go) {
-      $('#rfMt').textContent = title; $('#rfMs').textContent = msg; pend = go; ov.classList.add('on'); $('#rfYes').focus();
+    /* Like the deadline dialog: the page container sits below the sticky header, so a dialog left
+       inside it is partly hidden behind the header. Attach it to <body> instead. */
+    if (ov) document.body.appendChild(ov);
+    var scopeBox = $('#rfScope'), scopeHint = $('#rfScopeH'), scopeMsg = null;
+    function scopeVal() { var r = ov.querySelector('input[name=rfscope]:checked'); return r ? r.value : 'current'; }
+    function scopeSync() {                    /* message follows the chosen option */
+      if (!scopeMsg) return;
+      var all = scopeVal() === 'phase';
+      $('#rfMs').textContent = all ? scopeMsg.all : scopeMsg.one;
+      scopeHint.hidden = !all;
+      scopeHint.textContent = scopeMsg.hint;
     }
+    function ask(title, msg, go, scope) {
+      $('#rfMt').textContent = title; $('#rfMs').textContent = msg; pend = go; scopeMsg = null;
+      if (scopeBox) {
+        scopeBox.hidden = !scope; scopeHint.hidden = true;
+        var first = ov.querySelector('input[name=rfscope][value=current]'); if (first) first.checked = true;
+        if (scope) { $('#rfScopePh').textContent = scope.label; scopeMsg = { one: msg, hint: scope.hint, all: title + ' \u2014 all ' + scope.label + ' forms in my department?' }; }
+      }
+      ov.classList.add('on'); $('#rfYes').focus();
+    }
+    $$('input[name=rfscope]', ov).forEach(function (r) { r.addEventListener('change', scopeSync); });
     function close() { ov.classList.remove('on'); pend = null; }
     $('#rfNo').addEventListener('click', close);
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
     $('#rfYes').addEventListener('click', function () { var g = pend; close(); if (g) g(); });
 
-    rf.addEventListener('submit', function (e) {
-      if (rf.getAttribute('data-ok')) return;
-      e.preventDefault();
-      var n = drafts().filter(function (c) { return c.checked; }).length;
-      if (!n) return;
-      ask('Publish to students', 'Publish ' + n + ' form' + (n > 1 ? 's' : '') + ' to students?', function () {
-        var body = new FormData(rf), data = { form_ids: body.getAll('form_ids') };
-        fetch(rf.action, {
-          method: 'POST', credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': (document.querySelector('meta[name=csrf-token]') || {}).content || '' },
-          body: JSON.stringify(data)
-        }).then(function () { location.reload(); }).catch(function () { location.reload(); });
-      });
-    });
     $$('[data-act]', rf).forEach(function (b) {
       b.addEventListener('click', function () {
         var st = b.getAttribute('data-act'), fid = b.getAttribute('data-fid');
-        var label = b.textContent.trim();
-        ask(label, label + ' — ' + b.getAttribute('data-title') + '?', function () {
-          var f = $('#rfStatusForm');
-          f.action = '/hod/forms/' + fid + '/status'; $('#rfStatusVal').value = st; f.submit();
-        });
+        var label = b.textContent.trim(), ph = b.getAttribute('data-phase') || '';
+        var reopen = b.hasAttribute('data-reopen');
+        var scope = ((st === 'closed' || reopen) && ph) ? { label: b.getAttribute('data-phase-label') || ph,
+          hint: reopen ? 'Only closed forms that are still before their deadline are reopened. Forms past their deadline need a new deadline first (Change deadline).'
+                       : 'Only published forms before their deadline are closed. Drafts and closed forms are not changed.' } : null;
+        ask(label, label + ' \u2014 ' + b.getAttribute('data-title') + '?', function () {
+          var f = $('#rfStatusForm'), all = scope && scopeVal() === 'phase';
+          f.action = all ? f.getAttribute(reopen ? 'data-reopen-url' : 'data-phase-url') : '/hod/forms/' + fid + '/status';
+          $('#rfStatusVal').value = st; $('#rfStatusPhase').value = all ? ph : ''; f.submit();
+        }, scope);
       });
     });
     /* Change deadline: a small dialog. "This form only" posts to the form's own deadline route;
@@ -190,7 +207,6 @@
       dlOv.addEventListener('click', function (e) { if (e.target === dlOv) dlClose(); });
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape') dlClose(); });
     }
-    upd();
   }
 
   /* ---- score bands ---- */
