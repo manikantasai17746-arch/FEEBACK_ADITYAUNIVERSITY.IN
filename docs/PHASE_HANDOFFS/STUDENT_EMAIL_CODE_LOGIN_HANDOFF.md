@@ -100,3 +100,14 @@ Passkeys (option C) were not built.
 - If students have no backup code, their verified college e-mail code or Microsoft sign-in can remove the lost authenticator without creating or changing a password. Staff retain the existing new-password step.
 - Successful student recovery sends the student back to passwordless student sign-in and requires authenticator re-enrollment. No schema change.
 - Added self-contained regression coverage for all three student recovery paths and for the staff password field. Test results are recorded after verification.
+
+## Missing student record during sign-in (2026-11-29)
+
+After Microsoft verifies the college email, `/student/sso/callback` uses the existing active-student lookup. If the roll number has no active match, the login page tells the student to ask their department to check the roll number. The email-code page also explains how to get help if a code never arrives. Its public response stays the same for every well-formed college address.
+
+Deploy the application changes to publish the wording. No schema or configuration change is required for the message. AADSTS50011 occurs at Microsoft before the callback. Start a new sign-in from the site whose callback URL is registered in Entra.
+
+Verification used the bundled Python with `PYTHONPATH` pointing to the existing temporary test packages. The first sandboxed run could not read pytest. With access to those packages:
+
+- `python -X utf8 -m pytest -q tests/test_student_microsoft_login.py tests/test_student_email_code_login.py tests/test_student_mail_hint.py` passed all 67 tests. Microsoft responses and mail delivery were simulated.
+- `python -X utf8 -m pytest -q tests --maxfail=5 --tb=line -o addopts=` stopped with 5 failures and 1 skip in 8.59 seconds. Four account-setup tests could not find a student fixture. The teacher password-change test could not find the expected CSRF token. Remaining tests did not run.

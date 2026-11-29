@@ -1342,13 +1342,10 @@ def student_sso_callback():
     if not domain or not is_college_email(email):
         return fail(f'Please sign in with your college Microsoft account '
                     f'(@{domain or "adityauniversity.in"}).')
-    roll = email.rpartition('@')[0].strip().upper()
-    student = db.query(
-        "SELECT * FROM users WHERE role='student' AND is_active=1 AND UPPER(username)=?",
-        (roll,), one=True) if roll else None
+    student = _student_for_email(email)
     if not student:
-        return fail('We could not find a student account for this Microsoft account. '
-                    'Please contact your administrator.')
+        return fail('No active student record was found for your college email. '
+                    'Ask your department to check your roll number in the feedback system.')
     taken = db.query('SELECT id FROM users WHERE LOWER(email)=? AND id<>? LIMIT 1',
                      (email, student['id']), one=True)
     if taken:

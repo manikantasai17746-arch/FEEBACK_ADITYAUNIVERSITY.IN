@@ -483,7 +483,7 @@
       </form>
       <p class="lp-login-forgot"><a href="{{ url_for('auth.student_login') }}">Use a different mail ID</a></p>
       {% elif login_role == 'student' and student_step == 'code' %}
-      <p class="lp-login-sub">Enter the 6-digit code we e-mailed to <strong>{{ student_email }}</strong>.</p>
+      <p class="lp-login-sub">Check <strong>{{ student_email }}</strong> for your 6-digit code. If it doesn’t arrive, check your spam folder and ask your department to confirm your roll number is registered.</p>
       <form method="post" action="{{ url_for('auth.student_login_code_verify') }}" class="lp-login-form" id="lpCodeForm" autocomplete="off">
         {{ login_fields('student') }}
         <div class="field">
