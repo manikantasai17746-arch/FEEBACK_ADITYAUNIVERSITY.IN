@@ -16,34 +16,43 @@
   <form method="get" action="{{ url_for('hod.pending') }}" class="btn-row" style="align-items:flex-end;gap:.75rem;flex-wrap:wrap">
     {% if semester_options %}
     <div class="field" style="min-width:160px;margin:0"><label for="pd_semester">Semester</label>
-      <select id="pd_semester" name="semester" onchange="this.form.elements['form_id'].selectedIndex=-1;this.form.submit()">
+      <select id="pd_semester" name="semester" onchange="this.form.submit()">
         <option value="" {{ 'selected' if semester is none }}>All semesters</option>
         {% for s in semester_options %}
         <option value="{{ s }}" {{ 'selected' if semester == s }}>Semester {{ s }}</option>
         {% endfor %}
       </select></div>
     {% endif %}
-    <div class="field" style="min-width:320px;margin:0"><label for="form_id">Feedback form</label>
-      <select id="form_id" name="form_id" onchange="this.form.submit()">
-        {% for key, label, items in groups %}
-        <optgroup label="{{ label }}">
-          {% for f in items %}
-          <option value="{{ f.id }}" {{ 'selected' if form and form.id == f.id }}>
-            {{ f.title }}{% if f.subject_code %} · {{ f.subject_code }}{% endif %}{% if f.faculty %} · {{ f.faculty }}{% endif %} — {{ f.status|capitalize }}{% if f.deadline_at %} (closes {{ f.deadline_at|deadline }}){% endif %}
-          </option>
-          {% endfor %}
-        </optgroup>
+    <div class="field" style="min-width:240px;margin:0"><label for="pd_category">Feedback form</label>
+      <select id="pd_category" name="category" onchange="this.form.submit()">
+        <option value="" {{ 'selected' if not category }}>All feedback forms</option>
+        {% for key, label in category_options %}
+        <option value="{{ key }}" {{ 'selected' if category == key }}>{{ label }}</option>
         {% endfor %}
       </select></div>
+    {% if name_options %}
+    <div class="field" style="min-width:180px;margin:0"><label for="pd_form_name">Form name</label>
+      <select id="pd_form_name" name="form_name" onchange="this.form.submit()">
+        <option value="" {{ 'selected' if not form_name }}>All form names</option>
+        {% for n in name_options %}
+        <option value="{{ n }}" {{ 'selected' if form_name == n }}>{{ n }}</option>
+        {% endfor %}
+      </select></div>
+    {% endif %}
     <noscript><button class="btn" type="submit">Show</button></noscript>
   </form>
   <p class="sub" style="margin-top:.75rem">Teachers can see their own pending students at
     <strong>{{ public_url }}</strong> with their Emp ID and access code. Share each code only with that teacher.</p>
-  {% if form %}
+  <div class="btn-row" style="margin-top:.5rem">
+    <a class="btn btn-ghost btn-sm" target="_blank" href="{{ url_for('hod.pending_access_codes_pdf') }}">Access codes PDF (cut-out slips, several per page)</a>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('hod.pending_access_codes_zip') }}">Access codes ZIP (one file per teacher)</a>
+  </div>
+  <p class="sub">Each slip lists only that teacher's code. Print the PDF and cut it apart, or use the ZIP; do not send the whole PDF to every teacher.</p>
+  {% if forms %}
   <p class="sub" style="margin-top:.75rem">
-    <span class="badge">{{ form_category }}</span>
-    <strong>{{ totals.pending }}</strong> pending across <strong>{{ totals.teachers }}</strong> teacher(s).
-    {% if form.deadline_at %}Deadline: {{ form.deadline_at|deadline }}.{% endif %}
+    {% if category_label %}<span class="badge">{{ category_label }}</span>{% endif %}
+    {% if form_name %}<span class="badge">{{ form_name }}</span>{% endif %}
+    <strong>{{ totals.pending }}</strong> pending submission(s) across <strong>{{ totals.teachers }}</strong> teacher(s).
   </p>
   {% endif %}
 </div>
@@ -58,7 +67,7 @@
   </div>
   <div class="table-wrap">
     <table class="data" id="pdTable">
-      <thead><tr><th>Teacher</th><th>Subject(s)</th><th>Eligible</th><th>Submitted</th>
+      <thead><tr><th>Teacher</th><th>Subject(s)</th><th>Feedback form</th><th>Eligible</th><th>Submitted</th>
         <th>Pending</th><th>Pending roll numbers</th><th>Access code</th><th>Actions</th></tr></thead>
       <tbody>
       {% for t in teachers %}
@@ -66,6 +75,8 @@
           <td class="wrap"><strong>{{ t.teacher_name }}</strong>
             <div class="sub">{{ t.emp_code or '' }}</div></td>
           <td class="wrap">{{ t.subjects|join(', ') or '—' }}</td>
+          <td class="wrap"><span class="badge">{{ t.form_label }}</span>
+            <div class="sub">{{ t.form_title }}{% if t.form_deadline %} · closes {{ t.form_deadline|deadline }}{% endif %}</div></td>
           <td>{{ t.eligible }}</td>
           <td>{{ t.submitted }}</td>
           <td><strong>{{ t.pending }}</strong></td>
@@ -84,7 +95,7 @@
             <div class="btn-row">
               {% if t.pending %}
               <a class="btn btn-ghost btn-sm" target="_blank"
-                 href="{{ url_for('hod.pending_pdf', fid=form.id, tid=t.teacher_user_id) }}">PDF</a>
+                 href="{{ url_for('hod.pending_pdf', fid=t.form_id, tid=t.teacher_user_id) }}">PDF</a>
               {% endif %}
             </div>
           </td>
@@ -108,8 +119,8 @@
     </form>
   </dialog>
 </div>
-{% elif form %}
-<div class="card"><p class="sub">No teachers are linked to this form.</p></div>
+{% else %}
+<div class="card"><p class="sub">No teachers are linked to the selected feedback forms.</p></div>
 {% endif %}
 {% endblock %}
 {% block scripts %}

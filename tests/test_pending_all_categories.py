@@ -46,10 +46,11 @@ def _three_forms(app, client):
 def test_all_three_categories_listed_and_selectable(app, client):
     c, sfa, fid = _three_forms(app, client)
     page = c.get('/hod/pending').get_data(as_text=True)
-    for label in ('Main Faculty Feedback', 'Second Faculty Feedback', 'Lab Faculty Feedback'):
-        assert '<optgroup label="%s">' % label in page
-    for f in fid.values():
-        assert 'value="%d"' % f in page
+    # the filter lists the feedback form NAMES (not one entry per individual form)
+    assert 'name="category"' in page and 'All feedback forms' in page
+    for key, label in (('main', 'Main Faculty Feedback'), ('second', 'Second Faculty Feedback'),
+                       ('lab', 'Lab Faculty Feedback')):
+        assert '<option value="%s"' % key in page and '>%s</option>' % label in page
     with app.app_context():
         main_t = db.query('SELECT emp_code FROM users WHERE id=?', (sfa['main_teacher_user_id'],),
                           one=True)['emp_code']
@@ -168,10 +169,10 @@ def test_expired_and_closed_forms_are_hidden_and_not_e_mailed(app, client, monke
                    (fid['lab'],))
         db.execute("UPDATE feedback_forms SET status='closed' WHERE id=?", (fid['second'],))
     html = c.get('/hod/pending').get_data(as_text=True)
-    assert 'value="%d"' % fid['main'] in html
-    assert 'value="%d"' % fid['lab'] not in html and 'value="%d"' % fid['second'] not in html
-    # a direct link to a hidden form falls back to an open one instead of showing it
-    assert 'value="%d" selected' % fid['lab'] not in c.get(
+    assert '<option value="main"' in html
+    assert '<option value="lab"' not in html and '<option value="second"' not in html
+    # a direct link to a hidden form falls back to the open ones instead of showing it
+    assert '<option value="lab" selected' not in c.get(
         '/hod/pending?form_id=%d' % fid['lab']).get_data(as_text=True)
     sent = _capture_mail(monkeypatch)
     c.post('/hod/pending/%d/email' % fid['main'],

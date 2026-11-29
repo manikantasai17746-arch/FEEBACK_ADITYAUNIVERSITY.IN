@@ -1,5 +1,16 @@
 {% extends 'base.html' %}
 {% block title %}Pending Students{% endblock %}
+{# Public faculty page: logo only, no portal menu (Reports, Form Management, Logout ...). #}
+{% block topbar %}
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="{{ url_for('teacher_report.pending') }}">
+      <img class="brand-logo" src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
+      <span class="brand-text">Faculty Feedback<small>Feedback Portal</small></span>
+    </a>
+  </div>
+</header>
+{% endblock %}
 {% block body %}
 {% if teacher is defined %}
 <div class="container page">

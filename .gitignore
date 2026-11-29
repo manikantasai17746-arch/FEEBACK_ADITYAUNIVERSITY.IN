@@ -21,3 +21,5 @@ venv/
 # *.xlsx
 .vercel
 .env*
+
+*.db

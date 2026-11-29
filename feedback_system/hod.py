@@ -1364,25 +1364,6 @@ def _pending_pdf(sections, hod_name):
         generated_at=stamp, hod_name=hod_name)
 
 
-def _pending_form_groups(forms):
-    """Group the pending-page dropdown by feedback category (Main / Second / Lab)."""
-    tm = services.form_teachers_map([f['id'] for f in forms])
-    by_cat = {}
-    for f in forms:
-        f = dict(f)
-        cat = (f.get('category') or 'main')
-        cat = cat if cat in dict(_PENDING_GROUPS) else 'other'
-        names = [t.split(' (')[0] for t in tm.get(f['id'], [])]
-        # forms made by the HOD wizard already carry the faculty name in the title
-        f['faculty'] = ', '.join(tm.get(f['id'], [])) \
-            if tm.get(f['id']) and not all(n and n in (f['title'] or '') for n in names) else ''
-        by_cat.setdefault(cat, []).append(f)
-    groups = [(k, label, by_cat[k]) for k, label in _PENDING_GROUPS if by_cat.get(k)]
-    if by_cat.get('other'):
-        groups.append(('other', 'Other forms', by_cat['other']))
-    return groups
-
-
 @bp.route('/pending')
 @role_required('hod')
 def pending():
@@ -1413,32 +1394,145 @@ def pending():
         semester = None                     # unknown / no longer present: show all
     if semester is not None:
         forms = [f for f in forms if f['semester'] == semester]
-    fid = request.args.get('form_id', type=int)
+    # "Feedback form" filter: one entry per feedback form NAME (Main / Second / Lab
+    # Faculty Feedback) that has an open form, not one entry per individual form.
+    labels = dict(_PENDING_GROUPS)
+    order = {k: i for i, (k, _l) in enumerate(_PENDING_GROUPS)}
+    present = {(f['category'] or 'main') for f in forms}
+    category_options = [(k, label) for k, label in _PENDING_GROUPS if k in present]
+    category = request.args.get('category')
+    if category not in {k for k, _l in category_options}:
+        category = None                     # unknown / no open form of it: show all
+    # "Form name" filter: the names the forms were created with (Phase 1, Phase 2, a
+    # custom name), limited to the chosen feedback form so the list never offers a
+    # name that would show nothing.
+    name_options = sorted({(f['title'] or '').strip() for f in forms
+                           if (f['title'] or '').strip()
+                           and (category is None or (f['category'] or 'main') == category)},
+                          key=str.lower)
+    form_name = (request.args.get('form_name') or '').strip()
+    if form_name not in name_options:
+        form_name = ''
+    fid = request.args.get('form_id', type=int)     # older links: that one form only
     if fid:
-        _hod_form_or_403(fid)               # still 403/404 for another department's form
-        if fid not in {f['id'] for f in forms}:
-            fid = None                      # closed / expired form: not shown
-    if fid is None and forms:
-        fid = forms[0]['id']
-    form, teachers = None, []
-    if fid:
-        form = _hod_form_or_403(fid)
-        teachers = services.pending_by_teacher(fid)
+        form = _hod_form_or_403(fid)        # still 403/404 for another department's form
+        if fid in {f['id'] for f in forms}:
+            category = form['category'] or 'main'
+            shown = [f for f in forms if f['id'] == fid]
+            name_options = [(form['title'] or '').strip()]
+            form_name = name_options[0]
+        else:
+            fid, shown = None, None         # closed / expired form: not shown
+    else:
+        shown = None
+    if shown is None:
+        shown = [f for f in forms
+                 if (category is None or (f['category'] or 'main') == category)
+                 and (not form_name or (f['title'] or '').strip() == form_name)]
     # Teachers open their own pending list at the public link with Emp ID + this
     # default access code (derived from SECRET_KEY - nothing to set up or store).
-    for t in teachers:
-        t['access_code'] = (teacher_report.pending_code(t['teacher_user_id'], t['emp_code'])
-                            if t['emp_code'] else None)
-    totals = {'teachers': len(teachers),
+    teachers = []
+    for f in shown:
+        cat = f['category'] or 'main'
+        for t in services.pending_by_teacher(f['id']):
+            t['form_id'] = f['id']
+            t['form_label'] = labels.get(cat, 'Feedback form')
+            t['form_title'] = f['title']
+            t['form_deadline'] = f['deadline_at']
+            t['form_order'] = order.get(cat, 99)
+            t['access_code'] = (teacher_report.pending_code(t['teacher_user_id'], t['emp_code'])
+                                if t['emp_code'] else None)
+            teachers.append(t)
+    teachers.sort(key=lambda t: ((t['teacher_name'] or '').lower(), t['form_order'], t['form_id']))
+    totals = {'teachers': len({t['teacher_user_id'] for t in teachers}),
               'pending': sum(t['pending'] for t in teachers),
-              'with_pending': sum(1 for t in teachers if t['pending'])}
-    cat = (form['category'] if form else None) or 'main'
-    return render_template('hod_pending.html', user=user, forms=forms, form=form,
-                           groups=_pending_form_groups(forms),
+              'with_pending': len({t['teacher_user_id'] for t in teachers if t['pending']})}
+    return render_template('hod_pending.html', user=user, forms=forms,
+                           category_options=category_options, category=category,
+                           category_label=labels.get(category),
+                           name_options=name_options, form_name=form_name,
                            semester_options=semester_options, semester=semester,
-                           form_category=dict(_PENDING_GROUPS).get(cat, 'Feedback form'),
                            teachers=teachers, totals=totals,
                            public_url=url_for('teacher_report.pending', _external=True))
+
+
+def _access_code_teachers(user):
+    """Faculty of this HOD's open forms with the code for the public pending page.
+
+    One entry per teacher (not per form).  Teachers without an Emp ID have no
+    code and are left out."""
+    from . import teacher_report
+    branch_ids = [b['id'] for b in _hod_branches(user)]
+    if not branch_ids:
+        return []
+    ph = ','.join('?' * len(branch_ids))
+    forms = [dict(f) for f in db.query(
+        f"""SELECT id, deadline_at FROM feedback_forms
+            WHERE branch_id IN ({ph}) AND is_deleted=0 AND status='open'
+            ORDER BY id""", tuple(branch_ids))]
+    found = {}
+    for f in forms:
+        if services.deadline_passed(f):
+            continue
+        for e in services.pending_by_teacher(f['id']):
+            if not e['emp_code']:
+                continue
+            t = found.setdefault(e['teacher_user_id'], {
+                'name': e['teacher_name'], 'emp_code': e['emp_code'],
+                'code': teacher_report.pending_code(e['teacher_user_id'], e['emp_code']),
+                'subjects': set()})
+            t['subjects'].update(e['subjects'])
+    out = [dict(t, subjects=sorted(t['subjects'])) for t in found.values()]
+    out.sort(key=lambda t: ((t['name'] or '').lower(), str(t['emp_code'])))
+    return out
+
+
+@bp.route('/pending/access-codes.pdf')
+@role_required('hod')
+def pending_access_codes_pdf():
+    """One PDF of cut-out slips, several teachers per page: name, Emp ID, access code."""
+    from datetime import datetime
+    from flask import Response
+    from . import reports
+    user = current_user()
+    stamp = datetime.now(services._local_tz()).strftime('%d %b %Y, %I:%M %p')
+    pdf = reports.build_access_code_sheet_pdf(
+        _access_code_teachers(user), url_for('teacher_report.pending', _external=True),
+        hod_name=dict(user).get('name') or 'HOD', generated_at=stamp)
+    return Response(pdf, mimetype='application/pdf', headers={
+        'Content-Disposition': 'inline; filename=faculty_access_codes.pdf',
+        'Cache-Control': 'no-store'})
+
+
+@bp.route('/pending/access-codes.zip')
+@role_required('hod')
+def pending_access_codes_zip():
+    """The same slips as separate one-page PDFs (one per teacher) in a ZIP, so each
+    file can be sent to that teacher alone."""
+    import re
+    import zipfile
+    from datetime import datetime
+    from io import BytesIO
+    from flask import Response
+    from . import reports
+    user = current_user()
+    stamp = datetime.now(services._local_tz()).strftime('%d %b %Y, %I:%M %p')
+    link = url_for('teacher_report.pending', _external=True)
+    hod = dict(user).get('name') or 'HOD'
+    buffer, used = BytesIO(), set()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as z:
+        for t in _access_code_teachers(user):
+            base = re.sub(r'[^A-Za-z0-9_-]+', '_', f"{t['emp_code']}_{t['name'] or ''}").strip('_')
+            name, n = base, 1
+            while name in used:
+                n += 1
+                name = f'{base}_{n}'
+            used.add(name)
+            z.writestr(f'{name}.pdf', reports.build_access_code_pdf(
+                [t], link, hod_name=hod, generated_at=stamp))
+    return Response(buffer.getvalue(), mimetype='application/zip', headers={
+        'Content-Disposition': 'attachment; filename=faculty_access_codes.zip',
+        'Cache-Control': 'no-store'})
 
 
 @bp.route('/pending/<int:fid>/teacher/<int:tid>.pdf')

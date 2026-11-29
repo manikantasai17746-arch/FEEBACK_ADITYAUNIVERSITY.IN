@@ -9,6 +9,7 @@ library yet).  Two reports are produced from **real** SQLite records:
 Only completion data is ever rendered.  Anonymous response content and student
 identity are never joined, so these reports cannot reveal who gave which answer.
 """
+import os
 from io import BytesIO
 
 from reportlab.lib import colors
@@ -171,61 +172,100 @@ def build_student_report(rows, meta_lines, title, subtitle=None, generated_at=''
     return buffer.getvalue()
 
 
-def build_pending_rolls_pdf(teacher_name, emp_code, form_title, subjects, sections,
-                            deadline_text, rolls, generated_at='', hod_name=''):
-    """One teacher's pending list as a PDF: roll numbers ONLY (no names).
+_PENDING_LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo.png')
 
-    Portrait A4, roll numbers laid out in a grid so the page stays short.
+
+def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name=''):
+    """Shared layout of the pending-students PDFs.
+
+    Same look as the faculty feedback report: the university logo, then a
+    black-bordered table (Faculty Name / Subject / Section / Feedback / Deadline /
+    Students pending) and the roll numbers in a bordered grid.  One page per
+    form; a long roll list continues on the next page.  Roll numbers only - no
+    names and no answers.  ``blocks``: dicts with ``feedback`` (text for the
+    Feedback row), ``subjects``, ``sections``, ``deadline_text`` and ``rolls``.
     """
-    styles = _styles()
+    from html import escape
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image, PageBreak
+
+    def style(name, bold=False, **kw):
+        kw.setdefault('fontSize', 10.5)
+        kw.setdefault('leading', kw['fontSize'] * 1.3)
+        return ParagraphStyle(name, fontName='Times-Bold' if bold else 'Times-Roman', **kw)
+
+    cell, bold = style('PCell'), style('PBold', bold=True)
+    midb = style('PMidB', bold=True, alignment=1)
+    title = style('PTitle', bold=True, alignment=1, fontSize=13, leading=17)
+    small = style('PSmall', fontSize=9, textColor=colors.HexColor('#444444'))
+    roll = style('PRoll', bold=True, alignment=1, fontSize=10.5, leading=13)
+    plain = style('PPlain')
+
     buffer = BytesIO()
     doc = BaseDocTemplate(
         buffer, pagesize=A4,
-        leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
+        leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
         title='Pending feedback submissions', author='Faculty Feedback System')
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id='main',
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate(id='page', frames=[frame])])
-
-    from html import escape
-    story = [Paragraph('Pending feedback submissions', styles['title']),
-             Paragraph(escape(form_title or 'Feedback form'), styles['subtitle'])]
-    teacher = escape(teacher_name or 'Faculty') + (f' ({escape(str(emp_code))})' if emp_code else '')
-    meta = [('Faculty', teacher),
-            ('Subject', escape(', '.join(subjects)) if subjects else '—'),
-            ('Section', escape(', '.join(sections)) if sections else '—'),
-            ('Deadline', escape(deadline_text or 'No deadline')),
-            ('Students pending', str(len(rolls)))]
-    if hod_name:
-        meta.append(('Sent by', escape(hod_name)))
-    if generated_at:
-        meta.append(('Generated', escape(generated_at)))
-    for k, v in meta:
-        story.append(Paragraph(f'<b>{k}:</b> {v}', styles['meta']))
-    story.append(Spacer(1, 10))
-
-    if not rolls:
-        story.append(Paragraph('No pending students - everyone has submitted.', styles['empty']))
-    else:
-        story.append(Paragraph('Roll numbers who have not yet submitted:', styles['meta']))
-        story.append(Spacer(1, 4))
-        cols = 5
-        cell = ParagraphStyle('RollCell', parent=styles['cell'], fontName='Helvetica-Bold',
-                              fontSize=10, leading=13, alignment=1)
-        grid = [[Paragraph(escape(str(r)), cell) for r in rolls[i:i + cols]]
-                + [''] * (cols - len(rolls[i:i + cols]))
-                for i in range(0, len(rolls), cols)]
-        table = Table(grid, colWidths=[doc.width / cols] * cols)
-        table.setStyle(TableStyle([
-            ('GRID', (0, 0), (-1, -1), 0.4, LINE),
-            ('ROWBACKGROUNDS', (0, 0), (-1, -1), [colors.white, NAVY_SOFT]),
-            ('TOPPADDING', (0, 0), (-1, -1), 5), ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+    width = doc.width
+    grid = [('GRID', (0, 0), (-1, -1), 0.6, colors.black),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ]))
-        story.append(table)
+            ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+            ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]
+
+    def p(text, st=cell):
+        return Paragraph(escape(str(text)), st)
+
+    logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
+    faculty = (teacher_name or 'Faculty') + (f' ({emp_code})' if emp_code else '')
+    story = []
+    for block in blocks:
+        rolls = block.get('rolls') or []
+        if story:
+            story.append(PageBreak())
+        story += [Image(_PENDING_LOGO, width=62 * mm, height=62 * mm * logo_h / logo_w),
+                  Spacer(1, 3 * mm),
+                  Paragraph('Pending Feedback Submissions', title), Spacer(1, 2 * mm)]
+        head = Table([
+            [p(f'Faculty Name: {faculty}', midb), ''],
+            [p('Subject', bold), p(', '.join(block.get('subjects') or []) or '—', bold)],
+            [p('Section', bold), p(', '.join(block.get('sections') or []) or '—', bold)],
+            [p('Feedback', bold), p(block.get('feedback') or 'Feedback form', bold)],
+            [p('Deadline', bold), p(block.get('deadline_text') or 'No deadline', bold)],
+            [p('Students pending', bold), p(len(rolls), bold)],
+        ], colWidths=[width * 0.4, width * 0.6])
+        head.setStyle(TableStyle(grid + [('SPAN', (0, 0), (-1, 0))]))
+        story += [head, Spacer(1, 4 * mm)]
+        if not rolls:
+            story.append(p('No pending students - everyone has submitted.', plain))
+        else:
+            story += [p('Roll numbers who have not yet submitted:', bold), Spacer(1, 2 * mm)]
+            cols = 5
+            rows = [[p(r, roll) for r in rolls[i:i + cols]] + [''] * (cols - len(rolls[i:i + cols]))
+                    for i in range(0, len(rolls), cols)]
+            table = Table(rows, colWidths=[width / cols] * cols)
+            table.setStyle(TableStyle(grid))
+            story.append(table)
+        notes = [f'Sent by: {hod_name}' if hod_name else '',
+                 f'Generated: {generated_at}' if generated_at else '']
+        notes = '    '.join(n for n in notes if n)
+        if notes:
+            story += [Spacer(1, 4 * mm), p(notes, small)]
     doc.build(story, canvasmaker=_numbered_canvas(
         'Faculty Feedback System - roll numbers only; no answers or names are shown'))
     return buffer.getvalue()
+
+
+def build_pending_rolls_pdf(teacher_name, emp_code, form_title, subjects, sections,
+                            deadline_text, rolls, generated_at='', hod_name=''):
+    """One teacher's pending list as a PDF: roll numbers ONLY (no names)."""
+    return _pending_pages(
+        teacher_name, emp_code,
+        [{'feedback': form_title or 'Feedback form', 'subjects': subjects,
+          'sections': sections, 'deadline_text': deadline_text, 'rolls': rolls}],
+        generated_at=generated_at, hod_name=hod_name)
 
 
 def build_pending_rolls_pdf_combined(teacher_name, emp_code, blocks, generated_at='',
@@ -235,70 +275,160 @@ def build_pending_rolls_pdf_combined(teacher_name, emp_code, blocks, generated_a
     Used so a teacher who is Main, Lab and/or Second faculty gets a single
     e-mail instead of one per form.  ``blocks`` is a list of dicts with the keys
     ``form_title``, ``category_label``, ``subjects``, ``sections``,
-    ``deadline_text`` and ``rolls``.  Each form keeps its own section (the same
+    ``deadline_text`` and ``rolls``.  Each form gets its own page (the same
     roll number can be pending in more than one form).  Roll numbers only - no
     names and no answers.
     """
+    pages = [dict(b, feedback=f"{b.get('category_label') or 'Feedback form'} - "
+                              f"{b.get('form_title') or 'Feedback form'}") for b in blocks]
+    return _pending_pages(teacher_name, emp_code, pages,
+                          generated_at=generated_at, hod_name=hod_name)
+
+
+def build_access_code_pdf(teachers, public_url, hod_name='', generated_at=''):
+    """Access-code slips: ONE PAGE PER TEACHER (name, Emp ID, code, link).
+
+    Every page stands alone, so a page can be handed to - or the file split for -
+    each teacher without showing them anyone else's code.  ``teachers`` is a list
+    of dicts with ``name``, ``emp_code``, ``code`` and optional ``subjects``.
+    """
     from html import escape
-    styles = _styles()
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image, PageBreak
+
+    def style(name, bold=False, **kw):
+        kw.setdefault('fontSize', 10.5)
+        kw.setdefault('leading', kw['fontSize'] * 1.3)
+        return ParagraphStyle(name, fontName='Times-Bold' if bold else 'Times-Roman', **kw)
+
+    cell, bold = style('ACell'), style('ABold', bold=True)
+    midb = style('AMidB', bold=True, alignment=1)
+    title = style('ATitle', bold=True, alignment=1, fontSize=13, leading=17)
+    code_style = ParagraphStyle('ACode', fontName='Courier-Bold', fontSize=16, leading=20)
+    small = style('ASmall', fontSize=9, textColor=colors.HexColor('#444444'))
+
     buffer = BytesIO()
     doc = BaseDocTemplate(
         buffer, pagesize=A4,
-        leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
-        title='Pending feedback submissions', author='Faculty Feedback System')
+        leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
+        title='Faculty access codes', author='Faculty Feedback System')
+    frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id='main',
+                  leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
+    doc.addPageTemplates([PageTemplate(id='page', frames=[frame])])
+    width = doc.width
+    grid = [('GRID', (0, 0), (-1, -1), 0.6, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+            ('TOPPADDING', (0, 0), (-1, -1), 5), ('BOTTOMPADDING', (0, 0), (-1, -1), 6)]
+
+    def p(text, st=cell):
+        return Paragraph(escape(str(text)), st)
+
+    logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
+    story = []
+    for t in teachers:
+        if story:
+            story.append(PageBreak())
+        head = Table([
+            [p(f"Faculty Name: {t.get('name') or 'Faculty'}", midb), ''],
+            [p('Emp ID', bold), p(t.get('emp_code') or '—', bold)],
+            [p('Access code', bold), p(t.get('code') or '—', code_style)],
+            [p('Subject(s)', bold), p(', '.join(t.get('subjects') or []) or '—', bold)],
+            [p('Website', bold), p(public_url, bold)],
+        ], colWidths=[width * 0.4, width * 0.6])
+        head.setStyle(TableStyle(grid + [('SPAN', (0, 0), (-1, 0))]))
+        story += [Image(_PENDING_LOGO, width=62 * mm, height=62 * mm * logo_h / logo_w),
+                  Spacer(1, 3 * mm),
+                  Paragraph('Pending Students - Faculty Access Code', title), Spacer(1, 2 * mm),
+                  head, Spacer(1, 5 * mm),
+                  p('Open the website above, enter your Emp ID and this access code, and you '
+                    'will see the roll numbers of your students who have not yet submitted '
+                    'feedback. Please keep this code private - it is meant only for you.', cell)]
+        notes = '    '.join(n for n in (f'Issued by: {hod_name}' if hod_name else '',
+                                        f'Generated: {generated_at}' if generated_at else '') if n)
+        if notes:
+            story += [Spacer(1, 4 * mm), p(notes, small)]
+    if not story:
+        story.append(p('No faculty to list.', bold))
+    doc.build(story, canvasmaker=_numbered_canvas(
+        'Faculty Feedback System - confidential: this code is for the named faculty only'))
+    return buffer.getvalue()
+
+
+def build_access_code_sheet_pdf(teachers, public_url, hod_name='', generated_at=''):
+    """Access-code slips, MANY PER PAGE (two columns), to print and cut apart.
+
+    Each slip shows only that teacher's name, Emp ID, access code and subjects, so
+    a slip can be handed over without showing anyone else's code.  ``teachers`` is
+    the same list as for ``build_access_code_pdf``.
+    """
+    from html import escape
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image
+
+    def style(name, bold=False, **kw):
+        kw.setdefault('fontSize', 10)
+        kw.setdefault('leading', kw['fontSize'] * 1.3)
+        return ParagraphStyle(name, fontName='Times-Bold' if bold else 'Times-Roman', **kw)
+
+    name_style = style('SName', bold=True, fontSize=10.5)
+    cell = style('SCell')
+    code_style = ParagraphStyle('SCode', fontName='Courier-Bold', fontSize=13.5, leading=17)
+    small = style('SSmall', fontSize=8, textColor=colors.HexColor('#444444'))
+    title = style('STitle', bold=True, alignment=1, fontSize=13, leading=17)
+    intro = style('SIntro', alignment=1, fontSize=9.5)
+
+    buffer = BytesIO()
+    doc = BaseDocTemplate(
+        buffer, pagesize=A4,
+        leftMargin=12 * mm, rightMargin=12 * mm, topMargin=10 * mm, bottomMargin=14 * mm,
+        title='Faculty access codes', author='Faculty Feedback System')
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id='main',
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate(id='page', frames=[frame])])
 
-    section_head = ParagraphStyle('RSection', parent=styles['meta'], fontName='Helvetica-Bold',
-                                  fontSize=11.5, leading=15, textColor=NAVY,
-                                  spaceBefore=12, spaceAfter=3)
-    teacher = escape(teacher_name or 'Faculty') + (f' ({escape(str(emp_code))})' if emp_code else '')
-    story = [Paragraph('Pending feedback submissions', styles['title']),
-             Paragraph(f'Combined list for {len(blocks)} feedback form(s)', styles['subtitle'])]
-    meta = [('Faculty', teacher),
-            ('Forms with pending students', str(len(blocks)))]
-    if hod_name:
-        meta.append(('Sent by', escape(hod_name)))
-    if generated_at:
-        meta.append(('Generated', escape(generated_at)))
-    for k, v in meta:
-        story.append(Paragraph(f'<b>{k}:</b> {v}', styles['meta']))
+    def p(text, st=cell):
+        return Paragraph(escape(str(text)), st)
 
-    for i, b in enumerate(blocks, 1):
-        rolls = b.get('rolls') or []
-        story.append(CondPageBreak(55 * mm))
-        story.append(Paragraph(
-            f"{i}. {escape(b.get('category_label') or 'Feedback form')} - "
-            f"{escape(b.get('form_title') or 'Feedback form')}", section_head))
-        for k, v in (('Subject', escape(', '.join(b.get('subjects') or [])) or '—'),
-                     ('Section', escape(', '.join(b.get('sections') or [])) or '—'),
-                     ('Deadline', escape(b.get('deadline_text') or 'No deadline')),
-                     ('Students pending', str(len(rolls)))):
-            story.append(Paragraph(f'<b>{k}:</b> {v}', styles['meta']))
-        story.append(Spacer(1, 5))
-        if not rolls:
-            story.append(Paragraph('No pending students - everyone has submitted.',
-                                   styles['empty']))
-            continue
-        story.append(Paragraph('Roll numbers who have not yet submitted:', styles['meta']))
-        story.append(Spacer(1, 4))
-        cols = 5
-        cell = ParagraphStyle('RollCellC', parent=styles['cell'], fontName='Helvetica-Bold',
-                              fontSize=10, leading=13, alignment=1)
-        grid = [[Paragraph(escape(str(r)), cell) for r in rolls[j:j + cols]]
-                + [''] * (cols - len(rolls[j:j + cols]))
-                for j in range(0, len(rolls), cols)]
-        table = Table(grid, colWidths=[doc.width / cols] * cols)
+    def slip(t):
+        subjects = ', '.join(t.get('subjects') or [])
+        parts = [p(t.get('name') or 'Faculty', name_style),
+                 p(f"Emp ID: {t.get('emp_code') or '—'}"),
+                 p(f"Access code: {t.get('code') or '—'}", code_style)]
+        if subjects:
+            parts.append(p(subjects, small))
+        return parts
+
+    logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
+    story = [Image(_PENDING_LOGO, width=40 * mm, height=40 * mm * logo_h / logo_w),
+             Spacer(1, 2 * mm),
+             Paragraph('Pending Students - Faculty Access Codes', title), Spacer(1, 1 * mm),
+             Paragraph(f'Website: <b>{escape(public_url)}</b><br/>Enter your Emp ID and your '
+                       'access code to see which of your students have not yet submitted '
+                       'feedback. Keep your code private.', intro)]
+    notes = '    '.join(n for n in (f'Issued by: {hod_name}' if hod_name else '',
+                                    f'Generated: {generated_at}' if generated_at else '') if n)
+    if notes:
+        story += [Spacer(1, 1 * mm), Paragraph(escape(notes), ParagraphStyle(
+            'SNotes', parent=small, alignment=1))]
+    story.append(Spacer(1, 3 * mm))
+    if not teachers:
+        story.append(p('No faculty to list.', name_style))
+    else:
+        cols = 2
+        rows = [[slip(t) for t in teachers[i:i + cols]]
+                + [''] * (cols - len(teachers[i:i + cols]))
+                for i in range(0, len(teachers), cols)]
+        table = Table(rows, colWidths=[doc.width / cols] * cols, rowHeights=[36 * mm] * len(rows))
         table.setStyle(TableStyle([
-            ('GRID', (0, 0), (-1, -1), 0.4, LINE),
-            ('ROWBACKGROUNDS', (0, 0), (-1, -1), [colors.white, NAVY_SOFT]),
-            ('TOPPADDING', (0, 0), (-1, -1), 5), ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ('GRID', (0, 0), (-1, -1), 0.7, colors.black, None, (3, 3)),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6), ('RIGHTPADDING', (0, 0), (-1, -1), 6),
         ]))
         story.append(table)
     doc.build(story, canvasmaker=_numbered_canvas(
-        'Faculty Feedback System - roll numbers only; no answers or names are shown'))
+        'Faculty Feedback System - confidential: cut along the dashed lines and give each '
+        'faculty member only their own slip'))
     return buffer.getvalue()
 
 
