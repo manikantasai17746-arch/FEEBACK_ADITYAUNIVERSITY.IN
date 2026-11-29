@@ -38,6 +38,9 @@
 {% else %}
 <div class="card" style="max-width:420px;margin:40px auto">
   <h1 style="margin-top:0">Pending Students</h1>
+  {% if closed %}
+  <p class="sub">Access is not open right now. Please ask your HOD to enable it.</p>
+  {% else %}
   <p class="sub">For faculty only. Enter your Emp ID and the access code given by your HOD.</p>
   <form method="post" autocomplete="off">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -47,6 +50,7 @@
       <input id="access_code" name="access_code" maxlength="40" required placeholder="XXXXX-XXXXX"></div>
     <button class="btn btn-primary" type="submit">View pending students</button>
   </form>
+  {% endif %}
 </div>
 {% endif %}
 {% endblock %}

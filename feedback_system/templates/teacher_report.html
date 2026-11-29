@@ -3,6 +3,9 @@
 {% block body %}
 <div class="card" style="max-width:420px;margin:40px auto">
   <h1 style="margin-top:0">My Feedback Report</h1>
+  {% if closed %}
+  <p class="sub">Downloads are not open right now. Please ask your HOD to enable them.</p>
+  {% else %}
   <p class="sub">For faculty only. Enter your Emp ID and the access code printed on the report from your HOD.</p>
   <form method="post" autocomplete="off">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -12,5 +15,6 @@
       <input id="access_code" name="access_code" maxlength="40" required placeholder="XXXXX-XXXXX"></div>
     <button class="btn btn-primary" type="submit">Download PDF</button>
   </form>
+  {% endif %}
 </div>
 {% endblock %}

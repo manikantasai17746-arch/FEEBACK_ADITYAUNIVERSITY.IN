@@ -123,6 +123,7 @@
 {% set base_args = {} %}
 {% if semester_id %}{% set _ = base_args.update({'semester_id': semester_id}) %}{% endif %}
 {% if timetable %}{% set _ = base_args.update({'timetable': timetable}) %}{% endif %}
+{% if form_name %}{% set _ = base_args.update({'form_name': form_name}) %}{% endif %}
 <div id="bands">
 <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0 .25rem;align-items:center">
   <span class="muted" style="font-size:.85rem">Category:</span>
@@ -133,22 +134,37 @@
 </div>
 <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem;align-items:center">
   <span class="muted" style="font-size:.85rem">Semester:</span>
-  <a class="btn btn-sm {{ 'btn-accent' if not semester_id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, timetable=timetable or None) }}#bands">All semesters</a>
+  <a class="btn btn-sm {{ 'btn-accent' if not semester_id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, timetable=timetable or None, form_name=form_name or None) }}#bands">All semesters</a>
   {% for sem in semesters %}
-  <a class="btn btn-sm {{ 'btn-accent' if semester_id == sem.id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', semester_id=sem.id, category=category or None, timetable=timetable or None) }}#bands">{{ sem.label or ('Sem ' ~ sem.number) }}</a>
+  <a class="btn btn-sm {{ 'btn-accent' if semester_id == sem.id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', semester_id=sem.id, category=category or None, timetable=timetable or None, form_name=form_name or None) }}#bands">{{ sem.label or ('Sem ' ~ sem.number) }}</a>
   {% endfor %}
 </div>
 {% if timetable_codes %}
 <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem;align-items:center">
   <span class="muted" style="font-size:.85rem">Time Table:</span>
-  <a class="btn btn-sm {{ 'btn-accent' if not timetable else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None) }}#bands">All time tables</a>
+  <a class="btn btn-sm {{ 'btn-accent' if not timetable else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None, form_name=form_name or None) }}#bands">All time tables</a>
   {% for tt in timetable_codes %}
-  <a class="btn btn-sm {{ 'btn-accent' if timetable == tt else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None, timetable=tt) }}#bands">{{ tt }}</a>
+  <a class="btn btn-sm {{ 'btn-accent' if timetable == tt else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None, timetable=tt, form_name=form_name or None) }}#bands">{{ tt }}</a>
   {% endfor %}
 </div>
 {% endif %}
+{% if form_names %}
+<form method="get" action="{{ url_for('hod.dashboard') }}#bands" class="band-filter-form js-band-filter" style="margin:.35rem 0 .5rem">
+  {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+  {% if semester_id %}<input type="hidden" name="semester_id" value="{{ semester_id }}">{% endif %}
+  {% if timetable %}<input type="hidden" name="timetable" value="{{ timetable }}">{% endif %}
+  <div class="field" style="min-width:180px;margin:0;display:inline-block"><label for="bandFormName">Form name</label>
+    <select id="bandFormName" name="form_name">
+      <option value="" {{ 'selected' if not form_name }}>All form names</option>
+      {% for n in form_names %}
+      <option value="{{ n }}" {{ 'selected' if form_name == n }}>{{ n }}</option>
+      {% endfor %}
+    </select></div>
+  <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
+</form>
+{% endif %}
 </div>
-{{ hod_bands(bands, band_default, default_subject, band_messages, mail_ready, dl_args={'semester_id': semester_id, 'category': category or None, 'timetable': timetable or None}) }}
+{{ hod_bands(bands, band_default, default_subject, band_messages, mail_ready, dl_args={'semester_id': semester_id, 'category': category or None, 'timetable': timetable or None, 'form_name': form_name or None}) }}
 </div>
 
 <div class="sec-panel" id="sec-results" role="tabpanel" aria-labelledby="tab-results" hidden>

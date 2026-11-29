@@ -284,6 +284,16 @@
       e.preventDefault();
       loadFilter(link.href, link);
     });
+    /* Form name dropdown: same in-page refresh as the chips. */
+    bandSection.addEventListener('change', function (e) {
+      var sel = e.target.closest('.js-band-filter select');
+      if (!sel) return;
+      var form = sel.form, u = new URL(form.getAttribute('action'), location.href);
+      new FormData(form).forEach(function (v, k) { if (v !== '') u.searchParams.set(k, v); });
+      u.hash = 'bands';
+      loadFilter(u.href, null);
+      try { history.pushState(null, '', u.href); renderedSearch = location.search; } catch (err) {}
+    });
     window.addEventListener('popstate', function () {
       if (pendingFilter) pendingFilter.abort();
       if (location.search !== renderedSearch) loadFilter(location.href, null);

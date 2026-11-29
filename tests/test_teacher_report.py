@@ -128,7 +128,15 @@ def test_pdf_has_all_categories_but_no_students_open_or_other_teachers(app, data
         assert unwanted not in text
 
 
+def _open_link(app, on=True):
+    """The HOD's switch for every department (the link is OFF until an HOD enables it)."""
+    with app.app_context():
+        ids = [r['id'] for r in db.query('SELECT id FROM branches')]
+        teacher_report.set_download_enabled(ids, on)
+
+
 def _post(app, emp, code):
+    _open_link(app)
     client = app.test_client()
     token = token_from(client, '/teacher-report')
     return client.post('/teacher-report',
@@ -221,3 +229,96 @@ def test_student_form_shows_marks_for_the_new_scale(app):
             q={'id': 1, 'text': 'Q', 'is_required': True, 'options': options})
     import re
     assert re.findall(r'\((\d) marks?\)', html) == ['5', '4', '3', '2', '1']
+
+
+def test_public_link_is_closed_until_the_hod_allows_it(app, data):
+    with app.app_context():
+        code = teacher_report.access_code(data['t'], 'E100', [data['a']])
+    client = app.test_client()
+    assert client.get('/teacher-report').status_code == 403           # off by default
+    assert 'not open' in client.get('/teacher-report').get_data(as_text=True)
+    _open_link(app)
+    assert client.get('/teacher-report').status_code == 200
+    assert _post(app, 'E100', code).mimetype == 'application/pdf'
+    _open_link(app, False)                                            # HOD switches it off
+    closed = app.test_client().post('/teacher-report', data={'emp_code': 'E100', 'access_code': code})
+    assert closed.status_code in (400, 403)
+    assert app.test_client().get('/teacher-report').status_code == 403
+
+
+def test_switching_off_one_department_only_stops_that_department(app, data):
+    with app.app_context():
+        teacher_report.set_download_enabled([data['b']], True)         # only B is on
+        code = teacher_report.access_code(data['t'], 'E100', [data['a']])
+    client = app.test_client()
+    token = token_from(client, '/teacher-report')
+    r = client.post('/teacher-report', data={'_csrf': token, 'emp_code': 'E100', 'access_code': code})
+    assert r.status_code == 403 and 'not open' in r.get_data(as_text=True)   # A is off
+
+
+def test_hod_switch_turns_the_public_link_on_and_off(app, data, monkeypatch):
+    monkeypatch.setattr(hod, '_hod_branches',
+                        lambda user: [{'id': data['a'], 'code': 'AAA', 'name': 'A'}])
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = data['hod']
+        session['role'] = 'hod'
+    page = client.get('/hod/teacher-reports').get_data(as_text=True)
+    assert 'Allow teacher downloads' in page
+    token = token_from(client, '/hod/teacher-reports')
+    client.post('/hod/teacher-reports/access', data={'_csrf': token, 'enabled': '1'})
+    assert 'Stop teacher downloads' in client.get('/hod/teacher-reports').get_data(as_text=True)
+    assert app.test_client().get('/teacher-report').status_code == 200
+    client.post('/hod/teacher-reports/access', data={'_csrf': token, 'enabled': '0'})
+    assert app.test_client().get('/teacher-report').status_code == 403
+
+
+def test_one_access_code_opens_both_the_report_and_the_pending_page(app, data):
+    with app.app_context():
+        code = teacher_report.teacher_code(data['t'], 'E100', [data['a']])
+        assert code == teacher_report.access_code(data['t'], 'E100', [data['a']])
+        legacy = teacher_report.pending_code(data['t'], 'E100')
+    _open_link(app)
+    assert _post(app, 'E100', code).mimetype == 'application/pdf'          # report page
+    client = app.test_client()
+    token = token_from(client, '/teacher-pending')
+    for good in (code, legacy):                                            # pending page
+        ok = client.post('/teacher-pending', data={'_csrf': token, 'emp_code': 'E100', 'access_code': good})
+        assert ok.status_code == 200 and 'Pending students' in ok.get_data(as_text=True)
+    bad = client.post('/teacher-pending', data={'_csrf': token, 'emp_code': 'E100', 'access_code': 'AAAAA-AAAAA'})
+    assert bad.status_code == 403
+
+
+def test_hod_switch_also_closes_the_pending_page(app, data):
+    with app.app_context():
+        code = teacher_report.teacher_code(data['t'], 'E100', [data['a']])
+    assert app.test_client().get('/teacher-pending').status_code == 403     # off by default
+    _open_link(app)
+    client = app.test_client()
+    assert client.get('/teacher-pending').status_code == 200
+    _open_link(app, False)
+    token_client = app.test_client()
+    assert token_client.get('/teacher-pending').status_code == 403
+    assert 'not open' in token_client.get('/teacher-pending').get_data(as_text=True)
+    # only an unrelated department switched on: right code still refused
+    with app.app_context():
+        c_branch = db.execute("INSERT INTO branches(code, name) VALUES('CCC','C')") and \
+            db.query("SELECT id FROM branches WHERE code='CCC'", one=True)['id']
+        teacher_report.set_download_enabled([c_branch], True)
+    c2 = app.test_client()
+    tok = token_from(c2, '/teacher-pending')
+    r = c2.post('/teacher-pending', data={'_csrf': tok, 'emp_code': 'E100', 'access_code': code})
+    assert r.status_code == 403 and 'not open' in r.get_data(as_text=True)
+
+
+def test_hod_report_list_and_pending_slips_print_the_same_code(app, data, monkeypatch):
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': data['a'], 'code': 'AAA', 'name': 'A'}])
+    monkeypatch.setattr(services, 'pending_by_teacher', lambda fid: [{
+        'teacher_user_id': data['t'], 'emp_code': 'E100', 'teacher_name': 'Name E100',
+        'subjects': ['OpenSubject'], 'pending': 1}])
+    with app.test_request_context():
+        reports = {t['emp_code']: t['access_code'] for t in hod._report_teachers({'id': data['hod']})}
+        slips = {t['emp_code']: t['code'] for t in hod._access_code_teachers({'id': data['hod']})}
+        expected = teacher_report.teacher_code(data['t'], 'E100', [data['a']])
+    assert reports['E100'] == expected
+    assert slips['E100'] == expected          # the open form gives E100 a slip

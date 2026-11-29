@@ -42,7 +42,17 @@
     <noscript><button class="btn" type="submit">Show</button></noscript>
   </form>
   <p class="sub" style="margin-top:.75rem">Teachers can see their own pending students at
-    <strong>{{ public_url }}</strong> with their Emp ID and access code. Share each code only with that teacher.</p>
+    <strong>{{ public_url }}</strong> with their Emp ID and access code. It is the <strong>same access code</strong>
+    as the teacher report, and the same ON/OFF switch controls both links. Share each code only with that teacher.</p>
+  <form method="post" action="{{ url_for('hod.teacher_reports_access') }}" style="margin:.4rem 0">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="pending">
+    <input type="hidden" name="enabled" value="{{ '0' if download_open else '1' }}">
+    <strong>Teacher links:</strong>
+    {% if download_open %}<span class="badge" style="background:#dcfce7;color:#166534">ON</span>{% else %}<span class="badge" style="background:#fee2e2;color:#991b1b">OFF</span>{% endif %}
+    <button class="btn btn-sm {{ 'btn-ghost' if download_open else 'btn-primary' }}" type="submit">
+      {{ 'Stop teacher access' if download_open else 'Allow teacher access' }}</button>
+  </form>
   <div class="btn-row" style="margin-top:.5rem">
     <a class="btn btn-ghost btn-sm" target="_blank" href="{{ url_for('hod.pending_access_codes_pdf') }}">Access codes PDF (cut-out slips, several per page)</a>
     <a class="btn btn-ghost btn-sm" href="{{ url_for('hod.pending_access_codes_zip') }}">Access codes ZIP (one file per teacher)</a>

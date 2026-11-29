@@ -5,7 +5,21 @@
   <h1 style="margin-top:0">Teacher Reports</h1>
   <p class="sub">One PDF per teacher with Main, Second and Lab feedback from closed forms in your department.
      Print it and hand it to the teacher.</p>
-  <p class="sub">Teachers can also download it at <strong>{{ public_url }}</strong> with their Emp ID and the access code printed on the report.</p>
+  <div class="card" style="margin:.75rem 0">
+    <p style="margin:0 0 .5rem"><strong>Teacher links (report + pending students):</strong>
+      {% if download_open %}<span class="badge" style="background:#dcfce7;color:#166534">ON</span>
+      {% else %}<span class="badge" style="background:#fee2e2;color:#991b1b">OFF</span>{% endif %}</p>
+    <p class="sub" style="margin:0 0 .6rem">Teachers can download their own report at
+      <strong>{{ public_url }}</strong> with their Emp ID and the access code printed on the report,
+      <strong>only while this is ON</strong>. The same access code and the same switch also open the Pending students page. Switch it OFF and both links stop working for every teacher
+      in your department.</p>
+    <form method="post" action="{{ url_for('hod.teacher_reports_access') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="enabled" value="{{ '0' if download_open else '1' }}">
+      <button class="btn {{ 'btn-ghost' if download_open else 'btn-primary' }}" type="submit">
+        {{ 'Stop teacher downloads' if download_open else 'Allow teacher downloads' }}</button>
+    </form>
+  </div>
   {% if teachers %}
   <p><a class="btn btn-primary" href="{{ url_for('hod.teacher_reports_all') }}">Download all teachers (PDF)</a>
      <a class="btn" href="{{ url_for('hod.results') }}">Back to results</a></p>

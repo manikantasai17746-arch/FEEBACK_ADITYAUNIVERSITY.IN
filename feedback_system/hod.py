@@ -134,8 +134,14 @@ def dashboard():
     timetable = (request.args.get('timetable') or '').strip()
     if timetable not in timetable_codes:
         timetable = ''
+    # Form name filter (Phase 1, Phase 2 ...): the name the feedback form was created with.
+    form_names = _form_name_options(branch_ids, semester_id, category or None)
+    form_name = (request.args.get('form_name') or '').strip()
+    if form_name not in form_names:
+        form_name = ''
     bands = _band_data(branch_ids, None, None, semester_id, None, category=category or None,
-                       timetable_code=timetable or None) if branch_ids else []
+                       timetable_code=timetable or None,
+                       form_name=form_name or None) if branch_ids else []
     semesters = _semesters_with_data(branch_ids)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
@@ -143,6 +149,7 @@ def dashboard():
         'hod_dashboard.html', stats=stats, user=user, bands=bands, category=category,
         semester_id=semester_id, semesters=semesters,
         timetable=timetable, timetable_codes=timetable_codes,
+        form_name=form_name, form_names=form_names,
         band_default=band_default, default_subject=DEFAULT_BAND_SUBJECT,
         band_messages={b['key']: _default_message_for(b['key']) for b in bands},
         mail_ready=mailer.is_configured())
@@ -1536,8 +1543,9 @@ def pending():
             t['form_title'] = f['title']
             t['form_deadline'] = f['deadline_at']
             t['form_order'] = order.get(cat, 99)
-            t['access_code'] = (teacher_report.pending_code(t['teacher_user_id'], t['emp_code'])
-                                if t['emp_code'] else None)
+            t['access_code'] = (teacher_report.teacher_code(
+                t['teacher_user_id'], t['emp_code'], [b['id'] for b in _hod_branches(user)])
+                if t['emp_code'] else None)
             teachers.append(t)
     teachers.sort(key=lambda t: ((t['teacher_name'] or '').lower(), t['form_order'], t['form_id']))
     totals = {'teachers': len({t['teacher_user_id'] for t in teachers}),
@@ -1549,7 +1557,9 @@ def pending():
                            name_options=name_options, form_name=form_name,
                            semester_options=semester_options, semester=semester,
                            teachers=teachers, totals=totals,
-                           public_url=url_for('teacher_report.pending', _external=True))
+                           public_url=url_for('teacher_report.pending', _external=True),
+                           download_open=bool({b['id'] for b in _hod_branches(user)}
+                                              & teacher_report.enabled_branch_ids()))
 
 
 def _access_code_teachers(user):
@@ -1575,7 +1585,7 @@ def _access_code_teachers(user):
                 continue
             t = found.setdefault(e['teacher_user_id'], {
                 'name': e['teacher_name'], 'emp_code': e['emp_code'],
-                'code': teacher_report.pending_code(e['teacher_user_id'], e['emp_code']),
+                'code': teacher_report.teacher_code(e['teacher_user_id'], e['emp_code'], branch_ids),
                 'subjects': set()})
             t['subjects'].update(e['subjects'])
     out = [dict(t, subjects=sorted(t['subjects'])) for t in found.values()]
@@ -1827,56 +1837,37 @@ def result_detail(fid):
 @role_required('hod')
 def results_category_pdf(category):
     """Download a PDF report for one category (main / second / lab) within HOD scope."""
-    from datetime import datetime
     from flask import Response
-    from . import photos, reports
 
     category = (category or '').strip().lower()
     if category not in ('main', 'second', 'lab'):
         abort(404)
+    from werkzeug.exceptions import HTTPException
+    from . import teacher_report
     user = current_user()
     filters = _hod_results_filters(request.args, category)
-    rows, branches, _years, _sems = _hod_results_rows(user, category, filters)
+    rows, _branches, _years, _sems = _hod_results_rows(user, category, filters)
 
-    # Attach photo bytes when available (no student data).
-    entries = []
+    # Same layout as the "View result" popup / teacher report: logo, the bordered
+    # Faculty / Subject / Branch-Sem-Section / Feedback table, then the rating grid.
+    # One page per form (one teacher x one subject x one section), in on-screen order.
+    reports_list = []
     for f in rows:
-        entry = dict(f)
-        emp = entry.get('faculty_emp') or ''
-        photo = photos.get_photo(emp) if emp else None
-        entry['photo_bytes'] = photo['data'] if photo else None
-        entries.append(entry)
-
-    filter_lines = []
-    if filters.get('year_id'):
-        filter_lines.append(f"Academic year id: {filters['year_id']}")
-    if filters.get('semester_id'):
-        filter_lines.append(f"Semester id: {filters['semester_id']}")
-    if filters.get('branch_id'):
-        filter_lines.append(f"Branch id: {filters['branch_id']}")
-    if filters.get('section'):
-        filter_lines.append(f"Section filter: {filters['section']}")
-    if filters.get('subject'):
-        filter_lines.append(f"Subject filter: {filters['subject']}")
-    if filters.get('faculty'):
-        filter_lines.append(f"Faculty filter: {filters['faculty']}")
-    scope = ', '.join(b['code'] for b in branches) or 'none'
-    filter_lines.insert(0, f'HOD scope: {scope}')
-
-    pdf = reports.build_category_results_pdf(
-        entries,
-        category=category,
-        subtitle=f'Prepared for {(user.get("name") or "HOD")}',
-        generated_at=datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC'),
-        filter_lines=filter_lines,
-        footer=f'Faculty Feedback System — {category} results (HOD scope only; no student identities)',
-    )
-    fname = f'{category}_feedback_results.pdf'
-    return Response(pdf, mimetype='application/pdf', headers={
-        'Content-Disposition': f'attachment; filename={fname}',
-        'Content-Length': str(len(pdf)),
+        try:
+            rep = _result_report(f['id'])
+        except HTTPException:
+            continue                         # form without scoreable data: nothing to print
+        if rep['entries']:
+            reports_list.append({'name': rep['teacher_name'], 'emp_code': rep['emp_code'],
+                                 'entries': rep['entries']})
+    data = teacher_report.build_pdf(reports_list)
+    audit('hod.results.pdf', 'feedback_forms', 0,
+          f'{category} results PDF: {len(reports_list)} form(s)')
+    return Response(data, mimetype='application/pdf', headers={
+        'Content-Disposition': f'attachment; filename={category}_feedback_results.pdf',
+        'Content-Length': str(len(data)),
+        'Cache-Control': 'no-store',
     })
-
 
 
 def _report_teachers(user):
@@ -1888,7 +1879,7 @@ def _report_teachers(user):
     for t in teachers:
         t['branch_ids'] = branch_ids
         t['access_code'] = (
-            teacher_report.access_code(t['id'], t['emp_code'], t['branches'])
+            teacher_report.teacher_code(t['id'], t['emp_code'], branch_ids)
             if t['emp_code'] else None)
     return teachers
 
@@ -1905,11 +1896,35 @@ def _report_for(teacher):
 @role_required('hod')
 def teacher_reports():
     from flask import make_response
+    from . import teacher_report
+    user = current_user()
+    mine = {b['id'] for b in _hod_branches(user)}
     response = make_response(render_template(
-        'hod_teacher_reports.html', teachers=_report_teachers(current_user()),
-        public_url=url_for('teacher_report.download', _external=True)))
+        'hod_teacher_reports.html', teachers=_report_teachers(user),
+        public_url=url_for('teacher_report.download', _external=True),
+        download_open=bool(mine & teacher_report.enabled_branch_ids())))
     response.headers['Cache-Control'] = 'no-store'
     return response
+
+
+@bp.route('/teacher-reports/access', methods=['POST'])
+@role_required('hod')
+def teacher_reports_access():
+    """HOD switch: allow / stop teachers downloading their own report at the public link.
+    Off stops the link for every teacher of the HOD's department(s)."""
+    from . import teacher_report
+    user = current_user()
+    branch_ids = [b['id'] for b in _hod_branches(user)]
+    allow = (request.form.get('enabled') or '') == '1'
+    teacher_report.set_download_enabled(branch_ids, allow, user['id'])
+    audit('hod.teacher_report.access', 'branches', None,
+          'Public teacher-report link ' + ('enabled' if allow else 'disabled'))
+    flash('Teachers can now download their reports at the public link.' if allow
+          else 'The public link is switched off. Teachers can no longer download their reports.',
+          'success')
+    if request.form.get('back') == 'pending':
+        return redirect(url_for('hod.dashboard') + '#pending')
+    return redirect(url_for('hod.teacher_reports'))
 
 
 @bp.route('/teacher-reports/<int:teacher_id>.pdf')
@@ -3161,6 +3176,26 @@ def _timetable_code_options(branch_ids, semester_id=None):
                   key=_natural_key)
 
 
+def _form_name_options(branch_ids, semester_id=None, category=None):
+    """Distinct form names (Phase 1, Phase 2, custom names) that have a result in the
+    HOD's departments, for the "Form name" filter of the score bands.  Limited to the
+    chosen semester / category so the list never offers a name that shows nothing."""
+    if not branch_ids:
+        return []
+    ph = ','.join('?' * len(branch_ids))
+    sql = (f"SELECT DISTINCT title FROM feedback_forms WHERE is_deleted=0 "
+           f"AND status IN ('open','closed','archived') AND branch_id IN ({ph})")
+    args = list(branch_ids)
+    if semester_id:
+        sql += ' AND semester_id=?'
+        args.append(semester_id)
+    if category:
+        sql += ' AND category=?'
+        args.append(category)
+    return sorted({(r['title'] or '').strip() for r in db.query(sql, tuple(args))
+                   if (r['title'] or '').strip()}, key=_natural_key)
+
+
 def _timetable_ids_for_code(branch_ids, semester_id, code):
     if not branch_ids or not code:
         return set()
@@ -3200,7 +3235,8 @@ def _restrict_rows_to_timetable(rows, timetable_ids):
 
 
 def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
-               timetable_id=None, subject_code=None, category=None, timetable_code=None):
+               timetable_id=None, subject_code=None, category=None, timetable_code=None,
+               form_name=None):
     """All score bands with their rows (each row carries the teacher's email)."""
     from . import scoring
     scope_ids = [branch_id] if branch_id else branch_ids
@@ -3214,6 +3250,8 @@ def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
     rows = [dict(r) for r in rows if r.get('overall_score') is not None]
     if category:
         rows = [r for r in rows if r.get('category') == category]
+    if form_name:
+        rows = [r for r in rows if (r.get('title') or '').strip() == form_name]
     if timetable_code:
         rows = _restrict_rows_to_timetable(
             rows, _timetable_ids_for_code(scope_ids, semester_id, timetable_code))
@@ -3357,11 +3395,15 @@ def performance_bands_download(fmt):
     timetable = (request.args.get('timetable') or '').strip()
     if timetable not in _timetable_code_options(branch_ids, semester_id):
         timetable = ''
+    form_name = (request.args.get('form_name') or '').strip()
+    if form_name not in _form_name_options(branch_ids, semester_id, category or None):
+        form_name = ''
 
     bands = _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
                        timetable_id=timetable_id, subject_code=subject_code,
                        category=category or None,
-                       timetable_code=timetable or None) if branch_ids else []
+                       timetable_code=timetable or None,
+                       form_name=form_name or None) if branch_ids else []
     band_key = (request.args.get('band') or 'all').strip()
     if band_key != 'all':
         bands = [b for b in bands if b['key'] == band_key]
@@ -3387,6 +3429,8 @@ def performance_bands_download(fmt):
         filter_lines.append(f'Subject code: {subject_code}')
     if timetable:
         filter_lines.append(f'Time Table: {timetable}')
+    if form_name:
+        filter_lines.append(f'Form name: {form_name}')
     title = f'Teachers by Score Band — {band_name}'
     # Optional notice from the HOD, printed in the PDF only (plain text, max 1000 chars).
     notice = ''.join(ch for ch in (request.args.get('notice') or '')
@@ -3478,6 +3522,9 @@ def performance_bands_send():
     category = (f.get('category') or '').strip().lower()
     if category not in ('main', 'second', 'lab'):
         category = ''
+    form_name = (f.get('form_name') or '').strip()
+    if form_name not in _form_name_options(branch_ids, semester_id, category or None):
+        form_name = ''
     if branch_id and branch_id not in branch_ids:
         branch_id = None
     band_key = (f.get('band') or '').strip()
@@ -3498,7 +3545,8 @@ def performance_bands_send():
 
     bands = _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
                        timetable_id=timetable_id, subject_code=subject_code,
-                       category=category or None, timetable_code=timetable or None)
+                       category=category or None, timetable_code=timetable or None,
+                       form_name=form_name or None)
     band = next((b for b in bands if b['key'] == band_key), None)
     if not band:
         flash('Unknown score band.', 'error')

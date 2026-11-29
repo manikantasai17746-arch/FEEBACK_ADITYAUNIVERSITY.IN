@@ -176,6 +176,7 @@ def build_pdf(reports):
     def pct(value):
         return 'No responses' if value is None else f'{value:.2f}%'
 
+    photos = _PhotoCache()
     story = []
     for report in reports:
         for number, entry in enumerate(report['entries']):
@@ -183,13 +184,25 @@ def build_pdf(reports):
                 story.append(PageBreak())
             story += [Image(_LOGO, width=62 * mm, height=62 * mm * _logo_ratio()),
                       Spacer(1, 3 * mm)]
-            head = Table([
+            photo = photos.get(report['emp_code'])
+            rows = [
                 [p(f"Faculty Name: {report['name']} ({report['emp_code']})", midb), ''],
                 [p('Subject', bold), p(entry['subject'], bold)],
                 [p('Branch-Sem-Section', bold), p(entry['section'], bold)],
                 [p('Feedback', bold), p(entry['category'], bold)],
-            ], colWidths=[width * 0.4, width * 0.6])
-            head.setStyle(TableStyle(grid + [('SPAN', (0, 0), (-1, 0))]))
+            ]
+            if photo:
+                # Photo in its own cell on the right, spanning all four rows.
+                for r in rows:
+                    r.append('')
+                rows[0][2] = photo
+                head = Table(rows, colWidths=[width * 0.30, width * 0.50, width * 0.20])
+                head.setStyle(TableStyle(grid + [
+                    ('SPAN', (0, 0), (1, 0)), ('SPAN', (2, 0), (2, 3)),
+                    ('ALIGN', (2, 0), (2, 3), 'CENTER')]))
+            else:
+                head = Table(rows, colWidths=[width * 0.4, width * 0.6])
+                head.setStyle(TableStyle(grid + [('SPAN', (0, 0), (-1, 0))]))
             story.append(head)
             for columns, rows in entry['tables']:
                 first, last = width * 0.33, width * 0.15
@@ -206,11 +219,18 @@ def build_pdf(reports):
                             p('Average', mid), p(pct(entry['average']), mid)]],
                           colWidths=[width * 0.33, width * 0.12, width * 0.40, width * 0.15])
             total.setStyle(TableStyle(grid))
-            story += [total, Spacer(1, 3 * mm), p('Suggestions:', bold)]
+            story += [total, Spacer(1, 3 * mm)]
             if entry['comments']:
-                story += [p(comment) for comment in entry['comments']]
+                # Numbered, bordered table; the heading row repeats on every page it spans.
+                data = [[p('No.', head_style), p(f"Suggestions ({len(entry['comments'])})", midb)]]
+                data += [[p(n, mid), p(comment)] for n, comment in enumerate(entry['comments'], 1)]
+                table = Table(data, colWidths=[width * 0.08, width * 0.92], repeatRows=1)
+                table.setStyle(TableStyle(grid + [
+                    ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#eeeeee')),
+                    ('VALIGN', (0, 1), (-1, -1), 'TOP')]))
+                story.append(table)
             else:
-                story.append(p('No written comments.'))
+                story += [p('Suggestions:', bold), p('No written comments.')]
             if number == 0 and report.get('access_code'):
                 story += [Spacer(1, 6 * mm), p(
                     f"To download your report online: {report['url']}\n"
@@ -220,6 +240,36 @@ def build_pdf(reports):
         story.append(p('No closed feedback forms to report.', bold))
     doc.build(story)
     return buffer.getvalue()
+
+
+class _PhotoCache:
+    """Teacher photos for the PDF, looked up once per Emp code.  A teacher without a
+    photo (or an unreadable image) simply prints no photo."""
+    BOX = (28 * mm, 34 * mm)            # max width, height (fits the details table)
+
+    def __init__(self):
+        self._seen = {}
+
+    def get(self, emp_code):
+        key = (emp_code or '').strip().upper()
+        if key not in self._seen:
+            self._seen[key] = self._load(key)
+        found = self._seen[key]
+        # A new flowable each time: the same one cannot sit on several pages.
+        return Image(BytesIO(found[0]), width=found[1], height=found[2]) if found else None
+
+    def _load(self, emp_code):
+        from reportlab.lib.utils import ImageReader
+        from . import photos
+        try:
+            found = photos.get_photo(emp_code) if emp_code else None
+            if not found:
+                return None
+            w, h = ImageReader(BytesIO(found['data'])).getSize()
+            scale = min(self.BOX[0] / w, self.BOX[1] / h)
+            return found['data'], w * scale, h * scale
+        except Exception:
+            return None
 
 
 def _logo_ratio():
@@ -251,11 +301,51 @@ def access_code(teacher_id, emp_code, branch_ids):
     return f'{text[:5]}-{text[5:]}'
 
 
+def enabled_branch_ids():
+    """Departments whose HOD has switched the public download link ON.  Off by default."""
+    return {r['branch_id'] for r in db.query(
+        'SELECT branch_id FROM teacher_report_access WHERE enabled=1')}
+
+
+def set_download_enabled(branch_ids, enabled, user_id=None):
+    """Switch the public link on / off for these departments (HOD action)."""
+    for bid in branch_ids:
+        db.execute(
+            """INSERT INTO teacher_report_access(branch_id, enabled, changed_by, changed_at)
+               VALUES(?,?,?,CURRENT_TIMESTAMP)
+               ON CONFLICT(branch_id) DO UPDATE SET enabled=excluded.enabled,
+                   changed_by=excluded.changed_by, changed_at=excluded.changed_at""",
+            (int(bid), 1 if enabled else 0, user_id))
+
+
+def teacher_branches(teacher_id, scope=None):
+    """Departments where this teacher has a published form (open, closed or archived),
+    limited to ``scope`` (an HOD's departments) when given."""
+    rows = db.query(
+        f"""SELECT DISTINCT f.branch_id
+              FROM feedback_forms f
+              JOIN form_sessions fs ON fs.form_id=f.id
+              JOIN class_sessions cs ON cs.id=fs.session_id
+              {services.SFA_JOIN_SQL}
+             WHERE {services.FACULTY_OF_FORM_SQL}=? AND f.is_deleted=0
+               AND f.status IN ('open','closed','archived')""", (teacher_id,))
+    found = {r['branch_id'] for r in rows if r['branch_id'] is not None}
+    if scope is not None:
+        found &= {int(b) for b in scope}
+    return sorted(found)
+
+
+def teacher_code(teacher_id, emp_code, scope=None):
+    """THE teacher's access code: one code for the public report page AND the public
+    pending-students page.  Bound to the departments the teacher has forms in (inside
+    ``scope`` for an HOD), so it never opens another department's data."""
+    return access_code(teacher_id, emp_code, teacher_branches(teacher_id, scope))
+
+
 def _branches_for_code(teacher_id, emp_code, code):
     """The departments ``code`` was issued for, or None if it is wrong."""
     given = re.sub(r'[^A-Z0-9]', '', (code or '').upper())
-    branches = sorted({f['branch_id'] for f in report_forms(teacher_id)
-                       if f['branch_id'] is not None})[:10]
+    branches = teacher_branches(teacher_id)[:10]
     for size in range(len(branches), 0, -1):
         for subset in combinations(branches, size):
             expected = access_code(teacher_id, emp_code, subset).replace('-', '')
@@ -267,8 +357,18 @@ def _branches_for_code(teacher_id, emp_code, code):
 # --------------------------------------------------------------------------- #
 # Public download page (teachers only know their own code)
 # --------------------------------------------------------------------------- #
+_CLOSED = ('Teacher report downloads are not open right now. '
+           'Please ask your HOD to enable them.')
+
+
 @bp.route('/teacher-report', methods=['GET', 'POST'])
 def download():
+    # The link works only while an HOD has allowed it.  When every department is
+    # switched off nobody can use it, and no Emp ID / code is even checked.
+    enabled = enabled_branch_ids()
+    if not enabled:
+        flash(_CLOSED, 'error')
+        return _page(403, closed=True)
     if request.method == 'POST':
         emp = (request.form.get('emp_code') or '').strip().upper()[:40]
         code = (request.form.get('access_code') or '')[:40]
@@ -282,7 +382,12 @@ def download():
         user = db.query("""SELECT id, name, emp_code FROM users
             WHERE role='teacher' AND is_active=1 AND UPPER(emp_code)=?""", (emp,), one=True)
         branches = _branches_for_code(user['id'], user['emp_code'], code) if user else None
+        if branches and not enabled.intersection(branches):
+            # Right code, but this teacher's department has the link switched off.
+            flash(_CLOSED, 'error')
+            return _page(403, closed=True)
         if branches:
+            branches = [b for b in branches if b in enabled]
             clear_login_failures(limits[0][0])
             data = build_pdf([{'name': user['name'], 'emp_code': user['emp_code'],
                                'entries': report_entries(user['id'], branches)}])
@@ -297,9 +402,9 @@ def download():
     return _page(200)
 
 
-def _page(status):
+def _page(status, closed=False):
     response = current_app.make_response(
-        (render_template('teacher_report.html'), status))
+        (render_template('teacher_report.html', closed=closed), status))
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -317,7 +422,8 @@ def pending_code(teacher_id, emp_code):
     return f'{text[:5]}-{text[5:]}'
 
 
-def _pending_page(status, **ctx):
+def _pending_page(status, closed=False, **ctx):
+    ctx['closed'] = closed
     response = current_app.make_response(
         (render_template('teacher_pending.html', **ctx), status))
     response.headers['Cache-Control'] = 'no-store'
@@ -328,6 +434,11 @@ def _pending_page(status, **ctx):
 def pending():
     """Teacher sees which of their students have not submitted yet (roll numbers
     only) for every open form, and can download it as a PDF."""
+    # Same HOD switch as the report link: off (the default) means nobody can use it.
+    enabled = enabled_branch_ids()
+    if not enabled:
+        flash(_CLOSED, 'error')
+        return _pending_page(403, closed=True)
     if request.method != 'POST':
         return _pending_page(200)
     from . import hod
@@ -342,15 +453,23 @@ def pending():
         return _pending_page(429)
     user = db.query("""SELECT id, name, emp_code FROM users
         WHERE role='teacher' AND is_active=1 AND UPPER(emp_code)=?""", (emp,), one=True)
-    ok = bool(user) and hmac.compare_digest(
-        code.encode(), pending_code(user['id'], user['emp_code']).replace('-', '').encode())
+    # The teacher's one access code (same as the report page); older pending-only codes
+    # that were already handed out keep working.
+    ok = bool(user) and (
+        hmac.compare_digest(code.encode(), pending_code(
+            user['id'], user['emp_code']).replace('-', '').encode())
+        or bool(_branches_for_code(user['id'], user['emp_code'], code)))
+    if ok and not enabled.intersection(teacher_branches(user['id'])):
+        flash(_CLOSED, 'error')                  # right code, department switched off
+        return _pending_page(403, closed=True)
     if not ok:
         for key, maximum in limits:
             register_login_failure(key, maximum, config['LOGIN_LOCKOUT_SECONDS'])
         flash('Emp ID or access code is not correct. Ask your HOD for your access code.', 'error')
         return _pending_page(403)
     clear_login_failures(limits[0][0])
-    sections = hod._teacher_pending_sections(None).get(user['id']) or []
+    # Only departments whose HOD switched the link ON are shown.
+    sections = hod._teacher_pending_sections(sorted(enabled)).get(user['id']) or []
     if request.form.get('download') and sections:
         data = hod._pending_pdf(sections, 'Faculty Feedback System')
         audit('teacher_pending.download', 'users', user['id'], 'Pending list downloaded')

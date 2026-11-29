@@ -905,4 +905,13 @@ MIGRATIONS = [
         "CREATE INDEX IF NOT EXISTS ix_crep_old ON class_replacements(old_session_id)",
         "CREATE INDEX IF NOT EXISTS ix_crep_teacher ON class_replacements(old_teacher_user_id)",
     ]),
+    (33, "HOD switch for the public teacher-report download link (off until enabled)", [
+        # One row per department.  No row (or enabled=0) means the public
+        # /teacher-report page refuses every teacher of that department.
+        """CREATE TABLE IF NOT EXISTS teacher_report_access(
+            branch_id INTEGER PRIMARY KEY REFERENCES branches(id),
+            enabled INTEGER NOT NULL DEFAULT 0,
+            changed_by INTEGER REFERENCES users(id),
+            changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+    ]),
 ]

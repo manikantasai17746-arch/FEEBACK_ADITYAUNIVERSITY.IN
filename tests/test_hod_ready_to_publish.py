@@ -121,3 +121,54 @@ def test_popup_route_for_results_and_404_for_drafts(app, hod_client):
     assert client.get(f"/hod/performance/result/{ids['No responses']}").status_code == 200
     # Drafts have no results: 404 here, so the Details button falls back to its own page.
     assert client.get(f"/hod/performance/result/{ids['Sem4 draft']}").status_code == 404
+
+
+def test_download_main_pdf_uses_the_result_popup_layout(app, hod_client):
+    """'Download Main PDF' prints the same page as the result popup, one per form."""
+    client, bid = hod_client
+    with app.app_context():
+        s5 = db_module.query('SELECT id FROM semesters WHERE number=5', one=True)['id']
+        form = _form(bid, 'closed', s5, 21, 'PdfLayout form')
+        if not db_module.query("SELECT id FROM users WHERE username='rdy_teacher'", one=True):
+            db_module.execute(
+                """INSERT INTO users(role, username, emp_code, name, password_hash, is_active,
+                                     onboarding_complete)
+                   VALUES('teacher','rdy_teacher','RT1','Layout Teacher',?,1,1)""",
+                (hash_password('pass12345'),))
+        tid = db_module.query("SELECT id FROM users WHERE username='rdy_teacher'", one=True)['id']
+        db_module.execute('UPDATE class_sessions SET teacher_user_id=? WHERE id=?',
+                          (tid, form['session_id']))
+        db_module.execute('INSERT INTO form_sessions(form_id, session_id) VALUES(?,?)',
+                          (form['id'], form['session_id']))
+        _submit(form)
+    r = client.get('/hod/results/main.pdf')
+    assert r.status_code == 200 and r.data[:4] == b'%PDF'
+    try:
+        from io import BytesIO
+        from pypdf import PdfReader
+    except ImportError:
+        return
+    text = ''.join(p.extract_text() for p in PdfReader(BytesIO(r.data)).pages)
+    assert 'Faculty Name' in text and 'Branch-Sem-Section' in text
+    assert 'Main Faculty Feedback' in text and 'No. of Students' in text
+    assert 'Results Report' not in text
+
+
+def test_result_pdf_prints_the_teacher_photo(app):
+    """The teacher's photo (when uploaded) sits at the top of every page; no photo, no error."""
+    from io import BytesIO
+    from PIL import Image as PILImage
+    from feedback_system import teacher_report
+    buf = BytesIO()
+    PILImage.new('RGB', (40, 50), (200, 30, 30)).save(buf, 'PNG')
+    entry = {'category': 'Main Faculty Feedback', 'subject': 'Maths', 'section': 'I SEM_TT-1',
+             'tables': [], 'students': 0, 'average': None, 'comments': []}
+    with app.app_context():
+        db_module.execute(
+            """INSERT INTO employee_photos(emp_code, data, mime, filename, size_bytes)
+               VALUES('PH1',?,?,?,?)""", (buf.getvalue(), 'image/png', 'ph1.png', len(buf.getvalue())))
+        with_photo = teacher_report.build_pdf([{'name': 'A', 'emp_code': 'PH1', 'entries': [entry, entry]}])
+        without = teacher_report.build_pdf([{'name': 'B', 'emp_code': 'NOPHOTO', 'entries': [entry, entry]}])
+    assert with_photo[:4] == b'%PDF' and without[:4] == b'%PDF'
+    # Two pages each: the photo adds exactly one more embedded image (reused on page 2).
+    assert with_photo.count(b'/Subtype /Image') == without.count(b'/Subtype /Image') + 1
