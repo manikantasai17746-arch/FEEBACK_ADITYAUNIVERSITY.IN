@@ -487,3 +487,7 @@ Supersedes the older "Student sign-in flow (current)" text above (students alrea
 - `python -m pytest -q tests/test_student_email_code_login.py`: 38 passed, covering v31 migration repair, student password-change blocking, and student authenticator replacement.
 - Broader legacy regression command `python -m pytest -q tests/test_default_password_c11.py tests/test_student_portal_theme.py tests/test_authenticator_enroll_cp2.py tests/test_authenticator_lost_device_cp3.py tests/test_authenticator_notices_stepe.py`: 4 failed and 56 errors. Fixtures in this checkout lack the seeded student/staff records these modules require, so those legacy cases remain unverified.
 - Not run: PostgreSQL, a real mail server, the real `pyotp`/`segno`.
+
+### Missing student record at sign-in (2026-11-29)
+
+Students whose verified Microsoft email has no matching active roll number now see a message directing them to their department. The email-code page also gives next steps if a code never arrives. The change requires an application deployment and no migration. The three local sign-in test modules passed all 67 tests. The broader run stopped at five account-setup failures, with one skip. See the [student sign-in handoff](PHASE_HANDOFFS/STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md#missing-student-record-during-sign-in-2026-11-29) for commands and failure details.

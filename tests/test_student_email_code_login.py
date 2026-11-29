@@ -166,6 +166,7 @@ def test_unknown_inactive_and_non_student_ids_get_no_mail_but_the_same_page(app,
         assert r.status_code == 200
         html = r.get_data(as_text=True)
         assert 'If that college mail ID belongs to an active student' in html
+        assert 'ask your department to confirm your roll number is registered' in html
         assert 'id="lpCodeForm"' in html          # the very same next step as for a real student
     assert sent == []
 

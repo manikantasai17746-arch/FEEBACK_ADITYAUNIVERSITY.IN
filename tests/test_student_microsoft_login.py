@@ -106,6 +106,9 @@ def test_an_unknown_roll_number_is_refused_and_no_account_is_created(app, client
     state = _start(client)['state'][0]
     r = _callback(client, f'nobody999@{DOMAIN}', state)
     assert r.headers['Location'].endswith('/student/login')
+    html = client.get(r.headers['Location']).get_data(as_text=True)
+    assert 'No active student record was found for your college email.' in html
+    assert 'Ask your department to check your roll number' in html
     with client.session_transaction() as s:
         assert 'uid' not in s
     with app.app_context():
