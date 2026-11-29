@@ -1204,6 +1204,10 @@ def _agg_branches_sql():
 @bp.route('/accounts/hod-dean')
 @role_required('admin')
 def hod_dean_accounts():
+    return _hod_dean_page()
+
+
+def _hod_dean_page(preview=None):
     from flask import session as _session
     agg = _agg_branches_sql()
     hods = db.query(
@@ -1283,7 +1287,7 @@ def hod_dean_accounts():
         'admin_hod_dean.html',
         hods=hods, deans=deans, allocations=allocations, alloc_groups=alloc_groups,
         dean_hods=dean_hods,
-        import_creds=import_creds)
+        import_creds=import_creds, preview=preview)
 
 
 @bp.route('/accounts/hod-dean/template.csv')
@@ -1314,14 +1318,19 @@ def hod_dean_import():
     import secrets as _secrets
     from flask import session as _session
 
-    f = request.files.get('csv_file')
-    if not f or not f.filename:
-        flash('Please choose a CSV file.', 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
-    if not f.filename.lower().endswith('.csv'):
-        flash('Only .csv files are accepted.', 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
-    raw = f.read()
+    mode = request.form.get('mode')
+    confirmed_text = request.form.get('csv_text')   # sent back by the preview
+    if confirmed_text:
+        raw = confirmed_text.encode('utf-8')
+    else:
+        f = request.files.get('csv_file')
+        if not f or not f.filename:
+            flash('Please choose a CSV file.', 'error')
+            return redirect(url_for('admin.hod_dean_accounts'))
+        if not f.filename.lower().endswith('.csv'):
+            flash('Only .csv files are accepted.', 'error')
+            return redirect(url_for('admin.hod_dean_accounts'))
+        raw = f.read()
     if len(raw) > 512 * 1024:
         flash('CSV file is too large (max 512 KB).', 'error')
         return redirect(url_for('admin.hod_dean_accounts'))
@@ -1416,6 +1425,18 @@ def hod_dean_import():
             'designation': (designation[:80] if designation else None),
             'dept_codes': dept_codes, 'is_active': is_active,
         })
+
+    if mode == 'preview':           # same checks as the import; nothing is saved
+        problems = {}
+        for e in errors:
+            label, _, message = e.partition(': ')
+            problems[int(label.split()[1])] = message
+        rows = [{'row': i, 'error': problems.get(i),
+                 **{k: cell(row, k) for k in required}}
+                for i, row in enumerate(rows_in, start=2)]
+        return _hod_dean_page(preview={
+            'rows': rows, 'ready': len(valid), 'rejected': len(errors),
+            'csv_text': text_data})
 
     if not valid:
         flash('Import rejected. ' + '; '.join(errors[:8]), 'error')

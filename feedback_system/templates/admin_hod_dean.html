@@ -131,9 +131,38 @@
     <form method="post" action="{{ url_for('admin.hod_dean_import') }}" enctype="multipart/form-data" class="acc-import">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="file" name="csv_file" accept=".csv" required>
+      <button type="submit" class="btn btn-ghost" name="mode" value="preview"
+              formaction="{{ url_for('admin.hod_dean_import') }}#preview">Preview</button>
       <button type="submit" class="btn primary">Import</button>
     </form>
   </div>
+
+  {% if preview %}
+  <div class="acc-card" id="preview">
+    <h2>Preview <span class="acc-count">{{ preview.ready }} ready · {{ preview.rejected }} rejected</span></h2>
+    <p class="acc-sub">Nothing has been saved yet.
+      {% if preview.rejected %}Rejected rows will be skipped. To fix them, correct the CSV and preview it again.{% endif %}</p>
+    <div class="acc-scroll"><table class="acc-table">
+      <thead><tr><th>Row</th><th>Role</th><th>Employee ID</th><th>Name</th><th>Email</th><th>Designation</th><th>Departments</th><th>Active</th><th>Result</th></tr></thead>
+      <tbody>
+        {% for r in preview.rows %}
+        <tr><td>{{ r.row }}</td><td>{{ r.role }}</td><td class="emp">{{ r.employee_id }}</td><td class="nm">{{ r.full_name }}</td>
+          <td class="em">{{ r.official_email }}</td><td>{{ r.designation }}</td><td>{{ r.department_codes }}</td><td>{{ r.active }}</td>
+          <td><span class="pill {{ 'pill-no' if r.error else 'pill-yes' }}">{{ 'Rejected' if r.error else 'Ready' }}</span>
+            {% if r.error %}<div>{{ r.error }}</div>{% endif %}</td></tr>
+        {% else %}<tr><td colspan="9">The file has no data rows.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    {% if preview.ready %}
+    <form method="post" action="{{ url_for('admin.hod_dean_import') }}" enctype="multipart/form-data" class="acc-import">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <textarea name="csv_text" hidden>{{ preview.csv_text }}</textarea>
+      <button type="submit" class="btn">Confirm import of {{ preview.ready }} account(s)</button>
+      <a class="btn btn-ghost" href="{{ url_for('admin.hod_dean_accounts') }}">Cancel</a>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
 
   {# ================= HOD ACCOUNTS ================= #}
   <div class="acc-card">
