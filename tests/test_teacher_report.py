@@ -341,3 +341,84 @@ def test_hod_report_list_and_pending_slips_print_the_same_code(app, data, monkey
         expected = teacher_report.teacher_code(data['t'], 'E100', [data['a']])
     assert reports['E100'] == expected
     assert slips['E100'] == expected          # the open form gives E100 a slip
+
+
+# --------------------------------------------------------------------------- #
+# Report type filter (Main / Second / Lab) on the three "all teachers" downloads
+# --------------------------------------------------------------------------- #
+def _pdf_text(pdf):
+    from pypdf import PdfReader
+    text = '\n'.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(pdf)).pages)
+    return ' '.join(text.split())      # table cells wrap: compare on single spaces
+
+
+def _hod_client(app, data, monkeypatch):
+    monkeypatch.setattr(hod, '_hod_branches',
+                        lambda user: [{'id': data['a'], 'code': 'AAA', 'name': 'A'}])
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = data['hod']
+        session['role'] = 'hod'
+    return client
+
+
+ALL_THREE = ('all.pdf', 'all-averages.pdf', 'all-with-average.pdf')
+
+
+@pytest.mark.parametrize('route', ALL_THREE)
+def test_type_filter_keeps_only_the_ticked_types(app, data, monkeypatch, route):
+    client = _hod_client(app, data, monkeypatch)
+    url = f'/hod/teacher-reports/{route}'
+    lab = client.get(url + '?filtered=1&types=lab')
+    assert lab.status_code == 200 and lab.mimetype == 'application/pdf'
+    lab_text = _pdf_text(lab.data)
+    assert 'Lab Faculty Feedback' in lab_text
+    assert 'Main Faculty Feedback' not in lab_text
+    assert 'Name E200' not in lab_text            # colleague has Main forms only
+    assert 'lab' in lab.headers['Content-Disposition']
+
+    main = _pdf_text(client.get(url + '?filtered=1&types=main').data)
+    assert 'Main Faculty Feedback' in main and 'Lab Faculty Feedback' not in main
+    assert 'Name E200' in main
+
+    both = _pdf_text(client.get(url + '?filtered=1&types=main&types=lab').data)
+    assert 'Main Faculty Feedback' in both and 'Lab Faculty Feedback' in both
+
+    plain = _pdf_text(client.get(url).data)       # old links: no filter = everything
+    assert 'Main Faculty Feedback' in plain and 'Lab Faculty Feedback' in plain
+
+
+def test_type_filter_overall_average_counts_only_ticked_types(app, data, monkeypatch):
+    client = _hod_client(app, data, monkeypatch)
+    with app.app_context():
+        entries = teacher_report.report_entries(data['t'], [data['a']])
+        lab = [e for e in entries if e['category'] == 'Lab Faculty Feedback']
+        main = [e for e in entries if e['category'] == 'Main Faculty Feedback']
+        expect_lab = teacher_report.overall_average(lab)
+        expect_all = teacher_report.overall_average(entries)
+    assert expect_lab != expect_all and main
+    text = _pdf_text(client.get(
+        '/hod/teacher-reports/all-averages.pdf?filtered=1&types=lab').data)
+    assert f'{expect_lab:.2f}%' in text and f'{expect_all:.2f}%' not in text
+
+
+@pytest.mark.parametrize('route', ALL_THREE)
+def test_type_filter_with_nothing_to_download_goes_back_with_a_message(
+        app, data, monkeypatch, route):
+    client = _hod_client(app, data, monkeypatch)
+    url = f'/hod/teacher-reports/{route}'
+    for query in ('?filtered=1', '?filtered=1&types=second', '?filtered=1&types=bogus'):
+        r = client.get(url + query)
+        assert r.status_code == 302 and r.headers['Location'].endswith('/hod/teacher-reports')
+    page = client.get('/hod/teacher-reports').get_data(as_text=True)
+    assert 'Tick at least one' in page or 'No closed' in page
+
+
+def test_filter_form_is_on_the_page_above_the_three_buttons(app, data, monkeypatch):
+    page = _hod_client(app, data, monkeypatch).get('/hod/teacher-reports').get_data(as_text=True)
+    for value in ('main', 'second', 'lab'):
+        assert f'name="types" value="{value}"' in page
+    for route in ALL_THREE:
+        assert f'/hod/teacher-reports/{route}' in page
+    assert page.index('name="types" value="lab"') < page.index('all-averages.pdf')
+    assert 'data-no-loader' in page     # a download must not leave the loading screen stuck

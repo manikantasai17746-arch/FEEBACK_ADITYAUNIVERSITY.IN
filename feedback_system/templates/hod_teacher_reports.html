@@ -5,6 +5,14 @@
   .trp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
   .trp-head h1{margin:0}.trp-head .sub{margin:.3rem 0 0}
   .trp-actions{display:flex;gap:.6rem;flex-wrap:wrap}
+  .trp-filter{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:1rem;display:flex;flex-direction:column;gap:.7rem}
+  .trp-filter fieldset{border:0;margin:0;padding:0;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+  .trp-filter legend{float:left;margin:0 .4rem 0 0;padding:0;font-weight:700;color:var(--navy-dark)}
+  .trp-chip{display:inline-flex;align-items:center;gap:.4rem;padding:6px 14px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600;background:var(--bg)}
+  .trp-chip:has(input:checked){background:var(--navy-soft);border-color:var(--navy)}
+  .trp-chip input{accent-color:var(--navy);width:16px;height:16px}
+  .trp-filter .sub{margin:0}.trp-filter .sub.warn{color:#991b1b;font-weight:600}
+  .trp-filter .btn[disabled]{opacity:.5;cursor:not-allowed}
   .trp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:1rem}
   .trp-stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
   .trp-stat small{display:block;color:var(--muted)}.trp-stat strong{font-size:1.6rem;color:var(--navy-dark)}
@@ -50,11 +58,28 @@
     </div>
     <div class="trp-actions">
       <a class="btn btn-ghost" href="{{ url_for('hod.results') }}">← Back to results</a>
-      {% if teachers %}<a class="btn btn-primary" href="{{ url_for('hod.teacher_reports_all') }}">⬇ Download all teachers (PDF)</a>
-      <a class="btn btn-primary" href="{{ url_for('hod.teacher_report_averages_all') }}">⬇ Download all averages (PDF)</a>
-      <a class="btn btn-primary" href="{{ url_for('hod.teacher_reports_all_with_average') }}">⬇ Full reports + overall average (PDF)</a>{% endif %}
     </div>
   </div>
+
+  {% if teachers %}
+  <form class="trp-filter" id="trp-filter" method="get" data-no-loader
+        action="{{ url_for('hod.teacher_reports_all') }}" aria-label="Download filter">
+    <input type="hidden" name="filtered" value="1">
+    <fieldset>
+      <legend>Include in the downloads</legend>
+      <label class="trp-chip"><input type="checkbox" name="types" value="main" checked> Main</label>
+      <label class="trp-chip"><input type="checkbox" name="types" value="second" checked> Second</label>
+      <label class="trp-chip"><input type="checkbox" name="types" value="lab" checked> Lab</label>
+    </fieldset>
+    <div class="trp-actions">
+      <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all') }}">⬇ Download all teachers (PDF)</button>
+      <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_report_averages_all') }}">⬇ Download all averages (PDF)</button>
+      <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all_with_average') }}">⬇ Full reports + overall average (PDF)</button>
+    </div>
+    <p class="sub" id="trp-filter-note" role="status">Only the ticked feedback types go into these three downloads,
+      including the averages.</p>
+  </form>
+  {% endif %}
 
   {% if teachers %}
   <div class="trp-stats">
@@ -123,6 +148,20 @@
 </div>
 <script>
 (function () {
+  var filter = document.getElementById('trp-filter');
+  if (filter) {
+    var boxes = [].slice.call(filter.querySelectorAll('input[name=types]')),
+        buttons = [].slice.call(filter.querySelectorAll('button[type=submit]')),
+        note = document.getElementById('trp-filter-note'), text = note.textContent;
+    var sync = function () {
+      var none = !boxes.some(function (b) { return b.checked; });
+      buttons.forEach(function (b) { b.disabled = none; });
+      note.classList.toggle('warn', none);
+      note.textContent = none ? 'Tick at least one of Main, Second or Lab to download.' : text;
+    };
+    boxes.forEach(function (b) { b.addEventListener('change', sync); });
+    sync();
+  }
   var copy = document.getElementById('trp-copy'), url = document.getElementById('trp-url');
   copy.addEventListener('click', function () {
     function done(ok) { copy.textContent = ok ? 'Copied ✓' : 'Press Ctrl+C'; }

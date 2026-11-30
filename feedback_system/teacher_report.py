@@ -33,6 +33,7 @@ bp = Blueprint('teacher_report', __name__)
 _CATEGORY = {'main': (0, 'Main Faculty Feedback'),
              'second': (1, 'Second Faculty Feedback'),
              'lab': (2, 'Lab Faculty Feedback')}
+CATEGORY_KEYS = tuple(_CATEGORY)          # ('main', 'second', 'lab')
 _ROMAN = ('', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X')
 _LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo.png')
 
@@ -40,9 +41,10 @@ _LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo.pn
 # --------------------------------------------------------------------------- #
 # Data
 # --------------------------------------------------------------------------- #
-def report_forms(teacher_id, branch_ids=None):
+def report_forms(teacher_id, branch_ids=None, categories=None):
     """Closed / archived forms about this teacher.  ``branch_ids`` (an HOD's
-    departments, or the branches an access code covers) limits them."""
+    departments, or the branches an access code covers) limits them.
+    ``categories`` (a subset of main / second / lab) keeps only those feedback types."""
     sql = f"""SELECT DISTINCT f.id, f.category, f.subject_code, f.subject_name,
                      f.snapshot_subject_code, f.title, f.phase, f.branch_id
                 FROM feedback_forms f
@@ -59,6 +61,9 @@ def report_forms(teacher_id, branch_ids=None):
         sql += f" AND f.branch_id IN ({','.join('?' * len(ids))})"
         args += ids
     forms = [dict(r) for r in db.query(sql, tuple(args))]
+    if categories is not None:
+        wanted = set(categories)
+        forms = [f for f in forms if (f['category'] or 'main') in wanted]
     forms.sort(key=lambda f: (_CATEGORY.get(f['category'] or 'main', (9, ''))[0],
                               f['subject_name'] or '', f['id']))
     return forms
@@ -143,9 +148,9 @@ def _form_entry(form, section, session_ids):
     }
 
 
-def report_entries(teacher_id, branch_ids=None):
+def report_entries(teacher_id, branch_ids=None, categories=None):
     entries = []
-    for form in report_forms(teacher_id, branch_ids):
+    for form in report_forms(teacher_id, branch_ids, categories):
         session_ids = services.teacher_form_session_ids(teacher_id, form['id'])
         for sec in services.sessions_by_section(session_ids):
             entries.append(_form_entry(
