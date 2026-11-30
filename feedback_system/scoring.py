@@ -44,9 +44,10 @@ MIN_RESPONSE_THRESHOLD = 5
 # option.  Weights are the same position by position on both scales.
 FIVE_POINT_SCALE = (('Excellent', 5), ('Good', 4), ('Average', 3),
                     ('Below average', 2), ('Poor', 1))
-_NEW_SHARE = {'excellent': 1.0, 'good': 0.75, 'average': 0.5,
-              'below average': 0.375, 'poor': 0.25}
 _NEW_POINTS = {label.lower(): value for label, value in FIVE_POINT_SCALE}
+# Simple 5-4-3-2-1 marking: share = points / 5
+# (Excellent 100%, Good 80%, Average 60%, Below average 40%, Poor 20%).
+_NEW_SHARE = {label: points / 5.0 for label, points in _NEW_POINTS.items()}
 _LABEL_ORDER = ('excellent', 'very good', 'good', 'average', 'below average',
                 'fair', 'poor', 'bad', 'very poor')
 

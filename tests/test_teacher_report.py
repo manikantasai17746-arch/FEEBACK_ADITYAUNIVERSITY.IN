@@ -95,11 +95,13 @@ def _text(pdf):
         return '\n'.join(page.extract_text() or '' for page in doc.pages)
 
 
-def test_scores_use_the_same_weight_by_position_on_both_scales(app):
-    for scale in (OLD, NEW):
+def test_scores_use_the_expected_weight_by_position_on_each_scale(app):
+    expected = {'old': [1.0, 0.75, 0.5, 0.375, 0.25],   # existing forms: unchanged
+                'new': [1.0, 0.8, 0.6, 0.4, 0.2]}       # new forms: 5-4-3-2-1 points
+    for name, scale in (('old', OLD), ('new', NEW)):
         question = {'new_scale': scoring.is_new_scale([{'label': l} for l, _ in scale])}
         shares = [scoring._answer_share(dict(question, label=l, value=v), 5) for l, v in scale]
-        assert shares == [1.0, 0.75, 0.5, 0.375, 0.25]
+        assert shares == pytest.approx(expected[name])
 
 
 def test_report_numbers_match_the_app(app, data):
@@ -109,8 +111,8 @@ def test_report_numbers_match_the_app(app, data):
         columns, rows = first['tables'][0]
         assert columns == ('Excellent', 'Good', 'Average', 'Below average', 'Poor')
         assert rows[0]['counts'] == [1, 1, 0, 1, 0]
-        assert rows[0]['percent'] == pytest.approx(70.83)       # (100 + 75 + 37.5) / 3
-        assert first['average'] == pytest.approx(70.83)
+        assert rows[0]['percent'] == pytest.approx(73.33)       # (100 + 80 + 40) / 3
+        assert first['average'] == pytest.approx(73.33)
         assert first['section'].startswith('I SEM_Phase-I_BCA-T')
         empty = next(e for e in entries if e['subject'] == 'Empty subject')
         assert empty['students'] == 0 and empty['average'] is None

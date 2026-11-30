@@ -7,7 +7,7 @@
 - Access code: HMAC of SECRET_KEY, teacher and covered branches. Nothing stored.
   Changing SECRET_KEY changes every code; one code cannot be revoked on its own.
 - New forms use Excellent, Good, Average, Below average, Poor
-  (100 / 75 / 50 / 37.5 / 25 %). Existing forms are unchanged. College supplied no formula.
+  scored 5 / 4 / 3 / 2 / 1 points (= 100 / 80 / 60 / 40 / 20 %). Existing forms are unchanged.
 - HOD publish buttons and pop-up removed. Publish routes and Admin publishing remain.
 
 ## Verification
