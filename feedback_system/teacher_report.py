@@ -280,13 +280,23 @@ def build_average_pdf(*reports):
     def pct(value):
         return 'No responses' if value is None else f'{value:.2f}%'
 
+    photos = _PhotoCache()
     story = []
     for report in reports:
         if story:
             story.append(PageBreak())
-        title = Table([[p(f"Faculty Name: {report['name']} ({report['emp_code']})", midb)],
-                       [p('Overall Feedback Summary', midb)]], colWidths=[width])
-        title.setStyle(TableStyle(grid))
+        rows = [[p(f"Faculty Name: {report['name']} ({report['emp_code']})", midb)],
+                [p('Overall Feedback Summary', midb)]]
+        photo = photos.get(report['emp_code'])
+        if photo:
+            # Photo in its own cell on the right, spanning both rows.
+            title = Table([rows[0] + [photo], rows[1] + ['']],
+                          colWidths=[width * 0.80, width * 0.20])
+            title.setStyle(TableStyle(grid + [
+                ('SPAN', (1, 0), (1, 1)), ('ALIGN', (1, 0), (1, 1), 'CENTER')]))
+        else:
+            title = Table(rows, colWidths=[width])
+            title.setStyle(TableStyle(grid))
         story += [Image(_LOGO, width=62 * mm, height=62 * mm * _logo_ratio()),
                   Spacer(1, 3 * mm), title, Spacer(1, 4 * mm)]
         if not report['entries']:
