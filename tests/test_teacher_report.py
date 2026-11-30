@@ -195,7 +195,13 @@ def test_hod_downloads_only_their_department(app, data, monkeypatch):
     averages = client.get('/hod/teacher-reports/all-averages.pdf')
     assert averages.status_code == 200 and 'Overall Average' in _text(averages.data)
     assert app.test_client().get('/hod/teacher-reports/all-averages.pdf').status_code != 200
+    assert '/hod/teacher-reports/all-with-average.pdf' in page
+    combined = client.get('/hod/teacher-reports/all-with-average.pdf')
+    text = _text(combined.data)
+    assert combined.status_code == 200 and 'Overall Average' in text and 'Department' in text
+    assert app.test_client().get('/hod/teacher-reports/all-with-average.pdf').status_code != 200
     everyone = client.get('/hod/teacher-reports/all.pdf')
+    assert 'Overall Average' not in _text(everyone.data)
     assert 'ColleagueSubject' not in _text(everyone.data)
     assert app.test_client().get('/hod/teacher-reports/all.pdf').status_code != 200
 

@@ -163,9 +163,10 @@ def _style(name, bold=False, **kw):
     return ParagraphStyle(name, fontName='Times-Bold' if bold else 'Times-Roman', **kw)
 
 
-def build_pdf(reports):
+def build_pdf(reports, with_average=False):
     """``reports``: [{'name', 'emp_code', 'entries', 'access_code'?}].  Each form
-    and section starts on its own page."""
+    and section starts on its own page.  ``with_average`` puts each teacher's
+    overall average summary page before their detailed pages."""
     cell, bold = _style('c'), _style('b', bold=True)
     mid, midb = _style('m', alignment=1), _style('mb', bold=True, alignment=1)
     head_style = _style('h', bold=True, alignment=1, fontSize=9.5)
@@ -189,6 +190,10 @@ def build_pdf(reports):
     photos = _PhotoCache()
     story = []
     for report in reports:
+        if with_average and report['entries']:
+            if story:
+                story.append(PageBreak())
+            story += _average_page(report, width, photos)
         for number, entry in enumerate(report['entries']):
             if story:
                 story.append(PageBreak())
@@ -260,16 +265,10 @@ def overall_average(entries):
     return round(sum(scores) / len(scores) + 1e-9, 2) if scores else None
 
 
-def build_average_pdf(*reports):
-    """Summary for each teacher given: every feedback score and the overall
-    average.  Each teacher starts on a new page."""
+def _average_page(report, width, photos):
+    """Flowables of one teacher's overall average summary page."""
     mid, midb = _style('m', alignment=1), _style('mb', bold=True, alignment=1)
     cell, head = _style('c'), _style('h', bold=True, alignment=1, fontSize=9.5)
-    buffer = BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm,
-                            topMargin=12 * mm, bottomMargin=14 * mm,
-                            title='Overall Feedback Summary', author='Faculty Feedback System')
-    width = doc.width
     grid = [('GRID', (0, 0), (-1, -1), 0.6, colors.black),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]
@@ -280,44 +279,58 @@ def build_average_pdf(*reports):
     def pct(value):
         return 'No responses' if value is None else f'{value:.2f}%'
 
+    story = []
+    rows = [[p(f"Faculty Name: {report['name']} ({report['emp_code']})", midb)],
+            [p('Overall Feedback Summary', midb)]]
+    photo = photos.get(report['emp_code'])
+    if photo:
+        # Photo in its own cell on the right, spanning both rows.
+        title = Table([rows[0] + [photo], rows[1] + ['']],
+                      colWidths=[width * 0.80, width * 0.20])
+        title.setStyle(TableStyle(grid + [
+            ('SPAN', (1, 0), (1, 1)), ('ALIGN', (1, 0), (1, 1), 'CENTER')]))
+    else:
+        title = Table(rows, colWidths=[width])
+        title.setStyle(TableStyle(grid))
+    story += [Image(_LOGO, width=62 * mm, height=62 * mm * _logo_ratio()),
+              Spacer(1, 3 * mm), title, Spacer(1, 4 * mm)]
+    if not report['entries']:
+        story.append(p('No closed feedback forms to report.', midb))
+    else:
+        data = [[p(h, head) for h in
+                 ('No.', 'Feedback', 'Subject', 'Branch-Sem-Section', 'Students', 'Average')]]
+        for n, e in enumerate(report['entries'], 1):
+            data.append([p(n, mid), p(e['category']), p(e['subject']), p(e['section']),
+                         p(e['students'], mid), p(pct(e['average']), mid)])
+        data.append([p('Overall Average', midb), '', '', '', '',
+                     p(pct(overall_average(report['entries'])), midb)])
+        table = Table(data, repeatRows=1, colWidths=[
+            width * w for w in (0.07, 0.20, 0.25, 0.23, 0.11, 0.14)])
+        table.setStyle(TableStyle(grid + [
+            ('SPAN', (0, -1), (4, -1)),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#eeeeee')),
+            ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#eeeeee'))]))
+        story.append(table)
+    return story
+
+
+def build_average_pdf(*reports):
+    """Summary for each teacher given: every feedback score and the overall
+    average.  Each teacher starts on a new page."""
+    midb = _style('mb', bold=True, alignment=1)
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm,
+                            topMargin=12 * mm, bottomMargin=14 * mm,
+                            title='Overall Feedback Summary', author='Faculty Feedback System')
+    width = doc.width
     photos = _PhotoCache()
     story = []
     for report in reports:
         if story:
             story.append(PageBreak())
-        rows = [[p(f"Faculty Name: {report['name']} ({report['emp_code']})", midb)],
-                [p('Overall Feedback Summary', midb)]]
-        photo = photos.get(report['emp_code'])
-        if photo:
-            # Photo in its own cell on the right, spanning both rows.
-            title = Table([rows[0] + [photo], rows[1] + ['']],
-                          colWidths=[width * 0.80, width * 0.20])
-            title.setStyle(TableStyle(grid + [
-                ('SPAN', (1, 0), (1, 1)), ('ALIGN', (1, 0), (1, 1), 'CENTER')]))
-        else:
-            title = Table(rows, colWidths=[width])
-            title.setStyle(TableStyle(grid))
-        story += [Image(_LOGO, width=62 * mm, height=62 * mm * _logo_ratio()),
-                  Spacer(1, 3 * mm), title, Spacer(1, 4 * mm)]
-        if not report['entries']:
-            story.append(p('No closed feedback forms to report.', midb))
-        else:
-            data = [[p(h, head) for h in
-                     ('No.', 'Feedback', 'Subject', 'Branch-Sem-Section', 'Students', 'Average')]]
-            for n, e in enumerate(report['entries'], 1):
-                data.append([p(n, mid), p(e['category']), p(e['subject']), p(e['section']),
-                             p(e['students'], mid), p(pct(e['average']), mid)])
-            data.append([p('Overall Average', midb), '', '', '', '',
-                         p(pct(overall_average(report['entries'])), midb)])
-            table = Table(data, repeatRows=1, colWidths=[
-                width * w for w in (0.07, 0.20, 0.25, 0.23, 0.11, 0.14)])
-            table.setStyle(TableStyle(grid + [
-                ('SPAN', (0, -1), (4, -1)),
-                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#eeeeee')),
-                ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#eeeeee'))]))
-            story.append(table)
+        story += _average_page(report, width, photos)
     if not story:
-        story.append(p('No closed feedback forms to report.', midb))
+        story.append(Paragraph('No closed feedback forms to report.', midb))
     doc.build(story)
     return buffer.getvalue()
 

@@ -51,7 +51,8 @@
     <div class="trp-actions">
       <a class="btn btn-ghost" href="{{ url_for('hod.results') }}">← Back to results</a>
       {% if teachers %}<a class="btn btn-primary" href="{{ url_for('hod.teacher_reports_all') }}">⬇ Download all teachers (PDF)</a>
-      <a class="btn btn-primary" href="{{ url_for('hod.teacher_report_averages_all') }}">⬇ Download all averages (PDF)</a>{% endif %}
+      <a class="btn btn-primary" href="{{ url_for('hod.teacher_report_averages_all') }}">⬇ Download all averages (PDF)</a>
+      <a class="btn btn-primary" href="{{ url_for('hod.teacher_reports_all_with_average') }}">⬇ Full reports + overall average (PDF)</a>{% endif %}
     </div>
   </div>
 
