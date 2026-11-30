@@ -99,6 +99,18 @@
   </div>
 </div>
 
+<form method="get" action="{{ url_for('hod.dashboard') }}" class="card dept-pick" style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin:1rem 0">
+  <label for="deptPick" style="font-weight:600;font-size:.85rem;display:inline;margin:0">Department</label>
+  <select id="deptPick" name="branch_id" onchange="this.form.submit()" aria-label="Show data for one of my departments" style="width:auto;max-width:100%;min-width:260px;margin:0">
+    {% if all_branches|length > 1 %}<option value="" {{ 'selected' if not branch_id }}>All my departments</option>{% endif %}
+    {% for b in all_branches %}
+    <option value="{{ b.id }}" {{ 'selected' if branch_id == b.id or all_branches|length == 1 }}>{{ b.name }} ({{ b.code }})</option>
+    {% endfor %}
+  </select>
+  <span class="muted" style="font-size:.85rem;margin:0">Applies to all four tabs below.</span>
+  <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
+</form>
+
 <div class="sec-tabs" role="tablist" aria-label="Overview sections">
   <button type="button" class="sec-tab" role="tab" id="tab-recent" aria-controls="sec-recent" aria-selected="true" data-sec="recent">
     <span class="sec-t">📋 Recent Forms</span><span class="sec-s">Latest forms in your department</span></button>
@@ -115,12 +127,13 @@
 </div>
 
 <div class="sec-panel" id="sec-pending" role="tabpanel" aria-labelledby="tab-pending" hidden>
-  <div id="pdMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.pending') }}">
+  <div id="pdMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.pending', branch_id=branch_id or None) }}">
     <p class="sub">Loading pending submissions…</p></div>
 </div>
 
 <div class="sec-panel" id="sec-bands" role="tabpanel" aria-labelledby="tab-bands" hidden>
 {% set base_args = {} %}
+{% if branch_id %}{% set _ = base_args.update({'branch_id': branch_id}) %}{% endif %}
 {% if semester_id %}{% set _ = base_args.update({'semester_id': semester_id}) %}{% endif %}
 {% if timetable %}{% set _ = base_args.update({'timetable': timetable}) %}{% endif %}
 {% if form_name %}{% set _ = base_args.update({'form_name': form_name}) %}{% endif %}
@@ -134,17 +147,17 @@
 </div>
 <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem;align-items:center">
   <span class="muted" style="font-size:.85rem">Semester:</span>
-  <a class="btn btn-sm {{ 'btn-accent' if not semester_id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, timetable=timetable or None, form_name=form_name or None) }}#bands">All semesters</a>
+  <a class="btn btn-sm {{ 'btn-accent' if not semester_id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, timetable=timetable or None, form_name=form_name or None, branch_id=branch_id or None) }}#bands">All semesters</a>
   {% for sem in semesters %}
-  <a class="btn btn-sm {{ 'btn-accent' if semester_id == sem.id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', semester_id=sem.id, category=category or None, timetable=timetable or None, form_name=form_name or None) }}#bands">{{ sem.label or ('Sem ' ~ sem.number) }}</a>
+  <a class="btn btn-sm {{ 'btn-accent' if semester_id == sem.id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', semester_id=sem.id, category=category or None, timetable=timetable or None, form_name=form_name or None, branch_id=branch_id or None) }}#bands">{{ sem.label or ('Sem ' ~ sem.number) }}</a>
   {% endfor %}
 </div>
 {% if timetable_codes %}
 <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem;align-items:center">
   <span class="muted" style="font-size:.85rem">Time Table:</span>
-  <a class="btn btn-sm {{ 'btn-accent' if not timetable else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None, form_name=form_name or None) }}#bands">All time tables</a>
+  <a class="btn btn-sm {{ 'btn-accent' if not timetable else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None, form_name=form_name or None, branch_id=branch_id or None) }}#bands">All time tables</a>
   {% for tt in timetable_codes %}
-  <a class="btn btn-sm {{ 'btn-accent' if timetable == tt else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None, timetable=tt, form_name=form_name or None) }}#bands">{{ tt }}</a>
+  <a class="btn btn-sm {{ 'btn-accent' if timetable == tt else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None, timetable=tt, form_name=form_name or None, branch_id=branch_id or None) }}#bands">{{ tt }}</a>
   {% endfor %}
 </div>
 {% endif %}
@@ -153,6 +166,7 @@
   {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
   {% if semester_id %}<input type="hidden" name="semester_id" value="{{ semester_id }}">{% endif %}
   {% if timetable %}<input type="hidden" name="timetable" value="{{ timetable }}">{% endif %}
+  {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
   <div class="field" style="min-width:180px;margin:0;display:inline-block"><label for="bandFormName">Form name</label>
     <select id="bandFormName" name="form_name">
       <option value="" {{ 'selected' if not form_name }}>All form names</option>
@@ -164,11 +178,11 @@
 </form>
 {% endif %}
 </div>
-{{ hod_bands(bands, band_default, default_subject, band_messages, mail_ready, dl_args={'semester_id': semester_id, 'category': category or None, 'timetable': timetable or None, 'form_name': form_name or None}) }}
+{{ hod_bands(bands, band_default, default_subject, band_messages, mail_ready, dl_args={'branch_id': branch_id or None, 'semester_id': semester_id, 'category': category or None, 'timetable': timetable or None, 'form_name': form_name or None}) }}
 </div>
 
 <div class="sec-panel" id="sec-results" role="tabpanel" aria-labelledby="tab-results" hidden>
-  <div id="rsMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.results') }}">
+  <div id="rsMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.results', branch_id=branch_id or None) }}">
     <p class="sub">Loading feedback results…</p></div>
 </div>
 
