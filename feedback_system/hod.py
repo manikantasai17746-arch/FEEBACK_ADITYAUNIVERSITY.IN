@@ -3298,7 +3298,7 @@ def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
         members = [r for r in rows
                    if (lo is None or r['overall_score'] > lo)
                    and (hi is None or r['overall_score'] <= hi)]
-        members.sort(key=lambda r: r['overall_score'], reverse=True)
+        members.sort(key=lambda r: r['overall_score'])
         bands.append({'key': key, 'label': label, 'rows': members,
                       'count': len(members)})
     return bands

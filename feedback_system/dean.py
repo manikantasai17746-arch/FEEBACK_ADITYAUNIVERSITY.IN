@@ -1447,7 +1447,7 @@ def _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, cate
         members = [r for r in rows
                    if (lo is None or r['overall_score'] > lo)
                    and (hi is None or r['overall_score'] <= hi)]
-        members.sort(key=lambda r: r['overall_score'], reverse=True)
+        members.sort(key=lambda r: r['overall_score'])
         bands.append({'key': key, 'label': label, 'rows': members, 'count': len(members)})
     return bands, branches, hods
 

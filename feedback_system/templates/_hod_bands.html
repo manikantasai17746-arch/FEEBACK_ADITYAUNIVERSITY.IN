@@ -1,7 +1,7 @@
 {% macro hod_bands(bands, band_default, default_subject, band_messages, mail_ready, mode='result', fargs=none, dl_args=none) %}
 <div id="score-bands" class="card" style="margin-top:1.25rem">
   <h2 style="margin-top:0">🎯 Teachers by Score Band</h2>
-  <p class="sub" style="margin:-.4rem 0 1rem">Click a band to see the teachers whose feedback score falls in that range, highest first.
+  <p class="sub" style="margin:-.4rem 0 1rem">Click a band to see the teachers whose feedback score falls in that range, lowest first.
     {% if mode == 'compare' %}Use <strong>Compare performance</strong> to see that teacher's performance across rounds.{% else %}Use <strong>View result</strong> to open a teacher's full result.{% endif %}</p>
   <div class="band-tabs">
     {% for b in bands %}

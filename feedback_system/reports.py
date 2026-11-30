@@ -661,7 +661,7 @@ def band_list_rows(bands):
     """Flatten ``[{'label', 'rows'}]`` into ``[(band_label, [cell, ...]), ...]``.
 
     One entry per teacher card shown on screen (one teacher x one subject),
-    highest score first within each band. Anonymous answers are never touched.
+    lowest score first within each band. Anonymous answers are never touched.
     """
     cat = {'main': 'Main Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
     out = []
