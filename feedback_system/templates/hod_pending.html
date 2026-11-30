@@ -12,6 +12,9 @@
   </div>
 </div>
 
+{# No open feedback form: the filters, teacher-link switch, access codes and counts
+   are not shown, only the message further down. #}
+{% if forms %}
 <div class="card">
   <form method="get" action="{{ url_for('hod.pending') }}" class="btn-row" style="align-items:flex-end;gap:.75rem;flex-wrap:wrap">
     {% if semester_options %}
@@ -66,6 +69,7 @@
   </p>
   {% endif %}
 </div>
+{% endif %}
 
 {% if not forms %}
 <div class="card"><p class="sub">No feedback forms are open right now. Closed forms and forms past their deadline are not listed.</p></div>
