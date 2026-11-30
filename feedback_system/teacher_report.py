@@ -103,6 +103,15 @@ def _section_label(session_id, phase):
     return '_'.join(p for p in (f'{semester} SEM', phase_text, row['code']) if p)
 
 
+def _department_name(form):
+    """Department (branch) the form belongs to, e.g. 'Computer Science and Engineering'."""
+    branch_id = form.get('branch_id')
+    if not branch_id:
+        return ''
+    row = db.query('SELECT name FROM branches WHERE id=?', (branch_id,), one=True)
+    return (row['name'] if row else '') or ''
+
+
 def _form_entry(form, section, session_ids):
     """One page: a form for one section."""
     scores = scoring.compute_form_scores(form['id'], min_responses=1,
@@ -122,6 +131,7 @@ def _form_entry(form, section, session_ids):
     students = services.response_count(form['id'], session_ids=session_ids)
     marks = scoring.form_marks(form['id'], 0, session_ids=session_ids)
     return {
+        'department': _department_name(form),
         'category': _CATEGORY.get(form['category'] or 'main', (0, 'Feedback'))[1],
         'subject': (form['subject_name'] or form['subject_code']
                     or form['snapshot_subject_code'] or form['title'] or ''),
@@ -187,19 +197,20 @@ def build_pdf(reports):
             photo = photos.get(report['emp_code'])
             rows = [
                 [p(f"Faculty Name: {report['name']} ({report['emp_code']})", midb), ''],
+                [p('Department', bold), p(entry.get('department') or '-', bold)],
                 [p('Subject', bold), p(entry['subject'], bold)],
                 [p('Branch-Sem-Section', bold), p(entry['section'], bold)],
                 [p('Feedback', bold), p(entry['category'], bold)],
             ]
             if photo:
-                # Photo in its own cell on the right, spanning all four rows.
+                # Photo in its own cell on the right, spanning every row.
                 for r in rows:
                     r.append('')
                 rows[0][2] = photo
                 head = Table(rows, colWidths=[width * 0.30, width * 0.50, width * 0.20])
                 head.setStyle(TableStyle(grid + [
-                    ('SPAN', (0, 0), (1, 0)), ('SPAN', (2, 0), (2, 3)),
-                    ('ALIGN', (2, 0), (2, 3), 'CENTER')]))
+                    ('SPAN', (0, 0), (1, 0)), ('SPAN', (2, 0), (2, len(rows) - 1)),
+                    ('ALIGN', (2, 0), (2, len(rows) - 1), 'CENTER')]))
             else:
                 head = Table(rows, colWidths=[width * 0.4, width * 0.6])
                 head.setStyle(TableStyle(grid + [('SPAN', (0, 0), (-1, 0))]))

@@ -64,6 +64,7 @@
     <table class="rp rp-head">
       <colgroup><col style="width:40%"><col style="width:60%"></colgroup>
       <tr><td colspan="2">Faculty Name: {{ teacher_name }}{% if emp_code %} ({{ emp_code }}){% endif %}</td></tr>
+      <tr><td>Department</td><td>{{ entry.department or '-' }}</td></tr>
       <tr><td>Subject</td><td>{{ entry.subject }}</td></tr>
       <tr><td>Branch-Sem-Section</td><td>{{ entry.section }}</td></tr>
       <tr><td>Feedback</td><td>{{ entry.category }}</td></tr>
