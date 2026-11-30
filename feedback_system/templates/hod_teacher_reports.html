@@ -1,43 +1,147 @@
 {% extends 'base.html' %}
 {% block title %}Teacher Reports — HOD{% endblock %}
+{% block head %}
+<style>
+  .trp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
+  .trp-head h1{margin:0}.trp-head .sub{margin:.3rem 0 0}
+  .trp-actions{display:flex;gap:.6rem;flex-wrap:wrap}
+  .trp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:1rem}
+  .trp-stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+  .trp-stat small{display:block;color:var(--muted)}.trp-stat strong{font-size:1.6rem;color:var(--navy-dark)}
+  .trp-link{border-left:6px solid #dc2626;margin-bottom:1rem}.trp-link.on{border-left-color:#16a34a}
+  .trp-linktop{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap}
+  .trp-linktop form{margin:0}
+  .trp-url{display:flex;gap:.5rem;margin:.7rem 0 .4rem;flex-wrap:wrap}
+  .trp-url input{flex:1 1 260px;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font:inherit;font-size:.9rem}
+  .trp-bar{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap;margin-bottom:.8rem}
+  .trp-bar input{flex:1 1 260px;max-width:420px;padding:10px 14px;border:1px solid var(--line);border-radius:999px;font:inherit}
+  .trp table{width:100%;border-collapse:collapse}
+  .trp th,.trp td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  .trp th{background:var(--navy-soft);font-size:.82rem}
+  .trp th button{all:unset;cursor:pointer;font-weight:700}
+  .trp th button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  .trp th[aria-sort=ascending] button::after{content:" ▲"}.trp th[aria-sort=descending] button::after{content:" ▼"}
+  .trp tbody tr:hover{background:var(--navy-soft)}
+  .trp tr[hidden]{display:none}
+  .trp .num{text-align:center;width:130px}.trp .act{text-align:right;width:170px}
+  .trp-name{display:flex;align-items:center;gap:10px;font-weight:600}
+  .trp-av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:.8rem}
+  .trp-count{display:inline-block;min-width:30px;padding:2px 10px;border-radius:999px;background:var(--navy-soft);font-weight:700}
+  @media (max-width:640px){
+    .trp thead{display:none}
+    .trp table,.trp tbody,.trp td{display:block;width:auto}
+    .trp tr{display:grid;grid-template-columns:1fr auto;padding:10px 0;border-bottom:1px solid var(--line)}
+    .trp tr[hidden]{display:none}
+    .trp td,.trp .num,.trp .act{border:0;padding:4px;width:auto;text-align:left}
+    .trp td:first-child{grid-column:1 / -1}
+    .trp .act{grid-column:1 / -1}.trp .act .btn{display:block;text-align:center}
+    .trp td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:.82rem}
+  }
+</style>
+{% endblock %}
 {% block body %}
-<div class="container page">
-  <h1 style="margin-top:0">Teacher Reports</h1>
-  <p class="sub">One PDF per teacher with Main, Second and Lab feedback from closed forms in your department.
-     Print it and hand it to the teacher.</p>
-  <div class="card" style="margin:.75rem 0">
-    <p style="margin:0 0 .5rem"><strong>Teacher links (report + pending students):</strong>
-      {% if download_open %}<span class="badge" style="background:#dcfce7;color:#166534">ON</span>
-      {% else %}<span class="badge" style="background:#fee2e2;color:#991b1b">OFF</span>{% endif %}</p>
-    <p class="sub" style="margin:0 0 .6rem">Teachers can download their own report at
-      <strong>{{ public_url }}</strong> with their Emp ID and the access code printed on the report,
-      <strong>only while this is ON</strong>. The same access code and the same switch also open the Pending students page. Switch it OFF and both links stop working for every teacher
-      in your department.</p>
-    <form method="post" action="{{ url_for('hod.teacher_reports_access') }}">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <input type="hidden" name="enabled" value="{{ '0' if download_open else '1' }}">
-      <button class="btn {{ 'btn-ghost' if download_open else 'btn-primary' }}" type="submit">
-        {{ 'Stop teacher downloads' if download_open else 'Allow teacher downloads' }}</button>
-    </form>
+<div class="container page trp">
+  <div class="trp-head">
+    <div>
+      <h1>Teacher Reports</h1>
+      <p class="sub">One PDF per teacher with Main, Second and Lab feedback from closed forms in your department.
+         Print it and hand it to the teacher.</p>
+    </div>
+    <div class="trp-actions">
+      <a class="btn btn-ghost" href="{{ url_for('hod.results') }}">← Back to results</a>
+      {% if teachers %}<a class="btn btn-primary" href="{{ url_for('hod.teacher_reports_all') }}">⬇ Download all teachers (PDF)</a>{% endif %}
+    </div>
   </div>
+
   {% if teachers %}
-  <p><a class="btn btn-primary" href="{{ url_for('hod.teacher_reports_all') }}">Download all teachers (PDF)</a>
-     <a class="btn" href="{{ url_for('hod.results') }}">Back to results</a></p>
-  <div class="card" style="overflow-x:auto">
+  <div class="trp-stats">
+    <div class="trp-stat"><small>Teachers</small><strong>{{ teachers|length }}</strong></div>
+    <div class="trp-stat"><small>Closed forms</small><strong>{{ teachers|sum(attribute='forms') }}</strong></div>
+  </div>
+  {% endif %}
+
+  <div class="card trp-link {{ 'on' if download_open }}">
+    <div class="trp-linktop">
+      <div><strong>Teacher links (report + pending students):</strong>
+        {% if download_open %}<span class="badge" style="background:#dcfce7;color:#166534">ON</span>
+        {% else %}<span class="badge" style="background:#fee2e2;color:#991b1b">OFF</span>{% endif %}</div>
+      <form method="post" action="{{ url_for('hod.teacher_reports_access') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="enabled" value="{{ '0' if download_open else '1' }}">
+        <button class="btn {{ 'btn-ghost' if download_open else 'btn-primary' }}" type="submit">
+          {{ 'Stop teacher downloads' if download_open else 'Allow teacher downloads' }}</button>
+      </form>
+    </div>
+    <div class="trp-url">
+      <input id="trp-url" type="text" readonly value="{{ public_url }}" aria-label="Teacher report link">
+      <button class="btn btn-ghost" type="button" id="trp-copy">Copy link</button>
+    </div>
+    <p class="sub" style="margin:0">Teachers sign in with their Emp ID and the access code printed on the report,
+      <strong>only while this is ON</strong>. The same access code and the same switch also open the Pending students page.
+      Switch it OFF and both links stop working for every teacher in your department.</p>
+  </div>
+
+  {% if teachers %}
+  <div class="card">
+    <div class="trp-bar">
+      <input id="trp-search" type="search" placeholder="Search by teacher name or Emp ID" aria-label="Search teachers">
+      <span class="sub" id="trp-shown" aria-live="polite">Showing {{ teachers|length }} of {{ teachers|length }} teachers</span>
+    </div>
     <table>
-      <thead><tr><th>Teacher</th><th>Emp ID</th><th>Closed forms</th><th>Report</th></tr></thead>
-      <tbody>
+      <thead><tr>
+        <th aria-sort="none"><button type="button">Teacher</button></th>
+        <th aria-sort="none"><button type="button">Emp ID</button></th>
+        <th class="num" aria-sort="none"><button type="button">Closed forms</button></th>
+        <th class="act">Report</th>
+      </tr></thead>
+      <tbody id="trp-rows">
         {% for t in teachers %}
-        <tr>
-          <td>{{ t.name }}</td><td>{{ t.emp_code or '—' }}</td><td>{{ t.forms }}</td>
-          <td><a class="btn btn-sm" href="{{ url_for('hod.teacher_report_pdf', teacher_id=t.id) }}">Download PDF</a></td>
+        <tr data-find="{{ (t.name ~ ' ' ~ (t.emp_code or ''))|lower }}">
+          <td data-sort="{{ t.name }}"><span class="trp-name"><span class="trp-av" aria-hidden="true">{{ (t.name or 'T').replace('DR.', '').split()|map('first')|join('')|upper|truncate(2, true, '', 0) }}</span>{{ t.name }}</span></td>
+          <td data-label="Emp ID" data-sort="{{ t.emp_code or '' }}">{{ t.emp_code or '—' }}</td>
+          <td class="num" data-label="Closed forms" data-sort="{{ t.forms }}"><span class="trp-count">{{ t.forms }}</span></td>
+          <td class="act"><a class="btn btn-sm" href="{{ url_for('hod.teacher_report_pdf', teacher_id=t.id) }}"
+                 aria-label="Download PDF for {{ t.name }}">⬇ Download PDF</a></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
+    <p class="sub" id="trp-none" hidden>No teacher matches your search.</p>
   </div>
   {% else %}
   <div class="card"><p>No closed feedback forms yet. Close a form to include it in a report.</p></div>
   {% endif %}
 </div>
+<script>
+(function () {
+  var copy = document.getElementById('trp-copy'), url = document.getElementById('trp-url');
+  copy.addEventListener('click', function () {
+    function done(ok) { copy.textContent = ok ? 'Copied ✓' : 'Press Ctrl+C'; }
+    url.select();
+    if (navigator.clipboard) navigator.clipboard.writeText(url.value).then(function () { done(true); }, function () { done(false); });
+    else done(document.execCommand('copy'));
+  });
+  var body = document.getElementById('trp-rows');
+  if (!body) return;
+  var rows = [].slice.call(body.rows), search = document.getElementById('trp-search');
+  search.addEventListener('input', function () {
+    var q = search.value.trim().toLowerCase(), n = 0;
+    rows.forEach(function (r) { r.hidden = r.getAttribute('data-find').indexOf(q) < 0; if (!r.hidden) n++; });
+    document.getElementById('trp-shown').textContent = 'Showing ' + n + ' of ' + rows.length + ' teachers';
+    document.getElementById('trp-none').hidden = n > 0;
+  });
+  var heads = [].slice.call(document.querySelectorAll('.trp th[aria-sort]'));
+  heads.forEach(function (th, i) {
+    th.querySelector('button').addEventListener('click', function () {
+      var up = th.getAttribute('aria-sort') !== 'ascending';
+      heads.forEach(function (h) { h.setAttribute('aria-sort', 'none'); });
+      th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
+      [].slice.call(body.rows).sort(function (a, b) {
+        var c = a.cells[i].getAttribute('data-sort').localeCompare(b.cells[i].getAttribute('data-sort'), undefined, { numeric: true });
+        return up ? c : -c;
+      }).forEach(function (r) { body.appendChild(r); });
+    });
+  });
+})();
+</script>
 {% endblock %}
