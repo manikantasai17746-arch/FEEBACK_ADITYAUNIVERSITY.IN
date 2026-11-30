@@ -599,10 +599,8 @@ def setup_authenticator_confirm():
         return redirect(url_for('auth.setup_authenticator'))
     if ok:
         _clear_enrollment_proofs()
-        if user['role'] == 'student':
-            # The student has just proved the app with a live code, so the feedback pages must
-            # not ask for it again in this login. It is cleared by logout / a new login / timeout.
-            session['feedback_code_ok'] = True       # same key as student.FEEDBACK_CODE_KEY
+        # Setting up the app does NOT count as giving the feedback code: "Give feedback" asks
+        # for a fresh code from the app (student.verify_code), even right after setup.
         audit('user.authenticator_enrolled', 'users', user['id'], 'Authenticator app set up')
         _notify_authenticator(user, 'added')
         try:
