@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
 {% block body %}
+{% from 'hod_feedback/_dept_block.html' import dept_block, dept_create_button %}
 <div class="hf" id="hfCreate"
      data-api-sessions="{{ api_sessions }}"
      data-api-preview="{{ api_preview }}"
@@ -13,6 +14,8 @@
      data-overview-url="{{ overview_url }}"
      data-forms-url="{{ forms_url }}"
      data-preselect="{{ preselect_session_id or '' }}"
+     data-branch-id="{{ dept_selected or '' }}"
+     data-multi-dept="{{ 1 if dept_branches|length > 1 else 0 }}"
      data-question-sets="{{ question_sets_json }}"
      data-presets="{{ presets_json }}">
   <div class="hf-head">
@@ -21,8 +24,9 @@
       <h1>Create Main Faculty Feedback</h1>
       <p class="sub">Select sections, preview eligible students, choose a question set, then publish.</p>
     </div>
-    <a class="btn btn-primary" href="{{ url_for('hod_feedback.main_list') }}">Back to list</a>
+    <a class="btn btn-primary" data-dept-link href="{{ url_for('hod_feedback.main_list', branch_id=dept_selected) }}">Back to list</a>
   </div>
+  {{ dept_block(dept_branches, dept_selected) }}
   <div id="hfAlert" class="hf-alert" role="status" aria-live="polite" hidden></div>
   <nav class="hf-steps hfc-steps" aria-label="Create steps">
     <button type="button" class="hf-step is-active" data-step="1"><span class="hfc-num">1</span> Select</button>
@@ -37,6 +41,7 @@
       <span id="hfBannerText"></span>
       <button type="button" class="btn btn-primary btn-sm" id="hfShowAll">Show all teachers</button>
     </div>
+    <div id="hfLockNote" class="hfc-lock" hidden></div>
     <div class="hfc-select">
       <aside class="hfc-box hfc-subjects">
         <div class="hfc-cap">Subjects</div>

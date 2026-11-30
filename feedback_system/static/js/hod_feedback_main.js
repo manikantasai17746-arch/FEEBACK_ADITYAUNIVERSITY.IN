@@ -8,6 +8,11 @@
   var qList = A('data-api-qsets-list');
   var overviewUrl = A('data-overview-url') || '/hod/', formsUrl = A('data-forms-url') || '/hod/forms';
   var preselect = parseInt(A('data-preselect'), 10) || null;
+  // Department (one form = one department).  deptId is the shared ?branch_id= value, or null
+  // for "All departments"; multiDept is false for a one-department HOD (nothing changes there).
+  // The server re-checks every id, so this only drives what the screen offers.
+  var deptId = parseInt(A('data-branch-id'), 10) || null;
+  var multiDept = A('data-multi-dept') === '1';
   // One wizard for all three feedback types: 'main' (default), 'second' or 'lab'.
   // Second rows are keyed by second_faculty_assignments.id, Main and Lab rows by class_sessions.id.
   var kind = A('data-kind') || 'main';
@@ -55,6 +60,11 @@
     return (parts[0] || n || '').toUpperCase();
   }
 
+  function withDept(url) {          // add ?branch_id= (the shared department) to a URL
+    if (!deptId) return url;
+    return url + (url.indexOf('?') === -1 ? '?' : '&') + 'branch_id=' + encodeURIComponent(deptId);
+  }
+
   /* ------------------------------------------------------------------ Step 1 */
   function selectedIds() {       // in list order (not session-id order), so previews follow the table
     return rows.filter(function (r) { return selected[r.sid]; }).map(function (r) { return r.sid; });
@@ -70,6 +80,23 @@
   function baseRows() {
     if (mode === 'single') return rows.filter(function (r) { return r.sid === preselect; });
     return rows;
+  }
+  // With "All departments", the first ticked section locks the form to its department.
+  function lockedRow() {
+    var ids = selectedIds();
+    return ids.length ? selected[ids[0]] : null;
+  }
+  function lockedBranch() { var r = lockedRow(); return r ? r.branch_id : null; }
+  function isLockedOut(r) { var b = lockedBranch(); return b !== null && r.branch_id !== b; }
+  function lockMessage() {
+    var r = lockedRow(); if (!r) return '';
+    return 'Locked to ' + r.branch + ': you picked a ' + r.branch + ' section first. Clear the selection to switch.';
+  }
+  // "Select all" only ever touches one department: the locked one, else the first visible row's.
+  function selectablePool(vis) {
+    var b = lockedBranch();
+    if (b === null && vis.length) b = vis[0].branch_id;
+    return vis.filter(function (r) { return r.branch_id === b; });
   }
   function visibleRows() {
     var q = ($('hfRowFilter').value || '').trim().toLowerCase();
@@ -98,7 +125,8 @@
     var vis = visibleRows(), tb = $('hfRows');
     var elig = vis.reduce(function (a, r) { return a + (r.eligible || 0); }, 0);
     $('hfCount').textContent = vis.length + ' section' + (vis.length === 1 ? '' : 's') + ' · ' + elig + ' eligible';
-    var allOn = vis.length && vis.every(function (r) { return selected[r.sid]; });
+    var pool = selectablePool(vis);
+    var allOn = pool.length && pool.every(function (r) { return selected[r.sid]; });
     $('hfToggleAll').textContent = allOn ? 'Unselect all' : 'Select all';
     $('hfToggleAll').disabled = !vis.length;
     if (!vis.length) { tb.innerHTML = '<tr><td colspan="' + COLS + '" class="sub">No sections match.</td></tr>'; return; }
@@ -112,16 +140,20 @@
       } else if (kind === 'lab') {
         cells = '<td>' + person(r.main_name, r.main_emp) + '</td>' +
           '<td>' + (r.lab_separate ? person(r.teacher_name, r.emp) : '<span class="sub">Main faculty lab teaching</span>') + '</td>' +
-          '<td>' + esc(r.section) + '</td><td>' + esc(r.room || '—') + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>' +
+          '<td>' + esc(r.section) + (multiDept ? ' <small>' + esc(r.branch) + '</small>' : '') + '</td><td>' + esc(r.room || '—') + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>' +
           '<td>' + (r.live ? '<span class="hfc-live">' + r.live + ' draft/open</span>' : '<span class="hfc-tag">none</span>') + '</td>';
       } else {
         cells = '<td>' + person(r.teacher_name, r.emp) + live + '</td>' +
           '<td>' + esc(r.section) + '</td><td>' + esc(r.branch) + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>';
       }
-      return '<tr class="' + (on ? 'is-on' : '') + '" data-sid="' + r.sid + '"><td><input type="checkbox" data-sid="' + r.sid + '"' + (on ? ' checked' : '') + ' aria-label="Select ' + esc(r.teacher_name) + ' ' + esc(r.section) + '"></td>' + cells + '</tr>';
+      var locked = !on && isLockedOut(r);
+      return '<tr class="' + (on ? 'is-on' : '') + (locked ? ' is-locked' : '') + '" data-sid="' + r.sid + '"' +
+        (locked ? ' title="' + esc(lockMessage()) + '" aria-disabled="true"' : '') +
+        '><td><input type="checkbox" data-sid="' + r.sid + '"' + (on ? ' checked' : '') + (locked ? ' disabled' : '') + ' aria-label="Select ' + esc(r.teacher_name) + ' ' + esc(r.section) + '"></td>' + cells + '</tr>';
     }).join('');
     tb.querySelectorAll('tr[data-sid]').forEach(function (tr) {
       tr.addEventListener('click', function (e) {
+        if (tr.classList.contains('is-locked')) return;
         var sid = parseInt(tr.getAttribute('data-sid'), 10);
         var cb = tr.querySelector('input'); if (e.target !== cb) cb.checked = !cb.checked;
         toggle(sid, cb.checked);
@@ -131,6 +163,7 @@
   function toggle(sid, on) {
     var r = rows.filter(function (x) { return x.sid === sid; })[0];
     if (!r) return;
+    if (on && isLockedOut(r)) { renderAll(); return; }     // another department's section: not allowed
     if (on) selected[sid] = r; else delete selected[sid];
     renderAll();
   }
@@ -162,12 +195,19 @@
     $('hfBannerText').innerHTML = 'Creating feedback for <strong>' + esc(r.teacher_name) + '</strong> only · ' +
       esc(r.subject_code) + ' · Section ' + esc(r.section) + '.';
   }
-  function renderAll() { renderBanner(); renderSubjects(); renderRows(); renderSelection(); }
+  function renderLock() {
+    var n = $('hfLockNote'); if (!n) return;
+    var msg = (!deptId && multiDept) ? lockMessage() : '';
+    n.hidden = !msg; n.textContent = msg;
+  }
+  function renderAll() { renderBanner(); renderSubjects(); renderRows(); renderSelection(); renderLock(); }
 
   function loadSessions() {
     alertBox('Loading sessions…', 'loading');
-    fetch(apiSessions, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+    var wanted = deptId;            // ignore a slow answer if the department changed meanwhile
+    fetch(withDept(apiSessions), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); }).then(function (data) {
+        if (wanted !== deptId) return;
         if (!data.ok) { alertBox(data.error || 'Could not load sessions.', 'error'); return; }
         alertBox('');
         rows = [];
@@ -177,7 +217,7 @@
               rows.push({ sid: a.assignment_id, subject_code: sub.subject_code, subject_name: sub.subject_name,
                 teacher_name: a.second_name || a.second_emp_code || '', emp: a.second_emp_code || '',
                 main_name: a.main_name || '', main_emp: a.main_emp_code || '',
-                section: a.section_code, branch: a.branch_code, room: a.room || '',
+                section: a.section_code, branch: a.branch_code, branch_id: a.branch_id, room: a.room || '',
                 eligible: a.eligible_count || 0, live: a.live_forms || 0 });
             });
           } else if (kind === 'lab') {
@@ -186,7 +226,7 @@
               rows.push({ sid: s.session_id, subject_code: sub.subject_code, subject_name: sub.subject_name,
                 teacher_name: s.lab_teacher_name || s.teacher_name || '', emp: s.lab_emp_code || s.teacher_emp_code || '',
                 lab_separate: separate, main_name: s.teacher_name || '', main_emp: s.teacher_emp_code || '',
-                section: s.section_code, branch: s.branch_code, room: s.room || '',
+                section: s.section_code, branch: s.branch_code, branch_id: s.branch_id, room: s.room || '',
                 eligible: s.eligible_count || 0, live: s.live_lab_forms || 0 });
             });
           } else {
@@ -194,7 +234,7 @@
               (t.sections || []).forEach(function (s) {
                 rows.push({ sid: s.session_id, subject_code: sub.subject_code, subject_name: sub.subject_name,
                   teacher_name: t.teacher_name, emp: t.teacher_emp_code || '', section: s.section_code,
-                  branch: s.branch_code, eligible: s.eligible_count || 0, live: s.live_main_forms || 0 });
+                  branch: s.branch_code, branch_id: s.branch_id, eligible: s.eligible_count || 0, live: s.live_main_forms || 0 });
               });
             });
           }
@@ -211,10 +251,36 @@
     mode = 'all'; selected = {};
     renderAll();
   });
+  /* Department block (only on the page when the HOD has more than one department). */
+  var deptSel = $('hfDeptSel');
+  if (deptSel) deptSel.addEventListener('change', function () {
+    deptId = parseInt(deptSel.value, 10) || null;      // new shared value
+    // Changing department clears the selection and starts again from step 1.
+    selected = {}; previews = []; preselect = null; mode = 'all'; activeSubject = null;
+    $('hfRowFilter').value = ''; $('hfSubjectSearch').value = '';
+    var opt = deptSel.options[deptSel.selectedIndex], hint = $('hfDeptHint');
+    if (hint) hint.textContent = deptId
+      ? 'Forms you create here are for ' + (opt.getAttribute('data-code') || '') + ' only.'
+      : (hint.getAttribute('data-all') || '');
+    try {                                              // keep the URL (and links) on the shared value
+      var u = new URL(window.location.href);
+      u.searchParams.delete('session_id'); u.searchParams.delete('assignment_id');
+      if (deptId) u.searchParams.set('branch_id', deptId); else u.searchParams.delete('branch_id');
+      window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      root.querySelectorAll('a[data-dept-link]').forEach(function (a) {
+        var l = new URL(a.getAttribute('href'), window.location.origin);
+        if (deptId) l.searchParams.set('branch_id', deptId); else l.searchParams.delete('branch_id');
+        a.setAttribute('href', l.pathname + l.search);
+      });
+    } catch (e) { /* older browser: the select still works, only the address bar is not updated */ }
+    goStep(1); alertBox('');
+    rows = []; renderAll();
+    loadSessions();
+  });
   $('hfToggleAll').addEventListener('click', function () {
-    var vis = visibleRows();
-    var allOn = vis.length && vis.every(function (r) { return selected[r.sid]; });
-    vis.forEach(function (r) { if (allOn) delete selected[r.sid]; else selected[r.sid] = r; });
+    var pool = selectablePool(visibleRows());
+    var allOn = pool.length && pool.every(function (r) { return selected[r.sid]; });
+    pool.forEach(function (r) { if (allOn) delete selected[r.sid]; else selected[r.sid] = r; });
     renderAll();
   });
   $('hfClear').addEventListener('click', function () { selected = {}; renderAll(); });
@@ -227,7 +293,7 @@
     alertBox('Loading eligible students…', 'loading');
     var idParam = kind === 'second' ? 'assignment_id' : 'session_id';
     var q = ids.map(function (id) { return idParam + '=' + encodeURIComponent(id); }).join('&');
-    fetch(apiPreview + '?' + q, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+    fetch(apiPreview + '?' + q + (deptId ? '&branch_id=' + encodeURIComponent(deptId) : ''), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.ok) { alertBox(d.error || 'Preview failed.', 'error'); return; }
@@ -377,6 +443,7 @@
       publish: !!publish
     };
     if (kind === 'second') payload.assignment_ids = ids; else payload.session_ids = ids;
+    if (deptId) payload.branch_id = deptId;
     post(apiCreate, payload).then(function (res) {
       busy = false; var d = res.data;
       if (!d.ok) { alertBox(d.error || ((d.errors && d.errors[0] && d.errors[0].error) || 'Create failed.'), 'error'); return; }
@@ -386,7 +453,7 @@
         return;
       }
       alertBox(n + ' form(s) ' + (publish ? 'published' : 'saved as draft') + '.', 'ok');
-      window.setTimeout(function () { window.location.href = publish ? overviewUrl : formsUrl; }, 700);
+      window.setTimeout(function () { window.location.href = publish ? withDept(overviewUrl) : formsUrl; }, 700);
     }).catch(function () { busy = false; alertBox('Network error while creating forms.', 'error'); });
   }
   $('hfSaveDraft').addEventListener('click', function () { submitCreate(false); });

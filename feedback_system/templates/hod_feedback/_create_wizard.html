@@ -1,3 +1,4 @@
+{% from 'hod_feedback/_dept_block.html' import dept_block %}
 {# Shared Select → Preview → Questions → Confirm wizard for Second and Lab feedback.
    Driven by hod_feedback_main.js through data-kind; the Main page keeps its own template. #}
 <div class="hf" id="hfCreate"
@@ -10,6 +11,8 @@
      data-forms-url="{{ forms_url }}"
      data-kind="{{ wiz_kind }}"
      data-preselect="{{ preselect_id or '' }}"
+     data-branch-id="{{ dept_selected or '' }}"
+     data-multi-dept="{{ 1 if dept_branches|length > 1 else 0 }}"
      data-question-sets="{{ question_sets_json }}"
      data-presets="{{ presets_json }}">
   <div class="hf-head">
@@ -18,8 +21,9 @@
       <h1>{{ wiz_title }}</h1>
       <p class="sub">Select sections, preview eligible students, choose a question set, then publish.</p>
     </div>
-    <a class="btn btn-primary" href="{{ wiz_list_url }}">Back to list</a>
+    <a class="btn btn-primary" data-dept-link href="{{ wiz_list_url }}{{ '?branch_id=%d' % dept_selected if dept_selected else '' }}">Back to list</a>
   </div>
+  {{ dept_block(dept_branches, dept_selected) }}
   <div id="hfAlert" class="hf-alert" role="status" aria-live="polite" hidden></div>
   <nav class="hf-steps hfc-steps" aria-label="Create steps">
     <button type="button" class="hf-step is-active" data-step="1"><span class="hfc-num">1</span> Select</button>
@@ -34,6 +38,7 @@
       <span id="hfBannerText"></span>
       <button type="button" class="btn btn-primary btn-sm" id="hfShowAll">Show all sections</button>
     </div>
+    <div id="hfLockNote" class="hfc-lock" hidden></div>
     <div class="hfc-select">
       <aside class="hfc-box hfc-subjects">
         <div class="hfc-cap">Subjects</div>

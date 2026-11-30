@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
 {% block body %}
+{% from 'hod_feedback/_dept_block.html' import dept_block, dept_create_button %}
 <div class="hf">
   <div class="hf-head">
     <div>
@@ -12,17 +13,19 @@
       <p class="sub">Confirmed assignments only. Each card is one assignment row — the same person may appear more than once.</p>
     </div>
     <div class="hf-head-actions">
-      <a class="btn btn-primary" href="{{ url_for('hod_feedback.second_create') }}">Create Second form</a>
+      {{ dept_create_button('hod_feedback.second_create', 'Create Second form', dept_branches, dept_selected) }}
     </div>
   </div>
+  {{ dept_block(dept_branches, dept_selected, action=url_for('hod_feedback.second_list'), keep=filters) }}
   <form class="hf-filters card" method="get" action="{{ url_for('hod_feedback.second_list') }}">
     <label>Subject <input type="search" name="subject" value="{{ filters.subject }}" placeholder="Code or name"></label>
     <label>Section <input type="search" name="section" value="{{ filters.section }}"></label>
     <label>Second faculty <input type="search" name="faculty" value="{{ filters.faculty }}" placeholder="Name or ID"></label>
     <label>Main faculty <input type="search" name="main" value="{{ filters.main }}" placeholder="Name or ID"></label>
+    {% if dept_selected %}<input type="hidden" name="branch_id" value="{{ dept_selected }}">{% endif %}
     <div class="hf-filter-actions">
       <button type="submit" class="btn btn-primary">Filter</button>
-      <a class="btn" href="{{ url_for('hod_feedback.second_list') }}">Clear</a>
+      <a class="btn" href="{{ url_for('hod_feedback.second_list', branch_id=dept_selected) }}">Clear</a>
     </div>
   </form>
   <p class="hf-meta">{{ total }} assignment{{ '' if total == 1 else 's' }} · {{ groups|length }} subject{{ '' if groups|length == 1 else 's' }}</p>
@@ -66,7 +69,7 @@
         </div>
         <div class="hf-assign-actions">
           <span class="hf-muted">Assignment #{{ a.assignment_id }}</span>
-          <a class="btn btn-sm" href="{{ url_for('hod_feedback.second_create', assignment_id=a.assignment_id) }}">Select</a>
+          <a class="btn btn-sm" href="{{ url_for('hod_feedback.second_create', assignment_id=a.assignment_id, branch_id=(a.branch_id if dept_branches|length > 1 else None)) }}">Select</a>
         </div>
       </article>
       {% endfor %}

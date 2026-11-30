@@ -636,6 +636,23 @@ def scoped_branches(user):
     return rows
 
 
+def pick_department(branches, raw):
+    """The Department chosen with ``?branch_id=`` (or a JSON ``branch_id``), or None for "all".
+
+    ``branches`` are the HOD's own departments (rows with an ``id``).  The raw value is
+    only trusted when it is a plain whole number that matches one of them; anything
+    else (empty, non-numeric, another HOD's department) means "All departments", so a
+    hand-edited URL or request body can never widen the scope.  Re-run on every request.
+    """
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        picked = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    return picked if picked in {b['id'] for b in (branches or [])} else None
+
+
 def _load_scoped_branches(uid, role):
     if role == 'admin':
         return db.query('SELECT id, code, name FROM branches ORDER BY code')

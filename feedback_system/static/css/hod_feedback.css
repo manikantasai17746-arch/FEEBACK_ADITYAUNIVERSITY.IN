@@ -183,3 +183,17 @@ body.role-hod .hfc-selection .hfc-outline { width: 100%; }
 body.role-hod .hfc-toolbar .hfc-toggle { padding: .3rem .85rem; font-size: .82rem; border-width: 1px; white-space: nowrap; }
 body.role-hod .hfc-danger { background: transparent; color: #c62828; border: 2px solid #c62828; padding: .5rem 1rem; }
 body.role-hod .hfc-danger:hover:not(:disabled) { background: rgba(198,40,40,.08); color: #c62828; }
+
+/* Department block (list + create screens) and the "locked to a department" state. */
+.hf-dept { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .75rem 1rem; margin-bottom: 1rem; }
+.hf-dept-label { font-size: .75rem; letter-spacing: .05em; text-transform: uppercase; font-weight: 700; opacity: .7; margin: 0; }
+.hf-dept select { width: auto; max-width: 100%; min-width: 260px; margin: 0; }
+.hf-dept-hint { flex-basis: 100%; margin: 0; font-size: .85rem; opacity: .75; }
+.hf-dept-ask { position: relative; display: inline-block; }
+.hf-dept-ask > summary { list-style: none; cursor: pointer; }
+.hf-dept-ask > summary::-webkit-details-marker { display: none; }
+.hf-dept-pop { position: absolute; right: 0; z-index: 20; display: flex; flex-direction: column; gap: .4rem; min-width: 240px; padding: .75rem; margin-top: .35rem; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+.hfc-lock { background: #fff6e5; border: 1px solid #f0c987; color: #5c3b00; padding: .55rem .9rem; border-radius: 10px; margin-bottom: .9rem; font-size: .88rem; }
+.hfc-lock[hidden] { display: none; }
+.hfc-table tr.is-locked { opacity: .45; cursor: not-allowed; }
+.hfc-table tr.is-locked input { cursor: not-allowed; }

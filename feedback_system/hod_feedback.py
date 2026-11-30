@@ -14,7 +14,7 @@ from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
 from . import category_forms, db, services
 from .feedback_categories import (LAB, MAIN, SECOND, ScopeError, eligible_count,
                                    eligible_students, resolve_scope)
-from .security import (audit, current_user, role_required,
+from .security import (audit, current_user, pick_department, role_required,
                        scoped_branch_ids_or_none, scoped_branches,
                        scoped_timetable_ids, timetable_scope_sql)
 
@@ -29,6 +29,49 @@ def _hod_or_abort():
     if not branches:
         return user, [], []
     return user, branches, [b['id'] for b in branches]
+
+
+def _dept_scope(raw=None):
+    """``(user, branches, selected, scope_ids)`` for one request.
+
+    ``selected`` is the Department picked with ``?branch_id=`` (the same shared value the
+    HOD overview selector uses, see ``security.pick_department``), or None for "All
+    departments".  A value that is not one of this HOD's own departments is ignored, and
+    the check runs again on every request.  ``scope_ids`` is what every list/query must
+    use: just the picked department, else all of the HOD's departments.
+    """
+    user, branches, branch_ids = _hod_or_abort()
+    if raw is None:
+        raw = request.args.get('branch_id')
+    selected = pick_department(branches, raw)
+    return user, branches, selected, ([selected] if selected else branch_ids)
+
+
+def _dept_ctx(branches, selected):
+    """Template context for the shared DEPARTMENT block."""
+    return dict(dept_branches=branches, dept_selected=selected)
+
+
+def _check_one_department(branch_ids, selected, pairs, what='sections'):
+    """Server-side "a form belongs to ONE department" rule (never trust the browser).
+
+    ``pairs`` is ``[(item_id, branch_id_or_None)]`` for everything the request names.
+    Returns None when fine, else ``(message, http_status)``:
+      * 403 when any item is unknown / outside the HOD's scoped branches (branch None),
+      * 400 when the items belong to more than one branch,
+      * 400 when a department was chosen and the items are not in it.
+    """
+    found = set()
+    for _item, branch in pairs:
+        if branch is None or branch not in branch_ids:
+            return f'One or more {what} are outside your department scope.', 403
+        found.add(branch)
+    if len(found) > 1:
+        return (f'A form can only contain {what} from one department. '
+                f'Select {what} from a single department.'), 400
+    if selected is not None and found and found != {selected}:
+        return f'The selected {what} do not belong to the chosen department.', 400
+    return None
 
 
 def _session_in_scope(user, session_id):
@@ -119,6 +162,7 @@ def _group_by_subject(rows):
             'section_code': r['section_code'],
             'section_name': r['section_name'],
             'branch_code': r['branch_code'],
+            'branch_id': r['branch_id'],
             'period_no': r['period_no'],
             'room': r['room'],
             'lab_status': r['lab_status'],
@@ -247,7 +291,7 @@ def _parse_deadline(raw):
 @bp.route('/main')
 @role_required('hod')
 def main_list():
-    user, branches, branch_ids = _hod_or_abort()
+    user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
@@ -259,6 +303,7 @@ def main_list():
     return render_template(
         'hod_feedback/main_list.html',
         branches=branches,
+        **_dept_ctx(branches, selected),
         groups=groups,
         total_sessions=len(rows),
         filters={'subject': subject_q, 'section': section_q, 'faculty': faculty_q},
@@ -268,18 +313,24 @@ def main_list():
 @bp.route('/main/create')
 @role_required('hod')
 def main_create():
-    user, branches, branch_ids = _hod_or_abort()
+    user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
     sets = _question_sets_payload(user['id'])
     preselect = None
     pre_raw = request.args.get('session_id', type=int)
-    if pre_raw and _session_in_scope(user, pre_raw):
+    pre_row = _session_in_scope(user, pre_raw) if pre_raw else None
+    # A section picked on the list screen locks the form to that section's department;
+    # a section from another department than the chosen one is ignored.
+    if pre_row and (selected is None or pre_row.get('branch_id') == selected):
         preselect = pre_raw
+        if len(branches) > 1:
+            selected = pre_row.get('branch_id')
     return render_template(
         'hod_feedback/main_create.html',
         branches=branches,
+        **_dept_ctx(branches, selected),
         question_sets_json=json.dumps(sets),
         presets_json=json.dumps(services.SCALE_PRESETS),
         preselect_session_id=preselect,
@@ -305,7 +356,7 @@ def api_question_sets():
 @bp.route('/main/api/sessions')
 @role_required('hod')
 def api_sessions():
-    user, _branches, branch_ids = _hod_or_abort()
+    user, _branches, _selected, branch_ids = _dept_scope()
     if not branch_ids:
         return jsonify(ok=True, subjects=[])
     rows = _list_main_sessions(
@@ -320,7 +371,7 @@ def api_sessions():
 @bp.route('/main/api/preview')
 @role_required('hod')
 def api_preview():
-    user, _b, branch_ids = _hod_or_abort()
+    user, branches, selected, _scope = _dept_scope()
     raw = request.args.getlist('session_id') or request.args.get('session_ids', '').split(',')
     ids = []
     for x in raw:
@@ -333,28 +384,21 @@ def api_preview():
             return jsonify(ok=False, error='Invalid session id.'), 400
     if not ids:
         return jsonify(ok=False, error='Select at least one section.'), 400
+    # One department per form, checked on the server before anything is read or shown.
+    found = {sid: _session_in_scope(user, sid) for sid in ids}
+    bad = _check_one_department(
+        [b['id'] for b in branches], selected,
+        [(sid, (found[sid] or {}).get('branch_id')) for sid in ids])
+    if bad:
+        return jsonify(ok=False, error=bad[0]), bad[1]
     out = []
     for sid in ids:
-        sess = _session_in_scope(user, sid)
-        if not sess:
-            return jsonify(ok=False, error='One or more sections are outside your department scope.'), 403
+        sess = found[sid]
         try:
             sc = resolve_scope(MAIN, sid)
         except ScopeError as exc:
             return jsonify(ok=False, error=exc.message), exc.status
-        elig = eligible_students(sc)
-        names = {}
-        ids = [s['id'] for s in elig if s.get('id') is not None]
-        for i in range(0, len(ids), 400):
-            chunk = ids[i:i + 400]
-            for r in db.query(
-                    f"SELECT id, name FROM users WHERE id IN ({','.join('?' * len(chunk))})",
-                    tuple(chunk)):
-                names[r['id']] = r['name'] or ''
-        students = [
-            {'roll': s.get('roll') or '', 'name': names.get(s.get('id'), '')}
-            for s in elig
-        ]
+        students = _students_with_names(sc)
         out.append({
             'session_id': sid,
             'subject_code': sc.get('subject_code'),
@@ -370,8 +414,8 @@ def api_preview():
 @bp.route('/main/api/create', methods=['POST'])
 @role_required('hod')
 def api_create():
-    user, _b, branch_ids = _hod_or_abort()
     data = request.get_json(silent=True) or {}
+    user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
     raw_ids = data.get('session_ids') or data.get('session_id') or []
     if not isinstance(raw_ids, list):
         raw_ids = [raw_ids]
@@ -383,6 +427,12 @@ def api_create():
             return jsonify(ok=False, error='Invalid session id.'), 400
     if not session_ids:
         return jsonify(ok=False, error='Select at least one section.'), 400
+    # One department per form, enforced here and not only in the browser.
+    bad = _check_one_department(
+        [b['id'] for b in branches], selected,
+        [(sid, (_session_in_scope(user, sid) or {}).get('branch_id')) for sid in session_ids])
+    if bad:
+        return jsonify(ok=False, error=bad[0]), bad[1]
 
     questions = _questions_from_set(user['id'], data.get('question_set_id'))
     if questions is None:
@@ -545,6 +595,7 @@ def _group_lab_rows(rows):
             'session_id': r['session_id'],
             'section_code': r['section_code'],
             'branch_code': r['branch_code'],
+            'branch_id': r['branch_id'],
             'period_no': r['period_no'],
             'room': r['room'],
             'lab_status': r['lab_status'],
@@ -567,7 +618,7 @@ def _group_lab_rows(rows):
 @role_required('hod')
 def lab_list():
     """Lab Faculty Feedback — only Lab Available sessions."""
-    user, branches, branch_ids = _hod_or_abort()
+    user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
@@ -578,6 +629,7 @@ def lab_list():
     return render_template(
         'hod_feedback/lab_list.html',
         branches=branches,
+        **_dept_ctx(branches, selected),
         groups=_group_lab_rows(rows),
         total_sessions=len(rows),
         filters={'subject': subject_q, 'section': section_q, 'faculty': faculty_q},
@@ -587,17 +639,21 @@ def lab_list():
 @bp.route('/lab/create')
 @role_required('hod')
 def lab_create():
-    user, branches, branch_ids = _hod_or_abort()
+    user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
     preselect = None
     pre_raw = request.args.get('session_id', type=int)
-    if pre_raw and _session_in_scope(user, pre_raw):
+    pre_row = _session_in_scope(user, pre_raw) if pre_raw else None
+    if pre_row and (selected is None or pre_row.get('branch_id') == selected):
         preselect = pre_raw
+        if len(branches) > 1:
+            selected = pre_row.get('branch_id')
     return render_template(
         'hod_feedback/lab_create.html',
         branches=branches,
+        **_dept_ctx(branches, selected),
         preselect_id=preselect,
         api_sessions=url_for('hod_feedback.api_lab_sessions'),
         api_preview=url_for('hod_feedback.api_lab_preview'),
@@ -609,7 +665,7 @@ def lab_create():
 @bp.route('/lab/api/sessions')
 @role_required('hod')
 def api_lab_sessions():
-    user, _b, branch_ids = _hod_or_abort()
+    user, _b, _selected, branch_ids = _dept_scope()
     if not branch_ids:
         return jsonify(ok=True, subjects=[])
     rows = _list_lab_sessions(
@@ -624,7 +680,7 @@ def api_lab_sessions():
 @bp.route('/lab/api/preview')
 @role_required('hod')
 def api_lab_preview():
-    user, _b, branch_ids = _hod_or_abort()
+    user, branches, selected, _scope = _dept_scope()
     raw = request.args.getlist('session_id') or request.args.get('session_ids', '').split(',')
     ids = []
     for x in raw:
@@ -637,11 +693,15 @@ def api_lab_preview():
             return jsonify(ok=False, error='Invalid session id.'), 400
     if not ids:
         return jsonify(ok=False, error='Select at least one lab section.'), 400
+    found = {sid: _session_in_scope(user, sid) for sid in ids}
+    bad = _check_one_department(
+        [b['id'] for b in branches], selected,
+        [(sid, (found[sid] or {}).get('branch_id')) for sid in ids])
+    if bad:
+        return jsonify(ok=False, error=bad[0]), bad[1]
     out = []
     for sid in ids:
-        sess = _session_in_scope(user, sid)
-        if not sess:
-            return jsonify(ok=False, error='One or more sections are outside your department scope.'), 403
+        sess = found[sid]
         try:
             sc = resolve_scope(LAB, sid)
         except ScopeError as exc:
@@ -663,8 +723,8 @@ def api_lab_preview():
 @role_required('hod')
 def api_lab_create():
     """Create/publish Lab forms (category=lab, assignment_id=session_id)."""
-    user, _b, branch_ids = _hod_or_abort()
     data = request.get_json(silent=True) or {}
+    user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
     raw_ids = data.get('session_ids') or data.get('session_id') or []
     if not isinstance(raw_ids, list):
         raw_ids = [raw_ids]
@@ -676,6 +736,11 @@ def api_lab_create():
             return jsonify(ok=False, error='Invalid session id.'), 400
     if not session_ids:
         return jsonify(ok=False, error='Select at least one lab section.'), 400
+    bad = _check_one_department(
+        [b['id'] for b in branches], selected,
+        [(sid, (_session_in_scope(user, sid) or {}).get('branch_id')) for sid in session_ids])
+    if bad:
+        return jsonify(ok=False, error=bad[0]), bad[1]
 
     questions = _questions_from_set(user['id'], data.get('question_set_id'))
     if questions is None:
@@ -833,7 +898,7 @@ def _group_second_by_subject(rows):
 @role_required('hod')
 def second_list():
     """Second Faculty Feedback — confirmed assignments only, by assignment id."""
-    user, branches, branch_ids = _hod_or_abort()
+    user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
@@ -849,6 +914,7 @@ def second_list():
     return render_template(
         'hod_feedback/second_list.html',
         branches=branches,
+        **_dept_ctx(branches, selected),
         groups=_group_second_by_subject(rows),
         total=len(rows),
         filters=filters,
@@ -858,7 +924,7 @@ def second_list():
 @bp.route('/second/create')
 @role_required('hod')
 def second_create():
-    user, branches, branch_ids = _hod_or_abort()
+    user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
@@ -869,11 +935,14 @@ def second_create():
             sc = resolve_scope(SECOND, pre_raw)
             if sc['branch_id'] in (branch_ids or []) and _second_in_timetable_scope(user, pre_raw):
                 preselect = pre_raw
+                if len(branches) > 1:
+                    selected = sc['branch_id']
         except ScopeError:
             preselect = None
     return render_template(
         'hod_feedback/second_create.html',
         branches=branches,
+        **_dept_ctx(branches, selected),
         preselect_id=preselect,
         api_sessions=url_for('hod_feedback.api_second_list'),
         api_preview=url_for('hod_feedback.api_second_preview'),
@@ -885,7 +954,7 @@ def second_create():
 @bp.route('/second/api/list')
 @role_required('hod')
 def api_second_list():
-    user, _b, branch_ids = _hod_or_abort()
+    user, _b, _selected, branch_ids = _dept_scope()
     if not branch_ids:
         return jsonify(ok=True, subjects=[], total=0)
     rows = _list_second_assignments(
@@ -901,7 +970,8 @@ def api_second_list():
 @bp.route('/second/api/preview')
 @role_required('hod')
 def api_second_preview():
-    user, _b, branch_ids = _hod_or_abort()
+    user, branches, selected, _scope = _dept_scope()
+    own_ids = [b['id'] for b in branches]
     raw = request.args.getlist('assignment_id') or request.args.get('assignment_ids', '').split(',')
     ids = []
     for x in raw:
@@ -914,14 +984,20 @@ def api_second_preview():
             return jsonify(ok=False, error='Invalid assignment id.'), 400
     if not ids:
         return jsonify(ok=False, error='Select at least one assignment.'), 400
-    out = []
+    scopes, pairs = {}, []
     for aid in ids:
         try:
-            sc = resolve_scope(SECOND, aid)
+            scopes[aid] = resolve_scope(SECOND, aid)
         except ScopeError as exc:
             return jsonify(ok=False, error=exc.message), exc.status
-        if sc['branch_id'] not in (branch_ids or []) or not _second_in_timetable_scope(user, aid):
-            return jsonify(ok=False, error='Assignment outside your department scope.'), 403
+        in_tt = _second_in_timetable_scope(user, aid)
+        pairs.append((aid, scopes[aid]['branch_id'] if in_tt else None))
+    bad = _check_one_department(own_ids, selected, pairs, 'assignments')
+    if bad:
+        return jsonify(ok=False, error=bad[0]), bad[1]
+    out = []
+    for aid in ids:
+        sc = scopes[aid]
         students = _students_with_names(sc)
         out.append({
             'assignment_id': aid,
@@ -942,8 +1018,9 @@ def api_second_preview():
 @role_required('hod')
 def api_second_create():
     """Create/publish Second Faculty forms (category=second, assignment_id=SFA id)."""
-    user, _b, branch_ids = _hod_or_abort()
     data = request.get_json(silent=True) or {}
+    user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
+    branch_ids = [b['id'] for b in branches]
     raw_ids = data.get('assignment_ids') or data.get('assignment_id') or []
     if not isinstance(raw_ids, list):
         raw_ids = [raw_ids]
@@ -955,6 +1032,18 @@ def api_second_create():
             return jsonify(ok=False, error='Invalid assignment id.'), 400
     if not assignment_ids:
         return jsonify(ok=False, error='Select at least one assignment.'), 400
+    # One department per form, enforced here and not only in the browser.  An id that
+    # does not resolve is left for the per-item loop below, which reports it as before.
+    pairs = []
+    for aid in assignment_ids:
+        try:
+            sc = resolve_scope(SECOND, aid)
+        except ScopeError:
+            continue
+        pairs.append((aid, sc['branch_id'] if _second_in_timetable_scope(user, aid) else None))
+    bad = _check_one_department(branch_ids, selected, pairs, 'assignments')
+    if bad:
+        return jsonify(ok=False, error=bad[0]), bad[1]
 
     questions = _questions_from_set(user['id'], data.get('question_set_id'))
     if questions is None:

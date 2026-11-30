@@ -1,0 +1,52 @@
+{# Shared DEPARTMENT block for the Main / Lab / Second list and create screens.
+
+   The shared value is the same `?branch_id=` the HOD overview's Department selector uses
+   (hod._selected_branch -> security.pick_department).  Nothing is shown when the HOD has
+   one department.
+
+   dept_block(branches, selected, action=None, keep=None)
+     branches  the HOD's own departments (rows with id / code / name)
+     selected  the validated department id, or None for "All departments"
+     action    list screens: URL of the page; the block becomes a GET form that reloads it.
+               None on create screens: the wizard script (hod_feedback_main.js) drives the select.
+     keep      list screens: {name: value} of the filters to keep when the department changes.
+
+   dept_create_button(endpoint, label, branches, selected)
+     "Create ... form" link.  With a department chosen it opens the Create screen for that
+     department; with "All departments" it first asks which department. #}
+{% macro dept_block(branches, selected, action=None, keep=None) %}
+{% if branches|length > 1 %}
+{% set sel_branch = (branches|selectattr('id', 'equalto', selected)|list|first) if selected else None %}
+{% if action %}<form method="get" action="{{ action }}" class="card hf-dept" id="hfDept">
+  {% for k, v in (keep or {}).items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+{% else %}<div class="card hf-dept" id="hfDept">{% endif %}
+  <label class="hf-dept-label" for="hfDeptSel">Department</label>
+  <select id="hfDeptSel" name="branch_id" aria-label="Create forms for one of my departments"{% if action %} onchange="this.form.submit()"{% endif %}>
+    <option value="" {{ 'selected' if not selected }}>All departments</option>
+    {% for b in branches %}
+    <option value="{{ b.id }}" data-code="{{ b.code }}" {{ 'selected' if selected == b.id }}>{{ b.name }} ({{ b.code }})</option>
+    {% endfor %}
+  </select>
+  <p class="hf-dept-hint" id="hfDeptHint" data-all="Pick a department, or tick a section and the rest of the form locks to its department.">
+    {%- if sel_branch %}Forms you create here are for {{ sel_branch.code }} only.{% else %}Pick a department, or tick a section and the rest of the form locks to its department.{% endif -%}
+  </p>
+  {% if action %}<noscript><button class="btn btn-sm" type="submit">Show</button></noscript>{% endif %}
+{% if action %}</form>{% else %}</div>{% endif %}
+{% endif %}
+{% endmacro %}
+
+{% macro dept_create_button(endpoint, label, branches, selected) %}
+{% if branches|length > 1 and not selected %}
+<details class="hf-dept-ask">
+  <summary class="btn btn-primary">{{ label }}</summary>
+  <div class="hf-dept-pop card" role="group" aria-label="Which department is this form for?">
+    <strong>Which department is this form for?</strong>
+    {% for b in branches %}<a class="btn btn-sm" href="{{ url_for(endpoint, branch_id=b.id) }}">{{ b.name }} ({{ b.code }})</a>{% endfor %}
+  </div>
+</details>
+{% elif branches|length > 1 %}
+<a class="btn btn-primary" href="{{ url_for(endpoint, branch_id=selected) }}">{{ label }}</a>
+{% else %}
+<a class="btn btn-primary" href="{{ url_for(endpoint) }}">{{ label }}</a>
+{% endif %}
+{% endmacro %}

@@ -39,11 +39,11 @@
       <hr>
       <div class="nb-foot">
         {% if c.key == 'main' %}
-          <a class="btn btn-sm" href="{{ url_for('hod_feedback.main_list') }}">Open Main</a>
+          <a class="btn btn-sm" href="{{ url_for('hod_feedback.main_list', branch_id=branch_id) }}">Open Main</a>
         {% elif c.key == 'second' %}
-          <a class="btn btn-sm" href="{{ url_for('hod_feedback.second_list') }}">Open Second</a>
+          <a class="btn btn-sm" href="{{ url_for('hod_feedback.second_list', branch_id=branch_id) }}">Open Second</a>
         {% else %}
-          <a class="btn btn-sm" href="{{ url_for('hod_feedback.lab_list') }}">Open Lab</a>
+          <a class="btn btn-sm" href="{{ url_for('hod_feedback.lab_list', branch_id=branch_id) }}">Open Lab</a>
         {% endif %}
         <div class="nb-stamp" aria-hidden="true">
           <svg viewBox="0 0 200 200" focusable="false">

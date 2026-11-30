@@ -7,7 +7,7 @@ from . import category_forms, complaints, db, services
 from .feedback_categories import ScopeError
 from .security import (audit, current_user, role_required, require_branch_access,
                        scoped_branch_ids_or_none, scoped_branches, csrf_token,
-                       scoped_timetable_ids)
+                       scoped_timetable_ids, pick_department)
 
 bp = Blueprint('hod', __name__, url_prefix='/hod')
 
@@ -34,6 +34,8 @@ def _selected_branch(user):
 
     ``branches``     every department this HOD may see (what the selector lists).
     ``selected_id``  the department picked with ``?branch_id=``, or None for "all".
+                     The HOD feedback pages (feedback_system/hod_feedback.py) use the same
+                     ``security.pick_department`` check, so both read one shared value.
                      The id is re-checked against the HOD's own departments here, so a
                      hand-edited URL can never open another department's data.
     ``scope_ids``    the branch ids the Recent Forms / Pending / Score Band / Results
@@ -41,8 +43,7 @@ def _selected_branch(user):
     """
     branches = _hod_branches(user)
     ids = [b['id'] for b in branches]
-    picked = request.args.get('branch_id', type=int)
-    selected = picked if picked in ids else None
+    selected = pick_department(branches, request.args.get('branch_id'))
     return branches, selected, ([selected] if selected else ids)
 
 
