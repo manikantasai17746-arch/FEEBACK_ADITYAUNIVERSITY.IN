@@ -422,3 +422,41 @@ def test_filter_form_is_on_the_page_above_the_three_buttons(app, data, monkeypat
         assert f'/hod/teacher-reports/{route}' in page
     assert page.index('name="types" value="lab"') < page.index('all-averages.pdf')
     assert 'data-no-loader' in page     # a download must not leave the loading screen stuck
+
+
+COMMENTS_URL = '/hod/teacher-reports/all-comments.pdf'
+
+
+def test_comments_pdf_lists_written_comments_only_and_respects_the_filter(
+        app, data, monkeypatch):
+    client = _hod_client(app, data, monkeypatch)
+    everything = client.get(COMMENTS_URL)
+    assert everything.status_code == 200 and everything.mimetype == 'application/pdf'
+    text = _text(everything.data)
+    for wanted in ('Written Comments', 'Maths', 'Nice classes', 'More lab time'):
+        assert wanted in text
+    # No scores or tables, no forms without comments, no other teachers, no students.
+    for unwanted in ('Faculty Name', 'Percentage', 'No. of Students', 'Empty subject', 'Name E200',
+                     'OpenSubject', 'OtherDeptSubject', 'ROLL'):
+        assert unwanted not in text
+
+    lab = _text(client.get(COMMENTS_URL + '?filtered=1&types=lab').data)
+    assert 'More lab time' in lab and 'Nice classes' not in lab
+    assert 'Lab Faculty Feedback' in lab
+    main = _text(client.get(COMMENTS_URL + '?filtered=1&types=main').data)
+    assert 'Nice classes' in main and 'More lab time' not in main
+
+
+def test_comments_pdf_with_nothing_to_download_goes_back_with_a_message(
+        app, data, monkeypatch):
+    client = _hod_client(app, data, monkeypatch)
+    for query in ('?filtered=1', '?filtered=1&types=second'):
+        r = client.get(COMMENTS_URL + query)
+        assert r.status_code == 302 and r.headers['Location'].endswith('/hod/teacher-reports')
+    assert app.test_client().get(COMMENTS_URL).status_code != 200
+
+
+def test_comments_button_is_in_the_filter_form(app, data, monkeypatch):
+    page = _hod_client(app, data, monkeypatch).get('/hod/teacher-reports').get_data(as_text=True)
+    assert 'Download comments only (PDF)' in page and COMMENTS_URL in page
+    assert page.index('name="types" value="lab"') < page.index('all-comments.pdf')

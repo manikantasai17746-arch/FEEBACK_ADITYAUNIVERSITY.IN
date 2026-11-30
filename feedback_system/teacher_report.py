@@ -340,6 +340,66 @@ def build_average_pdf(*reports):
     return buffer.getvalue()
 
 
+def build_comments_pdf(*reports):
+    """Written comments only: for each teacher, every subject / section with comments,
+    grouped by subject then section.  Comments keep the order ``report_entries`` gives
+    them (never answer or submission order), and no student identity is read."""
+    cell, bold = _style('c'), _style('b', bold=True)
+    mid, midb = _style('m', alignment=1), _style('mb', bold=True, alignment=1)
+    head_style = _style('h', bold=True, alignment=1, fontSize=9.5)
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm,
+                            topMargin=12 * mm, bottomMargin=14 * mm,
+                            title='Faculty Feedback Comments', author='Faculty Feedback System')
+    width = doc.width
+    grid = [('GRID', (0, 0), (-1, -1), 0.6, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+            ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]
+
+    def p(text, style=cell):
+        return Paragraph(escape(str(text)).replace('\n', '<br/>'), style)
+
+    photos = _PhotoCache()
+    story = []
+    for report in reports:
+        entries = [e for e in report['entries'] if e['comments']]
+        if not entries:
+            continue
+        if story:
+            story.append(PageBreak())
+        story += [Image(_LOGO, width=62 * mm, height=62 * mm * _logo_ratio()), Spacer(1, 3 * mm)]
+        photo = photos.get(report['emp_code'])
+        if photo:
+            title = Table([[p('Written Comments', midb), photo]],
+                          colWidths=[width * 0.80, width * 0.20])
+            title.setStyle(TableStyle(grid + [('ALIGN', (1, 0), (1, 0), 'CENTER')]))
+        else:
+            title = Table([[p('Written Comments', midb)]], colWidths=[width])
+            title.setStyle(TableStyle(grid))
+        story += [title, Spacer(1, 4 * mm)]
+        # Group by subject, then section (entries are already ordered by category/subject).
+        subjects = {}
+        for e in entries:
+            subjects.setdefault((e['category'], e['subject']), []).append(e)
+        for (category, subject), group in subjects.items():
+            for e in group:
+                data = [[p(f"{subject} - {e['section']} - {category}", bold), ''],
+                        [p('No.', head_style),
+                         p(f"Comments ({len(e['comments'])})", midb)]]
+                data += [[p(n, mid), p(c)] for n, c in enumerate(e['comments'], 1)]
+                table = Table(data, colWidths=[width * 0.08, width * 0.92], repeatRows=2)
+                table.setStyle(TableStyle(grid + [
+                    ('SPAN', (0, 0), (-1, 0)),
+                    ('BACKGROUND', (0, 0), (-1, 1), colors.HexColor('#eeeeee')),
+                    ('VALIGN', (0, 2), (-1, -1), 'TOP')]))
+                story += [table, Spacer(1, 5 * mm)]
+    if not story:
+        story.append(p('No written comments to report.', bold))
+    doc.build(story)
+    return buffer.getvalue()
+
+
 class _PhotoCache:
     """Teacher photos for the PDF, looked up once per Emp code.  A teacher without a
     photo (or an unreadable image) simply prints no photo."""

@@ -21,3 +21,15 @@
 - Not verified: PostgreSQL, deployed site, browser check of the HOD and public pages.
 
 No migration and no new dependency (pdfplumber is used by tests only if installed).
+
+## Comments-only download (2026-11-30)
+- HOD `/hod/teacher-reports`: fourth button "Download comments only (PDF)" in the filter box.
+  Route `GET /hod/teacher-reports/all-comments.pdf` (`hod.teacher_reports_all_comments`).
+- Uses the existing `_filtered_reports()` (Main / Second / Lab ticks, HOD branch scope), then keeps only
+  teachers and sections that have written comments. No comments -> redirect back with a message.
+- PDF (`teacher_report.build_comments_pdf`): per teacher, comments grouped by subject, then section,
+  each as a numbered table. Comment order is the one `report_entries` already provides (not answer /
+  submission order). No scores, no student identity. Audited as `hod.teacher_report.comments_all`.
+- No migration, no new dependency.
+- Tests: 3 added in `tests/test_teacher_report.py`; whole file 26 passed (run with a minimal stand-in
+  runner because pytest / pyotp were not installable offline). Not verified: PostgreSQL, deployed site, browser.

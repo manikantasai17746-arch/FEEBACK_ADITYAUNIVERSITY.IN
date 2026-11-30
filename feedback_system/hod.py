@@ -2063,6 +2063,25 @@ def teacher_reports_all():
     return teacher_report.pdf_response(data, f'all_teachers_{_types_label(types)}')
 
 
+@bp.route('/teacher-reports/all-comments.pdf')
+@role_required('hod')
+def teacher_reports_all_comments():
+    """Written comments only, every teacher of the department, ticked types only."""
+    from . import teacher_report
+    reports, types, back = _filtered_reports()
+    if back:
+        return back
+    reports = [r for r in reports if any(e['comments'] for e in r['entries'])]
+    if not reports:
+        names = ', '.join(t.title() for t in types)
+        flash(f'No written comments in the closed {names} feedback forms.', 'error')
+        return redirect(url_for('hod.teacher_reports'))
+    data = teacher_report.build_comments_pdf(*reports)
+    audit('hod.teacher_report.comments_all', 'users', None,
+          f'HOD downloaded comments of {len(reports)} teacher(s) [{_types_label(types)}]')
+    return teacher_report.pdf_response(data, f'all_teachers_comments_{_types_label(types)}')
+
+
 @bp.route('/results/<int:fid>/publish', methods=['POST'])
 @role_required('hod')
 def result_publish(fid):
