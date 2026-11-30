@@ -53,14 +53,14 @@ def _hod(client):
 
 
 BANDS = [
-    {'key': 'le75', 'label': '75% or less', 'count': 2, 'rows': [
+    {'key': 'low', 'label': 'Below 75% (0 – 74.5%)', 'count': 2, 'rows': [
         {'form_id': 1, 'teacher_user_id': 1, 'teacher_name': 'A One', 'teacher_emp_code': 'E1', 'subject_code': 'CS1',
          'subject_name': 'Data Structures', 'category': 'main', 'valid_responses': 3,
          'overall_score': 62.5, 'teacher_email': 'a@x.edu'},
         {'form_id': 2, 'teacher_user_id': 2, 'teacher_name': 'B Two', 'teacher_emp_code': 'E2', 'subject_code': 'CS2',
          'subject_name': 'Algorithms', 'category': 'lab', 'response_count': 1,
          'overall_score': 52.08, 'teacher_email': ''}]},
-    {'key': '75-80', 'label': 'Above 75 – 80%', 'count': 0, 'rows': []},
+    {'key': 'mid', 'label': 'Below 90% (74.6 – 89.5%)', 'count': 0, 'rows': []},
 ]
 
 
@@ -69,10 +69,10 @@ def test_unit_pdf_and_xlsx_builders():
     assert pdf[:4] == b'%PDF' and len(pdf) > 500
     from openpyxl import load_workbook
     wb = load_workbook(BytesIO(reports.build_band_list_xlsx(BANDS, 'T')))
-    assert wb.sheetnames == ['All bands', '75% or less']          # empty band gets no sheet
+    assert wb.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']          # empty band gets no sheet
     ws = wb['All bands']
     values = [[c.value for c in row] for row in ws.iter_rows()]
-    data = [r for r in values if r[0] == '75% or less']
+    data = [r for r in values if r[0] == 'Below 75% (0 – 74.5%)']
     assert [r[2] for r in data] == ['A One', 'B Two']
     assert [r[8] for r in data] == [62.5, 52.08]
 
@@ -84,7 +84,7 @@ def test_download_routes_and_scope(app, client):
     c = _hod(client)
     for fmt, mime in (('pdf', 'application/pdf'),
                       ('xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')):
-        for q in ('', '?band=le75', '?band=95-100&category=main&semester_id=1'):
+        for q in ('', '?band=low', '?band=high&category=main&semester_id=1'):
             r = c.get(f'/hod/performance/bands/download.{fmt}{q}')
             assert r.status_code == 200, (fmt, q)
             assert r.mimetype == mime
@@ -113,19 +113,19 @@ def test_buttons_and_file_use_same_rows_as_screen(app, client, monkeypatch):
 
     html = c.get('/hod/?category=main&semester_id=1').get_data(as_text=True)
     assert 'download.xlsx?band=all' in html
-    assert 'download.pdf?band=le75' in html
+    assert 'download.pdf?band=low' in html
     assert 'category=main' in html and 'semester_id=1' in html
 
     page = c.get('/hod/performance/bands?category=lab').get_data(as_text=True)
-    assert 'download.xlsx?band=le75' in page and 'category=lab' in page
+    assert 'download.xlsx?band=low' in page and 'category=lab' in page
 
     calls.clear()
-    r = c.get('/hod/performance/bands/download.xlsx?band=le75&category=lab')
+    r = c.get('/hod/performance/bands/download.xlsx?band=low&category=lab')
     assert calls == ['lab']                       # same category filter as the screen
     from openpyxl import load_workbook
     wb = load_workbook(BytesIO(r.data))
-    assert wb.sheetnames == ['All bands', '75% or less']
-    names = [row[1].value for row in wb['75% or less'].iter_rows(min_row=1) if row[0].value == 1 or row[0].value == 2]
+    assert wb.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']
+    names = [row[1].value for row in wb['Below 75% (0 - 74.5%)'].iter_rows(min_row=1) if row[0].value == 1 or row[0].value == 2]
     assert names == ['A One', 'B Two']
 
 
@@ -141,11 +141,11 @@ def test_pdf_notice_is_optional_and_safe(app, client, monkeypatch):
         return real(*a, **k)
     monkeypatch.setattr(reports, 'build_band_list_pdf', spy)
     c = _hod(client)
-    assert c.get('/hod/performance/bands/download.pdf?band=le75').status_code == 200          # skip
-    r = c.get('/hod/performance/bands/download.pdf?band=le75&notice=Meet%20me%20%3Cb%3EMonday%3C%2Fb%3E%0Aplease')
+    assert c.get('/hod/performance/bands/download.pdf?band=low').status_code == 200          # skip
+    r = c.get('/hod/performance/bands/download.pdf?band=low&notice=Meet%20me%20%3Cb%3EMonday%3C%2Fb%3E%0Aplease')
     assert r.status_code == 200 and r.data[:4] == b'%PDF'
-    assert c.get('/hod/performance/bands/download.pdf?band=le75&notice=' + 'x' * 5000).status_code == 200
-    assert c.get('/hod/performance/bands/download.xlsx?band=le75&notice=hi').status_code == 200
+    assert c.get('/hod/performance/bands/download.pdf?band=low&notice=' + 'x' * 5000).status_code == 200
+    assert c.get('/hod/performance/bands/download.xlsx?band=low&notice=hi').status_code == 200
     assert seen[0] == '' and seen[1] == 'Meet me <b>Monday</b>\nplease' and len(seen[2]) == 1000
     assert seen[3:] == []                       # Excel never gets a notice
     # the dialog script and PDF hook are on the pages
@@ -178,6 +178,6 @@ def test_band_pdf_uses_the_pending_pdf_layout():
     text = _pdf_text(pdf)
     for needle in ('Teachers by Score Band', 'Prepared for', 'HOD One', 'HOD scope', 'MCA',
                    'Total teacher cards', 'Notice to the teachers', 'Meet me <b>Monday</b>',
-                   '75% or less', '2 teacher(s)', 'A One', 'a@x.edu', 'CS1', 'Data Structures',
-                   '62.50', 'B Two', '52.08', 'Above 75', 'No teachers in this score band.'):
+                   'Below 75% (0 – 74.5%)', '2 teacher(s)', 'A One', 'a@x.edu', 'CS1', 'Data Structures',
+                   '62.50', 'B Two', '52.08', 'Below 90', 'No teachers in this score band.'):
         assert needle in text, needle

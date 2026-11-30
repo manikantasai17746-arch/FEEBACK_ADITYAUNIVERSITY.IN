@@ -3153,13 +3153,12 @@ def performance():
 
 # Score bands used by the "Performance by score band" page.
 # (key, label, lower bound exclusive, upper bound inclusive)
+# Three bands: 0 – 74.5, 74.6 – 89.5 and 89.6 – 100 (a score is in a band when
+# lower < score <= upper, so 74.5 is still "below 75" and 89.5 is still "below 90").
 SCORE_BANDS = [
-    ('le75',   '75% or less',   None, 75),
-    ('75-80',  'Above 75 – 80%', 75,  80),
-    ('80-85',  'Above 80 – 85%', 80,  85),
-    ('85-90',  'Above 85 – 90%', 85,  90),
-    ('90-95',  'Above 90 – 95%', 90,  95),
-    ('95-100', 'Above 95 – 100%', 95, None),
+    ('low',  'Below 75% (0 – 74.5%)',     None, 74.5),
+    ('mid',  'Below 90% (74.6 – 89.5%)',  74.5, 89.5),
+    ('high', 'Above 90% (89.6 – 100%)',   89.5, None),
 ]
 
 
@@ -3179,9 +3178,9 @@ DEFAULT_BAND_MESSAGES = {
 
 
 def _default_message_for(band_key):
-    if band_key == 'le75':
+    if band_key == 'low':
         return DEFAULT_BAND_MESSAGES['low']
-    if band_key in ('75-80', '80-85'):
+    if band_key == 'mid':
         return DEFAULT_BAND_MESSAGES['mid']
     return DEFAULT_BAND_MESSAGES['high']
 
@@ -3327,7 +3326,7 @@ def _band_filter_options(branch_ids, semester_id=None):
 @bp.route('/performance/bands')
 @role_required('hod')
 def performance_bands():
-    """Teachers grouped by feedback-score band (<=75, 75-80, ... 95-100)."""
+    """Teachers grouped by feedback-score band (<=74.5, 74.6-89.5, 89.6-100)."""
     from . import mailer
     user = current_user()
     branches = _hod_branches(user)

@@ -941,8 +941,7 @@ html.dark-mode .ms-row:hover{background:#1e293b}
 .band-tab .band-label{font-weight:700}
 .band-tab .band-count{font-size:.82rem;color:var(--muted)}
 /* One unique colour per score band (1 = lowest ... 6 = highest) */
-.band-1{--bc:#dc2626}.band-2{--bc:#f97316}.band-3{--bc:#eab308}
-.band-4{--bc:#2563eb}.band-5{--bc:#16a34a}.band-6{--bc:#7c3aed}
+.band-1{--bc:#dc2626}.band-2{--bc:#f97316}.band-3{--bc:#16a34a}
 .band-tab{border-left:6px solid var(--bc)}
 .band-tab .band-label{color:var(--bc)}
 .band-tab:hover{border-color:var(--bc)}

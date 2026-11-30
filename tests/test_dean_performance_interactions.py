@@ -16,7 +16,7 @@ from feedback_system import db as db_module
 from helpers import get_csrf, login
 from test_dean_hod_scope import _form, _user, SCALE  # noqa: F401  (synthetic builders)
 
-BAND = '95-100'          # every 'Excellent' teacher below scores 100
+BAND = 'high'            # every 'Excellent' teacher below scores 100 -> 89.6 - 100 band
 
 
 @pytest.fixture(scope='module')

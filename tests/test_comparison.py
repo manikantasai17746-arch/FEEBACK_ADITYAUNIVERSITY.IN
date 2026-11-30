@@ -58,8 +58,8 @@ def test_subjects_are_kept_separate_and_ordered_by_date(fake_scores):
 
 def test_band_uses_the_performance_page_bands(fake_scores):
     a, b = analytics.build_teacher_profiles([1])[0]['subjects']
-    assert a['band']['label'] == 'Above 75 – 80%'      # 80.0 is the top of this band
-    assert b['band']['label'] == '75% or less'
+    assert a['band']['label'] == 'Below 90% (74.6 – 89.5%)'      # 80.0 sits in the middle band
+    assert b['band']['label'] == 'Below 75% (0 – 74.5%)'
 
 
 def test_declined_and_no_change_trends():
