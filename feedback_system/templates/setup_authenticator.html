@@ -37,16 +37,53 @@
       <button class="btn btn-block" type="submit">{{ 'Try another way: email me a code' if microsoft_ok else 'Email me a code' }}</button>
     </form>
     {% else %}
-    <p class="sub" style="margin-bottom:1rem">1. Open your authenticator app and add an account.<br>
-      2. Scan the QR code, or type the setup key by hand.<br>
-      3. Enter the 6-digit code the app shows.</p>
-    {% if qr %}
-    <div class="card" style="text-align:center;margin-bottom:1rem">{{ qr|safe }}</div>
-    {% endif %}
-    <div class="card" style="margin-bottom:1rem">
-      <div class="sub">Setup key</div>
-      <code id="setup-key" style="font-size:1.1rem;letter-spacing:.12em">{{ secret_display }}</code>
-      <p style="margin-top:.6rem"><a href="{{ uri }}">Open in an authenticator app on this device</a></p>
+    <style>
+      /* Computer: small QR first, then the button. Phone: the button first, QR and key folded away. */
+      .auth-scan{display:flex;flex-direction:column}
+      .auth-steps-phone{display:none}
+      .auth-steps{order:0;margin-bottom:1rem}
+      .auth-manual{order:1}
+      .auth-open{order:2;margin-bottom:1rem}
+      .auth-open-btn{justify-content:center;background:#F36C21;color:#fff;font-weight:700;padding:.85rem 1rem;border-radius:12px}
+      .auth-open-btn:hover{background:#D45A12;color:#fff}
+      .auth-hint{font-size:.8rem;color:var(--muted,#5A6473);margin:.45rem 0 0;text-align:center}
+      .auth-more-input{position:absolute;opacity:0;pointer-events:none}
+      .auth-more-label{display:none;cursor:pointer;color:var(--accent-link,#0b5394);font-weight:600;font-size:.92rem;margin-bottom:.8rem}
+      .auth-more-label::after{content:" \25BE"}
+      .auth-more-input:checked + .auth-more-label::after{content:" \25B4"}
+      .auth-more-input:focus-visible + .auth-more-label{outline:2px solid #2563eb;outline-offset:2px}
+      .auth-qr svg{width:150px!important;height:auto!important;max-width:100%;display:block;margin:0 auto}
+      @media (max-width:640px), (hover:none) and (pointer:coarse) and (max-width:900px){
+        .auth-steps-phone{display:block}.auth-steps-pc{display:none}
+        .auth-open{order:1}.auth-manual{order:2;margin-bottom:1rem}
+        .auth-more-label{display:block}
+        .auth-more-body{display:none}
+        .auth-more-input:checked ~ .auth-more-body{display:block}
+      }
+    </style>
+    <div class="auth-scan">
+      <p class="sub auth-steps auth-steps-phone">1. Tap the button below. Your authenticator app opens and adds your account.<br>
+        2. Enter the 6-digit code the app shows.</p>
+      <p class="sub auth-steps auth-steps-pc">1. Open your authenticator app and scan the QR code, or type the setup key by hand.
+        (If the app is on this device, tap the button below instead.)<br>
+        2. Enter the 6-digit code the app shows.</p>
+      <div class="auth-open">
+        <a class="btn btn-block auth-open-btn" href="{{ uri }}">Open in my authenticator app</a>
+        <p class="auth-hint">No app yet? Install Google Authenticator or Microsoft Authenticator first, then tap the button.</p>
+      </div>
+      <div class="auth-manual">
+        <input type="checkbox" id="auth-more" class="auth-more-input">
+        <label for="auth-more" class="auth-more-label">Using a computer? Scan the QR code or type the setup key</label>
+        <div class="auth-more-body">
+          {% if qr %}
+          <div class="card auth-qr" style="text-align:center;margin-bottom:1rem">{{ qr|safe }}</div>
+          {% endif %}
+          <div class="card" style="margin-bottom:0">
+            <div class="sub">Setup key</div>
+            <code id="setup-key" style="font-size:.95rem;letter-spacing:.1em">{{ secret_display }}</code>
+          </div>
+        </div>
+      </div>
     </div>
     <form method="post" action="{{ url_for('auth.setup_authenticator_confirm') }}" autocomplete="off" class="card">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
