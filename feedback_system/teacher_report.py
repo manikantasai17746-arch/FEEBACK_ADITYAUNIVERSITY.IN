@@ -253,6 +253,58 @@ def build_pdf(reports):
     return buffer.getvalue()
 
 
+def overall_average(entries):
+    """Simple mean of the scores listed in the report (each row counts equally).
+    Rows without responses are left out; None when nothing has a score."""
+    scores = [round(float(e['average']), 2) for e in entries if e.get('average') is not None]
+    return round(sum(scores) / len(scores) + 1e-9, 2) if scores else None
+
+
+def build_average_pdf(report):
+    """One teacher's summary: every feedback score and the overall average."""
+    mid, midb = _style('m', alignment=1), _style('mb', bold=True, alignment=1)
+    cell, head = _style('c'), _style('h', bold=True, alignment=1, fontSize=9.5)
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm,
+                            topMargin=12 * mm, bottomMargin=14 * mm,
+                            title='Overall Feedback Summary', author='Faculty Feedback System')
+    width = doc.width
+    grid = [('GRID', (0, 0), (-1, -1), 0.6, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]
+
+    def p(text, style=cell):
+        return Paragraph(escape(str(text)), style)
+
+    def pct(value):
+        return 'No responses' if value is None else f'{value:.2f}%'
+
+    title = Table([[p(f"Faculty Name: {report['name']} ({report['emp_code']})", midb)],
+                   [p('Overall Feedback Summary', midb)]], colWidths=[width])
+    title.setStyle(TableStyle(grid))
+    story = [Image(_LOGO, width=62 * mm, height=62 * mm * _logo_ratio()),
+             Spacer(1, 3 * mm), title, Spacer(1, 4 * mm)]
+    if not report['entries']:
+        story.append(p('No closed feedback forms to report.', midb))
+    else:
+        data = [[p(h, head) for h in
+                 ('No.', 'Feedback', 'Subject', 'Branch-Sem-Section', 'Students', 'Average')]]
+        for n, e in enumerate(report['entries'], 1):
+            data.append([p(n, mid), p(e['category']), p(e['subject']), p(e['section']),
+                         p(e['students'], mid), p(pct(e['average']), mid)])
+        data.append([p('Overall Average', midb), '', '', '', '',
+                     p(pct(overall_average(report['entries'])), midb)])
+        table = Table(data, repeatRows=1, colWidths=[
+            width * w for w in (0.07, 0.20, 0.25, 0.23, 0.11, 0.14)])
+        table.setStyle(TableStyle(grid + [
+            ('SPAN', (0, -1), (4, -1)),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#eeeeee')),
+            ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#eeeeee'))]))
+        story.append(table)
+    doc.build(story)
+    return buffer.getvalue()
+
+
 class _PhotoCache:
     """Teacher photos for the PDF, looked up once per Emp code.  A teacher without a
     photo (or an unreadable image) simply prints no photo."""

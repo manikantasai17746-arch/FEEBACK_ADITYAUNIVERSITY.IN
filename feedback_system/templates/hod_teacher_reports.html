@@ -24,6 +24,7 @@
   .trp tbody tr:hover{background:var(--navy-soft)}
   .trp tr[hidden]{display:none}
   .trp .num{text-align:center;width:130px}.trp .act{text-align:right;width:170px}
+  .trp .avg{white-space:nowrap;width:210px}
   .trp-name{display:flex;align-items:center;gap:10px;font-weight:600}
   .trp-av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:.8rem}
   .trp-count{display:inline-block;min-width:30px;padding:2px 10px;border-radius:999px;background:var(--navy-soft);font-weight:700}
@@ -32,9 +33,9 @@
     .trp table,.trp tbody,.trp td{display:block;width:auto}
     .trp tr{display:grid;grid-template-columns:1fr auto;padding:10px 0;border-bottom:1px solid var(--line)}
     .trp tr[hidden]{display:none}
-    .trp td,.trp .num,.trp .act{border:0;padding:4px;width:auto;text-align:left}
+    .trp td,.trp .num,.trp .avg,.trp .act{border:0;padding:4px;width:auto;text-align:left}
     .trp td:first-child{grid-column:1 / -1}
-    .trp .act{grid-column:1 / -1}.trp .act .btn{display:block;text-align:center}
+    .trp .avg,.trp .act{grid-column:1 / -1}.trp .act .btn{display:block;text-align:center}
     .trp td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:.82rem}
   }
 </style>
@@ -92,7 +93,8 @@
         <th aria-sort="none"><button type="button">Teacher</button></th>
         <th aria-sort="none"><button type="button">Emp ID</button></th>
         <th class="num" aria-sort="none"><button type="button">Closed forms</button></th>
-        <th class="act">Report</th>
+        <th class="avg">Overall average</th>
+        <th class="act">Full report</th>
       </tr></thead>
       <tbody id="trp-rows">
         {% for t in teachers %}
@@ -100,6 +102,11 @@
           <td data-sort="{{ t.name }}"><span class="trp-name"><span class="trp-av" aria-hidden="true">{{ (t.name or 'T').replace('DR.', '').split()|map('first')|join('')|upper|truncate(2, true, '', 0) }}</span>{{ t.name }}</span></td>
           <td data-label="Emp ID" data-sort="{{ t.emp_code or '' }}">{{ t.emp_code or '—' }}</td>
           <td class="num" data-label="Closed forms" data-sort="{{ t.forms }}"><span class="trp-count">{{ t.forms }}</span></td>
+          <td class="avg" data-label="Overall average">
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.teacher_report_average', teacher_id=t.id, view=1) }}"
+               target="_blank" rel="noopener" aria-label="View average for {{ t.name }}">View</a>
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.teacher_report_average', teacher_id=t.id) }}"
+               aria-label="Download average for {{ t.name }}">⬇ Download</a></td>
           <td class="act"><a class="btn btn-sm" href="{{ url_for('hod.teacher_report_pdf', teacher_id=t.id) }}"
                  aria-label="Download PDF for {{ t.name }}">⬇ Download PDF</a></td>
         </tr>

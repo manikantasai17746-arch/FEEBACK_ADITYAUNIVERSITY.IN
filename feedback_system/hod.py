@@ -1971,6 +1971,26 @@ def teacher_report_pdf(teacher_id):
     return teacher_report.pdf_response(data, teacher['emp_code'] or str(teacher_id))
 
 
+@bp.route('/teacher-reports/<int:teacher_id>/average.pdf')
+@role_required('hod')
+def teacher_report_average(teacher_id):
+    """Overall average summary: ``?view=1`` shows it in the browser, else it downloads."""
+    from . import teacher_report
+    teacher = next((t for t in _report_teachers(current_user())
+                    if t['id'] == teacher_id), None)
+    if not teacher:
+        abort(404)
+    data = teacher_report.build_average_pdf(_report_for(teacher))
+    view = request.args.get('view') == '1'
+    audit('hod.teacher_report.average', 'users', teacher_id,
+          f"HOD {'viewed' if view else 'downloaded'} teacher average summary")
+    response = teacher_report.pdf_response(data, f"average_{teacher['emp_code'] or teacher_id}")
+    if view:
+        response.headers['Content-Disposition'] = response.headers[
+            'Content-Disposition'].replace('attachment', 'inline', 1)
+    return response
+
+
 @bp.route('/teacher-reports/all.pdf')
 @role_required('hod')
 def teacher_reports_all():

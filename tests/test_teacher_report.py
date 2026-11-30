@@ -184,6 +184,13 @@ def test_hod_downloads_only_their_department(app, data, monkeypatch):
     one = _text(client.get(f"/hod/teacher-reports/{data['t']}.pdf").data)
     assert 'OtherDeptSubject' in one and 'Maths' not in one and 'Access code' in one
     assert client.get(f"/hod/teacher-reports/{data['other']}.pdf").status_code == 404
+    assert f"/hod/teacher-reports/{data['t']}/average.pdf" in page
+    shown = client.get(f"/hod/teacher-reports/{data['t']}/average.pdf?view=1")
+    assert shown.status_code == 200 and shown.headers['Content-Disposition'].startswith('inline')
+    saved = client.get(f"/hod/teacher-reports/{data['t']}/average.pdf")
+    assert saved.headers['Content-Disposition'].startswith('attachment')
+    assert 'Overall Average' in _text(saved.data)
+    assert client.get(f"/hod/teacher-reports/{data['other']}/average.pdf").status_code == 404
     everyone = client.get('/hod/teacher-reports/all.pdf')
     assert 'ColleagueSubject' not in _text(everyone.data)
     assert app.test_client().get('/hod/teacher-reports/all.pdf').status_code != 200
