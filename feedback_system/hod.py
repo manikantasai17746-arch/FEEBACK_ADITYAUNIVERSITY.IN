@@ -1991,6 +1991,17 @@ def teacher_report_average(teacher_id):
     return response
 
 
+@bp.route('/teacher-reports/all-averages.pdf')
+@role_required('hod')
+def teacher_report_averages_all():
+    from . import teacher_report
+    teachers = _report_teachers(current_user())
+    data = teacher_report.build_average_pdf(*[_report_for(t) for t in teachers])
+    audit('hod.teacher_report.average_all', 'users', None,
+          f'HOD downloaded average summaries of {len(teachers)} teacher(s)')
+    return teacher_report.pdf_response(data, 'all_teachers_average')
+
+
 @bp.route('/teacher-reports/all.pdf')
 @role_required('hod')
 def teacher_reports_all():
