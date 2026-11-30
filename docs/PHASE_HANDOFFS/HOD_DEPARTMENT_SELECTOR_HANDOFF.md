@@ -1,0 +1,22 @@
+# HOD Department Selector Handoff
+
+**Date:** 2026-11-30. **Status:** implemented in the working tree; not committed, not deployed. No migration.
+
+## Behavior
+- The HOD Overview (`/hod/`) shows a **Department** selector above the four tabs. It lists only departments in the HOD's own scope (`scoped_branches`). With more than one department the first choice is "All my departments"; with exactly one department there is no "All" choice.
+- The choice is the URL parameter `branch_id`. `hod._selected_branch()` re-checks it against the HOD's departments on every request; an id outside that scope is ignored (treated as "all my departments"), so a hand-edited URL cannot open another department's data.
+- It narrows: the banner counts, category overview, Recent Forms, Teachers by Score Band (chips, downloads, mail form), Pending submissions (list, access-code PDF/ZIP) and Feedback Results (tabs, filters, PDF link).
+- Feedback Results' old **Branch** box was removed; the selected department shows as text and is carried in a hidden field.
+- Teacher access codes are still bound to **all** of the HOD's departments, so a code does not change with the selector.
+
+## Files
+`feedback_system/hod.py` (`_selected_branch`, `dashboard`, `pending`, `_access_code_teachers`, `results`), templates `hod_dashboard.html`, `_hod_bands.html`, `hod_pending.html`, `hod_results.html`, and new `tests/test_hod_department_selector.py`.
+
+## Verification (this sandbox)
+- `tests/test_hod_department_selector.py`: 9 passed. 8 of them fail on the code before this change; the ninth (other-department id ignored) passes either way.
+- Regression: `pytest -k "hod or dean or pending or result or band or teacher_report"` has the same 72 failures before and after this change (none new). Those failures come from the sandbox: no timetable workbook import and `pyotp` not installed (a throwaway stand-in outside the repo was used to import the app). They are not explained further here.
+- Not checked: a real browser, the PDF output, PostgreSQL. Run the full suite on a normal environment before deploying.
+
+## Limitations
+- Changing the department reloads the Overview and resets the Score Band chips (semester, time table, form name) because those options differ per department.
+- Opening `/hod/results` directly has no selector; use the Overview or pass `?branch_id=`.

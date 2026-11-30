@@ -1,12 +1,13 @@
 # Development Status
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-11-30
 **Repository:** `manikantasai17746-arch/FEEBACK_ADITYAUNIVERSITY.IN`  
 **Documentation branch:** `docs/ai-agent-knowledge-base`  
 **Source baseline inspected:** GitHub `main` at `78c3cb9baa38b1e0168e9d4be2e63953e80216cd` (latest commit observed during preparation).
 
 ## 1. Current state
 
+- 2026-11-30 (branch `main` working tree, not committed, not deployed): the HOD Overview has a Department selector above the four tabs (Recent Forms, Pending submissions, Teachers by Score Band, Feedback Results). It lists only the HOD's own departments and narrows every tab and the banner counts; the Feedback Results "Branch" box was removed. No migration. [Handoff and test results](PHASE_HANDOFFS/HOD_DEPARTMENT_SELECTOR_HANDOFF.md)
 - 2026-11-29 (branch `student-email-code-login`, not deployed, not pushed): after typing the college mail ID, students choose an e-mailed 6-digit code or Microsoft; the code screen has an unticked-by-default "Trust this device for 30 days". Migrations v30/v31 (additive; v31 repairs a missing trusted-device table on databases already stamped v30). [Handoff and test results](PHASE_HANDOFFS/STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md)
 - 2026-11-29 follow-up: students no longer have a Password menu or signed-in password-change route; Security lets them replace an authenticator after verifying its current app code. Lost-device recovery remains separate.
 - 2026-11-29 recovery follow-up: student lost-device recovery now uses a backup code, college e-mail code, or Microsoft verification without requesting or changing a password. Staff recovery password requirements remain unchanged.

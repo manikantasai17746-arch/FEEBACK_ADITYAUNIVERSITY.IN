@@ -29,6 +29,23 @@ def _hod_branches(user):
     return scoped_branches(user)
 
 
+def _selected_branch(user):
+    """(branches, selected_id, scope_ids) for the Department selector on the HOD overview.
+
+    ``branches``     every department this HOD may see (what the selector lists).
+    ``selected_id``  the department picked with ``?branch_id=``, or None for "all".
+                     The id is re-checked against the HOD's own departments here, so a
+                     hand-edited URL can never open another department's data.
+    ``scope_ids``    the branch ids the Recent Forms / Pending / Score Band / Results
+                     queries must use: just the picked department, else all of them.
+    """
+    branches = _hod_branches(user)
+    ids = [b['id'] for b in branches]
+    picked = request.args.get('branch_id', type=int)
+    selected = picked if picked in ids else None
+    return branches, selected, ([selected] if selected else ids)
+
+
 def _semesters_with_data(branch_ids):
     """Semesters where a teacher was actually selected for feedback, i.e. a
     feedback form exists in these departments. The semester filters list only
@@ -51,8 +68,9 @@ def _semesters_with_data(branch_ids):
 @role_required('hod')
 def dashboard():
     user = current_user()
-    branches = _hod_branches(user)
-    branch_ids = [b['id'] for b in branches]
+    all_branches, branch_id, branch_ids = _selected_branch(user)
+    # The banner counts follow the Department selector; the selector itself lists all_branches.
+    branches = [b for b in all_branches if branch_id is None or b['id'] == branch_id]
 
     stats = {
         'branches': branches,
@@ -147,6 +165,7 @@ def dashboard():
                         bands[0]['key'] if bands else None)
     return render_template(
         'hod_dashboard.html', stats=stats, user=user, bands=bands, category=category,
+        all_branches=all_branches, branch_id=branch_id,
         semester_id=semester_id, semesters=semesters,
         timetable=timetable, timetable_codes=timetable_codes,
         form_name=form_name, form_names=form_names,
@@ -1475,7 +1494,10 @@ def pending():
     Covers every category (Main, Second Faculty and Lab Faculty forms)."""
     from . import teacher_report
     user = current_user()
-    branch_ids = [b['id'] for b in _hod_branches(user)]
+    # Department selector: list only the picked department's forms (all of the HOD's
+    # departments when none is picked).  Access codes below still use ALL of the HOD's
+    # departments, so a teacher's code never changes with the filter.
+    _all, selected_branch, branch_ids = _selected_branch(user)
     forms = []
     if branch_ids:
         ph = ','.join('?' * len(branch_ids))
@@ -1552,6 +1574,7 @@ def pending():
               'pending': sum(t['pending'] for t in teachers),
               'with_pending': len({t['teacher_user_id'] for t in teachers if t['pending']})}
     return render_template('hod_pending.html', user=user, forms=forms,
+                           branch_id=selected_branch,
                            category_options=category_options, category=category,
                            category_label=labels.get(category),
                            name_options=name_options, form_name=form_name,
@@ -1568,14 +1591,16 @@ def _access_code_teachers(user):
     One entry per teacher (not per form).  Teachers without an Emp ID have no
     code and are left out."""
     from . import teacher_report
-    branch_ids = [b['id'] for b in _hod_branches(user)]
+    branch_ids = [b['id'] for b in _hod_branches(user)]      # codes are bound to all of these
     if not branch_ids:
         return []
-    ph = ','.join('?' * len(branch_ids))
+    # Department selector: only the picked department's forms (default: all).
+    scope_ids = _selected_branch(user)[2]
+    ph = ','.join('?' * len(scope_ids))
     forms = [dict(f) for f in db.query(
         f"""SELECT id, deadline_at FROM feedback_forms
             WHERE branch_id IN ({ph}) AND is_deleted=0 AND status='open'
-            ORDER BY id""", tuple(branch_ids))]
+            ORDER BY id""", tuple(scope_ids))]
     found = {}
     for f in forms:
         if services.deadline_passed(f):
@@ -1801,8 +1826,13 @@ def results():
         tab = 'main'
     filters = _hod_results_filters(request.args, tab)
     forms_list, branches, years, semesters = _hod_results_rows(user, tab, filters)
+    # The Department selector on the overview replaces the old Branch box: show which
+    # department is applied (checked against this HOD's own departments).
+    picked = next((b for b in branches if str(b['id']) == str(filters.get('branch_id'))), None)
+    filters['branch_id'] = str(picked['id']) if picked else ''
     return render_template(
         'hod_results.html',
+        branch_label=(picked['code'] if picked else ''),
         forms=forms_list,
         tab=tab,
         filters=filters,

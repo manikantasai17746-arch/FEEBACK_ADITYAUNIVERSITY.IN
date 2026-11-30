@@ -36,7 +36,7 @@
         onsubmit="return confirm('Send this email to the ticked teachers?');">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="band" value="{{ b.key }}">
-    {% for k in ('semester_id', 'category', 'timetable', 'form_name') %}{% if dl_args and dl_args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ dl_args.get(k) }}">{% endif %}{% endfor %}
+    {% for k in ('branch_id', 'semester_id', 'category', 'timetable', 'form_name') %}{% if dl_args and dl_args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ dl_args.get(k) }}">{% endif %}{% endfor %}
     <label class="band-selectall"><input type="checkbox" class="band-all" checked> Select all teachers in this band</label>
     <div class="band-grid">
       {% for r in b.rows %}

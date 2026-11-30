@@ -17,6 +17,7 @@
 {% if forms %}
 <div class="card">
   <form method="get" action="{{ url_for('hod.pending') }}" class="btn-row" style="align-items:flex-end;gap:.75rem;flex-wrap:wrap">
+    {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
     {% if semester_options %}
     <div class="field" style="min-width:160px;margin:0"><label for="pd_semester">Semester</label>
       <select id="pd_semester" name="semester" onchange="this.form.submit()">
@@ -57,8 +58,8 @@
       {{ 'Stop teacher access' if download_open else 'Allow teacher access' }}</button>
   </form>
   <div class="btn-row" style="margin-top:.5rem">
-    <a class="btn btn-ghost btn-sm" target="_blank" href="{{ url_for('hod.pending_access_codes_pdf') }}">Access codes PDF (cut-out slips, several per page)</a>
-    <a class="btn btn-ghost btn-sm" href="{{ url_for('hod.pending_access_codes_zip') }}">Access codes ZIP (one file per teacher)</a>
+    <a class="btn btn-ghost btn-sm" target="_blank" href="{{ url_for('hod.pending_access_codes_pdf', branch_id=branch_id or None) }}">Access codes PDF (cut-out slips, several per page)</a>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('hod.pending_access_codes_zip', branch_id=branch_id or None) }}">Access codes ZIP (one file per teacher)</a>
   </div>
   <p class="sub">Each slip lists only that teacher's code. Print the PDF and cut it apart, or use the ZIP; do not send the whole PDF to every teacher.</p>
   {% if forms %}

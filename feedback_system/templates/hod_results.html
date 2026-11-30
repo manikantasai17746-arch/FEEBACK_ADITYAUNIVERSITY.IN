@@ -26,13 +26,14 @@
     <div>
       <h1 style="margin:0">Feedback Results</h1>
       <p class="sub">Main, Second and Lab results stay separate. Use Teacher Reports to print one report per teacher.</p>
+      {% if branch_label %}<p class="sub" style="margin:.2rem 0 0"><strong>Department:</strong> {{ branch_label }}</p>{% endif %}
     </div>
     <a class="btn btn-primary" href="{{ url_for('hod.teacher_reports') }}" target="_top">Teacher Reports</a>
   </div>
   <nav class="hr-tabs" aria-label="Result categories">
-    <a class="{{ 'active' if tab=='main' }}" href="{{ url_for('hod.results', tab='main') }}">Main Faculty Results</a>
-    <a class="{{ 'active' if tab=='second' }}" href="{{ url_for('hod.results', tab='second') }}">Second Faculty Results</a>
-    <a class="{{ 'active' if tab=='lab' }}" href="{{ url_for('hod.results', tab='lab') }}">Lab Faculty Results</a>
+    <a class="{{ 'active' if tab=='main' }}" href="{{ url_for('hod.results', tab='main', branch_id=filters.branch_id or None) }}">Main Faculty Results</a>
+    <a class="{{ 'active' if tab=='second' }}" href="{{ url_for('hod.results', tab='second', branch_id=filters.branch_id or None) }}">Second Faculty Results</a>
+    <a class="{{ 'active' if tab=='lab' }}" href="{{ url_for('hod.results', tab='lab', branch_id=filters.branch_id or None) }}">Lab Faculty Results</a>
     <a class="btn btn-sm" style="margin-left:auto"
        href="{{ url_for('hod.results_category_pdf', category=tab, year_id=filters.year_id, semester_id=filters.semester_id, branch_id=filters.branch_id, section=filters.section, subject=filters.subject, faculty=filters.faculty) }}">Download {{ tab|capitalize }} PDF</a>
   </nav>
@@ -50,18 +51,13 @@
         {% for s in semesters %}<option value="{{ s.id }}" {% if filters.semester_id|string==s.id|string %}selected{% endif %}>{{ s.label or s.number }}</option>{% endfor %}
       </select>
     </label>
-    <label>Branch
-      <select name="branch_id">
-        <option value="">All in scope</option>
-        {% for b in branches %}<option value="{{ b.id }}" {% if filters.branch_id|string==b.id|string %}selected{% endif %}>{{ b.code }}</option>{% endfor %}
-      </select>
-    </label>
+    {% if filters.branch_id %}<input type="hidden" name="branch_id" value="{{ filters.branch_id }}">{% endif %}
     <label>Section <input type="search" name="section" value="{{ filters.section }}"></label>
     <label>Subject <input type="search" name="subject" value="{{ filters.subject }}"></label>
     <label>Faculty <input type="search" name="faculty" value="{{ filters.faculty }}"></label>
     <div style="display:flex;gap:.4rem;align-items:end">
       <button class="btn btn-primary" type="submit">Filter</button>
-      <a class="btn" href="{{ url_for('hod.results', tab=tab) }}">Clear</a>
+      <a class="btn" href="{{ url_for('hod.results', tab=tab, branch_id=filters.branch_id or None) }}">Clear</a>
     </div>
   </form>
   {% if forms %}
