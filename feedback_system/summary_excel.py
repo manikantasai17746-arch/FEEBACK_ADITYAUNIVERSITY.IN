@@ -4,7 +4,9 @@ One workbook, one sheet per department, laid out like the college's manual
 "III Sem Phase-I Feedback Summary Report" sheets:
 
     S.no | Staff Name | Employee ID | Subject Name | Semester | Branch-Section |
-    Total Students | Total Percentage
+    Total Eligible Students | Responded Students | Total Percentage
+
+Branch-Section reads "CSE - Time Table-1" (department code, then the section).
 
 Only closed / archived forms are counted, exactly like the teacher reports.  The
 numbers come from the same functions as the PDF reports (``scoring.form_marks`` and
@@ -83,7 +85,9 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS):
     """{branch_id: [row, ...]} for one report (an item of :func:`available_reports`).
 
     A row is one teacher + subject + section: {teacher_id, teacher, emp_code,
-    subject, semester, section, students, percent}.  ``percent`` is None when nobody
+    subject, semester, section, eligible, responded, percent}.  ``eligible`` is the
+    number of active students enrolled in that teacher's classes of the section,
+    ``responded`` the students who submitted.  ``percent`` is None when nobody
     answered (shown as '-').  Rows are ordered by teacher name, then subject, section.
     """
     ids = [int(b) for b in branch_ids]
@@ -113,16 +117,21 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS):
         subject = _clean(p['subject_name'] or p['subject_code']
                          or p['snapshot_subject_code'] or p['title'])
         for sec in services.sessions_by_section(session_ids):
-            students = services.response_count(p['form_id'], session_ids=sec['session_ids'])
+            responded = services.response_count(p['form_id'], session_ids=sec['session_ids'])
+            # A student who answered and was deactivated later still counts, so the
+            # responded number can never be larger than the eligible one.
+            eligible = max(services.eligible_count_for_sessions(sec['session_ids']),
+                           responded)
             percent = None
-            if students:
+            if responded:
                 marks = scoring.form_marks(p['form_id'], 0, session_ids=sec['session_ids'])
                 percent = round(marks['score_pct'], 2)
             by_branch.setdefault(p['branch_id'], []).append({
                 'teacher_id': p['teacher_id'], 'teacher': _clean(p['teacher']),
                 'emp_code': p['emp_code'] or '', 'subject': subject,
-                'semester': _roman(report['semester']), 'section': sec['timetable'],
-                'students': students, 'percent': percent})
+                'semester': _roman(report['semester']),
+                'section': f"{sec['branch']} - {sec['timetable']}",
+                'eligible': eligible, 'responded': responded, 'percent': percent})
     for rows in by_branch.values():
         rows.sort(key=lambda r: (r['teacher'].lower(), r['teacher_id'],
                                  r['subject'].lower(), r['section']))
@@ -133,8 +142,13 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS):
 # Workbook
 # --------------------------------------------------------------------------- #
 _COLUMNS = (('S.no', 8), ('Staff Name', 30), ('Employee ID', 14), ('Subject Name', 52),
-            ('Semester', 11), ('Branch-Section', 16), ('Total Students', 14),
-            ('Total Percentage', 16))
+            ('Semester', 11), ('Branch-Section', 24), ('Total Eligible Students', 16),
+            ('Responded Students', 16), ('Total Percentage', 16))
+
+
+def _lines(text, width):
+    """Rough number of wrapped lines a text needs in a column ``width`` characters wide."""
+    return max(1, -(-len(str(text or '')) // max(1, int(width * 0.9))))
 
 
 def _sheet_title(code, used):
@@ -221,7 +235,7 @@ def build_workbook(sheets, report):
             c = ws.cell(3, i, label)
             c.font = Font(name='Times New Roman', bold=True, size=11)
             c.fill, c.border, c.alignment = head_fill, border, center
-        ws.row_dimensions[3].height = 24
+        ws.row_dimensions[3].height = 34
         # Data: S.no / staff / employee id are merged over a teacher's rows.
         row_no, serial, start = 4, 0, 4
         groups = []
@@ -234,15 +248,19 @@ def build_workbook(sheets, report):
             start = row_no
             for r in items:
                 values = (None, None, None, r['subject'], r['semester'], r['section'],
-                          r['students'], r['percent'] if r['percent'] is not None else '-')
+                          r['eligible'], r['responded'],
+                          r['percent'] if r['percent'] is not None else '-')
                 for i, v in enumerate(values, 1):
                     c = ws.cell(row_no, i, v)
                     c.font = Font(name='Times New Roman', size=11)
                     c.border = border
                     c.alignment = left if i in (2, 4) else center
-                    if i == 8 and r['percent'] is not None:
+                    if i == 9 and r['percent'] is not None:
                         c.number_format = '0.00'
-                ws.row_dimensions[row_no].height = 20
+                # Tall enough for a long subject or (single-row teacher) a long name.
+                lines = max(_lines(r['subject'], _COLUMNS[3][1]),
+                            _lines(items[0]['teacher'], _COLUMNS[1][1]) if len(items) == 1 else 1)
+                ws.row_dimensions[row_no].height = max(20, 15 * lines + 5)
                 row_no += 1
             ws.cell(start, 1, serial)
             ws.cell(start, 2, items[0]['teacher'])

@@ -45,10 +45,10 @@ def test_rows_match_the_report_numbers_and_skip_open_forms(app, data):
         rows = summary_excel.summary_rows([data['a']], reports[0])[data['a']]
     by = {(r['emp_code'], r['subject']): r for r in rows}
     maths = [r for r in rows if r['subject'] == 'Maths' and r['emp_code'] == 'E100']
-    assert sorted(r['students'] for r in maths) == [2, 3]
+    assert sorted(r['responded'] for r in maths) == [2, 3]
     assert sorted(r['percent'] for r in maths) == pytest.approx([62.5, 73.33])
     assert by[('E100', 'Empty subject')]['percent'] is None
-    assert by[('E100', 'Empty subject')]['students'] == 0
+    assert by[('E100', 'Empty subject')]['responded'] == 0
     assert ('E200', 'ColleagueSubject') in by
     assert not any(r['subject'] in ('OpenSubject', 'OtherDeptSubject') for r in rows)
     assert [r['teacher'] for r in rows] == sorted(r['teacher'] for r in rows)
@@ -64,11 +64,11 @@ def test_hod_downloads_a_sheet_laid_out_like_the_college_summary(app, data, monk
     assert 'I Sem Phase-I Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
         'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
-        'Total Students', 'Total Percentage']
+        'Total Eligible Students', 'Responded Students', 'Total Percentage']
     assert ws['B4'].value == 'Name E100' and ws['A4'].value == 1 and ws['C4'].value == 'E100'
     assert 'A4:A6' in {str(m) for m in ws.merged_cells.ranges}     # 3 subjects, one teacher
     assert ws['A7'].value == 2 and ws['B7'].value == 'Name E200'
-    assert ws['E4'].value == 'I' and ws['F4'].value.startswith('BCA-T')
+    assert ws['E4'].value == 'I' and ws['F4'].value.startswith('AAA - BCA-T')
     assert ws.freeze_panes == 'A4'
     text = '\n'.join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
     for unwanted in ('ROLL', 'OpenSubject', 'OtherDeptSubject'):
@@ -79,8 +79,8 @@ def test_feedback_type_ticks_are_respected(app, data, monkeypatch):
     client = _hod(app, data, monkeypatch)
     ws = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY + '&types=lab'))['AAA']
     rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
-    assert [(r[3], r[6]) for r in rows] == [('Maths', 2)]
-    assert rows[0][7] == pytest.approx(62.5)
+    assert [(r[3], r[7]) for r in rows] == [('Maths', 2)]
+    assert rows[0][8] == pytest.approx(62.5)
 
 
 def test_dean_gets_one_sheet_per_department_or_just_the_picked_one(app, data, monkeypatch):
@@ -112,3 +112,25 @@ def test_pages_render_and_are_linked(app, data, monkeypatch):
     assert 'All departments' in dean_page and 'AAA' in dean_page and 'BBB' in dean_page
     hod_reports = _hod(app, data, monkeypatch).get('/hod/teacher-reports').get_data(as_text=True)
     assert '/hod/summary-excel' in hod_reports
+
+
+def test_eligible_students_come_from_the_class_list_and_never_fall_below_responded(
+        app, data):
+    with app.app_context():
+        maths = db.query(
+            """SELECT f.id AS fid, fs.session_id AS sid FROM feedback_forms f
+               JOIN form_sessions fs ON fs.form_id=f.id
+               WHERE f.subject_name='Maths' AND f.category='main' AND f.branch_id=?""",
+            (data['a'],), one=True)
+        answered = [r['student_user_id'] for r in db.query(
+            'SELECT student_user_id FROM submissions WHERE form_id=?', (maths['fid'],))]
+        extra = [_user('student', f'EXTRA{i}') for i in range(2)]
+        for sid in answered + extra:            # 3 answered + 2 who did not = 5 enrolled
+            db.execute('INSERT INTO session_students(session_id, student_user_id) '
+                       'VALUES(?,?)', (maths['sid'], sid))
+        report = summary_excel.available_reports([data['a']])[0]
+        rows = summary_excel.summary_rows([data['a']], report)[data['a']]
+    main = next(r for r in rows if r['subject'] == 'Maths' and r['responded'] == 3)
+    assert (main['eligible'], main['responded']) == (5, 3)
+    lab = next(r for r in rows if r['subject'] == 'Maths' and r['responded'] == 2)
+    assert lab['eligible'] == 2                  # no class list: never below responded
