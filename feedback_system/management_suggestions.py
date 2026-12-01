@@ -3,7 +3,7 @@
 Branch-wise, overall (not per teacher) written comments, laid out like the
 III_Sem_mgmt.xlsx sheet: logo, two centred title lines, then for every branch a
 yellow centred band with the branch name followed by that branch's comments,
-as a numbered S.No / Comment / Count table.  No teacher names or ratings, so students stay anonymous.
+as a numbered S.No / Comment / Count table, each branch on its own page under the logo and titles.  No teacher names or ratings, so students stay anonymous.
 
 Pure builder: the caller collects the data and passes it in.
 
@@ -19,8 +19,8 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import (Image, KeepTogether, Paragraph, SimpleDocTemplate,
-                                Spacer, Table, TableStyle)
+from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph,
+                                SimpleDocTemplate, Spacer, Table, TableStyle)
 
 TITLE_TOP = 'Applicable for Students of {institution}'
 TITLE_MAIN = 'Suggestions to Management'
@@ -104,24 +104,29 @@ def build_pdf(branches, semester='', institution='Aditya University',
                             topMargin=14 * mm, bottomMargin=14 * mm,
                             title=TITLE_MAIN, author='Faculty Feedback System')
     width = doc.width
-    story = []
-    if logo is not None:
-        story += [Image(logo, width=62 * mm, height=62 * mm * logo_ratio),
-                  Spacer(1, 4 * mm)]
-    story.append(Paragraph(escape(TITLE_TOP.format(institution=institution)), _title))
     main = TITLE_MAIN + (f' ({_clean(semester)})' if _clean(semester) else '')
-    story += [Paragraph(escape(main), _title), Spacer(1, 4 * mm)]
 
-    printed = 0
+    def header():
+        """Logo + the two title lines: printed at the top of every department's page."""
+        out = []
+        if logo is not None:
+            out += [Image(logo, width=62 * mm, height=62 * mm * logo_ratio),
+                    Spacer(1, 4 * mm)]
+        out += [Paragraph(escape(TITLE_TOP.format(institution=institution)), _title),
+                Paragraph(escape(main), _title), Spacer(1, 4 * mm)]
+        return out
+
+    story = []
     for name, comments in branches:
         rows = _collapse_counts(comments or [])
         if not rows:
             continue
-        printed += 1
+        if story:
+            story.append(PageBreak())          # every department starts on a new page
+        story += header()
         story.append(_comments_table(name, rows, width))
-        story.append(Spacer(1, 5 * mm))
-    if not printed:
-        story.append(Paragraph('No written comments yet.', _line))
+    if not story:
+        story += header() + [Paragraph('No written comments yet.', _line)]
     doc.build(story)
     return buf.getvalue()
 
