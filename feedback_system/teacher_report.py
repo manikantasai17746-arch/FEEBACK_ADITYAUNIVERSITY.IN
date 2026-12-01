@@ -141,8 +141,11 @@ def _form_entry(form, section, session_ids):
     return {
         'department': _department_name(form),
         'category': _CATEGORY.get(form['category'] or 'main', (0, 'Feedback'))[1],
-        'subject': (form['subject_name'] or form['subject_code']
-                    or form['snapshot_subject_code'] or form['title'] or ''),
+        'subject': (lambda s, c: s + ' Lab' if any(k in c for k in ('second', 'lab'))
+                    and s and not s.rstrip().lower().endswith('lab') else s)(
+                    (form['subject_name'] or form['subject_code']
+                     or form['snapshot_subject_code'] or form['title'] or ''),
+                    (form['category'] or '').lower()),
         'section': section,
         'tables': list(tables.items()),
         'students': students,

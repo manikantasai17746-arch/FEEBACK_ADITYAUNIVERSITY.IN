@@ -128,6 +128,9 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
         session_ids = services.teacher_form_session_ids(p['teacher_id'], p['form_id'])
         subject = _clean(p['subject_name'] or p['subject_code']
                          or p['snapshot_subject_code'] or p['title'])
+        if (any(k in (p['category'] or '').lower() for k in ('second', 'lab'))
+                and subject and not subject.rstrip().lower().endswith('lab')):
+            subject += ' Lab'
         for sec in services.sessions_by_section(session_ids):
             responded = services.response_count(p['form_id'], session_ids=sec['session_ids'])
             # A student who answered and was deactivated later still counts, so the
