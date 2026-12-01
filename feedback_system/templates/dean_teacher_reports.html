@@ -76,6 +76,9 @@
       <button class="btn btn-primary" type="submit" formaction="{{ url_for('dean.teacher_report_averages_all') }}">⬇ Download all averages (PDF)</button>
       <button class="btn btn-primary" type="submit" formaction="{{ url_for('dean.teacher_reports_all_with_average') }}">⬇ Full reports + overall average (PDF)</button>
       <button class="btn btn-primary" type="submit" formaction="{{ url_for('dean.teacher_reports_all_comments') }}">⬇ Suggestions to Management (PDF)</button>
+      <button class="btn btn-primary js-sugg-xlsx" type="button"
+              data-preview="{{ url_for('dean.teacher_reports_suggestions_preview') }}"
+              data-download="{{ url_for('dean.teacher_reports_suggestions_xlsx') }}">⬇ Suggestions to Management (Excel)</button>
     </div>
     <p class="sub" id="trp-filter-note" role="status">Only the ticked feedback types go into these four downloads,
       including the averages.</p>
@@ -150,12 +153,13 @@
   <div class="card"><p>No closed feedback forms yet. Close a form to include it in a report.</p></div>
   {% endif %}
 </div>
+<script src="{{ url_for('static', filename='js/suggestions_excel_picker.js') }}"></script>
 <script>
 (function () {
   var filter = document.getElementById('trp-filter');
   if (filter) {
     var boxes = [].slice.call(filter.querySelectorAll('input[name=types]')),
-        buttons = [].slice.call(filter.querySelectorAll('button[type=submit]')),
+        buttons = [].slice.call(filter.querySelectorAll('button[type=submit], button.js-sugg-xlsx')),
         note = document.getElementById('trp-filter-note'), text = note.textContent;
     var sync = function () {
       var none = !boxes.some(function (b) { return b.checked; });

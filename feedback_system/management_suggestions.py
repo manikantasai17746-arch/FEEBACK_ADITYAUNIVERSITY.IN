@@ -119,3 +119,114 @@ def build_from_reports(reports, semester=''):
     from . import teacher_report
     return build_pdf(branches_from_reports(reports), semester=semester,
                      logo=teacher_report._LOGO, logo_ratio=teacher_report._logo_ratio())
+
+
+# --------------------------------------------------------------------------- #
+# Excel version (column picker + preview + one sheet per branch)
+# --------------------------------------------------------------------------- #
+# Deliberately no teacher / subject columns: the sheet stays anonymous like the PDF.
+COLUMNS = [('sno', 'S.No', True), ('branch', 'Branch', True),
+           ('comment', 'Comment', True), ('count', 'Count', True)]
+COLUMN_KEYS = [c[0] for c in COLUMNS]
+STANDARD_KEYS = [c[0] for c in COLUMNS if c[2]]
+TITLE_EXCEL = 'Suggestions to Management'
+
+
+def pick_columns(raw):
+    """Comma separated keys -> list of (key, label) in sheet order; unknown keys ignored,
+    nothing valid -> the standard columns."""
+    want = {k.strip() for k in (raw or '').split(',')}
+    cols = [(k, l) for k, l, _ in COLUMNS if k in want]
+    return cols or [(k, l) for k, l, std in COLUMNS if std]
+
+
+def sheet_rows(branches):
+    """[(branch, [comment, ...])] -> [(branch, [{'sno','branch','comment','count'}, ...])].
+    Same collapsing as the PDF ('Good' x4 -> one row, Count 4), most common first."""
+    out = []
+    for name, comments in branches:
+        seen = {}
+        for c in comments or []:
+            text = _clean(c)
+            key = text.lower().rstrip(' .!')
+            if not key:
+                continue
+            if key in seen:
+                seen[key][1] += 1
+            else:
+                seen[key] = [text.rstrip(' .'), 1]
+        ranked = sorted(seen.values(), key=lambda t: -t[1])
+        if ranked:
+            out.append((name, [{'sno': i, 'branch': name, 'comment': t, 'count': n}
+                               for i, (t, n) in enumerate(ranked, 1)]))
+    return out
+
+
+def preview_data(branches, cols):
+    return {'title': TITLE_EXCEL,
+            'columns': [{'key': k, 'label': l} for k, l in cols],
+            'branches': [{'name': n, 'rows': rows} for n, rows in sheet_rows(branches)]}
+
+
+def build_xlsx(branches, cols, semester='', institution='Aditya University'):
+    """One sheet per branch (S.No restarts on each), yellow branch band like the PDF.
+    Returns the workbook as bytes."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    thin = Side(style='thin', color='000000')
+    box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    widths = {'sno': 7, 'branch': 14, 'comment': 90, 'count': 8}
+    used = set()
+    data = sheet_rows(branches)
+    for name, rows in data:
+        title = (''.join(ch for ch in name if ch not in '[]:*?/\\')[:31] or 'Other')
+        base, n = title, 2
+        while title.lower() in used:
+            title = f'{base[:28]} {n}'
+            n += 1
+        used.add(title.lower())
+        ws = wb.create_sheet(title)
+        last = len(cols)
+        main = TITLE_EXCEL + (f' ({_clean(semester)})' if _clean(semester) else '')
+        for r, (text, bold) in enumerate([(TITLE_TOP.format(institution=institution), False),
+                                          (main, False), (name, True)], 1):
+            ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=last)
+            c = ws.cell(r, 1, _clean(text))
+            c.font = Font(name='Times New Roman', size=13 if r < 3 else 12, bold=bold)
+            c.alignment = Alignment(horizontal='center')
+            if bold:
+                c.fill = PatternFill('solid', fgColor='FFFF00')
+        for i, (k, label) in enumerate(cols, 1):
+            c = ws.cell(5, i, label)
+            c.font = Font(name='Times New Roman', bold=True)
+            c.fill = PatternFill('solid', fgColor='D9E1F2')
+            c.alignment = Alignment(horizontal='center')
+            c.border = box
+            ws.column_dimensions[get_column_letter(i)].width = widths.get(k, 14)
+        for r, row in enumerate(rows, 6):
+            for i, (k, _l) in enumerate(cols, 1):
+                c = ws.cell(r, i, row[k])
+                c.font = Font(name='Times New Roman', size=11)
+                c.border = box
+                c.alignment = Alignment(wrap_text=(k == 'comment'), vertical='top',
+                                        horizontal='left' if k in ('comment', 'branch') else 'center')
+        ws.freeze_panes = 'A6'
+    if not data:
+        ws = wb.create_sheet('Suggestions')
+        ws['A1'] = 'No written comments yet.'
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def xlsx_response(data, name):
+    import re
+    from flask import Response
+    safe = re.sub(r'[^A-Za-z0-9_-]+', '_', name) or 'suggestions'
+    return Response(data, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename=feedback_{safe}.xlsx',
+                             'Cache-Control': 'no-store'})

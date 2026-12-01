@@ -2089,6 +2089,48 @@ def teacher_reports_all_comments():
     return teacher_report.pdf_response(data, f'suggestions_to_management_{_types_label(types)}')
 
 
+def _suggestions_branches():
+    """(branches, types, error_response) for the Suggestions-to-Management Excel."""
+    from . import management_suggestions
+    reports, types, back = _filtered_reports()
+    if back:
+        return None, None, back
+    reports = [r for r in reports if any(e['comments'] for e in r['entries'])]
+    if not reports:
+        names = ', '.join(t.title() for t in types)
+        flash(f'No written comments in the closed {names} feedback forms.', 'error')
+        return None, None, redirect(url_for('hod.teacher_reports'))
+    return management_suggestions.branches_from_reports(reports), types, None
+
+
+@bp.route('/teacher-reports/suggestions-preview')
+@role_required('hod')
+def teacher_reports_suggestions_preview():
+    """JSON for the column-picker dialog: the same rows the Excel will hold."""
+    from . import management_suggestions
+    branches, _types, back = _suggestions_branches()
+    if back:
+        return jsonify({'error': 'No written comments for the ticked feedback types.'}), 404
+    cols = management_suggestions.pick_columns(request.args.get('cols'))
+    return jsonify(management_suggestions.preview_data(branches, cols))
+
+
+@bp.route('/teacher-reports/suggestions.xlsx')
+@role_required('hod')
+def teacher_reports_suggestions_xlsx():
+    """Suggestions to Management as Excel: ticked columns, one sheet per branch."""
+    from . import management_suggestions
+    branches, types, back = _suggestions_branches()
+    if back:
+        return back
+    cols = management_suggestions.pick_columns(request.args.get('cols'))
+    audit('hod.teacher_report.suggestions_xlsx', 'users', None,
+          f'HOD downloaded Suggestions to Management Excel [{_types_label(types)}]')
+    return management_suggestions.xlsx_response(
+        management_suggestions.build_xlsx(branches, cols),
+        f'suggestions_to_management_{_types_label(types)}')
+
+
 @bp.route('/results/<int:fid>/publish', methods=['POST'])
 @role_required('hod')
 def result_publish(fid):
