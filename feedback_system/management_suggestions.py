@@ -40,6 +40,24 @@ def _clean(text):
     return text.encode('cp1252', 'ignore').decode('cp1252')
 
 
+def _collapse(comments):
+    """The same comment from several students becomes one line with a count,
+    e.g. 'Good (4)'.  Case, spaces and a trailing '.' are ignored when matching;
+    the most common comment comes first, ties keep their original order."""
+    seen = {}
+    for c in comments:
+        text = _clean(c)
+        key = text.lower().rstrip(' .!')
+        if not key:
+            continue
+        if key in seen:
+            seen[key][1] += 1
+        else:
+            seen[key] = [text.rstrip(' .'), 1]
+    ranked = sorted(seen.values(), key=lambda t: -t[1])      # stable sort
+    return [f'{text} ({n})' if n > 1 else text for text, n in ranked]
+
+
 def _band_table(name, width):
     t = Table([[Paragraph(escape(_clean(name)), _band)]], colWidths=[width])
     t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, -1), BAND_YELLOW),
@@ -67,8 +85,7 @@ def build_pdf(branches, semester='', institution='Aditya University',
 
     printed = 0
     for name, comments in branches:
-        lines = [_clean(c) for c in (comments or [])]
-        lines = [c for c in lines if c]
+        lines = _collapse(comments or [])
         if not lines:
             continue
         printed += 1
