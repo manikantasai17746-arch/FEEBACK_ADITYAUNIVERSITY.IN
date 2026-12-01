@@ -37,3 +37,10 @@ Verified: `tests/test_band_excel_summary_layout.py` (11 tests); a live-server ru
 Merged after the Excel summary gained its own column picker. The band code described above as living in
 `summary_excel.py` is in `feedback_system/band_excel.py`; `summary_excel.py` is unchanged, so the two reports do
 not share a sheet writer. Also fixed: no one-cell merge when a single column is ticked.
+
+## Optional columns (2026-12-01, branch `band-excel-extra-columns`)
+Added to the picker, preview and file, unticked by default: Score Band, Feedback Type, Not Responded Students,
+Response Rate %, Subject Code, Department, Academic Year, Phase and Question-wise Scores (one column per question
+wording, from the band row's own `criteria`). Known limitation, present before this change: with the Time Table
+filter, scores cover only that timetable but Branch-Section and eligible students cover every section of the form,
+so Not Responded / Response Rate are affected too.

@@ -228,3 +228,26 @@ def test_pages_open_the_picker_from_every_excel_button(app, world):
         assert 'js-band-xlsx' in page
         # PDF buttons are untouched, and a link never carries both dialogs
         assert 'js-band-pdf' in page and 'js-band-xlsx js-band-pdf' not in page
+
+
+def test_optional_columns_in_the_file_and_preview(app, world):
+    keys = band_excel.ALL_COLUMN_KEYS
+    for role, uid in (('hod', world['hod']), ('dean', world['dean'])):
+        c = _client(app, uid, role)
+        query = '?category=lab&cols=' + ','.join(keys)
+        ws = _book(c.get(f'/{role}/performance/bands/download.xlsx{query}'))['All bands']
+        row = dict(zip([x.value for x in ws[3]], [x.value for x in ws[4]]))
+        assert row['Score Band'].startswith('Below 75%')
+        assert row['Feedback Type'] == 'Lab Faculty Feedback'
+        assert row['Not Responded Students'] == row['Total Eligible Students'] - 2
+        assert row['Response Rate %'] == pytest.approx(200 / row['Total Eligible Students'])
+        assert row['Department'] == 'AAA' and row['Phase'] == 'Phase-I'
+        assert row['Subject Code'] == '-' and row['Academic Year'] == '-'
+        assert row['Question of lab'] == pytest.approx(62.5)
+        pv = c.get(f'/{role}/performance/bands/preview{query}').get_json()
+        assert [x['label'] for x in pv['columns']] == [x.value for x in ws[3]]
+        assert pv['groups'][0]['rows'][0]['q:Question of lab'] == pytest.approx(62.5)
+        # across categories: one column per question, '-' where a form did not ask it
+        ws = _book(c.get(f'/{role}/performance/bands/download.xlsx?cols=staff,questions'))['All bands']
+        assert {'Question of main', 'Question of lab'} <= {x.value for x in ws[3]}
+        assert any('-' in r for r in ws.iter_rows(min_row=4, values_only=True))

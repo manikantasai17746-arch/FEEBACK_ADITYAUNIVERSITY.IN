@@ -5,20 +5,34 @@ has its own column choices.  No student identity is read.
 from io import BytesIO
 
 from . import db, services
-from .summary_excel import _add_logo, _clean, _lines, _roman, _sheet_title
-from .teacher_report import overall_average
+from .analytics import band_for
+from .summary_excel import (_AY_SQL, _JOIN_SQL, _add_logo, _clean, _lines, _phase_label,
+                            _roman, _sheet_title)
+from .teacher_report import _CATEGORY, overall_average
 
 # key -> (heading, width).  The first ten are the college's Summary Report columns, in
-# order; ``email`` is an optional extra of the score-band download (off by default).
+# order; the rest are optional extras of the score-band download (off by default).
+# ``questions`` expands into one column per question.
 _COLS = {
     'sno': ('S.no', 8), 'staff': ('Staff Name', 30), 'emp': ('Employee ID', 14),
     'subject': ('Subject Name', 52), 'semester': ('Semester', 11),
     'section': ('Branch-Section', 24), 'eligible': ('Total Eligible Students', 16),
     'responded': ('Responded Students', 16), 'total': ('Total Percentage', 16),
-    'overall': ('Overall Percentage', 16), 'email': ('Email', 32)}
+    'overall': ('Overall Percentage', 16), 'email': ('Email', 32),
+    'band': ('Score Band', 28), 'type': ('Feedback Type', 24),
+    'not_responded': ('Not Responded Students', 16),
+    'response_rate': ('Response Rate %', 14), 'subject_code': ('Subject Code', 16),
+    'department': ('Department', 14), 'academic_year': ('Academic Year', 14),
+    'phase': ('Phase', 11), 'questions': ('Question-wise Scores', 24)}
 DEFAULT_COLUMN_KEYS = ('sno', 'staff', 'emp', 'subject', 'semester', 'section',
                        'eligible', 'responded', 'total', 'overall')
-ALL_COLUMN_KEYS = DEFAULT_COLUMN_KEYS + ('email',)
+ALL_COLUMN_KEYS = DEFAULT_COLUMN_KEYS + (
+    'email', 'band', 'type', 'not_responded', 'response_rate', 'subject_code',
+    'department', 'academic_year', 'phase', 'questions')
+# Row values that need no special handling.
+_PLAIN_ROW_KEYS = ('subject', 'semester', 'section', 'eligible', 'responded', 'band', 'type',
+                   'not_responded', 'response_rate', 'subject_code', 'department',
+                   'academic_year', 'phase')
 # Filled once per teacher and merged over that teacher's rows.
 TEACHER_COLUMN_KEYS = ('sno', 'staff', 'emp', 'overall', 'email')
 
@@ -38,6 +52,33 @@ def pick_columns(requested=None):
     wanted = {k.strip().lower() for item in (requested or []) for k in str(item).split(',')}
     picked = tuple(k for k in ALL_COLUMN_KEYS if k in wanted)
     return picked or DEFAULT_COLUMN_KEYS
+
+
+def _label(key):
+    return key[2:] if key.startswith('q:') else _COLS[key][0]
+
+
+def _width(key):
+    return _COLS['questions'][1] if key.startswith('q:') else _COLS[key][1]
+
+
+def _expand(columns, rows):
+    """Replace 'questions' by one 'q:<question text>' key per question in ``rows``."""
+    out = []
+    for key in columns:
+        if key == 'questions':
+            out += ['q:' + t for t in dict.fromkeys(t for r in rows for t in r['questions'])]
+        else:
+            out.append(key)
+    return tuple(out) or ('subject',)     # only questions picked and none to show
+
+
+def _row_values(r):
+    """{column key: value} of one summary row ('-' / None handled by the caller)."""
+    values = {k: r[k] for k in _PLAIN_ROW_KEYS}
+    values['total'] = r['percent']
+    values.update(('q:' + text, score) for text, score in r['questions'].items())
+    return values
 
 
 def _group_rows(rows):
@@ -74,9 +115,9 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
     head_fill = PatternFill('solid', fgColor='D9E1F2')
     center = Alignment(horizontal='center', vertical='center', wrap_text=True)
     left = Alignment(horizontal='left', vertical='center', wrap_text=True)
-    columns = tuple(columns)
+    columns = _expand(columns, rows)
     last = len(columns)
-    widths = [_COLS[k][1] for k in columns]
+    widths = [_width(k) for k in columns]
     pos = {k: i for i, k in enumerate(columns, 1)}
     font = Font(name='Times New Roman', size=11)
     for i, w in enumerate(widths, 1):
@@ -98,24 +139,28 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
     ws.row_dimensions[2].height = 42
     # Row 3: column headings.
     for i, key in enumerate(columns, 1):
-        c = ws.cell(3, i, _COLS[key][0])
+        c = ws.cell(3, i, _label(key))
         c.font = Font(name='Times New Roman', bold=True, size=11)
         c.fill, c.border, c.alignment = head_fill, border, center
-    ws.row_dimensions[3].height = 34
+    ws.row_dimensions[3].height = max(
+        34, max(15 * _lines(_label(k), _width(k)) + 5 for k in columns))
     # Data: the teacher columns are merged over a teacher's rows.
     row_no = 4
     for g in _group_rows(rows):
         items, start = g['items'], row_no
         for r in items:
-            row_values = {
-                'subject': r['subject'], 'semester': r['semester'], 'section': r['section'],
-                'eligible': r['eligible'], 'responded': r['responded'],
-                'total': r['percent'] if r['percent'] is not None else '-'}
+            values = _row_values(r)
             for key, i in pos.items():
-                c = ws.cell(row_no, i, row_values.get(key))
+                value = None
+                if key not in TEACHER_COLUMN_KEYS:
+                    value = values.get(key)
+                    if value is None or value == '':
+                        value = '-'
+                c = ws.cell(row_no, i, value)
                 c.font, c.border = font, border
                 c.alignment = left if key in ('staff', 'subject', 'email') else center
-                if key == 'total' and r['percent'] is not None:
+                if ((key in ('total', 'response_rate') or key.startswith('q:'))
+                        and isinstance(value, (int, float))):
                     c.number_format = '0.00'
             # Tall enough for a long subject or (single-row teacher) a long name.
             lines = max(_lines(r['subject'], _COLS['subject'][1]) if 'subject' in pos else 1,
@@ -158,6 +203,21 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
 _CATEGORY_SUFFIX = {'second': 'Second Faculty', 'lab': 'Lab Faculty'}
 
 
+def _form_details(form_ids):
+    """{form_id: row} with the subject code, academic year and phase of each form."""
+    ids = sorted(set(form_ids))
+    out = {}
+    for start in range(0, len(ids), 400):
+        chunk = ids[start:start + 400]
+        for row in db.query(
+                f"""SELECT f.id AS fid, COALESCE(f.subject_code, f.snapshot_subject_code, '') AS code,
+                           {_AY_SQL} AS ay, COALESCE(f.phase, '') AS phase
+                      FROM feedback_forms f {_JOIN_SQL}
+                     WHERE f.id IN ({','.join('?' * len(chunk))})""", tuple(chunk)):
+            out[row['fid']] = row
+    return out
+
+
 def enrich_band_rows(bands):
     """Copy of ``bands`` whose rows also carry what the summary layout needs:
     ``section`` ("BCA I SEM - Time Table-1"), ``eligible`` (active students enrolled in
@@ -166,6 +226,7 @@ def enrich_band_rows(bands):
     Only counts are read - no student identity.  Call inside a request / app context.
     """
     sem_cache = {}
+    details = _form_details(r['form_id'] for b in bands for r in b['rows'] if r.get('form_id'))
     out = []
     for band in bands:
         rows = []
@@ -182,6 +243,11 @@ def enrich_band_rows(bands):
                 row = db.query('SELECT number FROM semesters WHERE id=?', (sem_id,), one=True)
                 sem_cache[sem_id] = _roman(row['number']) if row else ''
             r['semester'] = sem_cache.get(sem_id, '')
+            form = details.get(r.get('form_id'))
+            if form:
+                r['subject_code'] = r.get('subject_code') or form['code']
+                r['academic_year'] = form['ay']
+                r['phase'] = form['phase']
             rows.append(r)
         out.append(dict(band, rows=rows))
     return out
@@ -202,15 +268,30 @@ def band_sheet_rows(band_rows):
             subject = f'{subject} ({suffix})' if subject else suffix
         responded = r.get('valid_responses') or r.get('response_count') or 0
         score = r.get('overall_score')
+        percent = round(float(score), 2) if score is not None else None
+        eligible = r.get('eligible') if r.get('eligible') is not None else responded
+        band = band_for(score)
+        questions = {}
+        for c in r.get('criteria') or []:
+            text = _clean(c.get('text')) or 'Question'
+            if text in questions:             # the same wording twice in one form: keep both
+                text = f'{text} (2)'
+            questions[text] = c.get('score')
         out.append({
             'teacher_id': r.get('teacher_user_id') or r.get('teacher_emp_code') or r.get('teacher_name'),
             'teacher': _clean(r.get('teacher_name') or 'Faculty'),
             'emp_code': r.get('teacher_emp_code') or '', 'subject': subject,
             'email': r.get('teacher_email') or '',
             'semester': r.get('semester') or '', 'section': r.get('section') or '',
-            'eligible': r.get('eligible') if r.get('eligible') is not None else responded,
-            'responded': responded,
-            'percent': round(float(score), 2) if score is not None else None})
+            'eligible': eligible, 'responded': responded, 'percent': percent,
+            'band': band['label'] if band else '',
+            'type': _CATEGORY.get(r.get('category') or 'main', (0, ''))[1],
+            'not_responded': eligible - responded,
+            'response_rate': round(responded * 100 / eligible, 2) if eligible else None,
+            'subject_code': _clean(r.get('subject_code')),
+            'department': _department_text([{'section': r.get('section') or ''}]),
+            'academic_year': r.get('academic_year') or '',
+            'phase': _phase_label(r.get('phase')), 'questions': questions})
     out.sort(key=lambda x: (x['teacher'].lower(), str(x['teacher_id']),
                             x['subject'].lower(), x['section']))
     return out
@@ -284,17 +365,15 @@ def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS):
     keep = set(order[:limit])
     limited = [dict(b, rows=[r for r in b['rows'] if tkey(r) in keep]) for b in bands]
     rows = band_sheet_rows([r for b in enrich_band_rows(limited) for r in b['rows']])
+    columns = _expand(columns, rows)
     groups = []
     for g in _group_rows(rows):
         groups.append({
             'serial': g['serial'], 'staff': g['teacher'], 'emp': g['emp_code'],
             'email': g['email'], 'overall': g['overall'],
-            'rows': [{'subject': r['subject'], 'semester': r['semester'],
-                      'section': r['section'], 'eligible': r['eligible'],
-                      'responded': r['responded'], 'total': r['percent']}
-                     for r in g['items']]})
+            'rows': [_row_values(r) for r in g['items']]})
     return {'title': title, 'department': _department_text(rows),
-            'columns': [{'key': k, 'label': _COLS[k][0], 'teacher': k in TEACHER_COLUMN_KEYS}
+            'columns': [{'key': k, 'label': _label(k), 'teacher': k in TEACHER_COLUMN_KEYS}
                         for k in columns],
             'groups': groups, 'total_teachers': len(order), 'shown_teachers': len(groups),
             'truncated': len(order) > len(groups)}
