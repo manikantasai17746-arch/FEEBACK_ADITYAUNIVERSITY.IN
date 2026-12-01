@@ -3,7 +3,7 @@
 Branch-wise, overall (not per teacher) written comments, laid out like the
 III_Sem_mgmt.xlsx sheet: logo, two centred title lines, then for every branch a
 yellow centred band with the branch name followed by that branch's comments,
-one per line.  No teacher names, ratings or numbering, so students stay anonymous.
+as a numbered S.No / Comment / Count table.  No teacher names or ratings, so students stay anonymous.
 
 Pure builder: the caller collects the data and passes it in.
 
@@ -30,6 +30,10 @@ _title = ParagraphStyle('ms_title', fontName='Times-Roman', fontSize=14, leading
                         alignment=TA_CENTER)
 _band = ParagraphStyle('ms_band', fontName='Times-Roman', fontSize=12, leading=16,
                        alignment=TA_CENTER)
+_cell = ParagraphStyle('ms_cell', fontName='Times-Roman', fontSize=11, leading=14,
+                       alignment=TA_LEFT)
+_cell_c = ParagraphStyle('ms_cell_c', parent=_cell, alignment=TA_CENTER)
+_cell_h = ParagraphStyle('ms_cell_h', parent=_cell, alignment=TA_CENTER)
 _line = ParagraphStyle('ms_line', fontName='Times-Roman', fontSize=12, leading=16,
                        alignment=TA_LEFT, spaceAfter=1)
 
@@ -40,10 +44,10 @@ def _clean(text):
     return text.encode('cp1252', 'ignore').decode('cp1252')
 
 
-def _collapse(comments):
-    """The same comment from several students becomes one line with a count,
-    e.g. 'Good (4)'.  Case, spaces and a trailing '.' are ignored when matching;
-    the most common comment comes first, ties keep their original order."""
+def _collapse_counts(comments):
+    """The same comment from several students becomes one row with a count.
+    Case, spaces and a trailing '.' are ignored when matching; the most common
+    comment comes first, ties keep their original order.  -> [(text, count), ...]"""
     seen = {}
     for c in comments:
         text = _clean(c)
@@ -54,8 +58,33 @@ def _collapse(comments):
             seen[key][1] += 1
         else:
             seen[key] = [text.rstrip(' .'), 1]
-    ranked = sorted(seen.values(), key=lambda t: -t[1])      # stable sort
-    return [f'{text} ({n})' if n > 1 else text for text, n in ranked]
+    return [(t, n) for t, n in sorted(seen.values(), key=lambda t: -t[1])]    # stable sort
+
+
+def _collapse(comments):
+    """Same as _collapse_counts but as lines like 'Good (4)'."""
+    return [f'{t} ({n})' if n > 1 else t for t, n in _collapse_counts(comments)]
+
+
+def _comments_table(name, rows, width):
+    """Yellow branch band + S.No / Comment / Count grid; both header rows repeat
+    on every page the branch runs onto."""
+    data = [[Paragraph(escape(_clean(name)), _band), '', ''],
+            [Paragraph('S.No', _cell_c), Paragraph('Comment', _cell_h),
+             Paragraph('Count', _cell_c)]]
+    for i, (text, n) in enumerate(rows, 1):
+        data.append([Paragraph(str(i), _cell_c), Paragraph(escape(text), _cell),
+                     Paragraph(str(n), _cell_c)])
+    t = Table(data, colWidths=[16 * mm, width - 16 * mm - 18 * mm, 18 * mm], repeatRows=2)
+    t.setStyle(TableStyle([
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.black),
+        ('SPAN', (0, 0), (-1, 0)),
+        ('BACKGROUND', (0, 0), (-1, 0), BAND_YELLOW),
+        ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#F2F2F2')),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ('LEFTPADDING', (0, 0), (-1, -1), 5), ('RIGHTPADDING', (0, 0), (-1, -1), 5)]))
+    return t
 
 
 def _band_table(name, width):
@@ -85,15 +114,12 @@ def build_pdf(branches, semester='', institution='Aditya University',
 
     printed = 0
     for name, comments in branches:
-        lines = _collapse(comments or [])
-        if not lines:
+        rows = _collapse_counts(comments or [])
+        if not rows:
             continue
         printed += 1
-        paras = [Paragraph(escape(c), _line) for c in lines]
-        # band + first comment never split across pages; the rest flows on
-        story.append(KeepTogether([_band_table(name, width), Spacer(1, 1.5 * mm), paras[0]]))
-        story += paras[1:]
-        story.append(Spacer(1, 3 * mm))
+        story.append(_comments_table(name, rows, width))
+        story.append(Spacer(1, 5 * mm))
     if not printed:
         story.append(Paragraph('No written comments yet.', _line))
     doc.build(story)
