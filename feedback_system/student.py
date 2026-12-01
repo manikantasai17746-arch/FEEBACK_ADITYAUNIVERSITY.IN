@@ -56,9 +56,7 @@ def dashboard():
                 'closed': [f for f in in_cat if f in closed]})
     chosen = request.args.get('cat')
     active_cat = next((h for h in history if h['key'] == chosen), history[0] if history else None)
-    report_context = None
-    if request.args.get('skip_issue') != '1':
-        report_context = complaints.report_context(user['id'], forms)
+    report_context = complaints.report_context(user['id'])
     return render_template('student_dashboard.html', user=user, ctx=ctx,
                            history=history, active_cat=active_cat,
                            pending=pending, submitted=submitted, closed=closed,

@@ -3,7 +3,7 @@ from datetime import datetime
 from io import BytesIO
 from uuid import UUID, uuid4
 
-from flask import Response, abort, flash, redirect, render_template, request, url_for
+from flask import Response, abort, current_app, flash, redirect, render_template, request, url_for
 
 from . import db, services
 from .security import audit, scoped_branch_ids_or_none
@@ -21,11 +21,10 @@ MAX_DESCRIPTION = 2000
 
 
 def report_context(student_id, forms=None):
-    """Use the same eligible forms as My Feedback and the latest active enrollment."""
-    if forms is None:
-        forms = services.student_forms(student_id)
-    if not forms or any(form['submission_id'] is None for form in forms):
-        return None
+    """The student's latest active enrollment. The complaint box is always available.
+
+    ``forms`` is accepted only so existing callers keep working.
+    """
     return db.query("""
         SELECT t.branch_id, e.semester_id, e.timetable_id,
                COALESCE(e.academic_year_id, t.academic_year_id) AS academic_year_id,
@@ -64,6 +63,26 @@ def submit(student_id):
             'student_complaint.html', report=report_form(context, category, description, key),
             complaint_error=f'Choose a category and enter a description of up to {MAX_DESCRIPTION} characters.',
         ), 422
+    # A complaint is only accepted with a current code from the student's authenticator app.
+    from . import authenticator
+    if not authenticator.is_active(student_id):
+        flash('Set up your authenticator app before submitting a complaint.', 'warning')
+        return redirect(url_for('auth.setup_authenticator'))
+    try:
+        ok, reason = authenticator.verify_second_factor(student_id, request.form.get('code'))
+    except authenticator.AuthenticatorConfigError:
+        current_app.logger.exception('Authenticator secret could not be read for user %s', student_id)
+        ok, reason = False, 'unavailable'
+    if not ok:
+        error = {
+            'locked': 'Too many incorrect codes. Please wait a few minutes and try again.',
+            'unavailable': 'Authenticator verification is not available right now. '
+                           'Please contact the administrator.',
+        }.get(reason, 'That authenticator code is not correct. Check your app and try again.')
+        return render_template(
+            'student_complaint.html', report=report_form(context, category, description, key),
+            complaint_error=error,
+        ), 422
     db.execute("""
         INSERT INTO student_complaints
             (student_user_id, branch_id, semester_id, timetable_id, academic_year_id,
@@ -73,7 +92,7 @@ def submit(student_id):
     """, (student_id, context['branch_id'], context['semester_id'], context['timetable_id'],
           context['academic_year_id'], key, category, description))
     flash('Your college issue was submitted.', 'success')
-    return redirect(url_for('student.dashboard', skip_issue=1))
+    return redirect(url_for('student.dashboard'))
 
 
 def _filters(dean):
