@@ -200,7 +200,7 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
 # --------------------------------------------------------------------------- #
 # Teachers by Score Band (HOD + Dean) in the same layout
 # --------------------------------------------------------------------------- #
-_CATEGORY_SUFFIX = {'second': 'Second Faculty', 'lab': 'Lab Faculty'}
+_LAB_CATEGORIES = ('second', 'lab')       # both are shown as "<subject> Lab"
 
 
 def _form_details(form_ids):
@@ -257,15 +257,14 @@ def band_sheet_rows(band_rows):
     """Band rows -> summary rows, teachers A-Z, then subject and section.
 
     The score is the band row's own overall score, so the file always agrees with the
-    band list on screen.  Second / Lab faculty rows say so after the subject, because
-    the same teacher and subject can appear under several categories.
+    band list on screen.  Second and Lab faculty rows both read "<subject> Lab" (not added
+    twice), the same wording as the Summary Report and the teacher PDF.
     """
     out = []
     for r in band_rows:
         subject = _clean(r.get('subject_name') or r.get('subject_code') or r.get('title') or '')
-        suffix = _CATEGORY_SUFFIX.get(r.get('category'))
-        if suffix:
-            subject = f'{subject} ({suffix})' if subject else suffix
+        if r.get('category') in _LAB_CATEGORIES and not subject.lower().endswith('lab'):
+            subject = f'{subject} Lab'.strip()
         responded = r.get('valid_responses') or r.get('response_count') or 0
         score = r.get('overall_score')
         percent = round(float(score), 2) if score is not None else None

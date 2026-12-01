@@ -98,7 +98,7 @@ def test_eligible_responded_section_semester_and_category(app, world):
     rows = _data_rows(ws)
     assert len(rows) == 1
     _s, name, emp, subject, sem, section, eligible, responded, total, overall = rows[0]
-    assert (name, emp, subject, sem) == ('Name E100', 'E100', 'Maths (Lab Faculty)', 'I')
+    assert (name, emp, subject, sem) == ('Name E100', 'E100', 'Maths Lab', 'I')
     assert section.startswith('AAA - BCA-T')                          # "<department> - <timetable>"
     assert responded == 2 and eligible >= responded                   # never below responded
     assert total == pytest.approx(62.5) and overall == pytest.approx(62.5)
@@ -166,7 +166,7 @@ def test_selected_columns_work_per_band_and_with_the_other_filters(app, world):
     for ws in book:
         assert [x.value for x in ws[3]] == ['S.no', 'Subject Name', 'Total Percentage']
     row = _data_rows_by(book['All bands'], 2)
-    assert row and row[0][1] == 'Maths (Lab Faculty)' and row[0][2] == pytest.approx(62.5)
+    assert row and row[0][1] == 'Maths Lab' and row[0][2] == pytest.approx(62.5)
 
 
 def _data_rows_by(ws, col):

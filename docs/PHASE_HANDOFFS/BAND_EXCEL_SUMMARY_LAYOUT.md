@@ -44,3 +44,6 @@ Response Rate %, Subject Code, Department, Academic Year, Phase and Question-wis
 wording, from the band row's own `criteria`). Known limitation, present before this change: with the Time Table
 filter, scores cover only that timetable but Branch-Section and eligible students cover every section of the form,
 so Not Responded / Response Rate are affected too.
+
+**2026-12-01 label change:** Second and Lab faculty subjects in the score-band Excel and preview now read
+"<subject> Lab" (not repeated if the name already ends in "Lab"), replacing "(Lab Faculty)" / "(Second Faculty)".

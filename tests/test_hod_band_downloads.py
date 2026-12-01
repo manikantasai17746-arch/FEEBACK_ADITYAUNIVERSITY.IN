@@ -80,7 +80,7 @@ def test_unit_pdf_and_xlsx_builders():
         'Overall Percentage']
     rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
     assert [r[1] for r in rows] == ['A One', 'B Two']
-    assert [r[3] for r in rows] == ['Data Structures', 'Algorithms (Lab Faculty)']
+    assert [r[3] for r in rows] == ['Data Structures', 'Algorithms Lab']
     assert [r[8] for r in rows] == [62.5, 52.08]                  # Total Percentage
     assert [r[9] for r in rows] == [62.5, 52.08]                  # Overall Percentage (one row each)
 
