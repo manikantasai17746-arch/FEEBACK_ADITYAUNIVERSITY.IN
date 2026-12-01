@@ -141,12 +141,14 @@ def view_form(form_id):
     if form.get('locked'):
         flash('Please finish your earlier feedback for this subject first.', 'warning')
         return redirect(url_for('student.dashboard'))
-    gate = _feedback_gate(user, form_id)
+    already = db.query('SELECT * FROM submissions WHERE form_id=? AND student_user_id=?',
+                       (form_id, user['id']), one=True)
+    # The authenticator code protects filling in a form. A form already submitted only shows
+    # "Feedback already submitted" (no answers), so View needs no code.
+    gate = None if already else _feedback_gate(user, form_id)
     if gate:
         return gate
     questions = services.form_questions(form_id)
-    already = db.query('SELECT * FROM submissions WHERE form_id=? AND student_user_id=?',
-                       (form_id, user['id']), one=True)
     # After the code, an open form is shown on its own page without the student's details.
     anon = bool(_needs_code(form_id) and not already and form['status'] == 'open')
     return render_template('student_form.html', user=user, form=form, questions=questions,
