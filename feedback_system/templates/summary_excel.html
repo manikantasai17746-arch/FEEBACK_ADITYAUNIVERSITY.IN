@@ -14,8 +14,17 @@
   .sx-chip:has(input:checked){background:var(--navy-soft);border-color:var(--navy)}
   .sx-chip input{accent-color:var(--navy);width:16px;height:16px}
   .sx .sub{margin:0}
+  .sx-dialog{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:14px;padding:20px;background:#fff;color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .sx-dialog::backdrop{background:rgba(7,22,48,.55)}
+  .sx-dialog h2{margin:0 0 .3rem;font-size:1.2rem}
+  .sx-tools,.sx-actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.8rem}
+  .sx-actions{justify-content:flex-end}
+  .sx-cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.5rem;margin-top:.8rem}
+  .sx-cols .sx-chip{border-radius:10px}
+  html.dark-mode .sx-dialog{background:#1b2333;color:#e5e9f0}
 </style>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/summary_columns.js') }}"></script>{% endblock %}
 {% block body %}
 <div class="container page sx">
   <div class="sx-head">
@@ -46,7 +55,7 @@
   </div>
   {% else %}
   <div class="card">
-    <form method="get" action="{{ download_url }}">
+    <form id="sx-form" method="get" action="{{ download_url }}" data-no-loader>
       <div>
         <label class="sx-l" for="sx-report">Semester, phase and academic year</label>
         <select id="sx-report" name="report" required>
@@ -75,6 +84,25 @@
       <p class="sub">“Total eligible students” are the active students enrolled in that teacher’s class;
         “Responded students” are those who submitted the form. “Overall percentage” is the teacher’s average over the rows listed for them (rows without responses are
         left out). A teacher’s name, ID and overall percentage are merged over all of their subjects and sections.</p>
+
+      <dialog id="sx-columns" class="sx-dialog" aria-labelledby="sx-columns-title">
+        <h2 id="sx-columns-title">Choose columns to download</h2>
+        <p class="sub">Only the ticked columns will be in the Excel file.</p>
+        <div class="sx-tools">
+          <button class="btn btn-ghost" type="button" data-sx-all>Select all</button>
+          <button class="btn btn-ghost" type="button" data-sx-none>Clear all</button>
+          <span class="sub" data-sx-count aria-live="polite"></span>
+        </div>
+        <div class="sx-cols">
+          {% for key, label in columns %}
+          <label class="sx-chip"><input type="checkbox" name="cols" value="{{ key }}" checked> {{ label }}</label>
+          {% endfor %}
+        </div>
+        <div class="sx-actions">
+          <button class="btn btn-ghost" type="button" data-sx-cancel>Cancel</button>
+          <button class="btn btn-primary" type="submit" data-sx-confirm>⬇ Download selected</button>
+        </div>
+      </dialog>
     </form>
   </div>
   {% endif %}

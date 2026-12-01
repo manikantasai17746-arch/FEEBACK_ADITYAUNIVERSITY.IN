@@ -31,3 +31,14 @@ New: `feedback_system/summary_excel.py` (own blueprint), `templates/summary_exce
   used because pytest / pyotp could not be installed offline).
 - A sample workbook was rendered through LibreOffice and checked by eye. Not checked: a real browser, PostgreSQL,
   the deployed site, real department data.
+
+## Column selection (2026-12-01, branch `summary-excel-column-selection`, not merged)
+- "Download Excel summary" opens a dialog listing the 10 columns (all ticked); only ticked columns are exported,
+  in the usual order. Sent as `cols=<key>` query values; none / no valid value = all columns (also the no-JS case).
+- Only teacher-level columns (S.no, name, ID, overall, optionally semester) = one row per teacher.
+- Files: `summary_excel.py`, `summary_excel.html`, new `static/js/summary_columns.js`, `tests/test_summary_excel.py`.
+  No migration, no new dependency. The form now has `data-no-loader` (a download does not leave the page).
+- Verified: `tests/test_summary_excel.py` passes; Chromium desktop and phone-width download checks on a temporary
+  SQLite database. `pyotp` / `qrcode` were not installed and were stubbed outside the repository. Two tests in
+  `tests/test_teacher_report.py` fail the same way without this change (cause not investigated). Not run: the rest
+  of the suite, PostgreSQL, the deployed site.

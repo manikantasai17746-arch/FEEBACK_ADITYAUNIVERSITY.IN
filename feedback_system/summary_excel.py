@@ -11,6 +11,9 @@ Overall Percentage is the teacher's overall average over the rows listed for the
 that sheet, worked out exactly like the Overall Average of the teacher PDF (simple mean
 of the row scores; rows without responses are left out), merged over the teacher's rows.
 
+The user may pick which of these columns to download (``cols`` in the query string);
+no pick means all of them.  The order above is always kept.
+
 Only closed / archived forms are counted, exactly like the teacher reports.  The
 numbers come from the same functions as the PDF reports (``scoring.form_marks`` and
 ``services.response_count``), so the two always agree.  No student identity is read.
@@ -144,10 +147,21 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS):
 # --------------------------------------------------------------------------- #
 # Workbook
 # --------------------------------------------------------------------------- #
-_COLUMNS = (('S.no', 8), ('Staff Name', 30), ('Employee ID', 14), ('Subject Name', 52),
-            ('Semester', 11), ('Branch-Section', 24), ('Total Eligible Students', 16),
-            ('Responded Students', 16), ('Total Percentage', 16),
-            ('Overall Percentage', 16))
+# (key, heading, width)
+_COLUMNS = (('sno', 'S.no', 8), ('name', 'Staff Name', 30), ('emp_code', 'Employee ID', 14),
+            ('subject', 'Subject Name', 52), ('semester', 'Semester', 11),
+            ('section', 'Branch-Section', 24), ('eligible', 'Total Eligible Students', 16),
+            ('responded', 'Responded Students', 16), ('percent', 'Total Percentage', 16),
+            ('overall', 'Overall Percentage', 16))
+# One value per teacher: merged over the teacher's rows.
+_TEACHER_KEYS = ('sno', 'name', 'emp_code', 'overall')
+_MIN_WIDTH = 70      # narrower sheets are widened so the logo and titles still fit
+
+
+def pick_columns(keys):
+    """The chosen columns in sheet order; every column if nothing valid was chosen."""
+    wanted = set(keys or ())
+    return [c for c in _COLUMNS if c[0] in wanted] or list(_COLUMNS)
 
 
 def _lines(text, width):
@@ -165,7 +179,7 @@ def _sheet_title(code, used):
     return title
 
 
-def _add_logo(ws, total_px):
+def _add_logo(ws, widths):
     """Logo centred above the 'Applicable for ...' line (skipped if it cannot load)."""
     try:
         from openpyxl.drawing.image import Image as XlImage
@@ -178,9 +192,10 @@ def _add_logo(ws, total_px):
         width = 250
         height = int(width * ratio)
         image = XlImage(_LOGO)
+        total_px = sum(int(w * 7 + 5) for w in widths)
         left = max(0, (total_px - width) // 2)
         col, remaining = 0, left
-        for _name, w in _COLUMNS:
+        for w in widths:
             col_px = int(w * 7 + 5)
             if remaining < col_px:
                 break
@@ -196,8 +211,9 @@ def _add_logo(ws, total_px):
         return 0
 
 
-def build_workbook(sheets, report):
-    """``sheets``: [(department code, department name, rows)] -> xlsx bytes."""
+def build_workbook(sheets, report, columns=None):
+    """``sheets``: [(department code, department name, rows)] -> xlsx bytes.
+    ``columns``: keys of the columns to include (default: all)."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
@@ -206,8 +222,14 @@ def build_workbook(sheets, report):
     head_fill = PatternFill('solid', fgColor='D9E1F2')
     center = Alignment(horizontal='center', vertical='center', wrap_text=True)
     left = Alignment(horizontal='left', vertical='center', wrap_text=True)
-    last = len(_COLUMNS)
-    total_px = sum(int(w * 7 + 5) for _n, w in _COLUMNS)
+    chosen = pick_columns(columns)
+    keys = [key for key, _label, _width in chosen]
+    last = len(chosen)
+    scale = max(1, _MIN_WIDTH / sum(width for _k, _l, width in chosen))
+    widths = [round(width * scale) for _k, _l, width in chosen]
+    width_of = dict(zip(keys, widths))
+    # Only teacher-level columns chosen: one row per teacher is enough.
+    per_teacher = set(keys) <= set(_TEACHER_KEYS) | {'semester'}
     sem_text = f'{_roman(report["semester"])} Sem' if report['semester'] else ''
     subtitle = ' '.join(p for p in (sem_text, _phase_label(report['phase'])) if p)
     subtitle = f'{subtitle} Feedback Summary Report'.strip()
@@ -219,29 +241,31 @@ def build_workbook(sheets, report):
     used = set()
     for code, _name, rows in sheets:
         ws = wb.create_sheet(_sheet_title(code, used))
-        for i, (_label, width) in enumerate(_COLUMNS, 1):
+        for i, width in enumerate(widths, 1):
             ws.column_dimensions[chr(64 + i)].width = width
         # Row 1: logo + college line.
-        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last)
-        logo_h = _add_logo(ws, total_px)
+        if last > 1:      # Excel rejects a one-cell merge
+            ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last)
+        logo_h = _add_logo(ws, widths)
         top = ws.cell(1, 1, 'Applicable for Students of Aditya Engineering College (A)')
         top.font = Font(name='Times New Roman', bold=True, size=12)
         top.alignment = Alignment(horizontal='center', vertical='bottom')
         ws.row_dimensions[1].height = (logo_h + 34) * 0.75 if logo_h else 24
         # Row 2: department + report title.
-        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=last)
+        if last > 1:
+            ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=last)
         title = ws.cell(2, 1, f'DEPARTMENT OF  {(code or "").upper()}\n{subtitle}')
         title.font = Font(name='Times New Roman', bold=True, size=13)
         title.alignment = center
         ws.row_dimensions[2].height = 42
         # Row 3: column headings.
-        for i, (label, _w) in enumerate(_COLUMNS, 1):
+        for i, (_key, label, _w) in enumerate(chosen, 1):
             c = ws.cell(3, i, label)
             c.font = Font(name='Times New Roman', bold=True, size=11)
             c.fill, c.border, c.alignment = head_fill, border, center
         ws.row_dimensions[3].height = 34
-        # Data: S.no / staff / employee id are merged over a teacher's rows.
-        row_no, serial, start = 4, 0, 4
+        # Data: S.no / staff / employee id / overall are merged over a teacher's rows.
+        row_no, serial = 4, 0
         groups = []
         for r in rows:
             if not groups or groups[-1][0] != r['teacher_id']:
@@ -250,35 +274,38 @@ def build_workbook(sheets, report):
         for _tid, items in groups:
             serial += 1
             start = row_no
-            for r in items:
-                values = (None, None, None, r['subject'], r['semester'], r['section'],
-                          r['eligible'], r['responded'],
-                          r['percent'] if r['percent'] is not None else '-', None)
-                for i, v in enumerate(values, 1):
-                    c = ws.cell(row_no, i, v)
-                    c.font = Font(name='Times New Roman', size=11)
+            emp = items[0]['emp_code']
+            overall = overall_average([{'average': r['percent']} for r in items])
+            teacher_values = {
+                'sno': serial, 'name': items[0]['teacher'],
+                'emp_code': int(emp) if str(emp).isdigit() else emp,
+                'overall': overall if overall is not None else '-'}
+            for index, r in enumerate(items[:1] if per_teacher else items):
+                values = dict(r, percent=r['percent'] if r['percent'] is not None else '-')
+                for i, key in enumerate(keys, 1):
+                    if key in _TEACHER_KEYS:
+                        value = teacher_values[key] if index == 0 else None
+                    else:
+                        value = values[key]
+                    c = ws.cell(row_no, i, value)
+                    c.font = Font(name='Times New Roman', size=11,
+                                  bold=key == 'overall' and index == 0)
                     c.border = border
-                    c.alignment = left if i in (2, 4) else center
-                    if i == 9 and r['percent'] is not None:
+                    c.alignment = left if key in ('name', 'subject') else center
+                    if key in ('percent', 'overall') and isinstance(value, (int, float)):
                         c.number_format = '0.00'
                 # Tall enough for a long subject or (single-row teacher) a long name.
-                lines = max(_lines(r['subject'], _COLUMNS[3][1]),
-                            _lines(items[0]['teacher'], _COLUMNS[1][1]) if len(items) == 1 else 1)
+                lines = max(
+                    _lines(r['subject'], width_of['subject']) if 'subject' in width_of else 1,
+                    _lines(items[0]['teacher'], width_of['name'])
+                    if 'name' in width_of and (per_teacher or len(items) == 1) else 1)
                 ws.row_dimensions[row_no].height = max(20, 15 * lines + 5)
                 row_no += 1
-            ws.cell(start, 1, serial)
-            ws.cell(start, 2, items[0]['teacher'])
-            emp = items[0]['emp_code']
-            ws.cell(start, 3, int(emp) if str(emp).isdigit() else emp)
-            overall = overall_average([{'average': r['percent']} for r in items])
-            cell = ws.cell(start, 10, overall if overall is not None else '-')
-            cell.font = Font(name='Times New Roman', bold=True, size=11)
-            if overall is not None:
-                cell.number_format = '0.00'
             if row_no - 1 > start:
-                for col in (1, 2, 3, 10):
-                    ws.merge_cells(start_row=start, start_column=col,
-                                   end_row=row_no - 1, end_column=col)
+                for i, key in enumerate(keys, 1):
+                    if key in _TEACHER_KEYS:
+                        ws.merge_cells(start_row=start, start_column=i,
+                                       end_row=row_no - 1, end_column=i)
         ws.freeze_panes = 'A4'
         ws.page_setup.orientation = 'landscape'
         ws.page_setup.fitToWidth = 1
@@ -310,6 +337,7 @@ def _page(role, back_url):
         'summary_excel.html', role=role, back_url=back_url, branches=branches,
         branch_id=picked, reports=reports, chosen=chosen, types=types,
         categories=[(k, _CATEGORY[k][1]) for k in CATEGORY_KEYS],
+        columns=[(key, label) for key, label, _w in _COLUMNS],
         download_url=url_for(f'summary_excel.{role}_download'),
         page_url=url_for(f'summary_excel.{role}_page'))
 
@@ -327,7 +355,7 @@ def _download(role):
     if not sheets:
         flash('No feedback data to export for this choice.', 'error')
         return redirect(page)
-    data = build_workbook(sheets, report)
+    data = build_workbook(sheets, report, request.args.getlist('cols'))
     audit(f'{role}.summary_excel', 'users', None,
           f"{role.upper()} downloaded the Excel summary [{report['label']}] "
           f"for {len(sheets)} department(s)")

@@ -148,3 +148,28 @@ def test_overall_is_a_dash_when_none_of_the_teachers_rows_has_responses():
         [('AAA', 'A', rows)], {'ay': '', 'semester': 1, 'phase': 'phase1'})))
     ws = book['AAA']
     assert ws['I4'].value == '-' and ws['J4'].value == '-'
+
+
+def test_only_the_chosen_columns_are_downloaded_in_sheet_order(app, data, monkeypatch):
+    client = _hod(app, data, monkeypatch)
+    url = '/hod/summary-excel.xlsx?report=' + KEY
+    ws = _book(client.get(url + '&cols=percent&cols=name&cols=subject&cols=bogus'))['AAA']
+    assert [c.value for c in ws[3]] == ['Staff Name', 'Subject Name', 'Total Percentage']
+    assert ws['A4'].value == 'Name E100' and 'A4:A6' in {str(m) for m in ws.merged_cells.ranges}
+    assert ws.max_column == 3
+
+    # Teacher-level columns only: one row per teacher.
+    ws = _book(client.get(url + '&cols=name&cols=overall'))['AAA']
+    rows = list(ws.iter_rows(min_row=4, values_only=True))
+    assert [r[0] for r in rows] == ['Name E100', 'Name E200']
+    assert [r[1] for r in rows] == pytest.approx([67.92, 20.0])
+
+    # A single column must not produce one-cell merges.
+    ws = _book(client.get(url + '&cols=emp_code'))['AAA']
+    assert ws.max_column == 1 and not ws.merged_cells.ranges
+
+    # Nothing valid chosen: every column.
+    ws = _book(client.get(url + '&cols=bogus'))['AAA']
+    assert ws.max_column == 10
+    page = client.get('/hod/summary-excel').get_data(as_text=True)
+    assert 'name="cols" value="overall"' in page and 'summary_columns.js' in page
