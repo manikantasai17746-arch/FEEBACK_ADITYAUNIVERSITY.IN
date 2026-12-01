@@ -24,6 +24,12 @@
     if (form) [].forEach.call(form.querySelectorAll('input[name=types]:checked'), function (c) {
       u.searchParams.append('types', c.value);
     });
+    if (form) {
+      u.searchParams.set('phase_filtered', '1');
+      [].forEach.call(form.querySelectorAll('input[name=phases]:checked'), function (c) {
+        u.searchParams.append('phases', c.value);
+      });
+    }
     u.searchParams.set('cols', selected().join(','));
     return u.toString();
   }

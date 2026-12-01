@@ -460,3 +460,76 @@ def test_comments_button_is_in_the_filter_form(app, data, monkeypatch):
     page = _hod_client(app, data, monkeypatch).get('/hod/teacher-reports').get_data(as_text=True)
     assert 'Download comments only (PDF)' in page and COMMENTS_URL in page
     assert page.index('name="types" value="lab"') < page.index('all-comments.pdf')
+
+
+# --------------------------------------------------------------------------- #
+# Phase filter (Phase 1 / Phase 2)
+# --------------------------------------------------------------------------- #
+def _add_phase2_form(app, data):
+    """A closed Phase 2 Main form for the teacher, on its own subject."""
+    with app.app_context():
+        fid = _form(data['a'], data['t'], 'main', NEW, ['Good'], 'Phase two note',
+                    subject='PhaseTwoSubject')
+        db.execute("UPDATE feedback_forms SET phase='phase2' WHERE id=?", (fid,))
+    return fid
+
+
+@pytest.mark.parametrize('route', ALL_THREE)
+def test_phase_filter_keeps_only_the_ticked_phase(app, data, monkeypatch, route):
+    _add_phase2_form(app, data)
+    client = _hod_client(app, data, monkeypatch)
+    url = f'/hod/teacher-reports/{route}'
+    base = '?filtered=1&phase_filtered=1&types=main&types=lab'
+
+    p2 = client.get(url + base + '&phases=phase2')
+    assert p2.status_code == 200 and p2.mimetype == 'application/pdf'
+    assert 'phase2' in p2.headers['Content-Disposition']
+    if route == 'all.pdf':
+        text = _pdf_text(p2.data)
+        assert 'PhaseTwoSubject' in text and 'Maths' not in text
+
+    p1 = client.get(url + base + '&phases=phase1')
+    assert 'phase1' in p1.headers['Content-Disposition']
+    if route == 'all.pdf':
+        text = _pdf_text(p1.data)
+        assert 'Maths' in text and 'PhaseTwoSubject' not in text
+
+    both = client.get(url + base + '&phases=phase1&phases=phase2')   # no restriction
+    assert 'phase' not in both.headers['Content-Disposition']
+    if route == 'all.pdf':
+        text = _pdf_text(both.data)
+        assert 'Maths' in text and 'PhaseTwoSubject' in text
+
+
+def test_phase_filter_with_no_phase_ticked_goes_back_with_a_message(app, data, monkeypatch):
+    client = _hod_client(app, data, monkeypatch)
+    r = client.get('/hod/teacher-reports/all.pdf?filtered=1&phase_filtered=1&types=main')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/hod/teacher-reports')
+    assert 'Tick at least one of Phase 1 or Phase 2' in client.get(
+        '/hod/teacher-reports').get_data(as_text=True)
+
+
+def test_phase_filter_with_no_matching_forms_goes_back(app, data, monkeypatch):
+    client = _hod_client(app, data, monkeypatch)          # fixture has Phase 1 forms only
+    r = client.get('/hod/teacher-reports/all.pdf'
+                   '?filtered=1&phase_filtered=1&types=main&phases=phase2')
+    assert r.status_code == 302
+    assert 'Phase 2' in client.get('/hod/teacher-reports').get_data(as_text=True)
+
+
+def test_phase_filter_applies_to_the_suggestions_excel(app, data, monkeypatch):
+    _add_phase2_form(app, data)
+    client = _hod_client(app, data, monkeypatch)
+    base = '?filtered=1&phase_filtered=1&types=main&types=lab'
+    p2 = client.get('/hod/teacher-reports/suggestions-preview' + base + '&phases=phase2')
+    p1 = client.get('/hod/teacher-reports/suggestions-preview' + base + '&phases=phase1')
+    assert p2.status_code == 200 and 'Phase two note' in p2.get_data(as_text=True)
+    assert 'Phase two note' not in p1.get_data(as_text=True)
+    assert 'Nice classes' in p1.get_data(as_text=True)
+
+
+def test_filter_form_has_the_phase_chips(app, data, monkeypatch):
+    page = _hod_client(app, data, monkeypatch).get('/hod/teacher-reports').get_data(as_text=True)
+    for value in ('phase1', 'phase2'):
+        assert f'name="phases" value="{value}"' in page
+    assert 'name="phase_filtered"' in page
