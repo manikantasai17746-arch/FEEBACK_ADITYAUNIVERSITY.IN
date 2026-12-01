@@ -197,3 +197,84 @@ def test_optional_columns_follow_the_standard_ones(app, data, monkeypatch):
 
     page = client.get('/hod/summary-excel').get_data(as_text=True)
     assert 'value="band" >' in page and 'value="sno" checked>' in page
+
+
+# --------------------------------------------------------------------------- #
+# Phase-I & II report: Phase-I %, Phase-II %, Subject Overall
+# --------------------------------------------------------------------------- #
+def _row(teacher_id, subject, section, percent, eligible=53, responded=18, kind='Main'):
+    return {'teacher_id': teacher_id, 'teacher': f'T{teacher_id}', 'emp_code': str(6000 + teacher_id),
+            'subject': subject, 'semester': 'I', 'section': section, 'eligible': eligible,
+            'responded': responded, 'percent': percent, 'type': kind, 'subject_code': '',
+            'questions': []}
+
+
+def test_mean_of_two_phases_rounds_half_up():
+    assert summary_excel._mean2((83.71, 85.0)) == 84.36
+    assert summary_excel._mean2((86.67, 88.0)) == 87.34
+    assert summary_excel._mean2((90.0, None)) == 90.0       # one phase: that phase alone
+    assert summary_excel._mean2((None, None)) is None
+
+
+def test_phase_i_and_ii_report_is_offered_only_when_both_phases_have_closed_forms(monkeypatch):
+    def fake(found):
+        monkeypatch.setattr(summary_excel.db, 'query', lambda *a, **k: [
+            {'ay': '2026-27', 'semester': 1, 'phase': ph} for ph in found])
+        return [(r['key'], r['label']) for r in summary_excel.available_reports([1])]
+
+    assert fake(['phase1']) == [('2026-27|1|phase1', 'I Sem · Phase-I · 2026-27')]
+    both = fake(['phase2', 'phase1'])
+    assert both == [('2026-27|1|phase1', 'I Sem · Phase-I · 2026-27'),
+                    ('2026-27|1|phase2', 'I Sem · Phase-II · 2026-27'),
+                    ('2026-27|1|both', 'I Sem · Phase-I & II · 2026-27')]
+
+
+def test_combined_rows_pair_the_phases_and_average_them(monkeypatch):
+    by_phase = {
+        'phase1': {7: [_row(1, 'CODING PRACTICE Lab', 'BCA - T1', 83.71),
+                       _row(1, 'DBMS Lab', 'BCA - T1', 86.67),
+                       _row(2, 'Only in one', 'BCA - T1', 70.0, eligible=40, responded=9)]},
+        'phase2': {7: [_row(1, 'CODING PRACTICE Lab', 'BCA - T1', 85.0, responded=20),
+                       _row(1, 'DBMS Lab', 'BCA - T1', 88.0),
+                       _row(3, 'Late starter', 'BCA - T2', 60.0, responded=5),
+                       _row(2, 'Only in one', 'BCA - T1', None, eligible=45, responded=0)]}}
+    monkeypatch.setattr(
+        summary_excel, 'summary_rows',
+        lambda ids, rep, cats=(), with_questions=False: (
+            by_phase[rep['phase']] if rep['phase'] in by_phase else
+            summary_excel._combined_rows(ids, rep, cats)))
+    report = {'ay': '2026-27', 'semester': 1, 'phase': 'both'}
+    rows = summary_excel._combined_rows([7], report, ('main',))[7]
+    got = {r['subject']: (r['p1'], r['p2'], r['percent'], r['eligible'], r['responded'])
+           for r in rows}
+    assert got['CODING PRACTICE Lab'] == (83.71, 85.0, 84.36, 53, 18)
+    assert got['DBMS Lab'] == (86.67, 88.0, 87.34, 53, 18)
+    assert got['Only in one'] == (70.0, None, 70.0, 45, 9)    # no Phase-II answers: Phase-I alone
+    assert got['Late starter'] == (None, 60.0, 60.0, 53, 5)
+    assert [r['teacher_id'] for r in rows] == sorted(r['teacher_id'] for r in rows)
+
+
+def test_workbook_for_the_combined_report_has_the_three_new_columns():
+    rows = [dict(_row(1, 'CODING PRACTICE Lab', 'BCA - T1', 84.36), p1=83.71, p2=85.0),
+            dict(_row(1, 'DBMS Lab', 'BCA - T1', 87.34), p1=86.67, p2=88.0),
+            dict(_row(2, 'Late starter', 'BCA - T2', 60.0), p1=None, p2=60.0)]
+    report = {'ay': '2026-27', 'semester': 1, 'phase': 'both'}
+    book = load_workbook(io.BytesIO(summary_excel.build_workbook([('BCA', 'BCA', rows)], report)))
+    ws = book['BCA']
+    assert 'I Sem Phase-I & II Feedback Summary Report(2026-27)' in ws['A2'].value
+    assert [c.value for c in ws[3]] == [
+        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
+        'Total Eligible Students', 'Responded Students', 'Phase-I %', 'Phase-II %',
+        'Subject Overall', 'Overall Percentage']
+    assert [ws.cell(4, c).value for c in (9, 10, 11, 12)] == [83.71, 85.0, 84.36, 85.85]
+    assert [ws.cell(5, c).value for c in (9, 10, 11)] == [86.67, 88.0, 87.34]
+    assert 'L4:L5' in {str(m) for m in ws.merged_cells.ranges}      # merged over the teacher
+    assert [ws.cell(6, c).value for c in (9, 10, 11, 12)] == ['-', 60.0, 60.0, 60.0]
+
+
+def test_other_reports_keep_the_single_total_percentage_column():
+    rows = [_row(1, 'Maths', 'AAA - T1', 70.0)]
+    report = {'ay': '', 'semester': 1, 'phase': 'phase2'}
+    ws = load_workbook(io.BytesIO(summary_excel.build_workbook(
+        [('AAA', 'A', rows)], report)))['AAA']
+    assert [c.value for c in ws[3]][8:] == ['Total Percentage', 'Overall Percentage']

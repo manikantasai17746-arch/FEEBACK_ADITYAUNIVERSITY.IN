@@ -18,12 +18,19 @@ performance band (the Performance page's score bands, on Total Percentage) and o
 column per question (the same per-question percentage as the teacher PDF).
 The column order is always kept.
 
+A "Phase-I & II" report (phase ``both``) is offered for a semester and academic year
+that have closed forms in both phases.  There the Total Percentage column becomes three:
+Phase-I %, Phase-II % and Subject Overall (the mean of the two phases; a phase without
+responses is left out), and the teacher's Overall Percentage is the mean of the Subject
+Overall values.  Question-wise scores are not shown for it.
+
 Only closed / archived forms are counted, exactly like the teacher reports.  The
 numbers come from the same functions as the PDF reports (``scoring.form_marks`` and
 ``services.response_count``), so the two always agree.  No student identity is read.
 """
 import os
 import re
+from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 
 from flask import (Blueprint, Response, flash, redirect, render_template, request,
@@ -38,7 +45,8 @@ bp = Blueprint('summary_excel', __name__)
 
 _LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo.png')
 _XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-_PHASE_TEXT = {'phase1': 'Phase-I', 'phase2': 'Phase-II'}
+_PHASE_TEXT = {'phase1': 'Phase-I', 'phase2': 'Phase-II', 'both': 'Phase-I & II'}
+_BOTH = 'both'
 _CLOSED = "f.status IN ('closed','archived') AND f.is_deleted=0"
 # Academic year / semester of a form: the live row, else the value saved on the form.
 _AY_SQL = "COALESCE(acy.name, f.snapshot_academic_year, '')"
@@ -82,8 +90,16 @@ def available_reports(branch_ids):
         out.append({'key': f"{r['ay']}|{r['semester'] or 0}|{r['phase']}",
                     'ay': r['ay'], 'semester': r['semester'] or 0, 'phase': r['phase'],
                     'label': report_label(r['ay'], r['semester'], r['phase']) or 'All forms'})
-    # Newest academic year first, then semester, then phase.
-    out.sort(key=lambda x: (x['semester'], x['phase']))
+    # A combined Phase-I & II report where a semester has closed forms in both phases.
+    phases = {}
+    for r in out:
+        phases.setdefault((r['ay'], r['semester']), set()).add(r['phase'])
+    for (ay, semester), found in list(phases.items()):
+        if {'phase1', 'phase2'} <= found:
+            out.append({'key': f'{ay}|{semester}|{_BOTH}', 'ay': ay, 'semester': semester,
+                        'phase': _BOTH, 'label': report_label(ay, semester, _BOTH)})
+    # Newest academic year first, then semester, then phase (Phase-I & II last).
+    out.sort(key=lambda x: (x['semester'], x['phase'] == _BOTH, x['phase']))
     out.sort(key=lambda x: x['ay'], reverse=True)       # stable: newest academic year first
     return out
 
@@ -105,6 +121,8 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
     ids = [int(b) for b in branch_ids]
     if not ids:
         return {}
+    if report['phase'] == _BOTH:
+        return _combined_rows(ids, report, categories)
     wanted = set(categories)
     pairs = db.query(
         f"""SELECT DISTINCT u.id AS teacher_id, u.name AS teacher, u.emp_code,
@@ -157,6 +175,45 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
     return by_branch
 
 
+def _mean2(values):
+    """Mean of the numbers (None ignored) rounded half-up to 2 places; None if none."""
+    nums = [Decimal(str(v)) for v in values if v is not None]
+    if not nums:
+        return None
+    return float((sum(nums) / len(nums)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+
+
+def _combined_rows(ids, report, categories):
+    """Rows of the Phase-I & II report: the Phase-I and Phase-II rows of the same teacher,
+    feedback type, subject and section side by side.  ``p1`` / ``p2`` are the phase
+    scores (None = no responses or no form in that phase) and ``percent`` the Subject
+    Overall, so the band and the teacher's Overall Percentage work as before.
+    ``eligible`` is the larger of the two; ``responded`` is Phase-I's (Phase-II's when
+    only that phase has the row)."""
+    slots = {}
+    for phase in ('phase1', 'phase2'):
+        found = summary_rows(ids, dict(report, phase=phase), categories)
+        for branch_id, rows in found.items():
+            for r in rows:
+                key = (r['teacher_id'], r['type'], r['subject'].lower(), r['section'])
+                slots.setdefault(branch_id, {}).setdefault(key, {})[phase] = r
+    by_branch = {}
+    for branch_id, keyed in slots.items():
+        for parts in keyed.values():
+            first, second = parts.get('phase1'), parts.get('phase2')
+            base = first or second
+            p1 = first['percent'] if first else None
+            p2 = second['percent'] if second else None
+            by_branch.setdefault(branch_id, []).append(dict(
+                base, p1=p1, p2=p2, percent=_mean2((p1, p2)),
+                eligible=max(r['eligible'] for r in parts.values()),
+                responded=base['responded'], questions=[]))
+    for rows in by_branch.values():
+        rows.sort(key=lambda r: (r['teacher'].lower(), r['teacher_id'],
+                                 r['subject'].lower(), r['section']))
+    return by_branch
+
+
 # --------------------------------------------------------------------------- #
 # Workbook
 # --------------------------------------------------------------------------- #
@@ -176,7 +233,10 @@ _EXTRA_COLUMNS = (('not_responded', 'Not Responded Students', 16),
 _ALL_COLUMNS = _COLUMNS + _EXTRA_COLUMNS
 # Same for every row of a sheet.
 _SHEET_KEYS = ('semester', 'department', 'academic_year', 'phase')
-_NUMBER_KEYS = ('percent', 'overall', 'response_rate')
+_NUMBER_KEYS = ('percent', 'overall', 'response_rate', 'phase1', 'phase2', 'subject_overall')
+# In the Phase-I & II report Total Percentage is replaced by these three columns.
+_BOTH_COLUMNS = (('phase1', 'Phase-I %', 14), ('phase2', 'Phase-II %', 14),
+                 ('subject_overall', 'Subject Overall', 16))
 # One value per teacher: merged over the teacher's rows.
 _TEACHER_KEYS = ('sno', 'name', 'emp_code', 'overall')
 _MIN_WIDTH = 70      # narrower sheets are widened so the logo and titles still fit
@@ -201,6 +261,10 @@ def _question_scores(form_id, session_ids):
             text = f'{text} ({seen[text]})'
         out.append((text, c['score']))
     return out
+
+
+def _dash(value):
+    return '-' if value is None else value
 
 
 def _lines(text, width):
@@ -279,8 +343,13 @@ def build_workbook(sheets, report, columns=None):
         # Question columns differ between departments (and between forms).
         chosen = []
         for column in picked:
+            if column[0] == 'percent' and report['phase'] == _BOTH:
+                chosen += _BOTH_COLUMNS
+                continue
             if column[0] != 'questions':
                 chosen.append(column)
+                continue
+            if report['phase'] == _BOTH:      # no question-wise scores for two phases
                 continue
             texts = dict.fromkeys(t for r in rows for t, _s in r.get('questions') or ())
             chosen += [(('q', t), t, column[2]) for t in texts]
@@ -340,7 +409,9 @@ def build_workbook(sheets, report, columns=None):
                     type=r.get('type') or '-', subject_code=r.get('subject_code') or '-',
                     department=code or '-', academic_year=report['ay'] or '-',
                     phase=_phase_label(report['phase']) or '-',
-                    band=band['label'] if band else '-')
+                    band=band['label'] if band else '-',
+                    phase1=_dash(r.get('p1')), phase2=_dash(r.get('p2')),
+                    subject_overall=_dash(r['percent']))
                 for text, score in r.get('questions') or ():
                     values[('q', text)] = score
                 for i, key in enumerate(keys, 1):
