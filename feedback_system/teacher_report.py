@@ -34,6 +34,8 @@ _CATEGORY = {'main': (0, 'Main Faculty Feedback'),
              'second': (1, 'Second Faculty Feedback'),
              'lab': (2, 'Lab Faculty Feedback')}
 CATEGORY_KEYS = tuple(_CATEGORY)          # ('main', 'second', 'lab')
+PHASE_NAMES = {'phase1': 'Phase 1', 'phase2': 'Phase 2'}
+PHASE_KEYS = tuple(PHASE_NAMES)           # ('phase1', 'phase2')
 _ROMAN = ('', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X')
 _LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo.png')
 
@@ -41,10 +43,32 @@ _LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo.pn
 # --------------------------------------------------------------------------- #
 # Data
 # --------------------------------------------------------------------------- #
-def report_forms(teacher_id, branch_ids=None, categories=None):
+def request_phases(args):
+    """Phase ticks of the download filter -> (phases, error).
+
+    ``phases`` is ``None`` when no phase restriction applies (both ticked, or a plain
+    link, or an older page that sends no phase info), else the list of ticked phase
+    keys.  The filter form also sends ``phase_filtered=1``, so ticking no phase at all
+    is an error there while older links keep working."""
+    picked = {(v or '').strip().lower() for v in args.getlist('phases')}
+    phases = [k for k in PHASE_KEYS if k in picked]
+    if args.get('phase_filtered') == '1' and not phases:
+        return None, 'Tick at least one of Phase 1 or Phase 2 before downloading.'
+    if not phases or len(phases) == len(PHASE_KEYS):
+        return None, None
+    return phases, None
+
+
+def phases_label(phases):
+    """File-name / audit suffix for a phase restriction ('' when unrestricted)."""
+    return ('_' + '_'.join(phases)) if phases else ''
+
+
+def report_forms(teacher_id, branch_ids=None, categories=None, phases=None):
     """Closed / archived forms about this teacher.  ``branch_ids`` (an HOD's
     departments, or the branches an access code covers) limits them.
-    ``categories`` (a subset of main / second / lab) keeps only those feedback types."""
+    ``categories`` (a subset of main / second / lab) keeps only those feedback types.
+    ``phases`` (a subset of phase1 / phase2) keeps only forms of those phases."""
     sql = f"""SELECT DISTINCT f.id, f.category, f.subject_code, f.subject_name,
                      f.snapshot_subject_code, f.title, f.phase, f.branch_id
                 FROM feedback_forms f
@@ -64,6 +88,9 @@ def report_forms(teacher_id, branch_ids=None, categories=None):
     if categories is not None:
         wanted = set(categories)
         forms = [f for f in forms if (f['category'] or 'main') in wanted]
+    if phases is not None:
+        wanted_phases = set(phases)
+        forms = [f for f in forms if f['phase'] in wanted_phases]
     forms.sort(key=lambda f: (_CATEGORY.get(f['category'] or 'main', (9, ''))[0],
                               f['subject_name'] or '', f['id']))
     return forms
@@ -154,9 +181,9 @@ def _form_entry(form, section, session_ids):
     }
 
 
-def report_entries(teacher_id, branch_ids=None, categories=None):
+def report_entries(teacher_id, branch_ids=None, categories=None, phases=None):
     entries = []
-    for form in report_forms(teacher_id, branch_ids, categories):
+    for form in report_forms(teacher_id, branch_ids, categories, phases):
         session_ids = services.teacher_form_session_ids(teacher_id, form['id'])
         for sec in services.sessions_by_section(session_ids):
             entries.append(_form_entry(

@@ -1,7 +1,7 @@
 """HOD portal — department-scoped form management and results."""
 import json
-from flask import (Blueprint, abort, flash, redirect, render_template, request,
-                   url_for)
+from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
+                   request, url_for)
 
 from . import category_forms, complaints, db, services
 from .feedback_categories import ScopeError
@@ -1934,16 +1934,18 @@ def _report_types():
 
 
 def _types_label(types):
-    return 'all' if len(types) == 3 else '_'.join(types)
+    from . import teacher_report
+    phases, _err = teacher_report.request_phases(request.args)
+    return ('all' if len(types) == 3 else '_'.join(types)) + teacher_report.phases_label(phases)
 
 
-def _report_for(teacher, categories=None):
+def _report_for(teacher, categories=None, phases=None):
     from . import teacher_report
     return {'name': teacher['name'], 'emp_code': teacher['emp_code'] or '—',
             'access_code': teacher['access_code'],
             'url': url_for('teacher_report.download', _external=True),
             'entries': teacher_report.report_entries(
-                teacher['id'], teacher['branch_ids'], categories)}
+                teacher['id'], teacher['branch_ids'], categories, phases)}
 
 
 @bp.route('/teacher-reports')
@@ -2017,15 +2019,20 @@ def teacher_report_average(teacher_id):
 def _filtered_reports():
     """(reports, types, redirect) for the three "all teachers" downloads: only the
     ticked feedback types, and only teachers who have at least one such form."""
+    from . import teacher_report
     types, error = _report_types()
-    if error:
-        flash(error, 'error')
+    phases, phase_error = teacher_report.request_phases(request.args)
+    if error or phase_error:
+        flash(error or phase_error, 'error')
         return None, None, redirect(url_for('hod.teacher_reports'))
-    reports = [r for r in (_report_for(t, types) for t in _report_teachers(current_user()))
+    reports = [r for r in (_report_for(t, types, phases)
+                           for t in _report_teachers(current_user()))
                if r['entries']]
     if not reports:
         names = ', '.join(t.title() for t in types)
-        flash(f'No closed {names} feedback forms to download.', 'error')
+        where = (' for ' + ' / '.join(teacher_report.PHASE_NAMES[k] for k in phases)
+                 if phases else '')
+        flash(f'No closed {names} feedback forms{where} to download.', 'error')
         return None, None, redirect(url_for('hod.teacher_reports'))
     return reports, types, None
 

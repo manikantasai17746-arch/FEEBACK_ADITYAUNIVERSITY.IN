@@ -66,6 +66,12 @@
   <form class="trp-filter" id="trp-filter" method="get" data-no-loader
         action="{{ url_for('hod.teacher_reports_all') }}" aria-label="Download filter">
     <input type="hidden" name="filtered" value="1">
+    <input type="hidden" name="phase_filtered" value="1">
+    <fieldset>
+      <legend>Phase</legend>
+      <label class="trp-chip"><input type="checkbox" name="phases" value="phase1" checked> Phase 1</label>
+      <label class="trp-chip"><input type="checkbox" name="phases" value="phase2" checked> Phase 2</label>
+    </fieldset>
     <fieldset>
       <legend>Include in the downloads</legend>
       <label class="trp-chip"><input type="checkbox" name="types" value="main" checked> Main</label>
@@ -81,8 +87,8 @@
               data-preview="{{ url_for('hod.teacher_reports_suggestions_preview') }}"
               data-download="{{ url_for('hod.teacher_reports_suggestions_xlsx') }}">⬇ Suggestions to Management (Excel)</button>
     </div>
-    <p class="sub" id="trp-filter-note" role="status">Only the ticked feedback types go into these four downloads,
-      including the averages.</p>
+    <p class="sub" id="trp-filter-note" role="status">Only the ticked phases and feedback types go into these
+      downloads, including the averages.</p>
   </form>
   {% endif %}
 
@@ -156,14 +162,19 @@
 (function () {
   var filter = document.getElementById('trp-filter');
   if (filter) {
-    var boxes = [].slice.call(filter.querySelectorAll('input[name=types]')),
+    var boxes = [].slice.call(filter.querySelectorAll('input[name=types], input[name=phases]')),
+        typeBoxes = [].slice.call(filter.querySelectorAll('input[name=types]')),
+        phaseBoxes = [].slice.call(filter.querySelectorAll('input[name=phases]')),
         buttons = [].slice.call(filter.querySelectorAll('button[type=submit], button.js-sugg-xlsx')),
         note = document.getElementById('trp-filter-note'), text = note.textContent;
     var sync = function () {
-      var none = !boxes.some(function (b) { return b.checked; });
+      var noType = !typeBoxes.some(function (b) { return b.checked; }),
+          noPhase = !phaseBoxes.some(function (b) { return b.checked; }),
+          none = noType || noPhase;
       buttons.forEach(function (b) { b.disabled = none; });
       note.classList.toggle('warn', none);
-      note.textContent = none ? 'Tick at least one of Main, Second or Lab to download.' : text;
+      note.textContent = noPhase ? 'Tick at least one of Phase 1 or Phase 2 to download.'
+        : noType ? 'Tick at least one of Main, Second or Lab to download.' : text;
     };
     boxes.forEach(function (b) { b.addEventListener('change', sync); });
     sync();
