@@ -21,6 +21,7 @@
   .sx-actions{justify-content:flex-end}
   .sx-cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.5rem;margin-top:.8rem}
   .sx-cols .sx-chip{border-radius:10px}
+  .sx-cols .sx-chip[hidden]{display:none}
   html.dark-mode .sx-dialog{background:#1b2333;color:#e5e9f0}
 </style>
 {% endblock %}
@@ -98,8 +99,8 @@
           <span class="sub" data-sx-count aria-live="polite"></span>
         </div>
         <div class="sx-cols">
-          {% for key, label in columns %}
-          <label class="sx-chip"><input type="checkbox" name="cols" value="{{ key }}" {{ 'checked' if key in default_columns }}> {{ label }}</label>
+          {% for key, label, only in columns %}
+          <label class="sx-chip"{% if only %} data-sx-only="{{ only }}"{% endif %}><input type="checkbox" name="cols" value="{{ key }}" {{ 'checked' if key in default_columns }}> {{ label }}</label>
           {% endfor %}
         </div>
         <div class="sx-actions">

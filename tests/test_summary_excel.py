@@ -278,3 +278,62 @@ def test_other_reports_keep_the_single_total_percentage_column():
     ws = load_workbook(io.BytesIO(summary_excel.build_workbook(
         [('AAA', 'A', rows)], report)))['AAA']
     assert [c.value for c in ws[3]][8:] == ['Total Percentage', 'Overall Percentage']
+
+
+# --------------------------------------------------------------------------- #
+# Column picker of the Phase-I & II report
+# --------------------------------------------------------------------------- #
+_BOTH_REPORT = {'ay': '2026-27', 'semester': 1, 'phase': 'both'}
+
+
+def _both_rows():
+    return [dict(_row(1, 'CODING PRACTICE Lab', 'BCA - T1', 84.36), p1=83.71, p2=85.0)]
+
+
+def _headings(cols):
+    ws = load_workbook(io.BytesIO(summary_excel.build_workbook(
+        [('BCA', 'BCA', _both_rows())], _BOTH_REPORT, cols)))['BCA']
+    return [c.value for c in ws[3]]
+
+
+def test_pick_columns_offers_the_phase_columns_only_for_the_combined_report():
+    both = [c[0] for c in summary_excel.pick_columns(['phase1', 'phase2', 'subject_overall',
+                                                      'percent', 'sno'], both=True)]
+    assert both == ['sno', 'phase1', 'phase2', 'subject_overall']     # percent is not offered
+    plain = [c[0] for c in summary_excel.pick_columns(['phase1', 'subject_overall', 'percent'])]
+    assert plain == ['percent']                                       # no data: never picked
+    assert [c[0] for c in summary_excel.pick_columns(None, both=True)] == [
+        'sno', 'name', 'emp_code', 'subject', 'semester', 'section', 'eligible', 'responded',
+        'phase1', 'phase2', 'subject_overall', 'overall']
+    assert [c[0] for c in summary_excel.pick_columns(['nope'])] == [
+        c[0] for c in summary_excel._COLUMNS]
+
+
+def test_combined_report_lets_each_phase_column_be_hidden():
+    assert _headings(['sno', 'name', 'phase1', 'subject_overall']) == [
+        'S.no', 'Staff Name', 'Phase-I %', 'Subject Overall']
+    assert _headings(['sno', 'name', 'subject_overall', 'overall']) == [
+        'S.no', 'Staff Name', 'Subject Overall', 'Overall Percentage']
+
+
+def test_combined_report_still_expands_an_old_percent_request():
+    assert _headings(['sno', 'percent']) == [
+        'S.no', 'Phase-I %', 'Phase-II %', 'Subject Overall']
+
+
+def test_picker_marks_which_report_each_percentage_box_belongs_to(monkeypatch):
+    shown = {}
+    monkeypatch.setattr(summary_excel, '_context', lambda role: ([{'id': 1}], 1, [], [
+        {'key': '2026-27|1|both', 'label': 'x'}]))
+    monkeypatch.setattr(summary_excel, 'render_template',
+                        lambda name, **ctx: shown.update(ctx) or '')
+    with summary_excel.bp.root_path and __import__('flask').Flask(__name__).test_request_context('/'):
+        monkeypatch.setattr(summary_excel, 'url_for', lambda *a, **k: '/x')
+        summary_excel._page('hod', '/back')
+    only = {key: o for key, _label, o in shown['columns']}
+    assert [k for k, _l, _o in shown['columns']].index('phase1') == (
+        [k for k, _l, _o in shown['columns']].index('percent') + 1)
+    assert only['percent'] == 'single'
+    assert only['phase1'] == only['phase2'] == only['subject_overall'] == 'both'
+    assert only['sno'] == ''
+    assert {'percent', 'phase1', 'phase2', 'subject_overall'} <= set(shown['default_columns'])
