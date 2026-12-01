@@ -2314,3 +2314,191 @@ def comparison_pdf(kind):
         generated_at=datetime.now().strftime('%d %b %Y %H:%M'))
     return Response(pdf, mimetype='application/pdf', headers={
         'Content-Disposition': f'inline; filename={fname}'})
+
+# --------------------------------------------------------------------------- #
+# Teacher Reports (same module as the HOD's, scoped to the Dean's departments)
+# --------------------------------------------------------------------------- #
+def _report_teachers(user):
+    """Teachers with a closed form in this Dean's departments, each with an access
+    code limited to those departments.  ``dept`` lists the Dean's departments the
+    teacher has closed forms in (shown as a column, since a Dean sees several)."""
+    from . import teacher_report
+    branches = _dean_branches(user)
+    branch_ids = [b['id'] for b in branches]
+    codes = {b['id']: b['code'] for b in branches}
+    teachers = teacher_report.teachers_with_reports(branch_ids)
+    for t in teachers:
+        t['branch_ids'] = branch_ids
+        t['access_code'] = (
+            teacher_report.teacher_code(t['id'], t['emp_code'], branch_ids)
+            if t['emp_code'] else None)
+        t['dept'] = ', '.join(sorted(codes[b] for b in t['branches'] if b in codes))
+    return teachers
+
+
+def _report_types():
+    """Feedback types ticked in the filter (Main / Second / Lab order).
+    Returns (types, error); the filter form always sends ``filtered=1``, so
+    ticking nothing is an error while plain links keep meaning "every type"."""
+    from . import teacher_report
+    picked = {(v or '').strip().lower() for v in request.args.getlist('types')}
+    types = [k for k in teacher_report.CATEGORY_KEYS if k in picked]
+    if request.args.get('filtered') == '1' and not types:
+        return None, 'Tick at least one of Main, Second or Lab before downloading.'
+    return (types or list(teacher_report.CATEGORY_KEYS)), None
+
+
+def _types_label(types):
+    return 'all' if len(types) == 3 else '_'.join(types)
+
+
+def _report_for(teacher, categories=None):
+    from . import teacher_report
+    return {'name': teacher['name'], 'emp_code': teacher['emp_code'] or '—',
+            'access_code': teacher['access_code'],
+            'url': url_for('teacher_report.download', _external=True),
+            'entries': teacher_report.report_entries(
+                teacher['id'], teacher['branch_ids'], categories)}
+
+
+def _report_teacher_or_404(teacher_id):
+    teacher = next((t for t in _report_teachers(current_user())
+                    if t['id'] == teacher_id), None)
+    if not teacher:
+        abort(404)
+    return teacher
+
+
+@bp.route('/teacher-reports')
+@role_required('dean')
+def teacher_reports():
+    from flask import make_response
+    from . import teacher_report
+    user = current_user()
+    mine = {b['id'] for b in _dean_branches(user)}
+    response = make_response(render_template(
+        'dean_teacher_reports.html', teachers=_report_teachers(user),
+        public_url=url_for('teacher_report.download', _external=True),
+        download_open=bool(mine & teacher_report.enabled_branch_ids())))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@bp.route('/teacher-reports/access', methods=['POST'])
+@role_required('dean')
+def teacher_reports_access():
+    """Dean switch: allow / stop teachers downloading their own report at the public
+    link.  It covers every department in the Dean's scope (the HOD switch of each
+    of those departments is the same switch)."""
+    from . import teacher_report
+    user = current_user()
+    branch_ids = [b['id'] for b in _dean_branches(user)]
+    allow = (request.form.get('enabled') or '') == '1'
+    teacher_report.set_download_enabled(branch_ids, allow, user['id'])
+    audit('dean.teacher_report.access', 'branches', None,
+          'Public teacher-report link ' + ('enabled' if allow else 'disabled'))
+    flash('Teachers can now download their reports at the public link.' if allow
+          else 'The public link is switched off. Teachers can no longer download their reports.',
+          'success')
+    return redirect(url_for('dean.teacher_reports'))
+
+
+@bp.route('/teacher-reports/<int:teacher_id>.pdf')
+@role_required('dean')
+def teacher_report_pdf(teacher_id):
+    from . import teacher_report
+    teacher = _report_teacher_or_404(teacher_id)
+    data = teacher_report.build_pdf([_report_for(teacher)])
+    audit('dean.teacher_report.download', 'users', teacher_id, 'Dean downloaded teacher report')
+    return teacher_report.pdf_response(data, teacher['emp_code'] or str(teacher_id))
+
+
+@bp.route('/teacher-reports/<int:teacher_id>/average.pdf')
+@role_required('dean')
+def teacher_report_average(teacher_id):
+    """Overall average summary: ``?view=1`` shows it in the browser, else it downloads."""
+    from . import teacher_report
+    teacher = _report_teacher_or_404(teacher_id)
+    data = teacher_report.build_average_pdf(_report_for(teacher))
+    view = request.args.get('view') == '1'
+    audit('dean.teacher_report.average', 'users', teacher_id,
+          f"Dean {'viewed' if view else 'downloaded'} teacher average summary")
+    response = teacher_report.pdf_response(data, f"average_{teacher['emp_code'] or teacher_id}")
+    if view:
+        response.headers['Content-Disposition'] = response.headers[
+            'Content-Disposition'].replace('attachment', 'inline', 1)
+    return response
+
+
+def _filtered_reports():
+    """(reports, types, redirect) for the "all teachers" downloads: only the ticked
+    feedback types, and only teachers who have at least one such form."""
+    types, error = _report_types()
+    if error:
+        flash(error, 'error')
+        return None, None, redirect(url_for('dean.teacher_reports'))
+    reports = [r for r in (_report_for(t, types) for t in _report_teachers(current_user()))
+               if r['entries']]
+    if not reports:
+        names = ', '.join(t.title() for t in types)
+        flash(f'No closed {names} feedback forms to download.', 'error')
+        return None, None, redirect(url_for('dean.teacher_reports'))
+    return reports, types, None
+
+
+@bp.route('/teacher-reports/all-averages.pdf')
+@role_required('dean')
+def teacher_report_averages_all():
+    from . import teacher_report
+    reports, types, back = _filtered_reports()
+    if back:
+        return back
+    data = teacher_report.build_average_pdf(*reports)
+    audit('dean.teacher_report.average_all', 'users', None,
+          f'Dean downloaded average summaries of {len(reports)} teacher(s) [{_types_label(types)}]')
+    return teacher_report.pdf_response(data, f'all_teachers_average_{_types_label(types)}')
+
+
+@bp.route('/teacher-reports/all-with-average.pdf')
+@role_required('dean')
+def teacher_reports_all_with_average():
+    from . import teacher_report
+    reports, types, back = _filtered_reports()
+    if back:
+        return back
+    data = teacher_report.build_pdf(reports, with_average=True)
+    audit('dean.teacher_report.download_all_with_average', 'users', None,
+          f'Dean downloaded reports with averages of {len(reports)} teacher(s) [{_types_label(types)}]')
+    return teacher_report.pdf_response(data, f'all_teachers_with_average_{_types_label(types)}')
+
+
+@bp.route('/teacher-reports/all.pdf')
+@role_required('dean')
+def teacher_reports_all():
+    from . import teacher_report
+    reports, types, back = _filtered_reports()
+    if back:
+        return back
+    data = teacher_report.build_pdf(reports)
+    audit('dean.teacher_report.download_all', 'users', None,
+          f'Dean downloaded reports of {len(reports)} teacher(s) [{_types_label(types)}]')
+    return teacher_report.pdf_response(data, f'all_teachers_{_types_label(types)}')
+
+
+@bp.route('/teacher-reports/all-comments.pdf')
+@role_required('dean')
+def teacher_reports_all_comments():
+    """Written comments only, every teacher in the Dean's scope, ticked types only."""
+    from . import teacher_report
+    reports, types, back = _filtered_reports()
+    if back:
+        return back
+    reports = [r for r in reports if any(e['comments'] for e in r['entries'])]
+    if not reports:
+        names = ', '.join(t.title() for t in types)
+        flash(f'No written comments in the closed {names} feedback forms.', 'error')
+        return redirect(url_for('dean.teacher_reports'))
+    data = teacher_report.build_comments_pdf(*reports)
+    audit('dean.teacher_report.comments_all', 'users', None,
+          f'Dean downloaded comments of {len(reports)} teacher(s) [{_types_label(types)}]')
+    return teacher_report.pdf_response(data, f'all_teachers_comments_{_types_label(types)}')
