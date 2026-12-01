@@ -12,7 +12,9 @@
   department**, laid out like the manual "III Sem Phase-I Feedback Summary Report" sheets: logo, "Applicable for
   Students of Aditya Engineering College (A)", "DEPARTMENT OF <code>", then S.no, Staff Name, Employee ID,
   Subject Name, Semester, Branch-Section ("CSE - Time Table-1"), Total Eligible Students, Responded Students,
-  Total Percentage. S.no / name / ID are merged over a teacher's rows.
+  Total Percentage, Overall Percentage. S.no / name / ID / overall are merged over a teacher's rows.
+  Overall Percentage = `teacher_report.overall_average` over the teacher's rows on that sheet (simple mean of the row
+  scores, rows without responses left out, "-" if none), so it matches the teacher PDF's Overall Average.
 - Only closed / archived forms. Numbers come from `scoring.form_marks` and `services.response_count`, the same as
   the teacher PDF, so they agree. Responded = students who submitted; Eligible = active students enrolled in that
   teacher's sessions of the section (`services.eligible_count_for_sessions`), never below Responded. No response -> "-".

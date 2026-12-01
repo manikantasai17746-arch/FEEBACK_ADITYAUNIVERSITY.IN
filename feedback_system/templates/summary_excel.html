@@ -22,8 +22,8 @@
     <div>
       <h1>Excel summary report</h1>
       <p class="sub">One Excel file with a sheet for each department: staff name, employee ID, subject,
-        semester, branch-section (for example CSE - Time Table-1), total eligible students, responded students and
-        total percentage. Only closed feedback forms are counted.</p>
+        semester, branch-section (for example CSE - Time Table-1), total eligible students, responded students,
+        total percentage and the teacher’s overall percentage. Only closed feedback forms are counted.</p>
     </div>
     <a class="btn btn-ghost" href="{{ back_url }}">← Back</a>
   </div>
@@ -73,8 +73,8 @@
       </fieldset>
       <div><button class="btn btn-primary" type="submit">⬇ Download Excel summary</button></div>
       <p class="sub">“Total eligible students” are the active students enrolled in that teacher’s class;
-        “Responded students” are those who submitted the form. A teacher’s name and ID are merged over all of
-        their subjects and sections.</p>
+        “Responded students” are those who submitted the form. “Overall percentage” is the teacher’s average over the rows listed for them (rows without responses are
+        left out). A teacher’s name, ID and overall percentage are merged over all of their subjects and sections.</p>
     </form>
   </div>
   {% endif %}

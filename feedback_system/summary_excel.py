@@ -4,9 +4,12 @@ One workbook, one sheet per department, laid out like the college's manual
 "III Sem Phase-I Feedback Summary Report" sheets:
 
     S.no | Staff Name | Employee ID | Subject Name | Semester | Branch-Section |
-    Total Eligible Students | Responded Students | Total Percentage
+    Total Eligible Students | Responded Students | Total Percentage | Overall Percentage
 
 Branch-Section reads "CSE - Time Table-1" (department code, then the section).
+Overall Percentage is the teacher's overall average over the rows listed for them on
+that sheet, worked out exactly like the Overall Average of the teacher PDF (simple mean
+of the row scores; rows without responses are left out), merged over the teacher's rows.
 
 Only closed / archived forms are counted, exactly like the teacher reports.  The
 numbers come from the same functions as the PDF reports (``scoring.form_marks`` and
@@ -21,7 +24,7 @@ from flask import (Blueprint, Response, flash, redirect, render_template, reques
 
 from . import db, scoring, services
 from .security import audit, current_user, pick_department, role_required, scoped_branches
-from .teacher_report import CATEGORY_KEYS, _CATEGORY, _ROMAN
+from .teacher_report import CATEGORY_KEYS, _CATEGORY, _ROMAN, overall_average
 
 bp = Blueprint('summary_excel', __name__)
 
@@ -143,7 +146,8 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS):
 # --------------------------------------------------------------------------- #
 _COLUMNS = (('S.no', 8), ('Staff Name', 30), ('Employee ID', 14), ('Subject Name', 52),
             ('Semester', 11), ('Branch-Section', 24), ('Total Eligible Students', 16),
-            ('Responded Students', 16), ('Total Percentage', 16))
+            ('Responded Students', 16), ('Total Percentage', 16),
+            ('Overall Percentage', 16))
 
 
 def _lines(text, width):
@@ -249,7 +253,7 @@ def build_workbook(sheets, report):
             for r in items:
                 values = (None, None, None, r['subject'], r['semester'], r['section'],
                           r['eligible'], r['responded'],
-                          r['percent'] if r['percent'] is not None else '-')
+                          r['percent'] if r['percent'] is not None else '-', None)
                 for i, v in enumerate(values, 1):
                     c = ws.cell(row_no, i, v)
                     c.font = Font(name='Times New Roman', size=11)
@@ -266,8 +270,13 @@ def build_workbook(sheets, report):
             ws.cell(start, 2, items[0]['teacher'])
             emp = items[0]['emp_code']
             ws.cell(start, 3, int(emp) if str(emp).isdigit() else emp)
+            overall = overall_average([{'average': r['percent']} for r in items])
+            cell = ws.cell(start, 10, overall if overall is not None else '-')
+            cell.font = Font(name='Times New Roman', bold=True, size=11)
+            if overall is not None:
+                cell.number_format = '0.00'
             if row_no - 1 > start:
-                for col in (1, 2, 3):
+                for col in (1, 2, 3, 10):
                     ws.merge_cells(start_row=start, start_column=col,
                                    end_row=row_no - 1, end_column=col)
         ws.freeze_panes = 'A4'

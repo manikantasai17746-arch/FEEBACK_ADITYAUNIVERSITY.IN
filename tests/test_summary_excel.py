@@ -64,11 +64,15 @@ def test_hod_downloads_a_sheet_laid_out_like_the_college_summary(app, data, monk
     assert 'I Sem Phase-I Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
         'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
-        'Total Eligible Students', 'Responded Students', 'Total Percentage']
+        'Total Eligible Students', 'Responded Students', 'Total Percentage',
+        'Overall Percentage']
     assert ws['B4'].value == 'Name E100' and ws['A4'].value == 1 and ws['C4'].value == 'E100'
     assert 'A4:A6' in {str(m) for m in ws.merged_cells.ranges}     # 3 subjects, one teacher
     assert ws['A7'].value == 2 and ws['B7'].value == 'Name E200'
     assert ws['E4'].value == 'I' and ws['F4'].value.startswith('AAA - BCA-T')
+    # Overall: mean of the teacher's scored rows (73.33 and 62.5; the no-response row is left out).
+    assert ws['J4'].value == pytest.approx(67.92) and 'J4:J6' in {str(m) for m in ws.merged_cells.ranges}
+    assert ws['J7'].value == pytest.approx(20.0)
     assert ws.freeze_panes == 'A4'
     text = '\n'.join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
     for unwanted in ('ROLL', 'OpenSubject', 'OtherDeptSubject'):
@@ -80,7 +84,7 @@ def test_feedback_type_ticks_are_respected(app, data, monkeypatch):
     ws = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY + '&types=lab'))['AAA']
     rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
     assert [(r[3], r[7]) for r in rows] == [('Maths', 2)]
-    assert rows[0][8] == pytest.approx(62.5)
+    assert rows[0][8] == pytest.approx(62.5) and rows[0][9] == pytest.approx(62.5)
 
 
 def test_dean_gets_one_sheet_per_department_or_just_the_picked_one(app, data, monkeypatch):
@@ -134,3 +138,13 @@ def test_eligible_students_come_from_the_class_list_and_never_fall_below_respond
     assert (main['eligible'], main['responded']) == (5, 3)
     lab = next(r for r in rows if r['subject'] == 'Maths' and r['responded'] == 2)
     assert lab['eligible'] == 2                  # no class list: never below responded
+
+
+def test_overall_is_a_dash_when_none_of_the_teachers_rows_has_responses():
+    rows = [{'teacher_id': 1, 'teacher': 'T One', 'emp_code': '11', 'subject': 'S',
+             'semester': 'I', 'section': 'AAA - T1', 'eligible': 4, 'responded': 0,
+             'percent': None}]
+    book = load_workbook(io.BytesIO(summary_excel.build_workbook(
+        [('AAA', 'A', rows)], {'ay': '', 'semester': 1, 'phase': 'phase1'})))
+    ws = book['AAA']
+    assert ws['I4'].value == '-' and ws['J4'].value == '-'
