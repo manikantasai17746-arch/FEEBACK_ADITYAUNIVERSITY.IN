@@ -1356,6 +1356,88 @@ def performance():
                  'branch_id': branch_id, 'hod_id': hod_id, 'category': category})
 
 
+@bp.route('/performance/bands/download.<fmt>')
+@role_required('dean')
+def performance_bands_download(fmt):
+    """Download the teachers of one score band (or all bands) as Excel or PDF.
+
+    Same files as the HOD's "Teachers by Score Band" downloads.  It uses the same filters
+    and the same ``_dean_band_data`` as the on-screen lists, so the file always matches what
+    the Dean sees, and the Dean's own departments are enforced there.  No student identity
+    or answer text is included.
+    """
+    from datetime import datetime
+    from flask import Response
+    from . import reports
+    from .hod import BAND_CATEGORY_LABELS
+
+    fmt = (fmt or '').lower()
+    if fmt not in ('xlsx', 'pdf'):
+        abort(404)
+    user = current_user()
+    academic_year_id = request.args.get('academic_year_id', type=int)
+    semester_id = request.args.get('semester_id', type=int)
+    branch_id = request.args.get('branch_id', type=int)
+    hod_id = request.args.get('hod_id', type=int)
+    category = _performance_category(request.args)
+    bands, branches, hods = _dean_band_data(
+        user, branch_id, hod_id, academic_year_id, semester_id, category)
+    dept = next((b for b in branches if b['id'] == branch_id), None)
+    hod_pick = next((h for h in hods if h['id'] == hod_id), None)
+
+    band_key = (request.args.get('band') or 'all').strip()
+    if band_key != 'all':
+        bands = [b for b in bands if b['key'] == band_key]
+        if not bands:
+            abort(404)
+        band_name = bands[0]['label']
+    else:
+        band_name = 'All score bands'
+
+    sem_label = None
+    if semester_id:
+        sem = db.query('SELECT number, label FROM semesters WHERE id=?', (semester_id,), one=True)
+        if sem:
+            sem_label = sem['label'] or f"Semester {sem['number']}"
+    year_label = None
+    if academic_year_id:
+        yr = db.query('SELECT name FROM academic_years WHERE id=?', (academic_year_id,), one=True)
+        year_label = yr['name'] if yr else None
+    scope = ', '.join(b['code'] for b in branches) or 'none'
+    filter_lines = [
+        f'Dean scope: {scope}',
+        f'Score band: {band_name}',
+        f"Category: {BAND_CATEGORY_LABELS.get(category, 'All')}",
+        f"Department: {dept['code'] if dept else 'All departments'}",
+        f"HOD: {hod_pick['name'] if hod_pick else 'All HODs'}",
+        f"Academic year: {year_label or 'All years'}",
+        f"Semester: {sem_label or 'All semesters'}",
+    ]
+    title = f'Teachers by Score Band — {band_name}'
+    # Optional notice from the Dean, printed in the PDF only (plain text, max 1000 chars).
+    notice = ''.join(ch for ch in (request.args.get('notice') or '')
+                     if ch == '\n' or ch >= ' ').strip()[:1000] if fmt == 'pdf' else ''
+    stamp = datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')
+
+    if fmt == 'xlsx':
+        data = reports.build_band_list_xlsx(bands, title, filter_lines + [f'Generated: {stamp}'])
+        mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    else:
+        data = reports.build_band_list_pdf(
+            bands, title, subtitle=f"Prepared for {user.get('name') or 'Dean'}",
+            generated_at=stamp, filter_lines=filter_lines, notice=notice,
+            footer='Faculty Feedback System — score band list (Dean scope only; no student identities)')
+        mime = 'application/pdf'
+    slug = 'all' if band_key == 'all' else band_key.replace('-', '_')
+    rows_total = sum(len(b['rows']) for b in bands)
+    audit('dean.band.download', 'users', 0, f'Band {band_key}: {fmt}, {rows_total} row(s)')
+    return Response(data, mimetype=mime, headers={
+        'Content-Disposition': f'attachment; filename=score_band_{slug}_teachers.{fmt}',
+        'Content-Length': str(len(data)),
+        'Cache-Control': 'no-store',
+    })
+
+
 # --------------------------------------------------------------------------- #
 # Teachers by score band (Dean) - same page as the HOD, plus Department and
 # HOD-name filters because a Dean oversees several HODs and departments.
