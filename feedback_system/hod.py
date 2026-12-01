@@ -2082,20 +2082,6 @@ def teacher_reports_all_comments():
     return teacher_report.pdf_response(data, f'all_teachers_comments_{_types_label(types)}')
 
 
-@bp.route('/teacher-reports/all-summary.xlsx')
-@role_required('hod')
-def teacher_reports_all_summary():
-    """Phase summary workbook (Excel): one sheet per department, ticked types only."""
-    from . import teacher_report
-    reports, types, back = _filtered_reports()
-    if back:
-        return back
-    data = teacher_report.build_summary_xlsx(reports)
-    audit('hod.teacher_report.summary_xlsx', 'users', None,
-          f'HOD downloaded the Excel summary of {len(reports)} teacher(s) [{_types_label(types)}]')
-    return teacher_report.xlsx_response(data, f'summary_{_types_label(types)}')
-
-
 @bp.route('/results/<int:fid>/publish', methods=['POST'])
 @role_required('hod')
 def result_publish(fid):
