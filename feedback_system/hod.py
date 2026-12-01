@@ -2082,10 +2082,11 @@ def teacher_reports_all_comments():
         names = ', '.join(t.title() for t in types)
         flash(f'No written comments in the closed {names} feedback forms.', 'error')
         return redirect(url_for('hod.teacher_reports'))
-    data = teacher_report.build_comments_pdf(*reports)
+    from . import management_suggestions
+    data = management_suggestions.build_from_reports(reports)
     audit('hod.teacher_report.comments_all', 'users', None,
           f'HOD downloaded comments of {len(reports)} teacher(s) [{_types_label(types)}]')
-    return teacher_report.pdf_response(data, f'all_teachers_comments_{_types_label(types)}')
+    return teacher_report.pdf_response(data, f'suggestions_to_management_{_types_label(types)}')
 
 
 @bp.route('/results/<int:fid>/publish', methods=['POST'])
