@@ -767,8 +767,9 @@ def build_band_list_pdf(bands, title, subtitle=None, generated_at='', footer='',
         box.setStyle(TableStyle(grid + [('ALIGN', (0, 1), (-1, 1), 'LEFT')]))
         story += [box, Spacer(1, 4 * mm)]
 
-    headers = ['#', 'Teacher', 'Emp code', 'Subject', 'Category', 'Responses', 'Score (%)']
-    widths = [8, 50, 18, 56, 22, 20, 18]                  # mm
+    # No Category column: like the Excel, Second / Lab rows say so after the subject.
+    headers = ['#', 'Teacher', 'Emp code', 'Subject', 'Responses', 'Score (%)']
+    widths = [8, 52, 18, 78, 20, 18]                      # mm
     scale = width / (sum(widths) * mm)
     col_w = [w * mm * scale for w in widths]
     for b in bands:
@@ -783,9 +784,11 @@ def build_band_list_pdf(bands, title, subtitle=None, generated_at='', footer='',
         for _label, c in band_list_rows([b]):
             idx, name, emp, code, subj, cat, resp, score, email = c
             teacher = escape(str(name)) + (f'<br/><font size="8">{escape(str(email))}</font>' if email else '')
-            subject = ' \u2014 '.join(x for x in (code, subj) if x) or '\u2014'
-            data.append([p(idx, cellc), Paragraph(teacher, bold), p(emp or '\u2014'), p(subject),
-                         p(cat or '\u2014', cellc), p(resp, cellc), p(f'{score:.2f}', boldc)])
+            subject = ' \u2014 '.join(x for x in (code, subj) if x)
+            if cat in ('Second Faculty', 'Lab Faculty'):      # same wording as the Excel
+                subject = f'{subject} ({cat})' if subject else cat
+            data.append([p(idx, cellc), Paragraph(teacher, bold), p(emp or '\u2014'),
+                         p(subject or '\u2014'), p(resp, cellc), p(f'{score:.2f}', boldc)])
         t = Table(data, colWidths=col_w, repeatRows=1)
         t.setStyle(TableStyle(grid + [('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e9e9e9'))]))
         story += [t, Spacer(1, 4 * mm)]
