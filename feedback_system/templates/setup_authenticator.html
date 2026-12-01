@@ -52,7 +52,8 @@
       .auth-more-label::after{content:" \25BE"}
       .auth-more-input:checked + .auth-more-label::after{content:" \25B4"}
       .auth-more-input:focus-visible + .auth-more-label{outline:2px solid #2563eb;outline-offset:2px}
-      .auth-qr svg{width:150px!important;height:auto!important;max-width:100%;display:block;margin:0 auto}
+      .auth-qr{background:#fff!important;padding:.75rem}
+      .auth-qr svg{width:245px!important;height:auto!important;max-width:100%;display:block;margin:0 auto;shape-rendering:crispEdges;image-rendering:pixelated}
       @media (max-width:640px), (hover:none) and (pointer:coarse) and (max-width:900px){
         .auth-steps-phone{display:block}.auth-steps-pc{display:none}
         .auth-open{order:1}.auth-manual{order:2;margin-bottom:1rem}

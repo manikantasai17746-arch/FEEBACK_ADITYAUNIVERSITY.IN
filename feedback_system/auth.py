@@ -457,7 +457,7 @@ def _qr_svg(uri):
     """
     try:
         import segno
-        return segno.make(uri, error='m').svg_inline(scale=4, border=2)
+        return segno.make(uri, error='l').svg_inline(scale=5, border=4, dark='#000000', light='#ffffff')
     except Exception:
         logger.warning('QR code could not be rendered; showing the setup key only',
                        exc_info=True)
