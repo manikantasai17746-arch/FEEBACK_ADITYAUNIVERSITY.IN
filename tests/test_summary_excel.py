@@ -1,0 +1,114 @@
+"""Excel summary report for the HOD and the Dean: one sheet per department."""
+import io
+
+import pytest
+from openpyxl import load_workbook
+
+from feedback_system import db, summary_excel
+from test_teacher_report import (NEW, OLD, _form, _insert, _user, app, data)  # noqa: F401
+
+KEY = '|1|phase1'      # academic year (none in the test data) | semester 1 | phase 1
+
+
+def _client(app, uid, role, branches, monkeypatch):
+    monkeypatch.setattr(summary_excel, 'scoped_branches', lambda user: branches)
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'], session['role'] = uid, role
+    return client
+
+
+def _hod(app, data, monkeypatch):
+    return _client(app, data['hod'], 'hod',
+                   [{'id': data['a'], 'code': 'AAA', 'name': 'A'}], monkeypatch)
+
+
+def _dean(app, data, monkeypatch):
+    with app.app_context():
+        dean = _user('dean', 'D1')
+    return _client(app, dean, 'dean',
+                   [{'id': data['a'], 'code': 'AAA', 'name': 'A'},
+                    {'id': data['b'], 'code': 'BBB', 'name': 'B'}], monkeypatch)
+
+
+def _book(response):
+    assert response.status_code == 200
+    assert response.mimetype == summary_excel._XLSX
+    return load_workbook(io.BytesIO(response.data))
+
+
+def test_rows_match_the_report_numbers_and_skip_open_forms(app, data):
+    with app.app_context():
+        reports = summary_excel.available_reports([data['a'], data['b']])
+        assert [r['key'] for r in reports] == [KEY]
+        assert reports[0]['label'] == 'I Sem · Phase-I'
+        rows = summary_excel.summary_rows([data['a']], reports[0])[data['a']]
+    by = {(r['emp_code'], r['subject']): r for r in rows}
+    maths = [r for r in rows if r['subject'] == 'Maths' and r['emp_code'] == 'E100']
+    assert sorted(r['students'] for r in maths) == [2, 3]
+    assert sorted(r['percent'] for r in maths) == pytest.approx([62.5, 73.33])
+    assert by[('E100', 'Empty subject')]['percent'] is None
+    assert by[('E100', 'Empty subject')]['students'] == 0
+    assert ('E200', 'ColleagueSubject') in by
+    assert not any(r['subject'] in ('OpenSubject', 'OtherDeptSubject') for r in rows)
+    assert [r['teacher'] for r in rows] == sorted(r['teacher'] for r in rows)
+
+
+def test_hod_downloads_a_sheet_laid_out_like_the_college_summary(app, data, monkeypatch):
+    client = _hod(app, data, monkeypatch)
+    book = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY))
+    assert book.sheetnames == ['AAA']
+    ws = book['AAA']
+    assert 'Applicable for Students of Aditya Engineering College (A)' in ws['A1'].value
+    assert ws['A2'].value.startswith('DEPARTMENT OF  AAA\n')
+    assert 'I Sem Phase-I Feedback Summary Report' in ws['A2'].value
+    assert [c.value for c in ws[3]] == [
+        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
+        'Total Students', 'Total Percentage']
+    assert ws['B4'].value == 'Name E100' and ws['A4'].value == 1 and ws['C4'].value == 'E100'
+    assert 'A4:A6' in {str(m) for m in ws.merged_cells.ranges}     # 3 subjects, one teacher
+    assert ws['A7'].value == 2 and ws['B7'].value == 'Name E200'
+    assert ws['E4'].value == 'I' and ws['F4'].value.startswith('BCA-T')
+    assert ws.freeze_panes == 'A4'
+    text = '\n'.join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
+    for unwanted in ('ROLL', 'OpenSubject', 'OtherDeptSubject'):
+        assert unwanted not in text
+
+
+def test_feedback_type_ticks_are_respected(app, data, monkeypatch):
+    client = _hod(app, data, monkeypatch)
+    ws = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY + '&types=lab'))['AAA']
+    rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
+    assert [(r[3], r[6]) for r in rows] == [('Maths', 2)]
+    assert rows[0][7] == pytest.approx(62.5)
+
+
+def test_dean_gets_one_sheet_per_department_or_just_the_picked_one(app, data, monkeypatch):
+    client = _dean(app, data, monkeypatch)
+    both = _book(client.get('/dean/summary-excel.xlsx?report=' + KEY))
+    assert both.sheetnames == ['AAA', 'BBB']
+    assert 'OtherDeptSubject' in [c.value for c in both['BBB']['D']]
+    only_b = _book(client.get(f"/dean/summary-excel.xlsx?report={KEY}&branch_id={data['b']}"))
+    assert only_b.sheetnames == ['BBB']
+    stray = _book(client.get(f'/dean/summary-excel.xlsx?report={KEY}&branch_id=99999'))
+    assert stray.sheetnames == ['AAA', 'BBB']       # an id outside the scope is ignored
+
+
+def test_bad_choices_and_other_roles_are_turned_away(app, data, monkeypatch):
+    hod_client = _hod(app, data, monkeypatch)
+    for query in ('', '?report=nope', '?report=' + KEY + '&types=second'):
+        r = hod_client.get('/hod/summary-excel.xlsx' + query)
+        assert r.status_code == 302 and r.headers['Location'].endswith('/hod/summary-excel')
+    assert hod_client.get('/dean/summary-excel.xlsx?report=' + KEY).status_code == 403
+    assert app.test_client().get('/hod/summary-excel.xlsx?report=' + KEY).status_code == 302
+    assert app.test_client().get('/dean/summary-excel').status_code == 302
+
+
+def test_pages_render_and_are_linked(app, data, monkeypatch):
+    page = _hod(app, data, monkeypatch).get('/hod/summary-excel').get_data(as_text=True)
+    assert 'I Sem · Phase-I' in page and 'Download Excel summary' in page
+    assert 'summary-excel.xlsx' in page
+    dean_page = _dean(app, data, monkeypatch).get('/dean/summary-excel').get_data(as_text=True)
+    assert 'All departments' in dean_page and 'AAA' in dean_page and 'BBB' in dean_page
+    hod_reports = _hod(app, data, monkeypatch).get('/hod/teacher-reports').get_data(as_text=True)
+    assert '/hod/summary-excel' in hod_reports

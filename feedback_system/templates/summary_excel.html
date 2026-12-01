@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}Excel summary — {{ 'Dean' if role == 'dean' else 'HOD' }}{% endblock %}
+{% block head %}
+<style>
+  .sx{max-width:760px}
+  .sx-head{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
+  .sx-head h1{margin:0}.sx-head .sub{margin:.3rem 0 0}
+  .sx form{display:flex;flex-direction:column;gap:1rem}
+  .sx label.sx-l{display:block;font-weight:700;color:var(--navy-dark);margin-bottom:.3rem}
+  .sx select{width:100%;max-width:100%}
+  .sx fieldset{border:0;margin:0;padding:0;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+  .sx legend{float:left;margin:0 .6rem 0 0;padding:0;font-weight:700;color:var(--navy-dark)}
+  .sx-chip{display:inline-flex;align-items:center;gap:.4rem;padding:6px 14px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600;background:var(--bg)}
+  .sx-chip:has(input:checked){background:var(--navy-soft);border-color:var(--navy)}
+  .sx-chip input{accent-color:var(--navy);width:16px;height:16px}
+  .sx .sub{margin:0}
+</style>
+{% endblock %}
+{% block body %}
+<div class="container page sx">
+  <div class="sx-head">
+    <div>
+      <h1>Excel summary report</h1>
+      <p class="sub">One Excel file with a sheet for each department: staff name, employee ID, subject,
+        semester, branch-section, total students and total percentage. Only closed feedback forms are counted.</p>
+    </div>
+    <a class="btn btn-ghost" href="{{ back_url }}">← Back</a>
+  </div>
+
+  {% if not branches %}
+  <div class="card"><strong>No department scope assigned.</strong>
+    Ask an Administrator to assign your departments.</div>
+  {% elif not reports %}
+  <div class="card">
+    <form method="get" action="{{ page_url }}">
+      {% if branches|length > 1 %}
+      <div><label class="sx-l" for="sx-dept">Department</label>
+        <select id="sx-dept" name="branch_id" onchange="this.form.submit()">
+          <option value="">All {{ 'my ' if role == 'hod' else '' }}departments</option>
+          {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if b.id == branch_id }}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
+        </select></div>
+      {% endif %}
+    </form>
+    <p class="sub" style="margin-top:.8rem">There are no closed feedback forms yet, so there is nothing to export.</p>
+  </div>
+  {% else %}
+  <div class="card">
+    <form method="get" action="{{ download_url }}">
+      <div>
+        <label class="sx-l" for="sx-report">Semester, phase and academic year</label>
+        <select id="sx-report" name="report" required>
+          {% for r in reports %}<option value="{{ r.key }}" {{ 'selected' if r.key == chosen }}>{{ r.label }}</option>{% endfor %}
+        </select>
+      </div>
+      {% if branches|length > 1 %}
+      <div>
+        <label class="sx-l" for="sx-dept">Department</label>
+        <select id="sx-dept" name="branch_id">
+          <option value="">All {{ 'my ' if role == 'hod' else '' }}departments (one sheet each)</option>
+          {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if b.id == branch_id }}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
+        </select>
+      </div>
+      {% elif branches %}
+      <input type="hidden" name="branch_id" value="{{ branches[0].id }}">
+      <p class="sub">Department: <strong>{{ branches[0].code }} — {{ branches[0].name }}</strong></p>
+      {% endif %}
+      <fieldset>
+        <legend>Include</legend>
+        {% for key, label in categories %}
+        <label class="sx-chip"><input type="checkbox" name="types" value="{{ key }}" {{ 'checked' if key in types }}> {{ label.replace(' Faculty Feedback', '') }}</label>
+        {% endfor %}
+      </fieldset>
+      <div><button class="btn btn-primary" type="submit">⬇ Download Excel summary</button></div>
+      <p class="sub">“Total students” is the number of students who submitted that form. A teacher’s name and ID
+        are merged over all of their subjects and sections.</p>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
