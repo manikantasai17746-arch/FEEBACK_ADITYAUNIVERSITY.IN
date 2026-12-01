@@ -36,6 +36,7 @@ _CATEGORY = {'main': (0, 'Main Faculty Feedback'),
 CATEGORY_KEYS = tuple(_CATEGORY)          # ('main', 'second', 'lab')
 _ROMAN = ('', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X')
 _LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo.png')
+_XLSX_LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo-excel.png')
 
 
 # --------------------------------------------------------------------------- #
@@ -98,26 +99,40 @@ def teachers_with_reports(branch_ids):
     return list(teachers.values())
 
 
-def _section_label(session_id, phase):
-    row = db.query("""SELECT t.code, s.number FROM class_sessions cs
+def _section_parts(session_id, phase):
+    """(semester roman, phase text, section code, academic year) of one class session."""
+    row = db.query("""SELECT t.code, s.number, ay.name AS year FROM class_sessions cs
         JOIN timetables t ON t.id=cs.timetable_id
-        JOIN semesters s ON s.id=t.semester_id WHERE cs.id=?""", (session_id,), one=True)
+        JOIN semesters s ON s.id=t.semester_id
+        LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
+        WHERE cs.id=?""", (session_id,), one=True)
     number = row['number'] or 0
     semester = _ROMAN[number] if 0 < number < len(_ROMAN) else str(number)
     phase_text = {'phase1': 'Phase-I', 'phase2': 'Phase-II'}.get(phase)
-    return '_'.join(p for p in (f'{semester} SEM', phase_text, row['code']) if p)
+    return semester, phase_text, row['code'], (row['year'] or '')
+
+
+def _section_label(session_id, phase):
+    semester, phase_text, code, _year = _section_parts(session_id, phase)
+    return '_'.join(p for p in (f'{semester} SEM', phase_text, code) if p)
+
+
+def _department(form):
+    """(name, code) of the department (branch) a form belongs to, e.g.
+    ('Computer Science and Engineering', 'CSE')."""
+    branch_id = form.get('branch_id')
+    if not branch_id:
+        return '', ''
+    row = db.query('SELECT name, code FROM branches WHERE id=?', (branch_id,), one=True)
+    return ((row['name'] or '', row['code'] or '') if row else ('', ''))
 
 
 def _department_name(form):
     """Department (branch) the form belongs to, e.g. 'Computer Science and Engineering'."""
-    branch_id = form.get('branch_id')
-    if not branch_id:
-        return ''
-    row = db.query('SELECT name FROM branches WHERE id=?', (branch_id,), one=True)
-    return (row['name'] if row else '') or ''
+    return _department(form)[0]
 
 
-def _form_entry(form, section, session_ids):
+def _form_entry(form, section, session_ids, parts=None):
     """One page: a form for one section."""
     scores = scoring.compute_form_scores(form['id'], min_responses=1,
                                          session_ids=session_ids)
@@ -135,8 +150,12 @@ def _form_entry(form, section, session_ids):
                  'percent': percent.get(q['id'])})
     students = services.response_count(form['id'], session_ids=session_ids)
     marks = scoring.form_marks(form['id'], 0, session_ids=session_ids)
+    semester, phase_text, section_code, year = parts or ('', None, '', '')
     return {
         'department': _department_name(form),
+        'department_code': _department(form)[1],
+        'semester': semester, 'phase': phase_text or '',
+        'section_code': section_code, 'academic_year': year,
         'category': _CATEGORY.get(form['category'] or 'main', (0, 'Feedback'))[1],
         'subject': (form['subject_name'] or form['subject_code']
                     or form['snapshot_subject_code'] or form['title'] or ''),
@@ -153,9 +172,10 @@ def report_entries(teacher_id, branch_ids=None, categories=None):
     for form in report_forms(teacher_id, branch_ids, categories):
         session_ids = services.teacher_form_session_ids(teacher_id, form['id'])
         for sec in services.sessions_by_section(session_ids):
+            first = sec['session_ids'][0]
             entries.append(_form_entry(
-                form, _section_label(sec['session_ids'][0], form['phase']),
-                sec['session_ids']))
+                form, _section_label(first, form['phase']), sec['session_ids'],
+                _section_parts(first, form['phase'])))
     return entries
 
 
@@ -440,6 +460,155 @@ def pdf_response(data, name):
     safe = re.sub(r'[^A-Za-z0-9_-]+', '_', name) or 'teacher'
     return Response(data, mimetype='application/pdf', headers={
         'Content-Disposition': f'attachment; filename=feedback_{safe}.pdf',
+        'Cache-Control': 'no-store'})
+
+
+# --------------------------------------------------------------------------- #
+# Excel summary (one sheet per department, one block of rows per teacher)
+# --------------------------------------------------------------------------- #
+_SUMMARY_HEADERS = ('S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester',
+                    'Branch-Section', 'Total Students', 'Total Percentage')
+_SUMMARY_WIDTHS = (8, 30, 14, 50, 12, 16, 15, 18)
+_COLLEGE_LINE = 'Applicable for Students of Aditya Engineering College (A)'
+
+
+def _sheet_name(text, used):
+    """Excel sheet name: <= 31 characters, no \\ / * ? : [ ], unique in the workbook."""
+    name = re.sub(r'[\\/*?:\[\]]', '', text).strip()[:31] or 'Sheet'
+    base, n = name, 2
+    while name.lower() in used:
+        name = f'{base[:28]}_{n}'
+        n += 1
+    used.add(name.lower())
+    return name
+
+
+def build_summary_xlsx(reports):
+    """Phase summary workbook: S.no / Staff / Employee ID / Subject / Semester /
+    Branch-Section / Total Students / Total Percentage.
+
+    One sheet per department (and per semester + phase when a department has more than
+    one), a letterhead and a title on top, and each teacher's S.no, name and Employee ID
+    merged over their rows.  ``reports`` is the list built by ``hod._report_for``."""
+    from openpyxl import Workbook
+    from openpyxl.drawing.image import Image as XlImage
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    # (department, semester, phase) -> [(report, [entries])], teachers in report order.
+    groups = {}
+    for report in reports:
+        mine = {}
+        for e in report['entries']:
+            key = (e.get('department_code') or e.get('department') or 'Department',
+                   e.get('semester') or '', e.get('phase') or '')
+            mine.setdefault(key, []).append(e)
+        for key, entries in mine.items():
+            groups.setdefault(key, []).append((report, entries))
+
+    per_department = {}
+    for dept, _sem, _phase in groups:
+        per_department[dept] = per_department.get(dept, 0) + 1
+
+    font = lambda **kw: Font(name='Times New Roman', size=kw.pop('size', 12), **kw)
+    thin = Side(style='thin')
+    box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    white = PatternFill('solid', fgColor='FFFFFF')
+    wb = Workbook()
+    wb.remove(wb.active)
+    used = set()
+    for (dept, sem, phase), teachers in sorted(groups.items(), key=lambda kv: kv[0]):
+        label = dept if per_department[dept] == 1 else ' '.join(
+            p for p in (dept, sem, phase) if p)
+        ws = wb.create_sheet(_sheet_name(label, used))
+        for i, width in enumerate(_SUMMARY_WIDTHS):
+            ws.column_dimensions[chr(65 + i)].width = width
+        # Row 1: letterhead image with the college line under it; row 2: report title.
+        ws.merge_cells('A1:H1')
+        ws.row_dimensions[1].height = 105
+        ws['A1'] = _COLLEGE_LINE
+        ws['A1'].font = font(size=14, color='333333')
+        ws['A1'].alignment = Alignment(horizontal='center', vertical='bottom', wrap_text=True)
+        if os.path.exists(_XLSX_LOGO):
+            from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+            from openpyxl.drawing.xdr import XDRPositiveSize2D
+            from openpyxl.utils.units import pixels_to_EMU
+            from PIL import Image as PilImage
+            with PilImage.open(_XLSX_LOGO) as im:
+                ratio = im.height / im.width
+            logo = XlImage(_XLSX_LOGO)
+            logo.height = 90
+            logo.width = round(90 / ratio)
+            # Centred over columns A:H (Excel column width ~ 7 px per character + 5).
+            # The offset must stay inside the anchor cell, or Excel hides the picture,
+            # so anchor in the column where the logo's left edge falls.
+            col_px = [round(w * 7 + 5) for w in _SUMMARY_WIDTHS]
+            left = max(0, (sum(col_px) - logo.width) // 2)
+            col = 0
+            while col < len(col_px) - 1 and left >= col_px[col]:
+                left -= col_px[col]
+                col += 1
+            logo.anchor = OneCellAnchor(
+                _from=AnchorMarker(col=col, row=0, colOff=pixels_to_EMU(left),
+                                   rowOff=pixels_to_EMU(6)),
+                ext=XDRPositiveSize2D(pixels_to_EMU(logo.width), pixels_to_EMU(logo.height)))
+            ws.add_image(logo)
+        years = sorted({e['academic_year'] for _r, es in teachers for e in es
+                        if e.get('academic_year')})
+        title = f'DEPARTMENT OF  {dept.upper()}\n' + ' '.join(
+            p for p in (sem and f'{sem} Sem', phase, 'Feedback Summary Report') if p)
+        if years:
+            title += f"({', '.join(years)})"
+        ws.merge_cells('A2:H2')
+        ws.row_dimensions[2].height = 51
+        ws['A2'] = title
+        ws['A2'].font = font(size=14)
+        ws['A2'].alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        for col in range(1, 9):
+            ws.cell(row=2, column=col).border = box
+            c = ws.cell(row=3, column=col, value=_SUMMARY_HEADERS[col - 1])
+            c.font, c.fill, c.border = font(bold=True), white, box
+            c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        ws.row_dimensions[3].height = 31.5
+        row, serial = 4, 0
+        for report, entries in teachers:
+            serial += 1
+            first = row
+            emp = str(report.get('emp_code') or '')
+            for e in entries:
+                cells = (serial if row == first else None,
+                         (report['name'] or '').strip() if row == first else None,
+                         (int(emp) if emp.isdigit() else emp) if row == first else None,
+                         (e['subject'] or '').strip(), e.get('semester') or '',
+                         e.get('section_code') or e['section'], e['students'],
+                         e['average'] if e['average'] is None else round(float(e['average']), 2))
+                for col, value in enumerate(cells, 1):
+                    c = ws.cell(row=row, column=col, value=value)
+                    c.font, c.fill, c.border = font(size=14 if col == 1 else 12), white, box
+                    c.alignment = Alignment(
+                        horizontal='left' if col in (2, 4) else 'center',
+                        vertical='center', wrap_text=True)
+                ws.cell(row=row, column=8).number_format = '0.00'
+                ws.row_dimensions[row].height = 25.5
+                row += 1
+            if row - first > 1:
+                for col in (1, 2, 3):
+                    ws.merge_cells(start_row=first, start_column=col,
+                                   end_row=row - 1, end_column=col)
+        ws.page_setup.orientation = 'landscape'
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.print_options.horizontalCentered = True
+        ws.print_title_rows = '3:3'
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def xlsx_response(data, name):
+    safe = re.sub(r'[^A-Za-z0-9_-]+', '_', name) or 'teacher'
+    return Response(data, mimetype=(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), headers={
+        'Content-Disposition': f'attachment; filename=feedback_{safe}.xlsx',
         'Cache-Control': 'no-store'})
 
 
