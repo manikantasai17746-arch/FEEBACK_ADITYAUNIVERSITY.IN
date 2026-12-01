@@ -785,8 +785,9 @@ def build_band_list_pdf(bands, title, subtitle=None, generated_at='', footer='',
             idx, name, emp, code, subj, cat, resp, score, email = c
             teacher = escape(str(name)) + (f'<br/><font size="8">{escape(str(email))}</font>' if email else '')
             subject = ' \u2014 '.join(x for x in (code, subj) if x)
-            if cat in ('Second Faculty', 'Lab Faculty'):      # same wording as the Excel
-                subject = f'{subject} ({cat})' if subject else cat
+            if (cat in ('Second Faculty', 'Lab Faculty')       # same wording as the Excel
+                    and not subject.rstrip().lower().endswith('lab')):
+                subject = f'{subject} Lab'.strip()
             data.append([p(idx, cellc), Paragraph(teacher, bold), p(emp or '\u2014'),
                          p(subject or '\u2014'), p(resp, cellc), p(f'{score:.2f}', boldc)])
         t = Table(data, colWidths=col_w, repeatRows=1)

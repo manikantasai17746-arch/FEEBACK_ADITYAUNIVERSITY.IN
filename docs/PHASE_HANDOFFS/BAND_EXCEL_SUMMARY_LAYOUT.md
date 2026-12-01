@@ -47,3 +47,4 @@ so Not Responded / Response Rate are affected too.
 
 **2026-12-01 label change:** Second and Lab faculty subjects in the score-band Excel and preview now read
 "<subject> Lab" (not repeated if the name already ends in "Lab"), replacing "(Lab Faculty)" / "(Second Faculty)".
+The score-band PDF now uses the same "<subject> Lab" wording (2026-12-01).
