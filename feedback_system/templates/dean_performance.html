@@ -116,7 +116,7 @@
           {% endif %}
         </label>
         <div class="band-actions">
-          <a class="btn btn-sm btn-accent" data-result-url="{{ url_for('dean.performance_result', teacher_id=r.teacher_user_id, form_id=r.form_id) }}"
+          <a class="btn btn-sm btn-accent js-view-result" data-url="{{ url_for('dean.performance_result', teacher_id=r.teacher_user_id, form_id=r.form_id) }}"
              href="{{ url_for('dean.performance_detail', teacher_id=r.teacher_user_id) }}">👁 View result</a>
           {% if r.teacher_email %}<button type="button" class="btn btn-sm btn-ghost" data-mail-teacher>✉ Mail teacher</button>{% endif %}
         </div>
@@ -179,7 +179,7 @@
           <div><b>{% if r.hidden or r.overall_score is none %}N/A{% else %}{{ '%.1f'|format(r.overall_score) }}{% endif %}</b><span>Score /100</span></div>
         </div>
         {% if r.teacher_user_id %}
-        <a class="dz-view" data-result-url="{{ url_for('dean.performance_result', teacher_id=r.teacher_user_id, form_id=r.form_id) }}"
+        <a class="dz-view js-view-result" data-url="{{ url_for('dean.performance_result', teacher_id=r.teacher_user_id, form_id=r.form_id) }}"
            href="{{ url_for('dean.performance_detail', teacher_id=r.teacher_user_id) }}">View</a>
         {% else %}<span class="dz-view off">View</span>{% endif %}
       </div>

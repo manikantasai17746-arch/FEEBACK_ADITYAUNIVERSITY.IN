@@ -125,6 +125,7 @@
   </div>
 
   <div class="rm-foot">
+    {% if action_url %}<a class="rm-btn" href="{{ action_url }}">＋ Create improvement action</a>{% endif %}
     {% if entries %}<a class="rm-btn" href="{{ pdf_url }}">⬇ Download PDF</a>{% endif %}
     <button type="button" class="rm-primary" data-rm-close>Close</button>
   </div>

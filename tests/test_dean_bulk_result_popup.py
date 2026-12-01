@@ -102,7 +102,7 @@ def test_each_row_links_to_the_popup_of_its_own_form(dean, world):
     t = world['teacher']
     for category, key in (('main', 'main'), ('lab', 'lab')):
         html = _page(dean, category)
-        want = f'data-result-url="/dean/performance/faculty/{t}/result?form_id={world[key]}"'
+        want = f'data-url="/dean/performance/faculty/{t}/result?form_id={world[key]}"'
         assert want in html, category
         other = 'lab' if key == 'main' else 'main'
         assert f'form_id={world[other]}"' not in html.split('<tbody>')[1].split('</tbody>')[0]
@@ -112,10 +112,9 @@ def test_each_row_links_to_the_popup_of_its_own_form(dean, world):
 
 def test_popup_host_is_outside_the_form_and_script_is_loaded(dean):
     html = _page(dean, 'main')
-    assert html.count('id="result-dialog"') == 1 and 'data-rd-slot' in html
-    assert html.index('<dialog id="result-dialog"') > html.rindex('</form>')   # cannot submit the letter
-    assert 'js/dean-performance.js' in html
-    assert re.search(r'<a [^>]*data-result-url[^>]*>View result</a>', html)    # a link, not a submit
+    assert html.count('id="rm-overlay"') == 1 and 'js-view-result' in html
+    assert html.index('id="rm-overlay"') > html.rindex('</form>')   # cannot submit the letter
+    assert re.search(r'<a [^>]*js-view-result[^>]*data-url[^>]*>View result</a>', html)  # a link, not a submit
 
 
 def test_view_result_exists_even_when_action_is_open(app, dean, world):
@@ -126,28 +125,25 @@ def test_view_result_exists_even_when_action_is_open(app, dean, world):
     html = _page(dean, 'main')
     row = next(r for r in html.split('<tr>') if f"form_id={world['main']}" in r)
     assert 'Action open' in row and '<input type="checkbox" disabled>' in row
-    assert 'data-result-url' in row
+    assert 'data-url=' in row and 'js-view-result' in row
 
 
 def test_popup_fragment_focuses_the_clicked_form(dean, world):
     t = world['teacher']
     main = dean.get(f"/dean/performance/faculty/{t}/result?form_id={world['main']}").get_data(as_text=True)
     lab = dean.get(f"/dean/performance/faculty/{t}/result?form_id={world['lab']}").get_data(as_text=True)
-    # exactly one card per popup, and it is the requested form
-    assert main.count('class="rd-card"') == 1 and lab.count('class="rd-card"') == 1
-    assert '<b>6</b><span>responses</span>' in main and '<b>3</b><span>responses</span>' in lab
-    # score rules unchanged: 6 responses are scored, 3 hit the threshold and show N/A
-    assert re.search(r'<strong>\d+\.\d\d%</strong>\s*<small>feedback score', main)
-    assert re.search(r'<strong>N/A</strong>\s*<small>feedback score', lab)
-    # category bars for both forms are present in both popups; the clicked one is marked
-    for html in (main, lab):
-        assert 'Main Faculty' in html and 'Lab Faculty' in html
-    assert re.search(r'rd-cat is-current">\s*<div><span>Main Faculty', main)
-    assert re.search(r'rd-cat is-current">\s*<div><span>Lab Faculty', lab)
-    # controls kept
+    # exactly one report block per popup, and it is the requested form's category
+    assert main.count('class="rm-entry"') == 1 and lab.count('class="rm-entry"') == 1
+    assert 'Main Faculty Feedback' in main and 'Lab Faculty Feedback' not in main
+    assert 'Lab Faculty Feedback' in lab and 'Main Faculty Feedback' not in lab
+    # real response counts of that form (6 vs 3)
+    assert re.search(r'No\. of Students</td><td class="c">6</td>', main)
+    assert re.search(r'No\. of Students</td><td class="c">3</td>', lab)
+    # controls: Create improvement action for THIS form, Download PDF for THIS form, Close
     for html, key in ((main, 'main'), (lab, 'lab')):
-        assert 'data-rd-print' in html and html.count('data-rd-close') >= 2
+        assert html.count('data-rm-close') >= 2
         assert re.search(rf'href="/dean/actions/new[^"]*form_id={world[key]}"[^>]*>[^<]*Create improvement action', html)
+        assert f"/dean/performance/faculty/{t}/result/pdf?form_id={world[key]}" in html
 
 
 def test_opening_the_popup_changes_nothing(app, dean, world):
@@ -167,4 +163,4 @@ def test_popup_refuses_a_form_that_belongs_to_another_teacher(dean, world):
 
 def test_performance_page_popup_still_wired(dean):
     html = dean.get('/dean/performance').get_data(as_text=True)
-    assert html.count('id="result-dialog"') == 1 and 'dean-performance.js' in html
+    assert html.count('id="rm-overlay"') == 1 and 'dean-performance.js' in html

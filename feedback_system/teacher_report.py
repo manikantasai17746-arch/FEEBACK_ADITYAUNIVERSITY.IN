@@ -110,7 +110,10 @@ def _section_label(session_id, phase):
 
 def _department_name(form):
     """Department (branch) the form belongs to, e.g. 'Computer Science and Engineering'."""
-    branch_id = form.get('branch_id')
+    try:                       # dict rows (PostgreSQL) and sqlite3.Row both support form[...]
+        branch_id = form['branch_id']
+    except (KeyError, IndexError):
+        branch_id = None
     if not branch_id:
         return ''
     row = db.query('SELECT name FROM branches WHERE id=?', (branch_id,), one=True)

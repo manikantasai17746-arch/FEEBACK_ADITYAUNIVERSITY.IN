@@ -3750,16 +3750,19 @@ def performance_detail(teacher_id):
         cards=_detail_cards(rows, teacher_id), branches=branches)
 
 
-def _result_report(form_id, timetable_code=None):
+def _result_report(form_id, timetable_code=None, branch_ids=None):
     """Everything the result popup / PDF needs for ONE form, in the same layout as the
     teacher feedback report PDF: one block per section (Time Table) with the
     Excellent / Good / Average / Below average / Poor counts per question.
 
-    Returns None when the form is not in this HOD's scope or has no scoreable data.
+    ``branch_ids`` is the caller's own scope.  The HOD pages leave it out (their own
+    departments are used); the Dean pages pass the Dean's departments so both roles
+    share this one report builder.  A form outside that scope is a 404.
     """
     from . import scoring, teacher_report
-    user = current_user()
-    branch_ids = [b['id'] for b in _hod_branches(user)]
+    if branch_ids is None:
+        user = current_user()
+        branch_ids = [b['id'] for b in _hod_branches(user)]
     if not branch_ids:
         abort(403)
     rows = [dict(r) for r in scoring.faculty_scores_for_branches(
@@ -3785,6 +3788,18 @@ def _result_report(form_id, timetable_code=None):
             'emp_code': row.get('teacher_emp_code') or ''}
 
 
+def _result_comments(form_id, session_ids):
+    """Anonymous comments of one form for the result popup: text, stars and a tag
+    (pos = 4-5 stars, neu = 3, needs = 1-2, none = not rated).  Shared by HOD and Dean."""
+    out = []
+    if session_ids:
+        for cm in services.comments_with_stars(form_id, session_ids):
+            st = cm.get('stars')
+            tag = 'none' if st is None else ('pos' if st >= 4 else ('neu' if st == 3 else 'needs'))
+            out.append({'text': cm.get('text') or '', 'stars': st, 'tag': tag})
+    return out
+
+
 @bp.route('/performance/result/<int:form_id>')
 @role_required('hod')
 def performance_result(form_id):
@@ -3796,12 +3811,7 @@ def performance_result(form_id):
     """
     timetable_code = (request.args.get('tt') or '').strip() or None
     rep = _result_report(form_id, timetable_code)
-    comments = []
-    if rep['session_ids']:
-        for cm in services.comments_with_stars(form_id, rep['session_ids']):
-            st = cm.get('stars')
-            tag = 'none' if st is None else ('pos' if st >= 4 else ('neu' if st == 3 else 'needs'))
-            comments.append({'text': cm.get('text') or '', 'stars': st, 'tag': tag})
+    comments = _result_comments(form_id, rep['session_ids'])
     return render_template(
         'hod_result_modal.html', entries=rep['entries'], comments=comments,
         teacher_name=rep['teacher_name'], emp_code=rep['emp_code'],

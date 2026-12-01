@@ -1918,50 +1918,74 @@ def _comment_tag(stars):
     return 'need', 'Needs improvement'
 
 
+def _dean_result_report(teacher_id, form_id=None):
+    """The HOD-style result report (counts per rating + percentage per question) for one
+    teacher, limited to the Dean's own departments.
+
+    ``form_id`` narrows it to one form; without it every in-scope form of the teacher is
+    included.  A form that is outside the Dean's departments, or belongs to another
+    teacher, is a 404, so a Dean cannot probe other departments."""
+    from . import scoring
+    from .hod import _result_report
+    user = current_user()
+    branch_ids = [b['id'] for b in _dean_branches(user)]
+    if not branch_ids:
+        abort(403)
+    if form_id:
+        form_ids = [form_id]
+    else:
+        rows = scoring.faculty_scores_for_branches(
+            branch_ids, teacher_user_id=teacher_id, min_responses=1)
+        form_ids = list(dict.fromkeys(r['form_id'] for r in rows))
+        if not form_ids:
+            abort(404)
+    entries, comments, first = [], [], None
+    for fid in form_ids:
+        rep = _result_report(fid, branch_ids=branch_ids)
+        if rep['row'].get('teacher_user_id') != teacher_id:
+            abort(404)
+        first = first or rep
+        entries += rep['entries']
+        comments.append((fid, rep['session_ids']))
+    return first, entries, comments
+
+
 @bp.route('/performance/faculty/<int:teacher_id>/result')
 @role_required('dean')
 def performance_result(teacher_id):
     """Result popup body (HTML fragment) for one teacher, loaded by the Performance page.
 
-    Scope: only forms in the Dean's own departments; ``form_id`` narrows it to one card.
-    Anything outside that scope is a 404, so a Dean cannot probe other departments."""
-    from . import scoring
-    from .hod import SCORE_BANDS, BAND_CATEGORY_LABELS
-    user = current_user()
-    branch_ids = [b['id'] for b in _dean_branches(user)]
-    if not branch_ids:
-        abort(403)
-    rows = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=teacher_id)
+    Same layout as the HOD popup (hod_result_modal.html): the teacher feedback report
+    with Excellent / Good / Average / Below average / Poor counts per question, the
+    No. of Students / Average row, anonymous Suggestions and a Download PDF button."""
+    from .hod import _result_comments
     form_id = request.args.get('form_id', type=int)
-    focus = [r for r in rows if r['form_id'] == form_id] if form_id else rows
-    teacher = db.query(
-        "SELECT id, name, emp_code, designation FROM users WHERE id=? AND role IN ('teacher','hod')",
-        (teacher_id,), one=True)
-    if not focus or not teacher:
+    first, entries, per_form = _dean_result_report(teacher_id, form_id)
+    comments = []
+    for fid, session_ids in per_form:
+        comments += _result_comments(fid, session_ids)
+    return render_template(
+        'hod_result_modal.html', entries=entries, comments=comments,
+        teacher_name=first['teacher_name'], emp_code=first['emp_code'],
+        pdf_url=url_for('dean.performance_result_pdf', teacher_id=teacher_id, form_id=form_id),
+        # Dean-only extra: keep the shortcut that the old Dean popup had.
+        action_url=url_for('dean.action_new', teacher_id=teacher_id,
+                           form_id=form_id or per_form[0][0]))
+
+
+@bp.route('/performance/faculty/<int:teacher_id>/result/pdf')
+@role_required('dean')
+def performance_result_pdf(teacher_id):
+    """The popup's "Download PDF": the same one-page report format as the HOD / teacher report."""
+    from . import teacher_report
+    form_id = request.args.get('form_id', type=int)
+    first, entries, _per_form = _dean_result_report(teacher_id, form_id)
+    if not entries:
         abort(404)
-    cards = _detail_cards(focus, teacher_id)
-    first = focus[0]
-    # Score by feedback category: this teacher's forms of the same year/semester, one bar each.
-    peers = [r for r in rows if (r.get('academic_year_id'), r.get('semester_id'))
-             == (first.get('academic_year_id'), first.get('semester_id'))] if form_id else rows
-    categories = [{'label': BAND_CATEGORY_LABELS.get(r.get('category'), 'Faculty'),
-                   'subject': _review_subject(r) if (r.get('subject_code') or r.get('subject_name')) else '',
-                   'score': None if (r.get('hidden') or r.get('overall_score') is None)
-                   else round(float(r['overall_score']), 1),
-                   'current': r['form_id'] == first['form_id']} for r in peers]
-    for c in cards:
-        counts = {'pos': 0, 'neu': 0, 'need': 0, 'unrated': 0}
-        for cm in c['comments']:
-            cm['tag'], cm['tag_label'] = _comment_tag(cm.get('stars'))
-            counts[cm['tag']] += 1
-        c['tag_counts'] = counts
-        sc = c['score']
-        c['avg5'] = None if sc is None else round(sc / 20.0, 2)
-        c['band_label'] = next((lbl for _k, lbl, lo, hi in SCORE_BANDS if sc is not None
-                                and (lo is None or sc > lo) and (hi is None or sc <= hi)), None)
-    initials = ''.join(w[0] for w in (teacher['name'] or 'F').split())[:2].upper()
-    return render_template('_dean_result_dialog.html', user=user, teacher=teacher, cards=cards,
-                           categories=categories, initials=initials, single=bool(form_id))
+    data = teacher_report.build_pdf([{
+        'name': first['teacher_name'], 'emp_code': first['emp_code'], 'entries': entries}])
+    audit('dean.result.pdf', 'users', teacher_id, 'Result PDF downloaded')
+    return teacher_report.pdf_response(data, first['emp_code'] or first['teacher_name'])
 
 
 @bp.route('/performance/faculty/<int:teacher_id>')

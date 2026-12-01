@@ -70,7 +70,7 @@
             <td>{{ r.valid_responses or r.response_count or 0 }}</td>
             <td><strong>{{ '%.1f'|format(r.overall_score) }}%</strong></td>
             <td>{% if r.open_action %}<span class="badge">Action open</span>{% endif %}
-              <a class="btn btn-ghost btn-sm" data-result-url="{{ url_for('dean.performance_result', teacher_id=r.teacher_user_id, form_id=r.form_id) }}"
+              <a class="btn btn-ghost btn-sm js-view-result" data-url="{{ url_for('dean.performance_result', teacher_id=r.teacher_user_id, form_id=r.form_id) }}"
                  href="{{ url_for('dean.performance_detail', teacher_id=r.teacher_user_id) }}">View result</a></td>
           </tr>
         {% endfor %}

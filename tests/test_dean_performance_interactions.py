@@ -151,35 +151,53 @@ def _teacher_payload(w, code='TA1', **extra):
 # --------------------------------------------------------------------------- #
 # 1. Result popup
 # --------------------------------------------------------------------------- #
-def test_popup_shows_real_scores_questions_and_comment_tags(app, world):
+def test_popup_is_the_hod_report_with_real_counts_and_comment_tags(app, world):
+    """The Dean popup is the same report the HOD popup shows (rating counts per question)."""
     c = _login(app, 'PDEAN1')
     t, f = world['teachers']['TA1'], world['forms']['TA1']
     r = c.get(f'/dean/performance/faculty/{t}/result?form_id={f}')
     assert r.status_code == 200
     html = r.get_data(as_text=True)
-    assert 'Teacher TA1' in html and '100.00%' in html          # real score
-    assert 'Score by feedback category' in html
-    assert 'Main Faculty' in html and 'Lab Faculty' in html      # real categories (main + lab)
-    assert 'Question-wise results' in html and 'Q1' in html      # real question
-    assert 'data-page="5"' in html                               # Show more pages of 5
+    assert html.count('class="rm-entry"') == 1                   # one form -> one report block
+    assert 'Faculty Name: Teacher TA1 (TA1)' in html             # real teacher
+    assert '>Department<' in html and 'Branch-Sem-Section' in html
+    assert 'Main Faculty Feedback' in html                       # category of this form
+    assert 'Q1' in html and '>Percentage<' in html               # real question + count table
+    assert 'No. of Students' in html
+    assert 'Score by feedback category' not in html              # old Dean layout is gone
     # tags from real stars: 3 positive, 2 neutral, 2 needs improvement, 1 not rated
     assert 'All (8)' in html and 'Positive (3)' in html
     assert 'Neutral (2)' in html and 'Needs improvement (2)' in html
-    assert html.count('data-tag="pos"') == 3 and html.count('data-tag="unrated"') == 1
-    assert 'data-rd-print' in html and html.count('data-rd-close') >= 2
+    assert html.count('data-tag="pos"') == 3 and html.count('data-tag="none"') == 1
+    assert 'data-rm-close' in html and 'Download PDF' in html
+    # Dean-only shortcut kept from the old popup
+    assert re.search(rf'href="/dean/actions/new[^"]*form_id={f}"[^>]*>[^<]*Create improvement action', html)
 
 
 def test_popup_does_not_invent_or_leak(app, world):
     c = _login(app, 'PDEAN1')
     t, f = world['teachers']['TA1'], world['forms']['TA1']
     html = c.get(f'/dean/performance/faculty/{t}/result?form_id={f}').get_data(as_text=True)
-    # no data for these exists in the application: not shown (gap, not faked)
-    assert 'Flagged' not in html and 'Section ' not in html
-    assert not re.search(r'\b\d{1,2} Nov\b', html)
-    # anonymity: no respondent identity
-    for i in range(9):
+    assert not re.search(r'\b\d{1,2} Nov\b', html)               # no submission dates
+    for i in range(9):                                           # anonymity: no respondent identity
         assert f'PS{i}' not in html
     assert 'Anonymous student' in html
+
+
+def test_popup_pdf_is_a_pdf_in_scope_only(app, world):
+    c = _login(app, 'PDEAN1')
+    t, f = world['teachers']['TA1'], world['forms']['TA1']
+    r = c.get(f'/dean/performance/faculty/{t}/result/pdf?form_id={f}')
+    assert r.status_code == 200 and r.mimetype == 'application/pdf'
+    assert r.get_data()[:5] == b'%PDF-' and 'attachment' in r.headers['Content-Disposition']
+    # the popup's own Download PDF link points here
+    html = c.get(f'/dean/performance/faculty/{t}/result?form_id={f}').get_data(as_text=True)
+    assert f'/dean/performance/faculty/{t}/result/pdf?form_id={f}' in html
+    # another Dean's teacher / a foreign or unknown form never produce a file
+    tm, fm = world['teachers']['TM1'], world['forms']['TM1']
+    assert c.get(f'/dean/performance/faculty/{tm}/result/pdf?form_id={fm}').status_code == 404
+    assert c.get(f'/dean/performance/faculty/{t}/result/pdf?form_id={fm}').status_code == 404
+    assert c.get(f'/dean/performance/faculty/{t}/result/pdf?form_id=999999').status_code == 404
 
 
 def test_grid_and_band_cards_open_the_popup(app, world):
@@ -187,9 +205,10 @@ def test_grid_and_band_cards_open_the_popup(app, world):
     grid = c.get('/dean/performance').get_data(as_text=True)
     cards = c.get(f'/dean/performance?band={BAND}').get_data(as_text=True)
     for html in (grid, cards):
-        assert 'data-result-url="/dean/performance/faculty/' in html
-        assert 'id="result-dialog"' in html and 'dean-performance.js' in html
-        assert re.search(r'data-result-url="[^"]+"\s+href="/dean/performance/faculty/\d+"', html)  # no-JS fallback
+        assert 'js-view-result' in html and 'data-url="/dean/performance/faculty/' in html
+        assert 'id="rm-overlay"' in html and 'dean-performance.js' in html
+        assert re.search(r'data-url="[^"]+"\s+href="/dean/performance/faculty/\d+"', html)  # no-JS fallback
+        assert 'id="result-dialog"' not in html                  # old dialog is gone
 
 
 def test_performance_category_filters_cards_counts_bands_and_mail(app, world, outbox):
