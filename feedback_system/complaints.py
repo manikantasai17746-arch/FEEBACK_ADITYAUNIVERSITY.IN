@@ -1,7 +1,9 @@
 """Student issue reports, independent of faculty feedback and its answers."""
+from datetime import datetime
+from io import BytesIO
 from uuid import UUID, uuid4
 
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import Response, abort, flash, redirect, render_template, request, url_for
 
 from . import db, services
 from .security import audit, scoped_branch_ids_or_none
@@ -83,7 +85,12 @@ def _filters(dean):
     return filters
 
 
-def staff_list(actor):
+def _staff_rows(actor):
+    """(dean, filters, rows) for the staff complaint list and its Excel export.
+
+    One query serves both, so the download always matches what is on screen
+    (same HOD scope, same Department/Semester filters).
+    """
     dean = actor['role'] == 'dean'
     filters = _filters(dean)
     conditions, params = [], []
@@ -119,13 +126,115 @@ def staff_list(actor):
         FROM student_complaints c JOIN semesters s ON s.id=c.semester_id
         JOIN branches b ON b.id=c.branch_id
     """ + where + ' ORDER BY c.created_at DESC, c.id DESC', tuple(params))
+    return dean, filters, rows
+
+
+def staff_list(actor):
+    dean, filters, rows = _staff_rows(actor)
     return render_template(
         'staff_complaints.html', dean=dean, rows=rows, categories=CATEGORIES, statuses=STATUSES,
         departments=db.query('SELECT id, name FROM branches ORDER BY name') if dean else [],
         semesters=db.query('SELECT id, number FROM semesters ORDER BY number'),
         filters=filters, list_endpoint=f"{actor['role']}.student_complaints",
         status_endpoint=f"{actor['role']}.complaint_status",
+        export_endpoint=f"{actor['role']}.student_complaints_export",
     )
+
+
+def _excel_text(value):
+    """Stop spreadsheet formula injection from student-written text (=, +, -, @)."""
+    text = '' if value is None else str(value)
+    return "'" + text if text[:1] in ('=', '+', '-', '@', '\t', '\r') else text
+
+
+def build_xlsx(rows, dean, filter_lines=()):
+    """Excel workbook of the given complaint rows. No student identity is included."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    headers = ['#']
+    widths = [6]
+    if dean:
+        headers += ['Department']
+        widths += [26]
+    headers += ['Semester']
+    widths += [10]
+    if dean:
+        headers += ['Assigned HOD']
+        widths += [24]
+    headers += ['Category', 'Description', 'Date', 'Status']
+    widths += [20, 70, 20, 14]
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Student Complaints'
+    ws.append(['Student Complaints'])
+    ws['A1'].font = Font(bold=True, size=13, color='1F3A68')
+    for line in filter_lines:
+        ws.append([str(line)])
+    ws.append([])
+    ws.append(headers)
+    header_row = ws.max_row
+    for cell in ws[header_row]:
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor='1F3A68')
+        cell.alignment = Alignment(vertical='center', wrap_text=True)
+    for number, row in enumerate(rows, 1):
+        values = [number]
+        if dean:
+            values.append(_excel_text(row['department']))
+        values.append(row['semester'])
+        if dean:
+            values.append(_excel_text(row['hod_name'] or 'Unassigned'))
+        values += [
+            CATEGORIES.get(row['category'], row['category']),
+            _excel_text(row['description']),
+            services.format_deadline(row['created_at']),
+            STATUSES.get(row['status'], row['status']),
+        ]
+        ws.append(values)
+    description_col = headers.index('Description') + 1
+    for index, width in enumerate(widths, 1):
+        ws.column_dimensions[get_column_letter(index)].width = width
+    for r in range(header_row + 1, ws.max_row + 1):
+        for c in range(1, len(headers) + 1):
+            ws.cell(row=r, column=c).alignment = Alignment(
+                vertical='top', wrap_text=(c == description_col))
+    ws.freeze_panes = ws.cell(row=header_row + 1, column=1)
+    if rows:
+        ws.auto_filter.ref = f'A{header_row}:{get_column_letter(len(headers))}{ws.max_row}'
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def export_xlsx(actor):
+    """Download the complaints the actor can see now, honouring the on-screen filters."""
+    dean, filters, rows = _staff_rows(actor)
+    lines = []
+    if dean:
+        if 'department' in filters:
+            branch = db.query('SELECT name FROM branches WHERE id=?', (filters['department'],), one=True)
+            lines.append(f"Department: {branch['name'] if branch else filters['department']}")
+        else:
+            lines.append('Department: All departments')
+    if 'semester' in filters:
+        sem = db.query('SELECT number FROM semesters WHERE id=?', (filters['semester'],), one=True)
+        lines.append(f"Semester: {sem['number'] if sem else filters['semester']}")
+    else:
+        lines.append('Semester: All semesters')
+    lines.append(f"Generated: {datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}")
+    data = build_xlsx(rows, dean, lines)
+    audit('complaint.export', 'student_complaints', 0, f'xlsx, {len(rows)} row(s)', actor=actor)
+    return Response(
+        data, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={
+            'Content-Disposition': f"attachment; filename=student_complaints_{actor['role']}"
+                                   f"_{datetime.utcnow():%Y%m%d}.xlsx",
+            'Content-Length': str(len(data)),
+            'Cache-Control': 'no-store',
+        })
 
 
 def update_status(actor, complaint_id):

@@ -15,6 +15,12 @@ def student_complaints():
     return complaints.staff_list(current_user())
 
 
+@bp.get('/student-complaints/export.xlsx')
+@role_required('dean')
+def student_complaints_export():
+    return complaints.export_xlsx(current_user())
+
+
 @bp.post('/student-complaints/<int:complaint_id>/status')
 @role_required('dean')
 def complaint_status(complaint_id):
