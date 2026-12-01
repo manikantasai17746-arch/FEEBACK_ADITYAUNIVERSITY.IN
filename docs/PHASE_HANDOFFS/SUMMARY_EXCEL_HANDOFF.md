@@ -42,3 +42,11 @@ New: `feedback_system/summary_excel.py` (own blueprint), `templates/summary_exce
   SQLite database. `pyotp` / `qrcode` were not installed and were stubbed outside the repository. Two tests in
   `tests/test_teacher_report.py` fail the same way without this change (cause not investigated). Not run: the rest
   of the suite, PostgreSQL, the deployed site.
+
+## Optional columns (2026-12-01, branch `summary-excel-column-selection`)
+- The first column-selection change was merged (PR #77). Added 9 columns, unticked by default: Not Responded,
+  Response Rate %, Feedback Type, Subject Code, Department, Academic Year, Phase, Performance Band
+  (`hod.SCORE_BANDS` on Total Percentage) and Question-wise Scores (one column per question wording on the sheet,
+  `scoring.compute_form_scores`, '-' where not asked). No pick / no-JS = the original 10 columns.
+- Verified: `tests/test_summary_excel.py`; Chromium download check on temporary SQLite data (pyotp / qrcode
+  stubbed outside the repository). Not run: full suite, PostgreSQL, real department data.

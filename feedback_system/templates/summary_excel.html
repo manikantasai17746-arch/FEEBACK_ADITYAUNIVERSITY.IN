@@ -95,7 +95,7 @@
         </div>
         <div class="sx-cols">
           {% for key, label in columns %}
-          <label class="sx-chip"><input type="checkbox" name="cols" value="{{ key }}" checked> {{ label }}</label>
+          <label class="sx-chip"><input type="checkbox" name="cols" value="{{ key }}" {{ 'checked' if key in default_columns }}> {{ label }}</label>
           {% endfor %}
         </div>
         <div class="sx-actions">

@@ -168,8 +168,32 @@ def test_only_the_chosen_columns_are_downloaded_in_sheet_order(app, data, monkey
     ws = _book(client.get(url + '&cols=emp_code'))['AAA']
     assert ws.max_column == 1 and not ws.merged_cells.ranges
 
-    # Nothing valid chosen: every column.
+    # Nothing valid chosen: the standard ten.
     ws = _book(client.get(url + '&cols=bogus'))['AAA']
     assert ws.max_column == 10
     page = client.get('/hod/summary-excel').get_data(as_text=True)
     assert 'name="cols" value="overall"' in page and 'summary_columns.js' in page
+
+
+def test_optional_columns_follow_the_standard_ones(app, data, monkeypatch):
+    client = _hod(app, data, monkeypatch)
+    url = '/hod/summary-excel.xlsx?report=' + KEY + '&types=lab'
+    keys = [c[0] for c in summary_excel._ALL_COLUMNS]
+    ws = _book(client.get(url + ''.join(f'&cols={k}' for k in keys)))['AAA']
+    row = dict(zip([c.value for c in ws[3]], [c.value for c in ws[4]]))
+    assert [c.value for c in ws[3]][:18] == [c[1] for c in summary_excel._ALL_COLUMNS][:18]
+    assert row['Not Responded Students'] == 0 and row['Response Rate %'] == 100
+    assert row['Feedback Type'] == 'Lab Faculty Feedback'
+    assert row['Subject Code'] == '-' and row['Academic Year'] == '-'
+    assert row['Department'] == 'AAA' and row['Phase'] == 'Phase-I'
+    assert row['Performance Band'].startswith('Below 75%')       # 62.5
+    assert row['Question of lab'] == pytest.approx(62.5)
+    assert ws.max_column == 19
+
+    ws = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY + '&cols=questions'))['AAA']
+    headings = [c.value for c in ws[3]]
+    assert 'Question of lab' in headings and 'Question of main' in headings
+    assert '-' in [c.value for c in ws['A'][3:]]      # a form without that question
+
+    page = client.get('/hod/summary-excel').get_data(as_text=True)
+    assert 'value="band" >' in page and 'value="sno" checked>' in page

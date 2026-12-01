@@ -11,8 +11,12 @@ Overall Percentage is the teacher's overall average over the rows listed for the
 that sheet, worked out exactly like the Overall Average of the teacher PDF (simple mean
 of the row scores; rows without responses are left out), merged over the teacher's rows.
 
-The user may pick which of these columns to download (``cols`` in the query string);
-no pick means all of them.  The order above is always kept.
+The user may pick which columns to download (``cols`` in the query string); no pick
+means the ten above.  Optional extras (``_EXTRA_COLUMNS``) follow them: not responded,
+response rate, feedback type, subject code, department, academic year, phase,
+performance band (the Performance page's score bands, on Total Percentage) and one
+column per question (the same per-question percentage as the teacher PDF).
+The column order is always kept.
 
 Only closed / archived forms are counted, exactly like the teacher reports.  The
 numbers come from the same functions as the PDF reports (``scoring.form_marks`` and
@@ -26,6 +30,7 @@ from flask import (Blueprint, Response, flash, redirect, render_template, reques
                    url_for)
 
 from . import db, scoring, services
+from .analytics import band_for
 from .security import audit, current_user, pick_department, role_required, scoped_branches
 from .teacher_report import CATEGORY_KEYS, _CATEGORY, _ROMAN, overall_average
 
@@ -87,14 +92,15 @@ def _clean(text):
     return re.sub(r'\s+', ' ', str(text or '')).strip()
 
 
-def summary_rows(branch_ids, report, categories=CATEGORY_KEYS):
+def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=False):
     """{branch_id: [row, ...]} for one report (an item of :func:`available_reports`).
 
     A row is one teacher + subject + section: {teacher_id, teacher, emp_code,
     subject, semester, section, eligible, responded, percent}.  ``eligible`` is the
     number of active students enrolled in that teacher's classes of the section,
     ``responded`` the students who submitted.  ``percent`` is None when nobody
-    answered (shown as '-').  Rows are ordered by teacher name, then subject, section.
+    answered (shown as '-').  ``type`` and ``subject_code`` feed the optional columns;
+    ``questions`` is filled only when ``with_questions``.  Rows are ordered by teacher name, then subject, section.
     """
     ids = [int(b) for b in branch_ids]
     if not ids:
@@ -137,7 +143,11 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS):
                 'emp_code': p['emp_code'] or '', 'subject': subject,
                 'semester': _roman(report['semester']),
                 'section': f"{sec['branch']} - {sec['timetable']}",
-                'eligible': eligible, 'responded': responded, 'percent': percent})
+                'eligible': eligible, 'responded': responded, 'percent': percent,
+                'type': _CATEGORY[p['category'] or 'main'][1],
+                'subject_code': _clean(p['subject_code'] or p['snapshot_subject_code']),
+                'questions': (_question_scores(p['form_id'], sec['session_ids'])
+                              if with_questions and responded else [])})
     for rows in by_branch.values():
         rows.sort(key=lambda r: (r['teacher'].lower(), r['teacher_id'],
                                  r['subject'].lower(), r['section']))
@@ -153,15 +163,41 @@ _COLUMNS = (('sno', 'S.no', 8), ('name', 'Staff Name', 30), ('emp_code', 'Employ
             ('section', 'Branch-Section', 24), ('eligible', 'Total Eligible Students', 16),
             ('responded', 'Responded Students', 16), ('percent', 'Total Percentage', 16),
             ('overall', 'Overall Percentage', 16))
+# Optional, not ticked by default.  'questions' expands into one column per question.
+_EXTRA_COLUMNS = (('not_responded', 'Not Responded Students', 16),
+                  ('response_rate', 'Response Rate %', 14), ('type', 'Feedback Type', 24),
+                  ('subject_code', 'Subject Code', 16), ('department', 'Department', 14),
+                  ('academic_year', 'Academic Year', 14), ('phase', 'Phase', 11),
+                  ('band', 'Performance Band', 28),
+                  ('questions', 'Question-wise Scores', 24))
+_ALL_COLUMNS = _COLUMNS + _EXTRA_COLUMNS
+# Same for every row of a sheet.
+_SHEET_KEYS = ('semester', 'department', 'academic_year', 'phase')
+_NUMBER_KEYS = ('percent', 'overall', 'response_rate')
 # One value per teacher: merged over the teacher's rows.
 _TEACHER_KEYS = ('sno', 'name', 'emp_code', 'overall')
 _MIN_WIDTH = 70      # narrower sheets are widened so the logo and titles still fit
 
 
 def pick_columns(keys):
-    """The chosen columns in sheet order; every column if nothing valid was chosen."""
+    """The chosen columns in sheet order; the standard ten if nothing valid was chosen."""
     wanted = set(keys or ())
-    return [c for c in _COLUMNS if c[0] in wanted] or list(_COLUMNS)
+    return [c for c in _ALL_COLUMNS if c[0] in wanted] or list(_COLUMNS)
+
+
+def _question_scores(form_id, session_ids):
+    """[(question text, percentage or None)] for one form and section."""
+    texts = {q['id']: _clean(q['text']) for q in db.query(
+        'SELECT id, text FROM form_questions WHERE form_id=?', (form_id,))}
+    scores = scoring.compute_form_scores(form_id, min_responses=1, session_ids=session_ids)
+    seen, out = {}, []
+    for c in scores['criteria']:
+        text = texts.get(c['question_id']) or 'Question'
+        seen[text] = seen.get(text, 0) + 1
+        if seen[text] > 1:      # the same wording twice in one form: keep both
+            text = f'{text} ({seen[text]})'
+        out.append((text, c['score']))
+    return out
 
 
 def _lines(text, width):
@@ -213,23 +249,19 @@ def _add_logo(ws, widths):
 
 def build_workbook(sheets, report, columns=None):
     """``sheets``: [(department code, department name, rows)] -> xlsx bytes.
-    ``columns``: keys of the columns to include (default: all)."""
+    ``columns``: keys of the columns to include (default: the standard ten)."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
 
     thin = Side(style='thin', color='000000')
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
     head_fill = PatternFill('solid', fgColor='D9E1F2')
     center = Alignment(horizontal='center', vertical='center', wrap_text=True)
     left = Alignment(horizontal='left', vertical='center', wrap_text=True)
-    chosen = pick_columns(columns)
-    keys = [key for key, _label, _width in chosen]
-    last = len(chosen)
-    scale = max(1, _MIN_WIDTH / sum(width for _k, _l, width in chosen))
-    widths = [round(width * scale) for _k, _l, width in chosen]
-    width_of = dict(zip(keys, widths))
+    picked = pick_columns(columns)
     # Only teacher-level columns chosen: one row per teacher is enough.
-    per_teacher = set(keys) <= set(_TEACHER_KEYS) | {'semester'}
+    per_teacher = {c[0] for c in picked} <= set(_TEACHER_KEYS + _SHEET_KEYS)
     sem_text = f'{_roman(report["semester"])} Sem' if report['semester'] else ''
     subtitle = ' '.join(p for p in (sem_text, _phase_label(report['phase'])) if p)
     subtitle = f'{subtitle} Feedback Summary Report'.strip()
@@ -241,8 +273,22 @@ def build_workbook(sheets, report, columns=None):
     used = set()
     for code, _name, rows in sheets:
         ws = wb.create_sheet(_sheet_title(code, used))
+        # Question columns differ between departments (and between forms).
+        chosen = []
+        for column in picked:
+            if column[0] != 'questions':
+                chosen.append(column)
+                continue
+            texts = dict.fromkeys(t for r in rows for t, _s in r.get('questions') or ())
+            chosen += [(('q', t), t, column[2]) for t in texts]
+        chosen = chosen or [_COLUMNS[3]]     # only questions picked and none to show
+        keys = [key for key, _label, _width in chosen]
+        last = len(chosen)
+        scale = max(1, _MIN_WIDTH / sum(width for _k, _l, width in chosen))
+        widths = [round(width * scale) for _k, _l, width in chosen]
+        width_of = dict(zip(keys, widths))
         for i, width in enumerate(widths, 1):
-            ws.column_dimensions[chr(64 + i)].width = width
+            ws.column_dimensions[get_column_letter(i)].width = width
         # Row 1: logo + college line.
         if last > 1:      # Excel rejects a one-cell merge
             ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last)
@@ -263,7 +309,8 @@ def build_workbook(sheets, report, columns=None):
             c = ws.cell(3, i, label)
             c.font = Font(name='Times New Roman', bold=True, size=11)
             c.fill, c.border, c.alignment = head_fill, border, center
-        ws.row_dimensions[3].height = 34
+        ws.row_dimensions[3].height = max(
+            34, max(15 * _lines(label, width_of[key]) + 5 for key, label, _w in chosen))
         # Data: S.no / staff / employee id / overall are merged over a teacher's rows.
         row_no, serial = 4, 0
         groups = []
@@ -281,18 +328,32 @@ def build_workbook(sheets, report, columns=None):
                 'emp_code': int(emp) if str(emp).isdigit() else emp,
                 'overall': overall if overall is not None else '-'}
             for index, r in enumerate(items[:1] if per_teacher else items):
-                values = dict(r, percent=r['percent'] if r['percent'] is not None else '-')
+                band = band_for(r['percent'])
+                values = dict(
+                    r, percent=r['percent'] if r['percent'] is not None else '-',
+                    not_responded=r['eligible'] - r['responded'],
+                    response_rate=(round(r['responded'] * 100 / r['eligible'], 2)
+                                   if r['eligible'] else '-'),
+                    type=r.get('type') or '-', subject_code=r.get('subject_code') or '-',
+                    department=code or '-', academic_year=report['ay'] or '-',
+                    phase=_phase_label(report['phase']) or '-',
+                    band=band['label'] if band else '-')
+                for text, score in r.get('questions') or ():
+                    values[('q', text)] = score
                 for i, key in enumerate(keys, 1):
                     if key in _TEACHER_KEYS:
                         value = teacher_values[key] if index == 0 else None
                     else:
-                        value = values[key]
+                        value = values.get(key)
+                        if value is None:      # question not asked / not answered
+                            value = '-'
                     c = ws.cell(row_no, i, value)
                     c.font = Font(name='Times New Roman', size=11,
                                   bold=key == 'overall' and index == 0)
                     c.border = border
                     c.alignment = left if key in ('name', 'subject') else center
-                    if key in ('percent', 'overall') and isinstance(value, (int, float)):
+                    if ((key in _NUMBER_KEYS or isinstance(key, tuple))
+                            and isinstance(value, (int, float))):
                         c.number_format = '0.00'
                 # Tall enough for a long subject or (single-row teacher) a long name.
                 lines = max(
@@ -337,7 +398,8 @@ def _page(role, back_url):
         'summary_excel.html', role=role, back_url=back_url, branches=branches,
         branch_id=picked, reports=reports, chosen=chosen, types=types,
         categories=[(k, _CATEGORY[k][1]) for k in CATEGORY_KEYS],
-        columns=[(key, label) for key, label, _w in _COLUMNS],
+        columns=[(key, label) for key, label, _w in _ALL_COLUMNS],
+        default_columns=[key for key, _label, _w in _COLUMNS],
         download_url=url_for(f'summary_excel.{role}_download'),
         page_url=url_for(f'summary_excel.{role}_page'))
 
@@ -350,12 +412,14 @@ def _download(role):
         flash('Choose a semester and phase that has closed feedback forms.', 'error')
         return redirect(page)
     types = [t for t in request.args.getlist('types') if t in CATEGORY_KEYS] or list(CATEGORY_KEYS)
-    rows = summary_rows([b['id'] for b in scope], report, types)
+    cols = request.args.getlist('cols')
+    rows = summary_rows([b['id'] for b in scope], report, types,
+                        with_questions='questions' in cols)
     sheets = [(b['code'], b['name'], rows[b['id']]) for b in scope if rows.get(b['id'])]
     if not sheets:
         flash('No feedback data to export for this choice.', 'error')
         return redirect(page)
-    data = build_workbook(sheets, report, request.args.getlist('cols'))
+    data = build_workbook(sheets, report, cols)
     audit(f'{role}.summary_excel', 'users', None,
           f"{role.upper()} downloaded the Excel summary [{report['label']}] "
           f"for {len(sheets)} department(s)")
