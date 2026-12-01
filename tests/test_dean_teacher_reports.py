@@ -1,0 +1,116 @@
+"""Dean -> Teacher Reports: the HOD module, scoped to the Dean's departments."""
+import pytest
+
+from feedback_system import db, dean, teacher_report
+from test_teacher_report import _form, _text, _user, NEW, app, data  # noqa: F401  (fixtures)
+
+BRANCHES = {'a': ('AAA', 'A'), 'b': ('BBB', 'B')}
+
+
+def _dean_client(app, data, monkeypatch, which=('a',)):
+    with app.app_context():
+        dean_id = _user('dean', 'D1')
+    rows = [{'id': data[k], 'code': BRANCHES[k][0], 'name': BRANCHES[k][1]} for k in which]
+    monkeypatch.setattr(dean, '_dean_branches', lambda user: rows)
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = dean_id
+        session['role'] = 'dean'
+    return client
+
+
+def test_dean_sees_only_teachers_of_their_departments(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch, which=('a',))
+    page = client.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'Name E100' in page and 'Name E200' in page
+    assert 'Department' in page and 'AAA' in page and 'BBB' not in page
+    # the other department's form never reaches the report
+    one = _text(client.get(f"/dean/teacher-reports/{data['t']}.pdf").data)
+    assert 'Maths' in one and 'OtherDeptSubject' not in one and 'Access code' in one
+
+
+def test_dean_scope_with_both_departments_lists_both(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch, which=('a', 'b'))
+    page = client.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'AAA, BBB' in page
+    one = _text(client.get(f"/dean/teacher-reports/{data['t']}.pdf").data)
+    assert 'OtherDeptSubject' in one
+
+
+def test_teacher_outside_scope_is_404(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch, which=('b',))
+    page = client.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'Name E100' in page and 'Name E200' not in page
+    assert client.get(f"/dean/teacher-reports/{data['other']}.pdf").status_code == 404
+    assert client.get(f"/dean/teacher-reports/{data['other']}/average.pdf").status_code == 404
+
+
+def test_average_view_and_download(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch)
+    shown = client.get(f"/dean/teacher-reports/{data['t']}/average.pdf?view=1")
+    assert shown.status_code == 200 and shown.headers['Content-Disposition'].startswith('inline')
+    saved = client.get(f"/dean/teacher-reports/{data['t']}/average.pdf")
+    assert saved.headers['Content-Disposition'].startswith('attachment')
+    assert 'Overall Average' in _text(saved.data)
+
+
+@pytest.mark.parametrize('route', ('all.pdf', 'all-averages.pdf', 'all-with-average.pdf'))
+def test_bulk_downloads_respect_the_type_filter(app, data, monkeypatch, route):
+    client = _dean_client(app, data, monkeypatch)
+    both = _text(client.get(f'/dean/teacher-reports/{route}').data)
+    lab_only = client.get(f'/dean/teacher-reports/{route}?filtered=1&types=lab')
+    assert lab_only.status_code == 200
+    assert 'Question of main' in both or 'Overall Average' in both
+    assert 'Question of main' not in _text(lab_only.data)
+
+
+def test_filter_with_nothing_ticked_goes_back_with_a_message(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch)
+    response = client.get('/dean/teacher-reports/all.pdf?filtered=1')
+    assert response.status_code == 302 and response.headers['Location'].endswith(
+        '/dean/teacher-reports')
+
+
+def test_comments_pdf(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch)
+    text = _text(client.get('/dean/teacher-reports/all-comments.pdf').data)
+    assert 'Nice classes' in text
+
+
+def test_dean_switch_turns_the_public_link_on_and_off(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch, which=('a',))
+    with app.app_context():
+        assert not teacher_report.enabled_branch_ids()
+    from helpers import get_csrf
+    token = get_csrf(client.get('/dean/teacher-reports').get_data(as_text=True))
+    client.post('/dean/teacher-reports/access', data={'_csrf': token, 'enabled': '1'})
+    with app.app_context():
+        assert teacher_report.enabled_branch_ids() == {data['a']}   # only the Dean's scope
+    client.post('/dean/teacher-reports/access', data={'_csrf': token, 'enabled': '0'})
+    with app.app_context():
+        assert not teacher_report.enabled_branch_ids()
+
+
+def test_dean_access_code_matches_the_hod_code(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch)
+    with app.app_context():
+        expected = teacher_report.teacher_code(data['t'], 'E100', [data['a']])
+    text = _text(client.get(f"/dean/teacher-reports/{data['t']}.pdf").data)
+    assert expected in text
+
+
+def test_other_roles_and_anonymous_are_refused(app, data, monkeypatch):
+    anon = app.test_client()
+    assert anon.get('/dean/teacher-reports').status_code != 200
+    assert anon.get('/dean/teacher-reports/all.pdf').status_code != 200
+    hod_client = app.test_client()
+    with hod_client.session_transaction() as session:
+        session['uid'] = data['hod']
+        session['role'] = 'hod'
+    assert hod_client.get('/dean/teacher-reports').status_code != 200
+
+
+def test_nav_has_the_teacher_reports_link(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch)
+    page = client.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'href="/dean/teacher-reports"' in page

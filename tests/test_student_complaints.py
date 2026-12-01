@@ -231,3 +231,55 @@ def test_complaint_status_notifies_only_reporting_student(complaint_app):
     html = reporter.post(f"{inbox}/{notices[0]['id']}/read", data={'_csrf': get_csrf(html)},
                          follow_redirects=True).get_data(as_text=True)
     assert f'{title} · In Progress' not in html and f'{title} · Resolved' in html
+
+
+def test_staff_can_download_complaints_as_excel(complaint_app):
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    app = complaint_app
+    reports = [('STUDENT-A', '=HYPERLINK("http://x","Fan in Room A")', 1),
+               ('STUDENT-B', 'Room B', 2), ('STUDENT-C', 'Broken projector', 3)]
+    for username, description, session_id in reports:
+        student = _portal(app, 'student', username)
+        _complete(app, student, _publish(app, session_id))
+        assert student.post('/student/complaints', data=_report_payload(student, description)).status_code == 302
+    hod = _portal(app, 'hod', 'HOD-A')
+    dean = _portal(app, 'dean', 'DEAN-A')
+
+    def sheet(response):
+        assert response.status_code == 200
+        assert response.mimetype == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        assert 'attachment' in response.headers['Content-Disposition']
+        ws = load_workbook(BytesIO(response.data)).active
+        rows = list(ws.iter_rows(values_only=True))
+        start = next(i for i, row in enumerate(rows) if row[0] == '#')
+        return rows[:start], rows[start], rows[start + 1:]
+
+    # HOD: only their own department, no Department / Assigned HOD columns.
+    _, header, body = sheet(hod.get('/hod/student-complaints/export.xlsx'))
+    assert header == ('#', 'Semester', 'Category', 'Description', 'Date', 'Status')
+    assert len(body) == 1 and body[0][3].startswith("'=HYPERLINK")  # formula neutralised
+    assert body[0][2] == 'Lighting' and body[0][5] == 'Pending'
+    assert 'Student A' not in str(body)
+
+    # Dean: all departments, with the same filters as the page.
+    _, header, body = sheet(dean.get('/dean/student-complaints/export.xlsx'))
+    assert header[:3] == ('#', 'Department', 'Semester') and 'Assigned HOD' in header
+    assert len(body) == 3
+    meta, _, body = sheet(dean.get('/dean/student-complaints/export.xlsx',
+                                   query_string={'department': 2, 'semester': 2}))
+    assert len(body) == 1
+    assert any('Electronics' in str(line) for line in meta)
+    assert 'Broken projector' in str(body) and 'Room B' not in str(body)
+    _, _, empty = sheet(dean.get('/dean/student-complaints/export.xlsx',
+                                 query_string={'department': 2, 'semester': 1}))
+    assert empty == []
+
+    # The page links to it, and the other roles cannot use it.
+    assert b'/hod/student-complaints/export.xlsx' in hod.get('/hod/student-complaints').data
+    assert b'/dean/student-complaints/export.xlsx' in dean.get('/dean/student-complaints').data
+    assert hod.get('/dean/student-complaints/export.xlsx').status_code == 403
+    assert _portal(app, 'student', 'STUDENT-A').get('/hod/student-complaints/export.xlsx').status_code == 403
+    with app.app_context():
+        assert len(db.query("SELECT 1 FROM audit_log WHERE action='complaint.export'")) == 4

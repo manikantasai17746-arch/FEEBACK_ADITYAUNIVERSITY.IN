@@ -27,6 +27,7 @@
       </div>
       <button class="btn" type="submit">Filter</button>
       {% if filters %}<a class="btn btn-ghost" href="{{ url_for(list_endpoint) }}">Clear filters</a>{% endif %}
+      <a class="btn btn-ghost" href="{{ url_for(export_endpoint, **filters) }}" download>Download Excel</a>
     </form>
     {% if rows %}
     <div class="table-wrap">
