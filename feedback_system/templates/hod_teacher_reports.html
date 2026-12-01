@@ -76,9 +76,10 @@
       <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_report_averages_all') }}">⬇ Download all averages (PDF)</button>
       <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all_with_average') }}">⬇ Full reports + overall average (PDF)</button>
       <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all_comments') }}">⬇ Download comments only (PDF)</button>
+      <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all_summary') }}">⬇ Summary report (Excel)</button>
     </div>
-    <p class="sub" id="trp-filter-note" role="status">Only the ticked feedback types go into these four downloads,
-      including the averages.</p>
+    <p class="sub" id="trp-filter-note" role="status">Only the ticked feedback types go into these five downloads,
+      including the averages and the Excel summary.</p>
   </form>
   {% endif %}
 

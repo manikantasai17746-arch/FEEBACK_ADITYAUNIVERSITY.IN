@@ -33,3 +33,26 @@ No migration and no new dependency (pdfplumber is used by tests only if installe
 - No migration, no new dependency.
 - Tests: 3 added in `tests/test_teacher_report.py`; whole file 26 passed (run with a minimal stand-in
   runner because pytest / pyotp were not installable offline). Not verified: PostgreSQL, deployed site, browser.
+
+## Excel summary download (2026-12-01)
+- HOD `/hod/teacher-reports`: fifth button "Summary report (Excel)" in the filter box.
+  Route `GET /hod/teacher-reports/all-summary.xlsx` (`hod.teacher_reports_all_summary`).
+- Uses the existing `_filtered_reports()` (Main / Second / Lab ticks, HOD branch scope).
+  Audited as `hod.teacher_report.summary_xlsx`.
+- Workbook (`teacher_report.build_summary_xlsx`) follows the III Sem Phase-I summary sheet: letterhead
+  image, "DEPARTMENT OF <code>" title with semester / phase / academic year, then S.no, Staff Name,
+  Employee ID, Subject Name, Semester, Branch-Section, Total Students, Total Percentage. One sheet per
+  department (per department + semester + phase when a department has several); S.no, name and
+  Employee ID are merged over a teacher's rows. Percentage is the section's feedback score, 2 decimals;
+  blank when a section has no responses.
+- Report entries gained `department_code`, `semester`, `phase`, `section_code`, `academic_year`
+  (from the new `_section_parts` / `_department` helpers). `section` and the PDFs are unchanged.
+- Decisions to confirm: "Total Students" is the number of students who responded (the app does not
+  store class strength on the entry); the college line "Applicable for Students of Aditya Engineering
+  College (A)" is a constant (`_COLLEGE_LINE`); the letterhead is the logo bundled at
+  `static/img/aditya-logo-excel.png`, centred above the title (the sample's wide JPEG is not used).
+- No migration, no new dependency (openpyxl was already required).
+- Tests: 4 added in `tests/test_teacher_report.py`; whole file 30 passed (run with a minimal stand-in
+  runner, because pytest / pyotp / segno are not installable offline). Layout also checked by
+  converting the workbook to PDF with LibreOffice. Not verified: PostgreSQL, deployed site, Excel
+  desktop, a real multi-department / multi-section HOD account.
