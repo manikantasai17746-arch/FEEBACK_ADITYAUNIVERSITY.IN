@@ -36,15 +36,7 @@
 {% endmacro %}
 
 {% macro dept_create_button(endpoint, label, branches, selected) %}
-{% if branches|length > 1 and not selected %}
-<details class="hf-dept-ask">
-  <summary class="btn btn-primary">{{ label }}</summary>
-  <div class="hf-dept-pop card" role="group" aria-label="Which department is this form for?">
-    <strong>Which department is this form for?</strong>
-    {% for b in branches %}<a class="btn btn-sm" href="{{ url_for(endpoint, branch_id=b.id) }}">{{ b.name }} ({{ b.code }})</a>{% endfor %}
-  </div>
-</details>
-{% elif branches|length > 1 %}
+{% if branches|length > 1 and selected %}
 <a class="btn btn-primary" href="{{ url_for(endpoint, branch_id=selected) }}">{{ label }}</a>
 {% else %}
 <a class="btn btn-primary" href="{{ url_for(endpoint) }}">{{ label }}</a>
