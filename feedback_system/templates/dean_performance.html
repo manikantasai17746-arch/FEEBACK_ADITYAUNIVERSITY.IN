@@ -70,7 +70,7 @@
   </div>
   <div class="band-download" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.9rem">
     <span class="muted" style="font-size:.85rem">Download all bands (current filters):</span>
-    <a class="dz-btn" style="font-size:.8rem" href="{{ url_for('dean.performance_bands_download', fmt='xlsx', band='all', **fargs) }}">⬇ Excel</a>
+    <a class="dz-btn js-band-xlsx" style="font-size:.8rem" href="{{ url_for('dean.performance_bands_download', fmt='xlsx', band='all', **fargs) }}">⬇ Excel</a>
     <a class="dz-btn js-band-pdf" style="font-size:.8rem" href="{{ url_for('dean.performance_bands_download', fmt='pdf', band='all', **fargs) }}">⬇ PDF</a>
   </div>
 
@@ -83,7 +83,7 @@
     {% if active.rows %}
     <div class="band-download" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin:0 0 .8rem">
       <span class="muted" style="font-size:.85rem">Download this list:</span>
-      <a class="dz-btn" style="font-size:.8rem" href="{{ url_for('dean.performance_bands_download', fmt='xlsx', band=band_key, **fargs) }}">⬇ Excel</a>
+      <a class="dz-btn js-band-xlsx" style="font-size:.8rem" href="{{ url_for('dean.performance_bands_download', fmt='xlsx', band=band_key, **fargs) }}">⬇ Excel</a>
       <a class="dz-btn js-band-pdf" style="font-size:.8rem" href="{{ url_for('dean.performance_bands_download', fmt='pdf', band=band_key, **fargs) }}">⬇ PDF</a>
     </div>
     <form method="post" action="{{ url_for('dean.performance_bands_send') }}" id="band-mail-form"
@@ -239,4 +239,5 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/dean-performance.js') }}" defer></script>
-<script src="{{ url_for('static', filename='js/band_pdf_notice.js') }}"></script>{% endblock %}
+<script src="{{ url_for('static', filename='js/band_pdf_notice.js') }}"></script>
+<script src="{{ url_for('static', filename='js/band_excel_picker.js') }}"></script>{% endblock %}

@@ -780,57 +780,10 @@ def build_band_list_pdf(bands, title, subtitle=None, generated_at='', footer='',
     return buffer.getvalue()
 
 
-def build_band_list_xlsx(bands, title, filter_lines=None):
-    """Excel workbook: a 'All bands' sheet plus one sheet per non-empty band."""
-    import re
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
-    from openpyxl.utils import get_column_letter
-
-    wb = Workbook()
-    head_fill = PatternFill('solid', fgColor='1F3A68')
-    widths = [6, 30, 12, 14, 38, 16, 11, 11, 32]
-
-    def _sheet(ws, headers, rows):
-        ws.append([title])
-        ws['A1'].font = Font(bold=True, size=13, color='1F3A68')
-        for line in (filter_lines or []):
-            ws.append([str(line)])
-        ws.append([])
-        ws.append(headers)
-        hr = ws.max_row
-        for c in ws[hr]:
-            c.font = Font(bold=True, color='FFFFFF')
-            c.fill = head_fill
-            c.alignment = Alignment(vertical='center', wrap_text=True)
-        for row in rows:
-            ws.append(row)
-        ncols = len(headers)
-        for i in range(ncols):
-            ws.column_dimensions[get_column_letter(i + 1)].width = \
-                widths[i] if i < len(widths) else 14
-        ws.freeze_panes = ws.cell(row=hr + 1, column=1)
-        score_col = headers.index('Score (%)') + 1
-        for r in range(hr + 1, ws.max_row + 1):
-            ws.cell(row=r, column=score_col).number_format = '0.00'
-
-    flat = band_list_rows(bands)
-    ws = wb.active
-    ws.title = 'All bands'
-    _sheet(ws, ['Score band'] + BAND_LIST_HEADERS, [[label] + cells for label, cells in flat])
-    ws.column_dimensions['A'].width = 18
-    for i, w in enumerate(widths):
-        ws.column_dimensions[get_column_letter(i + 2)].width = w
-    used = {'All bands'}
-    for b in bands:
-        if not b['rows']:
-            continue
-        name = re.sub(r'[\\/*?:\[\]]', '', b['label']).replace('–', '-')[:31] or 'Band'
-        while name in used:
-            name = name[:28] + '_x'
-        used.add(name)
-        _sheet(wb.create_sheet(name), BAND_LIST_HEADERS,
-               [cells for _l, cells in band_list_rows([b])])
-    buf = BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+def build_band_list_xlsx(bands, title, filter_lines=None, columns=None):
+    """Excel workbook for the score-band lists, in the college's Feedback Summary
+    Report layout (logo banner, merged per-teacher Overall Percentage).  An 'All
+    bands' sheet plus one sheet per non-empty band.  See
+    ``band_excel.build_band_workbook``; ``columns`` picks which columns to write."""
+    from .band_excel import build_band_workbook
+    return build_band_workbook(bands, title, filter_lines, columns)

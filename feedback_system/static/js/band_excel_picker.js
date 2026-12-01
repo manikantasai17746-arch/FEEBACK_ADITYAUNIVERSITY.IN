@@ -1,0 +1,172 @@
+/* Score-band Excel download: choose the columns and preview the sheet first.
+   Any link with class "js-band-xlsx" opens the dialog.  The preview comes from the
+   same filters as the file (".../performance/bands/preview?...&cols=..."), so what you
+   see is what you download.  Without JavaScript the link still downloads the Excel
+   directly with the standard columns. */
+(function () {
+  'use strict';
+  var COLS = [
+    ['sno', 'S.no', 1], ['staff', 'Staff Name', 1], ['emp', 'Employee ID', 1],
+    ['subject', 'Subject Name', 1], ['semester', 'Semester', 1],
+    ['section', 'Branch-Section', 1], ['eligible', 'Total Eligible Students', 1],
+    ['responded', 'Responded Students', 1], ['total', 'Total Percentage', 1],
+    ['overall', 'Overall Percentage', 1], ['email', 'Email', 0]
+  ];
+  var dlg, boxes = {}, body, note, okBtn, status, href, ticket = 0, timer, chosen = null;
+
+  function el(tag, css, text) {
+    var n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function selected() {
+    return COLS.filter(function (c) { return boxes[c[0]].checked; })
+               .map(function (c) { return c[0]; });
+  }
+
+  function urlFor(kind) {
+    var u = new URL(href, window.location.href);
+    if (kind === 'preview') u.pathname = u.pathname.replace(/download\.xlsx$/, 'preview');
+    u.searchParams.set('cols', selected().join(','));
+    return u.toString();
+  }
+
+  function build() {
+    dlg = document.createElement('dialog');
+    dlg.setAttribute('aria-labelledby', 'bxpTitle');
+    dlg.style.cssText = 'border:0;border-radius:14px;padding:1.1rem 1.3rem;width:min(1040px,96vw);' +
+      'box-shadow:0 20px 60px rgba(0,0,0,.35);color:inherit;background:var(--card,#fff)';
+    var h = el('h3', 'margin:0 0 .25rem', 'Download Excel'); h.id = 'bxpTitle';
+    dlg.appendChild(h);
+    dlg.appendChild(el('p', 'margin:0 0 .6rem;font-size:.9rem;opacity:.75',
+      'Tick the columns you want. The preview below shows exactly what the file will hold.'));
+
+    var picks = el('div', 'display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin-bottom:.5rem');
+    COLS.forEach(function (c) {
+      var lab = el('label', 'display:inline-flex;align-items:center;gap:.35rem;font-size:.9rem;cursor:pointer');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.value = c[0]; cb.checked = !!c[2];
+      cb.addEventListener('change', changed);
+      boxes[c[0]] = cb;
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(c[1]));
+      picks.appendChild(lab);
+    });
+    dlg.appendChild(picks);
+
+    var tools = el('div', 'display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.5rem');
+    [['Select all', function () { setAll(true); }],
+     ['Clear', function () { setAll(false); }],
+     ['Standard columns', reset]].forEach(function (t) {
+      var b = el('button', null, t[0]); b.type = 'button'; b.className = 'btn btn-sm btn-ghost';
+      b.addEventListener('click', t[1]); tools.appendChild(b);
+    });
+    status = el('span', 'font-size:.8rem;opacity:.7;margin-left:auto');
+    tools.appendChild(status);
+    dlg.appendChild(tools);
+
+    body = el('div', 'overflow:auto;max-height:52vh;border:1px solid #cbd5e1;border-radius:10px;padding:.5rem;background:#fff;color:#111');
+    dlg.appendChild(body);
+    note = el('p', 'margin:.5rem 0 0;font-size:.8rem;opacity:.75');
+    dlg.appendChild(note);
+
+    var foot = el('div', 'display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem');
+    var cancel = el('button', null, 'Cancel'); cancel.type = 'button'; cancel.className = 'btn btn-ghost';
+    cancel.addEventListener('click', function () { dlg.close(); });
+    okBtn = el('button', null, 'Download Excel'); okBtn.type = 'button'; okBtn.className = 'btn btn-accent';
+    okBtn.addEventListener('click', function () {
+      if (!selected().length) return;
+      var target = urlFor('xlsx');
+      dlg.close();
+      window.location.href = target;       // attachment: the page stays put
+    });
+    foot.appendChild(cancel); foot.appendChild(okBtn);
+    dlg.appendChild(foot);
+    document.body.appendChild(dlg);
+  }
+
+  function setAll(on) { COLS.forEach(function (c) { boxes[c[0]].checked = on; }); changed(); }
+  function reset() { COLS.forEach(function (c) { boxes[c[0]].checked = !!c[2]; }); changed(); }
+
+  function changed() {
+    okBtn.disabled = !selected().length;
+    clearTimeout(timer);
+    timer = setTimeout(load, 150);
+  }
+
+  function message(text) { body.textContent = ''; body.appendChild(el('p', 'margin:.5rem;font-size:.9rem', text)); }
+
+  function load() {
+    var cols = selected();
+    if (!cols.length) { message('Tick at least one column.'); status.textContent = ''; return; }
+    var mine = ++ticket;
+    status.textContent = 'Loading preview…';
+    fetch(urlFor('preview'), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { if (mine === ticket) render(d); })
+      .catch(function () {
+        if (mine !== ticket) return;
+        status.textContent = '';
+        message('The preview could not be loaded. You can still download the file.');
+      });
+  }
+
+  function fmt(key, v) {
+    if (v === null || v === undefined || v === '') return key === 'total' || key === 'overall' ? '-' : '';
+    return (key === 'total' || key === 'overall') && typeof v === 'number' ? v.toFixed(2) : String(v);
+  }
+
+  function render(d) {
+    var cs = d.columns, table = el('table', 'border-collapse:collapse;width:100%;font-family:"Times New Roman",serif;font-size:.85rem');
+    var head = el('tr');
+    cs.forEach(function (c) {
+      head.appendChild(el('th', 'border:1px solid #000;background:#D9E1F2;padding:.3rem .4rem;text-align:center', c.label));
+    });
+    var thead = el('thead'); thead.appendChild(head); table.appendChild(thead);
+    var tb = el('tbody');
+    d.groups.forEach(function (g) {
+      g.rows.forEach(function (r, i) {
+        var tr = el('tr');
+        cs.forEach(function (c) {
+          var left = (c.key === 'staff' || c.key === 'subject' || c.key === 'email');
+          var css = 'border:1px solid #000;padding:.3rem .4rem;text-align:' + (left ? 'left' : 'center');
+          if (c.teacher) {
+            if (i > 0) return;                         // merged over the teacher's rows
+            var td = el('td', css + (c.key === 'overall' ? ';font-weight:700' : ''),
+                        fmt(c.key, c.key === 'sno' ? g.serial : g[c.key]));
+            td.rowSpan = g.rows.length; tr.appendChild(td);
+          } else {
+            tr.appendChild(el('td', css, fmt(c.key, r[c.key])));
+          }
+        });
+        tb.appendChild(tr);
+      });
+    });
+    table.appendChild(tb);
+    body.textContent = '';
+    if (d.department) body.appendChild(el('div', 'text-align:center;font-weight:700;margin:.2rem 0 .1rem', 'DEPARTMENT OF ' + d.department));
+    body.appendChild(el('div', 'text-align:center;font-weight:700;margin-bottom:.4rem', d.title + ' (Feedback Summary Report)'));
+    if (d.groups.length) body.appendChild(table); else message('No teachers in this list.');
+    status.textContent = d.total_teachers + ' teacher(s)';
+    note.textContent = d.truncated
+      ? 'Preview shows the first ' + d.shown_teachers + ' of ' + d.total_teachers + ' teachers (A–Z). The file has all of them.'
+      : '';
+  }
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a.js-band-xlsx');
+    if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (typeof HTMLDialogElement === 'undefined' || typeof fetch === 'undefined') return;  // plain download
+    e.preventDefault();
+    if (!dlg) build();
+    href = a.getAttribute('href');
+    if (chosen) COLS.forEach(function (c) { boxes[c[0]].checked = chosen.indexOf(c[0]) > -1; });
+    else reset();
+    dlg.showModal();
+    changed();
+  });
+  document.addEventListener('close', function (e) {
+    if (e.target === dlg) chosen = selected();     // remember the choice for the next time
+  }, true);
+})();

@@ -1,0 +1,39 @@
+# Score-band Excel in the Feedback Summary Report layout
+
+## Goal
+Make the HOD and Dean "Teachers by Score Band" Excel look like the Feedback Summary Report Excel (reference sheet supplied by the requester).
+
+## Changes
+- `feedback_system/summary_excel.py`: `_write_sheet(ws, heading, subtitle, rows, notes=None)` extracted from `build_workbook` (output of the Summary Report unchanged). New `enrich_band_rows(bands)` (adds `section`, `eligible`, `semester` to copies of the band rows; counts only), `band_sheet_rows`, `build_band_workbook`.
+- `feedback_system/reports.py`: `build_band_list_xlsx` now delegates to `build_band_workbook` (same signature). The PDF builder is untouched.
+- `feedback_system/hod.py`, `feedback_system/dean.py`: the `xlsx` branch of `performance_bands_download` passes `enrich_band_rows(bands)`. Filters, scope checks, audit and file names are unchanged.
+- Tests: `tests/test_band_excel_summary_layout.py` (new); `test_unit_pdf_and_xlsx_builders` in `tests/test_hod_band_downloads.py` updated to the new columns.
+
+## Decisions
+- One row per band row (teacher x form), so the score and band always match the screen. The Summary Report splits by section; the band list does not, because a section's score could fall in a different band. A form covering several sections shows them joined with `; `.
+- Overall Percentage = mean of that teacher's rows on the sheet (`teacher_report.overall_average`).
+- Teachers A-Z (as in the reference) instead of lowest score first.
+- Category is appended to the subject for Second / Lab rows; the reference has no category column and the same teacher and subject can appear in several categories.
+- Email column dropped from the Excel only.
+
+## Deploy
+Application deploy only. No migration.
+
+## Column picker and preview (2026-12-01)
+Every "Excel" button of Teachers by Score Band (HOD: `_hod_bands.html`, `hod_performance_bands.html`; Dean: `dean_performance.html`) now has class `js-band-xlsx` and opens a dialog (`static/js/band_excel_picker.js`, loaded next to `band_pdf_notice.js` on the four pages that show the bands):
+- a checkbox per column (the ten standard ones are ticked; **Email** is optional and off); Select all / Clear / Standard columns; Download is disabled when nothing is ticked;
+- a live preview table (merged teacher cells, bold Overall Percentage) that reloads as boxes change;
+- **Download Excel** goes to the existing `download.xlsx` URL with `cols=`; the choice is remembered until the page reloads. Without JavaScript the link downloads the standard columns directly.
+
+Server side:
+- `cols` (comma-separated keys, `sno,staff,emp,subject,semester,section,eligible,responded,total,overall,email`) is read by `performance_bands_download` (HOD and Dean) through `summary_excel.pick_columns`: unknown names are ignored, sheet order is fixed, and nothing valid gives the standard ten columns.
+- New `GET /hod/performance/bands/preview` and `GET /dean/performance/bands/preview` (same view function, `fmt='preview'`): JSON built by `summary_excel.preview_payload` from the same filters, scope checks and rows as the download. No audit entry (read only). The first 25 teachers (A-Z) are returned (`truncated` says if there are more); the file always has all of them.
+- `_write_sheet` takes `columns`; the banner spans the chosen columns; S.no / Staff Name / Employee ID / Overall Percentage / Email are merged per teacher.
+- The PDF downloads and their notice dialog are unchanged.
+
+Verified: `tests/test_band_excel_summary_layout.py` (11 tests); a live-server run in headless Chromium for HOD and Dean (open dialog, untick/tick columns, preview, remembered choice, disabled Download, truncation note, merged cells, downloaded file headers and rows, PDF dialog still opens).
+
+## Merge note (2026-12-01)
+Merged after the Excel summary gained its own column picker. The band code described above as living in
+`summary_excel.py` is in `feedback_system/band_excel.py`; `summary_excel.py` is unchanged, so the two reports do
+not share a sheet writer. Also fixed: no one-cell merge when a single column is ticked.

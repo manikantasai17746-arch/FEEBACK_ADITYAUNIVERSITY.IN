@@ -3492,6 +3492,7 @@ def performance_bands():
                  'subject_code': subject_code, 'category': category})
 
 
+@bp.route('/performance/bands/preview', defaults={'fmt': 'preview'})
 @bp.route('/performance/bands/download.<fmt>')
 @role_required('hod')
 def performance_bands_download(fmt):
@@ -3506,7 +3507,7 @@ def performance_bands_download(fmt):
     from . import reports
 
     fmt = (fmt or '').lower()
-    if fmt not in ('xlsx', 'pdf'):
+    if fmt not in ('xlsx', 'pdf', 'preview'):
         abort(404)
     user = current_user()
     branches = _hod_branches(user)
@@ -3571,10 +3572,20 @@ def performance_bands_download(fmt):
     # Optional notice from the HOD, printed in the PDF only (plain text, max 1000 chars).
     notice = ''.join(ch for ch in (request.args.get('notice') or '')
                      if ch == '\n' or ch >= ' ').strip()[:1000] if fmt == 'pdf' else ''
+    if fmt == 'preview':
+        # Same filters, scope and rows as the Excel download; JSON for the column picker.
+        from flask import jsonify
+        from .band_excel import preview_payload
+        resp = jsonify(preview_payload(bands, title, request.args.getlist('cols')))
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp
     stamp = datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')
 
     if fmt == 'xlsx':
-        data = reports.build_band_list_xlsx(bands, title, filter_lines + [f'Generated: {stamp}'])
+        from .band_excel import enrich_band_rows
+        data = reports.build_band_list_xlsx(
+            enrich_band_rows(bands), title, filter_lines + [f'Generated: {stamp}'],
+            columns=request.args.getlist('cols'))
         mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     else:
         data = reports.build_band_list_pdf(

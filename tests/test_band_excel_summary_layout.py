@@ -1,0 +1,230 @@
+"""Teachers by Score Band Excel (HOD + Dean) uses the Feedback Summary Report layout."""
+import io
+
+import pytest
+from openpyxl import load_workbook
+
+from feedback_system import band_excel, db
+from test_teacher_report import NEW, OLD, _form, _insert, _user, app, data  # noqa: F401
+
+HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester',
+            'Branch-Section', 'Total Eligible Students', 'Responded Students',
+            'Total Percentage', 'Overall Percentage']
+
+
+@pytest.fixture()
+def world(app, data):
+    """HOD and Dean of both seeded departments, plus one more teacher scoring 100."""
+    with app.app_context():
+        for uid in (data['hod'], _user('dean', 'D1')):
+            for branch in (data['a'], data['b']):
+                _insert('INSERT INTO user_department_scopes(user_id, branch_id, is_primary) '
+                        'VALUES(?,?,1)', (uid, branch))
+        top = _user('teacher', 'E300')
+        _form(data['a'], top, 'main', NEW, ['Excellent', 'Excellent'], subject='TopSubject')
+        db.execute('UPDATE feedback_forms SET snapshot_subject_name=subject_name')
+        db.execute("UPDATE users SET email='e100@example.edu' WHERE emp_code='E100'")
+        dean = db.query("SELECT id FROM users WHERE emp_code='D1'", one=True)['id']
+    return dict(data, dean=dean, top=top)
+
+
+def _client(app, uid, role):
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'], session['role'] = uid, role
+    return client
+
+
+def _book(response):
+    assert response.status_code == 200
+    return load_workbook(io.BytesIO(response.data))
+
+
+def _data_rows(ws):
+    return [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
+
+
+def test_layout_matches_the_summary_report(app, world):
+    for role in ('hod', 'dean'):
+        _check_layout(app, world, role)
+
+
+def _check_layout(app, world, role):
+    uid = world['hod'] if role == 'hod' else world['dean']
+    book = _client(app, uid, role).get(f'/{role}/performance/bands/download.xlsx')
+    book = _book(book)
+    assert book.sheetnames[0] == 'All bands'
+    ws = book['All bands']
+    assert 'Applicable for Students of Aditya Engineering College (A)' in ws['A1'].value
+    assert ws['A2'].value.startswith('DEPARTMENT OF  AAA, BBB\n')
+    assert 'Teachers by Score Band' in ws['A2'].value and 'Feedback Summary Report' in ws['A2'].value
+    assert [c.value for c in ws[3]] == HEADINGS
+    assert ws.freeze_panes == 'A4'
+    text = '\n'.join(str(c.value) for row in ws.iter_rows() for c in row if c.value is not None)
+    for unwanted in ('ROLL', '@'):                           # no student identity, no e-mail column
+        assert unwanted not in text
+
+
+def test_rows_are_grouped_per_teacher_with_overall_percentage(app, world):
+    ws = _book(_client(app, world['hod'], 'hod').get(
+        '/hod/performance/bands/download.xlsx'))['All bands']
+    rows = list(ws.iter_rows(min_row=4, values_only=True))
+    merged = {str(m) for m in ws.merged_cells.ranges}
+    groups, start = [], None
+    for i, r in enumerate(rows, 4):
+        if not r[3]:
+            break                                       # end of the table
+        if r[1]:                                        # a new teacher starts here
+            groups.append([i, []])
+        groups[-1][1].append(r[8])
+    assert len(groups) >= 3                             # E100, E200, E300
+    for first, scores in groups:
+        # Overall Percentage = mean of that teacher's listed rows, merged over them.
+        assert ws.cell(first, 10).value == pytest.approx(round(sum(scores) / len(scores), 2))
+        if len(scores) > 1:
+            assert f'J{first}:J{first + len(scores) - 1}' in merged
+            assert f'B{first}:B{first + len(scores) - 1}' in merged
+    e100 = next(g for g in groups if ws.cell(g[0], 2).value == 'Name E100')
+    assert 73.33 in [round(x, 2) for x in e100[1]] and 62.5 in e100[1]   # main + lab Maths
+    # S.no counts teachers (not rows) and staff are listed A-Z.
+    names = [r[1] for r in rows if isinstance(r[0], int)]
+    assert names == sorted(names)
+    assert [r[0] for r in rows if isinstance(r[0], int)] == list(range(1, len(names) + 1))
+
+
+def test_eligible_responded_section_semester_and_category(app, world):
+    ws = _book(_client(app, world['hod'], 'hod').get(
+        '/hod/performance/bands/download.xlsx?category=lab'))['All bands']
+    rows = _data_rows(ws)
+    assert len(rows) == 1
+    _s, name, emp, subject, sem, section, eligible, responded, total, overall = rows[0]
+    assert (name, emp, subject, sem) == ('Name E100', 'E100', 'Maths (Lab Faculty)', 'I')
+    assert section.startswith('AAA - BCA-T')                          # "<department> - <timetable>"
+    assert responded == 2 and eligible >= responded                   # never below responded
+    assert total == pytest.approx(62.5) and overall == pytest.approx(62.5)
+
+
+def test_band_sheets_and_filters_stay_the_same(app, world):
+    client = _client(app, world['hod'], 'hod')
+    book = _book(client.get('/hod/performance/bands/download.xlsx?band=low'))
+    assert book.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']
+    low = _data_rows(book['Below 75% (0 - 74.5%)'])
+    assert low and all(r[8] <= 74.5 for r in low)
+    assert 'Below 75%' in book['Below 75% (0 - 74.5%)']['A2'].value
+    notes = [r[0] for r in book['All bands'].iter_rows(values_only=True)
+             if isinstance(r[0], str) and r[0].startswith(('HOD scope', 'Score band', 'Generated'))]
+    assert len(notes) == 3                                            # filters are kept under the table
+
+
+def test_enrich_does_not_change_the_input_and_adds_summary_fields(app, world):
+    from feedback_system.hod import _band_data
+    with app.app_context():
+        bands = _band_data([world['a']], None, None, None, None)
+        before = [dict(r) for b in bands for r in b['rows']]
+        enriched = band_excel.enrich_band_rows(bands)
+        assert [dict(r) for b in bands for r in b['rows']] == before
+        rows = [r for b in enriched for r in b['rows']]
+        assert rows and all({'section', 'eligible', 'semester'} <= set(r) for r in rows)
+        assert all(r['semester'] == 'I' and r['eligible'] >= (r['valid_responses'] or 0)
+                   for r in rows)
+
+
+# ----------------------------------------------------------------- column picker + preview
+def test_pick_columns_is_safe_and_keeps_sheet_order():
+    default = band_excel.DEFAULT_COLUMN_KEYS
+    assert band_excel.pick_columns() == default
+    assert band_excel.pick_columns([]) == default
+    assert band_excel.pick_columns(['nope', '']) == default            # nothing valid -> standard
+    assert band_excel.pick_columns(['overall,staff']) == ('staff', 'overall')   # sheet order
+    assert band_excel.pick_columns(['email', 'sno', 'STAFF']) == ('sno', 'staff', 'email')
+    assert 'email' not in default and 'email' in band_excel.ALL_COLUMN_KEYS
+
+
+def test_excel_holds_only_the_ticked_columns(app, world):
+    for role, uid in (('hod', world['hod']), ('dean', world['dean'])):
+        c = _client(app, uid, role)
+        ws = _book(c.get(f'/{role}/performance/bands/download.xlsx?cols=staff,overall,email')
+                   )['All bands']
+        assert [x.value for x in ws[3]] == ['Staff Name', 'Overall Percentage', 'Email']
+        assert 'A1:C1' in {str(m) for m in ws.merged_cells.ranges}        # banner spans 3 columns
+        rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[0]]
+        assert 'Name E100' in [r[0] for r in rows]
+        assert ('Name E100', rows[[r[0] for r in rows].index('Name E100')][1], 'e100@example.edu') \
+            in [(r[0], r[1], r[2]) for r in rows]
+        # no stray values outside the chosen columns
+        assert all(ws.cell(r, 4).value is None for r in range(3, ws.max_row + 1))
+        # the standard request is unchanged, and so are bad / empty ones
+        for q in ('', '?cols=', '?cols=bogus,,x'):
+            std = _book(c.get(f'/{role}/performance/bands/download.xlsx{q}'))['All bands']
+            assert [x.value for x in std[3]] == HEADINGS
+
+
+def test_selected_columns_work_per_band_and_with_the_other_filters(app, world):
+    c = _client(app, world['hod'], 'hod')
+    book = _book(c.get('/hod/performance/bands/download.xlsx?band=low&category=lab&cols=sno,subject,total'))
+    assert book.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']
+    for ws in book:
+        assert [x.value for x in ws[3]] == ['S.no', 'Subject Name', 'Total Percentage']
+    row = _data_rows_by(book['All bands'], 2)
+    assert row and row[0][1] == 'Maths (Lab Faculty)' and row[0][2] == pytest.approx(62.5)
+
+
+def _data_rows_by(ws, col):
+    return [r for r in ws.iter_rows(min_row=4, values_only=True) if r[col - 1]]
+
+
+def test_preview_is_the_same_data_as_the_file(app, world):
+    for role, uid in (('hod', world['hod']), ('dean', world['dean'])):
+        c = _client(app, uid, role)
+        resp = c.get(f'/{role}/performance/bands/preview')
+        assert resp.status_code == 200 and resp.mimetype == 'application/json'
+        assert resp.headers['Cache-Control'] == 'no-store'
+        pv = resp.get_json()
+        assert [x['key'] for x in pv['columns']] == list(band_excel.DEFAULT_COLUMN_KEYS)
+        assert pv['department'] == 'AAA, BBB' and pv['truncated'] is False
+        ws = _book(c.get(f'/{role}/performance/bands/download.xlsx'))['All bands']
+        file_rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
+        prev_rows = [r for g in pv['groups'] for r in g['rows']]
+        assert len(prev_rows) == len(file_rows) == sum(len(g['rows']) for g in pv['groups'])
+        assert [r['subject'] for r in prev_rows] == [r[3] for r in file_rows]
+        assert [r['total'] for r in prev_rows] == [r[8] for r in file_rows]
+        firsts = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[1]]
+        assert [g['staff'] for g in pv['groups']] == [r[1] for r in firsts]
+        assert [g['overall'] for g in pv['groups']] == [r[9] for r in firsts]
+        # columns, band and filters are honoured exactly like the download
+        pv = c.get(f'/{role}/performance/bands/preview?band=low&category=lab&cols=staff,email').get_json()
+        assert [x['key'] for x in pv['columns']] == ['staff', 'email']
+        assert [g['email'] for g in pv['groups']] == ['e100@example.edu']
+        assert 'Below 75%' in pv['title']
+
+
+def test_preview_is_limited_and_guarded(app, world):
+    with app.app_context():
+        from feedback_system.hod import _band_data
+        bands = _band_data([world['a'], world['b']], None, None, None, None)
+        full = band_excel.preview_payload(bands, 'T')
+        one = band_excel.preview_payload(bands, 'T', limit=1)
+    assert full['total_teachers'] >= 3 and one['total_teachers'] == full['total_teachers']
+    assert one['shown_teachers'] == 1 and one['truncated'] is True
+    assert one['groups'][0]['staff'] == full['groups'][0]['staff']       # A-Z, same first teacher
+    hod = _client(app, world['hod'], 'hod')
+    assert hod.get('/hod/performance/bands/preview?band=nope').status_code == 404
+    assert app.test_client().get('/hod/performance/bands/preview').status_code in (302, 401, 403)
+    assert hod.get('/dean/performance/bands/preview').status_code in (302, 401, 403)
+    assert _client(app, world['dean'], 'dean').get(
+        '/hod/performance/bands/preview').status_code in (302, 401, 403)
+    teacher = _client(app, world['t'], 'teacher')
+    assert teacher.get('/hod/performance/bands/preview').status_code in (302, 401, 403)
+    assert teacher.get('/dean/performance/bands/preview').status_code in (302, 401, 403)
+    text = str(full)
+    assert 'ROLL' not in text                                              # no student identity
+
+
+def test_pages_open_the_picker_from_every_excel_button(app, world):
+    hod_page = _client(app, world['hod'], 'hod').get('/hod/performance/bands').get_data(as_text=True)
+    dean_page = _client(app, world['dean'], 'dean').get('/dean/performance').get_data(as_text=True)
+    for page in (hod_page, dean_page):
+        assert 'js/band_excel_picker.js' in page and 'js/band_pdf_notice.js' in page
+        assert 'js-band-xlsx' in page
+        # PDF buttons are untouched, and a link never carries both dialogs
+        assert 'js-band-pdf' in page and 'js-band-xlsx js-band-pdf' not in page

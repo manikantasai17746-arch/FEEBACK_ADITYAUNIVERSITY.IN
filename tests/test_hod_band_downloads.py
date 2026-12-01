@@ -71,10 +71,18 @@ def test_unit_pdf_and_xlsx_builders():
     wb = load_workbook(BytesIO(reports.build_band_list_xlsx(BANDS, 'T')))
     assert wb.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']          # empty band gets no sheet
     ws = wb['All bands']
-    values = [[c.value for c in row] for row in ws.iter_rows()]
-    data = [r for r in values if r[0] == 'Below 75% (0 – 74.5%)']
-    assert [r[2] for r in data] == ['A One', 'B Two']
-    assert [r[8] for r in data] == [62.5, 52.08]
+    # Same layout as the Feedback Summary Report: logo banner, department line, headings.
+    assert 'Applicable for Students of Aditya Engineering College (A)' in ws['A1'].value
+    assert ws['A2'].value.startswith('DEPARTMENT OF')
+    assert [c.value for c in ws[3]] == [
+        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
+        'Total Eligible Students', 'Responded Students', 'Total Percentage',
+        'Overall Percentage']
+    rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
+    assert [r[1] for r in rows] == ['A One', 'B Two']
+    assert [r[3] for r in rows] == ['Data Structures', 'Algorithms (Lab Faculty)']
+    assert [r[8] for r in rows] == [62.5, 52.08]                  # Total Percentage
+    assert [r[9] for r in rows] == [62.5, 52.08]                  # Overall Percentage (one row each)
 
 
 def test_download_routes_and_scope(app, client):
