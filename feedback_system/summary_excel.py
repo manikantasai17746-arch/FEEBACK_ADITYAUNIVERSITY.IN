@@ -237,15 +237,31 @@ _NUMBER_KEYS = ('percent', 'overall', 'response_rate', 'phase1', 'phase2', 'subj
 # In the Phase-I & II report Total Percentage is replaced by these three columns.
 _BOTH_COLUMNS = (('phase1', 'Phase-I %', 14), ('phase2', 'Phase-II %', 14),
                  ('subject_overall', 'Subject Overall', 16))
+_BOTH_KEYS = tuple(c[0] for c in _BOTH_COLUMNS)
+# Column list of the Phase-I & II report: the three phase columns stand where Total
+# Percentage would be (Total Percentage itself is not offered there).
+_ALL_COLUMNS_BOTH = tuple(
+    col for c in _ALL_COLUMNS for col in (_BOTH_COLUMNS if c[0] == 'percent' else (c,)))
+_COLUMNS_BOTH = tuple(
+    col for c in _COLUMNS for col in (_BOTH_COLUMNS if c[0] == 'percent' else (c,)))
 # One value per teacher: merged over the teacher's rows.
 _TEACHER_KEYS = ('sno', 'name', 'emp_code', 'overall')
 _MIN_WIDTH = 70      # narrower sheets are widened so the logo and titles still fit
 
 
-def pick_columns(keys):
-    """The chosen columns in sheet order; the standard ten if nothing valid was chosen."""
+def pick_columns(keys, both=False):
+    """The chosen columns in sheet order; the standard ones if nothing valid was chosen.
+
+    ``both`` is the Phase-I & II report: it offers Phase-I %, Phase-II % and Subject
+    Overall as columns of their own instead of Total Percentage.  A request that still
+    names ``percent`` (an older link) gets all three.  Outside that report the three
+    have no data, so they are never picked."""
     wanted = set(keys or ())
-    return [c for c in _ALL_COLUMNS if c[0] in wanted] or list(_COLUMNS)
+    if not both:
+        return [c for c in _ALL_COLUMNS if c[0] in wanted] or list(_COLUMNS)
+    if 'percent' in wanted:
+        wanted |= set(_BOTH_KEYS)
+    return [c for c in _ALL_COLUMNS_BOTH if c[0] in wanted] or list(_COLUMNS_BOTH)
 
 
 def _question_scores(form_id, session_ids):
@@ -326,7 +342,7 @@ def build_workbook(sheets, report, columns=None):
     head_fill = PatternFill('solid', fgColor='D9E1F2')
     center = Alignment(horizontal='center', vertical='center', wrap_text=True)
     left = Alignment(horizontal='left', vertical='center', wrap_text=True)
-    picked = pick_columns(columns)
+    picked = pick_columns(columns, report['phase'] == _BOTH)
     # Only teacher-level columns chosen: one row per teacher is enough.
     per_teacher = {c[0] for c in picked} <= set(_TEACHER_KEYS + _SHEET_KEYS)
     sem_text = f'{_roman(report["semester"])} Sem' if report['semester'] else ''
@@ -343,9 +359,6 @@ def build_workbook(sheets, report, columns=None):
         # Question columns differ between departments (and between forms).
         chosen = []
         for column in picked:
-            if column[0] == 'percent' and report['phase'] == _BOTH:
-                chosen += _BOTH_COLUMNS
-                continue
             if column[0] != 'questions':
                 chosen.append(column)
                 continue
@@ -455,6 +468,11 @@ def build_workbook(sheets, report, columns=None):
 # --------------------------------------------------------------------------- #
 # Pages (the same two views for the HOD and the Dean)
 # --------------------------------------------------------------------------- #
+def _insert_after(columns, key, extra):
+    """``columns`` with the ``extra`` columns placed right after the one named ``key``."""
+    return tuple(col for c in columns for col in ((c,) + tuple(extra) if c[0] == key else (c,)))
+
+
 def _context(role):
     user = current_user()
     branches = [dict(b) for b in scoped_branches(user)]
@@ -472,8 +490,12 @@ def _page(role, back_url):
         'summary_excel.html', role=role, back_url=back_url, branches=branches,
         branch_id=picked, reports=reports, chosen=chosen, types=types,
         categories=[(k, _CATEGORY[k][1]) for k in CATEGORY_KEYS],
-        columns=[(key, label) for key, label, _w in _ALL_COLUMNS],
-        default_columns=[key for key, _label, _w in _COLUMNS],
+        # (key, heading, which report it belongs to): '' = every report, 'both' = only the
+        # Phase-I & II report, 'single' = every report except that one.  The three phase
+        # columns follow Total Percentage in the box.
+        columns=[(key, label, 'both' if key in _BOTH_KEYS else 'single' if key == 'percent' else '')
+                 for key, label, _w in _insert_after(_ALL_COLUMNS, 'percent', _BOTH_COLUMNS)],
+        default_columns=[key for key, _label, _w in _insert_after(_COLUMNS, 'percent', _BOTH_COLUMNS)],
         download_url=url_for(f'summary_excel.{role}_download'),
         page_url=url_for(f'summary_excel.{role}_page'))
 
