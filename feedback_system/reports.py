@@ -728,20 +728,32 @@ def build_band_list_pdf(bands, title, subtitle=None, generated_at='', footer='',
         return Paragraph(escape(str(text)), st)
 
     total = sum(len(b['rows']) for b in bands)
-    pairs = []
-    m = re.match(r'^(Prepared for)\s+(.*)$', subtitle or '')
-    if m:
-        pairs.append((m.group(1), m.group(2)))
+    # Details table: no "Prepared for" (``subtitle`` is no longer printed), no "Score band"
+    # and no "Category" row; the HOD / Dean scope line is shown as "Department" (a Dean
+    # page that already has its own Department filter row keeps that one instead).
+    lines = []
     for line in (filter_lines or []):
         k, sep, v = str(line).partition(': ')
-        pairs.append((k, v) if sep else (str(line), ''))
+        lines.append((k, v) if sep else (str(line), ''))
+    has_department = any(k == 'Department' for k, _v in lines)
+    pairs = []
+    for k, v in lines:
+        if k in ('Score band', 'Category'):
+            continue
+        if k in ('HOD scope', 'Dean scope'):
+            if has_department:
+                continue
+            k = 'Department'
+        pairs.append((k, v))
     if generated_at:
         pairs.append(('Generated', str(generated_at)))
     pairs.append(('Total teacher cards', str(total)))
 
     logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
+    # The "Teachers by Score Band - ..." title is not printed on the page any more
+    # (it stays in the file properties and the page footer).
     story = [Image(_PENDING_LOGO, width=62 * mm, height=62 * mm * logo_h / logo_w),
-             Spacer(1, 3 * mm), Paragraph(escape(title), ttl), Spacer(1, 2 * mm)]
+             Spacer(1, 6 * mm)]
     details = Table([[p(k, bold), p(v, bold)] for k, v in pairs],
                     colWidths=[width * 0.3, width * 0.7])
     details.setStyle(TableStyle(grid))
@@ -761,7 +773,8 @@ def build_band_list_pdf(bands, title, subtitle=None, generated_at='', footer='',
     col_w = [w * mm * scale for w in widths]
     for b in bands:
         story.append(CondPageBreak(40 * mm))
-        story += [Paragraph(f"{escape(b['label'])} \u2014 {len(b['rows'])} teacher(s)", band_h),
+        band_name = re.sub(r'\s*\([^)]*\)\s*$', '', b['label'])      # "Below 90% (74.6 - 89.5%)" -> "Below 90%"
+        story += [Paragraph(f"{escape(band_name)} \u2014 {len(b['rows'])} teacher(s)", band_h),
                   Spacer(1, 1.5 * mm)]
         if not b['rows']:
             story += [p('No teachers in this score band.', plain), Spacer(1, 3 * mm)]

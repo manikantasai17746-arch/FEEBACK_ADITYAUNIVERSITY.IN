@@ -177,15 +177,21 @@ def test_band_pdf_uses_the_pending_pdf_layout():
     pytest.importorskip('pypdf')
     pdf = reports.build_band_list_pdf(
         BANDS, 'Teachers by Score Band \u2014 All score bands', subtitle='Prepared for HOD One',
-        generated_at='now', filter_lines=['HOD scope: MCA', 'Score band: All score bands'],
-        notice='Meet me <b>Monday</b>')
+        generated_at='now',
+        filter_lines=['HOD scope: MCA', 'Score band: All score bands', 'Category: All'],
+        notice='Meet me <b>Monday</b>', footer='Faculty Feedback System')
     from pypdf import PdfReader
     page = PdfReader(BytesIO(pdf)).pages[0]
     assert float(page.mediabox.width) < float(page.mediabox.height)         # portrait, like the pending PDF
     assert len(page.images) == 1                                           # the university logo
     text = _pdf_text(pdf)
-    for needle in ('Teachers by Score Band', 'Prepared for', 'HOD One', 'HOD scope', 'MCA',
+    for needle in ('Department', 'MCA',
                    'Total teacher cards', 'Notice to the teachers', 'Meet me <b>Monday</b>',
-                   'Below 75% (0 – 74.5%)', '2 teacher(s)', 'A One', 'a@x.edu', 'CS1', 'Data Structures',
-                   '62.50', 'B Two', '52.08', 'Below 90', 'No teachers in this score band.'):
+                   'Below 75% \u2014 2 teacher(s)', 'A One', 'a@x.edu', 'CS1', 'Data Structures',
+                   '62.50', 'B Two', '52.08', 'Below 90%', 'No teachers in this score band.'):
         assert needle in text, needle
+    # removed from the page: the big title, "Prepared for", the HOD scope label, and the
+    # Score band / Category rows; the score range in brackets is not printed either
+    for gone in ('Teachers by Score Band', 'Prepared for', 'HOD One', 'HOD scope',
+                 'Score band', 'Category:', '0 – 74.5%', '74.6 – 89.5%'):
+        assert gone not in text, gone
