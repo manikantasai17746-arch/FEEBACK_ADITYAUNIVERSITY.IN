@@ -226,6 +226,7 @@ def create_app(config=None):
     from .account_security import bp as account_security_bp
     from .lost_device import bp as lost_device_bp
     from .teacher_report import bp as teacher_report_bp
+    from .summary_excel import bp as summary_excel_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
@@ -239,6 +240,7 @@ def create_app(config=None):
     app.register_blueprint(account_security_bp)
     app.register_blueprint(lost_device_bp)
     app.register_blueprint(teacher_report_bp)
+    app.register_blueprint(summary_excel_bp)
     from .people import bp as people_bp
     app.register_blueprint(people_bp)
 

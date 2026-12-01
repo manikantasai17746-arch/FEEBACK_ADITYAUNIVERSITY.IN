@@ -1,0 +1,335 @@
+"""Feedback Summary Report (Excel) for the HOD and the Dean.
+
+One workbook, one sheet per department, laid out like the college's manual
+"III Sem Phase-I Feedback Summary Report" sheets:
+
+    S.no | Staff Name | Employee ID | Subject Name | Semester | Branch-Section |
+    Total Students | Total Percentage
+
+Only closed / archived forms are counted, exactly like the teacher reports.  The
+numbers come from the same functions as the PDF reports (``scoring.form_marks`` and
+``services.response_count``), so the two always agree.  No student identity is read.
+"""
+import os
+import re
+from io import BytesIO
+
+from flask import (Blueprint, Response, flash, redirect, render_template, request,
+                   url_for)
+
+from . import db, scoring, services
+from .security import audit, current_user, pick_department, role_required, scoped_branches
+from .teacher_report import CATEGORY_KEYS, _CATEGORY, _ROMAN
+
+bp = Blueprint('summary_excel', __name__)
+
+_LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo.png')
+_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+_PHASE_TEXT = {'phase1': 'Phase-I', 'phase2': 'Phase-II'}
+_CLOSED = "f.status IN ('closed','archived') AND f.is_deleted=0"
+# Academic year / semester of a form: the live row, else the value saved on the form.
+_AY_SQL = "COALESCE(acy.name, f.snapshot_academic_year, '')"
+_SEM_SQL = 'COALESCE(sem.number, f.snapshot_semester)'
+_JOIN_SQL = ('LEFT JOIN academic_years acy ON acy.id=f.academic_year_id '
+             'LEFT JOIN semesters sem ON sem.id=f.semester_id')
+
+
+def _roman(number):
+    number = int(number or 0)
+    return _ROMAN[number] if 0 < number < len(_ROMAN) else str(number or '')
+
+
+def _phase_label(phase):
+    return _PHASE_TEXT.get(phase or '', '')
+
+
+def report_label(ay, semester, phase):
+    """'III Sem · Phase-I · 2024-25' (parts that do not exist are left out)."""
+    parts = [f'{_roman(semester)} Sem' if semester else '', _phase_label(phase), ay]
+    return ' · '.join(p for p in parts if p)
+
+
+# --------------------------------------------------------------------------- #
+# Data
+# --------------------------------------------------------------------------- #
+def available_reports(branch_ids):
+    """[{key, label, ay, semester, phase}]: academic year / semester / phase
+    combinations that have at least one closed form in these departments."""
+    ids = [int(b) for b in branch_ids]
+    if not ids:
+        return []
+    rows = db.query(
+        f"""SELECT DISTINCT {_AY_SQL} AS ay, {_SEM_SQL} AS semester,
+                   COALESCE(f.phase, '') AS phase
+              FROM feedback_forms f {_JOIN_SQL}
+             WHERE {_CLOSED} AND f.branch_id IN ({','.join('?' * len(ids))})""",
+        tuple(ids))
+    out = []
+    for r in rows:
+        out.append({'key': f"{r['ay']}|{r['semester'] or 0}|{r['phase']}",
+                    'ay': r['ay'], 'semester': r['semester'] or 0, 'phase': r['phase'],
+                    'label': report_label(r['ay'], r['semester'], r['phase']) or 'All forms'})
+    # Newest academic year first, then semester, then phase.
+    out.sort(key=lambda x: (x['semester'], x['phase']))
+    out.sort(key=lambda x: x['ay'], reverse=True)       # stable: newest academic year first
+    return out
+
+
+def _clean(text):
+    return re.sub(r'\s+', ' ', str(text or '')).strip()
+
+
+def summary_rows(branch_ids, report, categories=CATEGORY_KEYS):
+    """{branch_id: [row, ...]} for one report (an item of :func:`available_reports`).
+
+    A row is one teacher + subject + section: {teacher_id, teacher, emp_code,
+    subject, semester, section, students, percent}.  ``percent`` is None when nobody
+    answered (shown as '-').  Rows are ordered by teacher name, then subject, section.
+    """
+    ids = [int(b) for b in branch_ids]
+    if not ids:
+        return {}
+    wanted = set(categories)
+    pairs = db.query(
+        f"""SELECT DISTINCT u.id AS teacher_id, u.name AS teacher, u.emp_code,
+                   f.id AS form_id, f.branch_id, f.category, f.subject_name,
+                   f.subject_code, f.snapshot_subject_code, f.title
+              FROM feedback_forms f
+              JOIN form_sessions fs ON fs.form_id=f.id
+              JOIN class_sessions cs ON cs.id=fs.session_id
+              {services.SFA_JOIN_SQL}
+              {_JOIN_SQL}
+              JOIN users u ON u.id={services.FACULTY_OF_FORM_SQL}
+             WHERE u.role='teacher' AND {_CLOSED}
+               AND f.branch_id IN ({','.join('?' * len(ids))})
+               AND {_AY_SQL}=? AND COALESCE({_SEM_SQL}, 0)=?
+               AND COALESCE(f.phase, '')=?""",
+        tuple(ids) + (report['ay'], int(report['semester']), report['phase']))
+    by_branch = {}
+    for p in pairs:
+        if (p['category'] or 'main') not in wanted:
+            continue
+        session_ids = services.teacher_form_session_ids(p['teacher_id'], p['form_id'])
+        subject = _clean(p['subject_name'] or p['subject_code']
+                         or p['snapshot_subject_code'] or p['title'])
+        for sec in services.sessions_by_section(session_ids):
+            students = services.response_count(p['form_id'], session_ids=sec['session_ids'])
+            percent = None
+            if students:
+                marks = scoring.form_marks(p['form_id'], 0, session_ids=sec['session_ids'])
+                percent = round(marks['score_pct'], 2)
+            by_branch.setdefault(p['branch_id'], []).append({
+                'teacher_id': p['teacher_id'], 'teacher': _clean(p['teacher']),
+                'emp_code': p['emp_code'] or '', 'subject': subject,
+                'semester': _roman(report['semester']), 'section': sec['timetable'],
+                'students': students, 'percent': percent})
+    for rows in by_branch.values():
+        rows.sort(key=lambda r: (r['teacher'].lower(), r['teacher_id'],
+                                 r['subject'].lower(), r['section']))
+    return by_branch
+
+
+# --------------------------------------------------------------------------- #
+# Workbook
+# --------------------------------------------------------------------------- #
+_COLUMNS = (('S.no', 8), ('Staff Name', 30), ('Employee ID', 14), ('Subject Name', 52),
+            ('Semester', 11), ('Branch-Section', 16), ('Total Students', 14),
+            ('Total Percentage', 16))
+
+
+def _sheet_title(code, used):
+    base = re.sub(r'[\\/*?:\[\]]', '', code or 'Department').strip()[:31] or 'Department'
+    title, n = base, 2
+    while title.lower() in used:
+        suffix = f' ({n})'
+        title, n = base[:31 - len(suffix)] + suffix, n + 1
+    used.add(title.lower())
+    return title
+
+
+def _add_logo(ws, total_px):
+    """Logo centred above the 'Applicable for ...' line (skipped if it cannot load)."""
+    try:
+        from openpyxl.drawing.image import Image as XlImage
+        from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+        from openpyxl.drawing.xdr import XDRPositiveSize2D
+        from openpyxl.utils.units import pixels_to_EMU
+        from PIL import Image as PilImage
+        with PilImage.open(_LOGO) as im:
+            ratio = im.height / im.width
+        width = 250
+        height = int(width * ratio)
+        image = XlImage(_LOGO)
+        left = max(0, (total_px - width) // 2)
+        col, remaining = 0, left
+        for _name, w in _COLUMNS:
+            col_px = int(w * 7 + 5)
+            if remaining < col_px:
+                break
+            remaining -= col_px
+            col += 1
+        image.anchor = OneCellAnchor(
+            _from=AnchorMarker(col=col, colOff=pixels_to_EMU(remaining), row=0,
+                               rowOff=pixels_to_EMU(6)),
+            ext=XDRPositiveSize2D(pixels_to_EMU(width), pixels_to_EMU(height)))
+        ws.add_image(image)
+        return height
+    except Exception:       # missing Pillow / image: the sheet is still fine without it
+        return 0
+
+
+def build_workbook(sheets, report):
+    """``sheets``: [(department code, department name, rows)] -> xlsx bytes."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    thin = Side(style='thin', color='000000')
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    head_fill = PatternFill('solid', fgColor='D9E1F2')
+    center = Alignment(horizontal='center', vertical='center', wrap_text=True)
+    left = Alignment(horizontal='left', vertical='center', wrap_text=True)
+    last = len(_COLUMNS)
+    total_px = sum(int(w * 7 + 5) for _n, w in _COLUMNS)
+    sem_text = f'{_roman(report["semester"])} Sem' if report['semester'] else ''
+    subtitle = ' '.join(p for p in (sem_text, _phase_label(report['phase'])) if p)
+    subtitle = f'{subtitle} Feedback Summary Report'.strip()
+    if report['ay']:
+        subtitle += f'({report["ay"]})'
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    used = set()
+    for code, _name, rows in sheets:
+        ws = wb.create_sheet(_sheet_title(code, used))
+        for i, (_label, width) in enumerate(_COLUMNS, 1):
+            ws.column_dimensions[chr(64 + i)].width = width
+        # Row 1: logo + college line.
+        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last)
+        logo_h = _add_logo(ws, total_px)
+        top = ws.cell(1, 1, 'Applicable for Students of Aditya Engineering College (A)')
+        top.font = Font(name='Times New Roman', bold=True, size=12)
+        top.alignment = Alignment(horizontal='center', vertical='bottom')
+        ws.row_dimensions[1].height = (logo_h + 34) * 0.75 if logo_h else 24
+        # Row 2: department + report title.
+        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=last)
+        title = ws.cell(2, 1, f'DEPARTMENT OF  {(code or "").upper()}\n{subtitle}')
+        title.font = Font(name='Times New Roman', bold=True, size=13)
+        title.alignment = center
+        ws.row_dimensions[2].height = 42
+        # Row 3: column headings.
+        for i, (label, _w) in enumerate(_COLUMNS, 1):
+            c = ws.cell(3, i, label)
+            c.font = Font(name='Times New Roman', bold=True, size=11)
+            c.fill, c.border, c.alignment = head_fill, border, center
+        ws.row_dimensions[3].height = 24
+        # Data: S.no / staff / employee id are merged over a teacher's rows.
+        row_no, serial, start = 4, 0, 4
+        groups = []
+        for r in rows:
+            if not groups or groups[-1][0] != r['teacher_id']:
+                groups.append((r['teacher_id'], []))
+            groups[-1][1].append(r)
+        for _tid, items in groups:
+            serial += 1
+            start = row_no
+            for r in items:
+                values = (None, None, None, r['subject'], r['semester'], r['section'],
+                          r['students'], r['percent'] if r['percent'] is not None else '-')
+                for i, v in enumerate(values, 1):
+                    c = ws.cell(row_no, i, v)
+                    c.font = Font(name='Times New Roman', size=11)
+                    c.border = border
+                    c.alignment = left if i in (2, 4) else center
+                    if i == 8 and r['percent'] is not None:
+                        c.number_format = '0.00'
+                ws.row_dimensions[row_no].height = 20
+                row_no += 1
+            ws.cell(start, 1, serial)
+            ws.cell(start, 2, items[0]['teacher'])
+            emp = items[0]['emp_code']
+            ws.cell(start, 3, int(emp) if str(emp).isdigit() else emp)
+            if row_no - 1 > start:
+                for col in (1, 2, 3):
+                    ws.merge_cells(start_row=start, start_column=col,
+                                   end_row=row_no - 1, end_column=col)
+        ws.freeze_panes = 'A4'
+        ws.page_setup.orientation = 'landscape'
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.print_title_rows = '3:3'
+    buffer = BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+# --------------------------------------------------------------------------- #
+# Pages (the same two views for the HOD and the Dean)
+# --------------------------------------------------------------------------- #
+def _context(role):
+    user = current_user()
+    branches = [dict(b) for b in scoped_branches(user)]
+    picked = pick_department(branches, request.args.get('branch_id'))
+    scope = [b for b in branches if picked is None or b['id'] == picked]
+    reports = available_reports([b['id'] for b in scope])
+    return branches, picked, scope, reports
+
+
+def _page(role, back_url):
+    branches, picked, _scope, reports = _context(role)
+    chosen = request.args.get('report', '')
+    types = [t for t in request.args.getlist('types') if t in CATEGORY_KEYS] or list(CATEGORY_KEYS)
+    return render_template(
+        'summary_excel.html', role=role, back_url=back_url, branches=branches,
+        branch_id=picked, reports=reports, chosen=chosen, types=types,
+        categories=[(k, _CATEGORY[k][1]) for k in CATEGORY_KEYS],
+        download_url=url_for(f'summary_excel.{role}_download'),
+        page_url=url_for(f'summary_excel.{role}_page'))
+
+
+def _download(role):
+    branches, picked, scope, reports = _context(role)
+    page = url_for(f'summary_excel.{role}_page', **({'branch_id': picked} if picked else {}))
+    report = next((r for r in reports if r['key'] == request.args.get('report', '')), None)
+    if not report:
+        flash('Choose a semester and phase that has closed feedback forms.', 'error')
+        return redirect(page)
+    types = [t for t in request.args.getlist('types') if t in CATEGORY_KEYS] or list(CATEGORY_KEYS)
+    rows = summary_rows([b['id'] for b in scope], report, types)
+    sheets = [(b['code'], b['name'], rows[b['id']]) for b in scope if rows.get(b['id'])]
+    if not sheets:
+        flash('No feedback data to export for this choice.', 'error')
+        return redirect(page)
+    data = build_workbook(sheets, report)
+    audit(f'{role}.summary_excel', 'users', None,
+          f"{role.upper()} downloaded the Excel summary [{report['label']}] "
+          f"for {len(sheets)} department(s)")
+    scope_name = scope[0]['code'] if picked else 'ALL'
+    name = re.sub(r'[^A-Za-z0-9_-]+', '_', f"summary_{scope_name}_{report['label']}").strip('_')
+    return Response(data, mimetype=_XLSX, headers={
+        'Content-Disposition': f'attachment; filename={name}.xlsx',
+        'Cache-Control': 'no-store'})
+
+
+@bp.get('/hod/summary-excel')
+@role_required('hod')
+def hod_page():
+    return _page('hod', url_for('hod.teacher_reports'))
+
+
+@bp.get('/hod/summary-excel.xlsx')
+@role_required('hod')
+def hod_download():
+    return _download('hod')
+
+
+@bp.get('/dean/summary-excel')
+@role_required('dean')
+def dean_page():
+    return _page('dean', url_for('dean.dashboard'))
+
+
+@bp.get('/dean/summary-excel.xlsx')
+@role_required('dean')
+def dean_download():
+    return _download('dean')
