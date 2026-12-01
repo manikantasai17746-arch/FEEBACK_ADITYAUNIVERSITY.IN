@@ -213,7 +213,6 @@ def build_pdf(reports, with_average=False):
                 [p('Department', bold), p(entry.get('department') or '-', bold)],
                 [p('Subject', bold), p(entry['subject'], bold)],
                 [p('Branch-Sem-Section', bold), p(entry['section'], bold)],
-                [p('Feedback', bold), p(entry['category'], bold)],
             ]
             if photo:
                 # Photo in its own cell on the right, spanning every row.
