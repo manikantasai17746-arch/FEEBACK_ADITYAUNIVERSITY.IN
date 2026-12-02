@@ -355,6 +355,13 @@ def build_xlsx(depts):
                 except Exception:
                     pass
         ws.freeze_panes = 'A6'
+        # Print landscape, one page wide, so the logo and every column stay together.
+        ws.page_setup.orientation = 'landscape'
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.print_title_rows = '5:5'
     if not wb.worksheets:
         ws = wb.create_sheet('Faculty Details')
         _set(ws, 'A1', 'No faculty with class sessions were found for these departments.')
