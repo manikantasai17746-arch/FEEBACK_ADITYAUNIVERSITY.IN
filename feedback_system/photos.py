@@ -183,6 +183,7 @@ def delete_photo(emp_code):
 # --------------------------------------------------------------------------- #
 _CODE_HEADERS = {'empcode', 'employeecode', 'empid', 'employeeid'}
 _NAME_HEADERS = {'empname', 'employeename', 'facultyname', 'name'}
+_DESIGNATION_HEADERS = {'designation', 'desig'}
 
 
 def _norm_header(value):
@@ -328,18 +329,23 @@ def read_photo_workbook(raw):
             code_col = next((cols[h] for h in cols if h in _CODE_HEADERS), None)
             if code_col:
                 name_col = next((cols[h] for h in cols if h in _NAME_HEADERS), None)
-                head = (row[0].row, code_col, name_col)
+                desig_col = next((cols[h] for h in cols if h in _DESIGNATION_HEADERS), None)
+                head = (row[0].row, code_col, name_col, desig_col)
                 break
         if not head:
             continue
         found_header = True
-        hrow, code_col, name_col = head
+        hrow, code_col, name_col, desig_col = head
         listed = {}
+        designation_of = {}
         for r in range(hrow + 1, ws.max_row + 1):
             code = _cell_code(ws.cell(r, code_col).value)
             if code:
                 name = ws.cell(r, name_col).value if name_col else None
                 listed[r] = (code, str(name or '').strip())
+                if desig_col:
+                    designation_of[r] = ' '.join(
+                        str(ws.cell(r, desig_col).value or '').split())[:120]
         by_code = {}
         for img in getattr(ws, '_images', []):
             anchor = getattr(img, 'anchor', None)
@@ -366,10 +372,12 @@ def read_photo_workbook(raw):
             if code in by_code:
                 seen.add(code)
                 entries.append({'emp_code': code, 'name': name, 'sheet': ws.title,
-                                'row': by_code[code][0], 'data': by_code[code][1]})
+                                'row': by_code[code][0], 'data': by_code[code][1],
+                                'designation': designation_of.get(row_no, '')})
             else:
                 no_image.append({'emp_code': code, 'name': name, 'sheet': ws.title,
-                                 'row': row_no})
+                                 'row': row_no,
+                                 'designation': designation_of.get(row_no, '')})
     # a code that gets a photo on another sheet is not "missing"
     no_image = [n for n in no_image if n['emp_code'] not in seen]
     if not found_header:
@@ -380,11 +388,40 @@ def read_photo_workbook(raw):
     return entries, no_image, []
 
 
+def apply_designations(rows):
+    """Save the sheet's Designation column on the matching active *teacher* accounts.
+
+    A blank cell never clears an existing designation, and HOD / Dean accounts are left
+    alone (their designation is used elsewhere).  Returns [{'emp_code','name',
+    'designation'}] for the teachers whose designation actually changed."""
+    changed = []
+    for row in rows:
+        designation = (row.get('designation') or '').strip()
+        code = normalize_emp(row.get('emp_code'))
+        if not designation or not code:
+            continue
+        teachers = db.query(
+            "SELECT id, name, designation FROM users "
+            "WHERE UPPER(emp_code)=? AND role='teacher' AND is_active=1", (code,))
+        for t in teachers:
+            if (t['designation'] or '').strip() == designation:
+                continue
+            db.execute('UPDATE users SET designation=? WHERE id=?', (designation, t['id']))
+            changed.append({'emp_code': code, 'name': t['name'], 'designation': designation})
+    if changed:
+        audit('photos.import.designation', 'users', None,
+              f'Designation set from the photo sheet for {len(changed)} teacher(s)')
+    return changed
+
+
 def import_photo_workbook(raw, actor_id, overwrite=True):
     """Apply the college sheet. Returns a result dict for the admin page."""
     entries, no_image, problems = read_photo_workbook(raw)
     result = {'problems': problems, 'saved': [], 'replaced': [], 'skipped': [],
-              'unmatched': [], 'invalid': [], 'no_image': no_image, 'warnings': []}
+              'unmatched': [], 'invalid': [], 'no_image': no_image, 'warnings': [],
+              'designations': []}
+    if not problems:
+        result['designations'] = apply_designations(entries + no_image)
     if no_image and not problems:
         try:
             import zipfile

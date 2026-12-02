@@ -58,6 +58,8 @@
     </div>
     <div class="trp-actions">
       <a class="btn btn-primary" href="{{ url_for('summary_excel.hod_page') }}">📊 Excel summary</a>
+      <a class="btn btn-ghost" href="{{ url_for('faculty_directory.hod_download', fmt='pdf') }}" data-no-loader>Faculty list (PDF)</a>
+      <a class="btn btn-ghost" href="{{ url_for('faculty_directory.hod_download', fmt='xlsx') }}" data-no-loader>Faculty list (Excel)</a>
       <a class="btn btn-ghost" href="{{ url_for('hod.results') }}">← Back to results</a>
     </div>
   </div>
