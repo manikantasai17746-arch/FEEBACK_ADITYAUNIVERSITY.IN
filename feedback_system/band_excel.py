@@ -376,3 +376,112 @@ def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS):
                         for k in columns],
             'groups': groups, 'total_teachers': len(order), 'shown_teachers': len(groups),
             'truncated': len(order) > len(groups)}
+
+
+def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice='',
+                           generated_at='', footer=''):
+    """The same table as the Excel's 'All bands' sheet, as a PDF: the chosen columns, one
+    teacher group per teacher with S.no / Staff Name / Employee ID / Overall merged over the
+    teacher's rows.  Landscape once there are more than seven columns.  ``bands`` rows
+    should come from :func:`enrich_band_rows`.  Counts only - no student identity."""
+    from html import escape
+
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    from .reports import _PENDING_LOGO
+
+    rows = band_sheet_rows([r for b in bands for r in b['rows']])
+    columns = _expand(pick_columns(columns) if columns else DEFAULT_COLUMN_KEYS, rows)
+    page = landscape(A4) if len(columns) > 7 else A4
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=10 * mm, rightMargin=10 * mm,
+                            topMargin=10 * mm, bottomMargin=14 * mm, title=title,
+                            author='Faculty Feedback System')
+    raw = [_width(k) for k in columns]
+    scale = doc.width / (sum(raw) * 2.2)          # Excel character widths -> points, then fit
+    widths = [w * 2.2 * scale for w in raw]
+    size = 9 if sum(raw) * 2.2 * 0.72 <= doc.width else 7.5
+
+    def st(name, bold=False, **kw):
+        kw.setdefault('fontSize', size)
+        kw.setdefault('leading', kw['fontSize'] * 1.25)
+        return ParagraphStyle(name, fontName='Times-Bold' if bold else 'Times-Roman', **kw)
+
+    cell, centre = st('c'), st('cc', alignment=1)
+    head = st('h', bold=True, alignment=1)
+    boldc = st('bc', bold=True, alignment=1)
+    ttl = st('t', bold=True, alignment=1, fontSize=12, leading=16)
+    note = st('n', fontSize=8.5, leading=11, textColor=colors.HexColor('#333333'))
+
+    def p(text, style=cell):
+        return Paragraph(escape(str(text)).replace('\n', '<br/>'), style)
+
+    logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
+    dept = _department_text(rows)
+    story = [Image(_PENDING_LOGO, width=48 * mm, height=48 * mm * logo_h / logo_w), Spacer(1, 2 * mm),
+             p(f'DEPARTMENT OF  {dept}' if dept else 'DEPARTMENT OF', ttl),
+             p(f'{title} (Feedback Summary Report)', ttl), Spacer(1, 2 * mm)]
+    notice = (notice or '').strip()
+    if notice:
+        box = Table([[p('Notice to the teachers', head)], [p(notice)]], colWidths=[doc.width])
+        box.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), 0.6, colors.black),
+                                 ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 4)]))
+        story += [box, Spacer(1, 3 * mm)]
+
+    pos = {k: i for i, k in enumerate(columns)}
+    data, spans = [[p(_label(k), head) for k in columns]], []
+    for g in _group_rows(rows):
+        start = len(data)
+        emp = g['emp_code']
+        teacher_values = {'sno': g['serial'], 'staff': g['teacher'], 'emp': emp,
+                          'overall': '-' if g['overall'] is None else f"{g['overall']:.2f}",
+                          'email': g['email']}
+        for r in g['items']:
+            values = _row_values(r)
+            row = []
+            for key in columns:
+                if key in TEACHER_COLUMN_KEYS:
+                    row.append(p(teacher_values[key], boldc if key == 'overall' else
+                                 (cell if key in ('staff', 'email') else centre))
+                               if len(data) == start else '')
+                    continue
+                v = values.get(key)
+                if v is None or v == '':
+                    v = '-'
+                elif (key in ('total', 'response_rate') or key.startswith('q:')) and isinstance(v, (int, float)):
+                    v = f'{v:.2f}'
+                row.append(p(v, cell if key == 'subject' else centre))
+            data.append(row)
+        if len(g['items']) > 1:
+            for key in TEACHER_COLUMN_KEYS:
+                if key in pos:
+                    spans.append(('SPAN', (pos[key], start), (pos[key], len(data) - 1)))
+    if len(data) == 1:
+        story.append(p('No teachers in this list.'))
+    else:
+        table = Table(data, colWidths=widths, repeatRows=1)
+        table.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), 0.6, colors.black),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#D9E1F2')),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+            ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 4)] + spans))
+        story.append(table)
+    story.append(Spacer(1, 3 * mm))
+    for line in [str(x) for x in (filter_lines or [])] + ([f'Generated: {generated_at}'] if generated_at else []):
+        story.append(p(line, note))
+
+    def decorate(canvas, _doc):
+        canvas.saveState()
+        canvas.setFont('Times-Roman', 8)
+        canvas.drawString(doc.leftMargin, 7 * mm, footer or 'Faculty Feedback System')
+        canvas.drawRightString(page[0] - doc.rightMargin, 7 * mm, f'Page {canvas.getPageNumber()}')
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=decorate, onLaterPages=decorate)
+    return buffer.getvalue()

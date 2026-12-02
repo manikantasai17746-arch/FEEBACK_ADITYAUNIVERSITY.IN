@@ -1,5 +1,6 @@
-/* Score-band Excel download: choose the columns and preview the sheet first.
-   Any link with class "js-band-xlsx" opens the dialog.  The preview comes from the
+/* Score-band Excel and PDF downloads: choose the columns and preview the table first.
+   Any link with class "js-band-xlsx" or "js-band-pdf" opens the dialog (the PDF one also
+   has an optional notice for the teachers).  The preview comes from the
    same filters as the file (".../performance/bands/preview?...&cols=..."), so what you
    see is what you download.  Without JavaScript the link still downloads the Excel
    directly with the standard columns. */
@@ -18,6 +19,7 @@
     ['questions', 'Question-wise Scores', 0]
   ];
   var dlg, boxes = {}, body, note, okBtn, status, href, ticket = 0, timer, chosen = null;
+  var kind = 'xlsx', heading, noticeWrap, noticeBox, noticeCount, NOTICE_MAX = 1000;
 
   function el(tag, css, text) {
     var n = document.createElement(tag);
@@ -31,9 +33,9 @@
                .map(function (c) { return c[0]; });
   }
 
-  function urlFor(kind) {
+  function urlFor(which) {
     var u = new URL(href, window.location.href);
-    if (kind === 'preview') u.pathname = u.pathname.replace(/download\.xlsx$/, 'preview');
+    if (which === 'preview') u.pathname = u.pathname.replace(/download\.(xlsx|pdf)$/, 'preview');
     u.searchParams.set('cols', selected().join(','));
     return u.toString();
   }
@@ -43,10 +45,10 @@
     dlg.setAttribute('aria-labelledby', 'bxpTitle');
     dlg.style.cssText = 'border:0;border-radius:14px;padding:1.1rem 1.3rem;width:min(1040px,96vw);' +
       'box-shadow:0 20px 60px rgba(0,0,0,.35);color:inherit;background:var(--card,#fff)';
-    var h = el('h3', 'margin:0 0 .25rem', 'Download Excel'); h.id = 'bxpTitle';
+    var h = el('h3', 'margin:0 0 .25rem', 'Download Excel'); h.id = 'bxpTitle'; heading = h;
     dlg.appendChild(h);
     dlg.appendChild(el('p', 'margin:0 0 .6rem;font-size:.9rem;opacity:.75',
-      'Tick the columns you want. The preview below shows exactly what the file will hold.'));
+      'Tick the columns you want. The preview below shows what the file will hold.'));
 
     var picks = el('div', 'display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin-bottom:.5rem');
     COLS.forEach(function (c) {
@@ -75,6 +77,17 @@
     dlg.appendChild(body);
     note = el('p', 'margin:.5rem 0 0;font-size:.8rem;opacity:.75');
     dlg.appendChild(note);
+    noticeWrap = el('div', 'margin-top:.6rem');
+    noticeWrap.appendChild(el('div', 'font-weight:700;font-size:.85rem;margin-bottom:.2rem',
+      'Notice to the teachers (optional, printed at the top of the PDF)'));
+    noticeBox = document.createElement('textarea');
+    noticeBox.rows = 3; noticeBox.maxLength = NOTICE_MAX;
+    noticeBox.style.cssText = 'width:100%;box-sizing:border-box;padding:.5rem;border:1px solid #cbd5e1;border-radius:10px;font:inherit';
+    noticeBox.placeholder = 'e.g. Teachers in this list should meet the HOD on Monday to discuss improvement plans.';
+    noticeCount = el('div', 'font-size:.75rem;opacity:.65;text-align:right');
+    noticeBox.addEventListener('input', function () { noticeCount.textContent = noticeBox.value.length + ' / ' + NOTICE_MAX; });
+    noticeWrap.appendChild(noticeBox); noticeWrap.appendChild(noticeCount);
+    dlg.appendChild(noticeWrap);
 
     var foot = el('div', 'display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem');
     var cancel = el('button', null, 'Cancel'); cancel.type = 'button'; cancel.className = 'btn btn-ghost';
@@ -82,7 +95,9 @@
     okBtn = el('button', null, 'Download Excel'); okBtn.type = 'button'; okBtn.className = 'btn btn-accent';
     okBtn.addEventListener('click', function () {
       if (!selected().length) return;
-      var target = urlFor('xlsx');
+      var target = urlFor('download');
+      var text = (kind === 'pdf' ? noticeBox.value : '').trim();
+      if (text) target += '&notice=' + encodeURIComponent(text);
       dlg.close();
       window.location.href = target;       // attachment: the page stays put
     });
@@ -161,17 +176,23 @@
   }
 
   document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('a.js-band-xlsx');
+    var a = e.target.closest && e.target.closest('a.js-band-xlsx, a.js-band-pdf');
     if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (typeof HTMLDialogElement === 'undefined' || typeof fetch === 'undefined') return;  // plain download
     e.preventDefault();
+    e.stopImmediatePropagation();           // the old notice-only PDF box must not open as well
     if (!dlg) build();
     href = a.getAttribute('href');
+    kind = a.classList.contains('js-band-pdf') ? 'pdf' : 'xlsx';
+    var label = kind === 'pdf' ? 'Download PDF' : 'Download Excel';
+    heading.textContent = label; okBtn.textContent = label;
+    noticeWrap.hidden = kind !== 'pdf';
+    noticeBox.value = ''; noticeCount.textContent = '0 / ' + NOTICE_MAX;
     if (chosen) COLS.forEach(function (c) { boxes[c[0]].checked = chosen.indexOf(c[0]) > -1; });
     else reset();
     dlg.showModal();
     changed();
-  });
+  }, true);       // capture: runs before the older PDF notice box
   document.addEventListener('close', function (e) {
     if (e.target === dlg) chosen = selected();     // remember the choice for the next time
   }, true);

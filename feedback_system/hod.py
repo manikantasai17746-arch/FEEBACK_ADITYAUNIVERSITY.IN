@@ -3652,6 +3652,13 @@ def performance_bands_download(fmt):
             enrich_band_rows(bands), title, filter_lines + [f'Generated: {stamp}'],
             columns=request.args.getlist('cols'))
         mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    elif request.args.getlist('cols'):
+        # Column picker used for the PDF: the same table as the Excel's "All bands" sheet.
+        from .band_excel import build_band_summary_pdf, enrich_band_rows
+        data = build_band_summary_pdf(
+            enrich_band_rows(bands), title, filter_lines, request.args.getlist('cols'), notice,
+            stamp, 'Faculty Feedback System — score band list (HOD scope only; no student identities)')
+        mime = 'application/pdf'
     else:
         data = reports.build_band_list_pdf(
             bands, title, subtitle=f'Prepared for {(user.get("name") or "HOD")}',
