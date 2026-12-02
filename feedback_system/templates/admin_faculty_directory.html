@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block title %}Faculty details — Admin{% endblock %}
+{% block body %}
+{{ m.back(url_for('admin.teachers'), 'Teachers') }}
+<h1>Faculty details</h1>
+<p class="sub">Name, photo, designation and the courses each teacher has taught, with the number of times.
+   One section (PDF) or one sheet (Excel) per department.</p>
+<p class="sub">Times taught = the number of semesters, across every imported academic year, in which the teacher
+   was the Main Faculty of that subject. It grows each time a new timetable is imported.
+   Designations are filled from the photo import sheet (a "Designation" column).</p>
+
+<p class="btn-row">
+  <a class="btn btn-primary" href="{{ url_for('faculty_directory.admin_download', fmt='pdf') }}" data-no-loader>All departments (PDF)</a>
+  <a class="btn" href="{{ url_for('faculty_directory.admin_download', fmt='xlsx') }}" data-no-loader>All departments (Excel)</a>
+</p>
+
+<div class="card">
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Department</th><th>Faculty</th><th>Download</th></tr></thead>
+      <tbody>
+        {% for d in depts %}
+        <tr>
+          <td class="wrap">{{ d.name }} <small class="muted">({{ d.code }})</small></td>
+          <td>{{ d.faculty|length }}</td>
+          <td class="btn-row">
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('faculty_directory.admin_download', fmt='pdf', branch_id=d.id) }}" data-no-loader>PDF</a>
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('faculty_directory.admin_download', fmt='xlsx', branch_id=d.id) }}" data-no-loader>Excel</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="muted">No teachers with class sessions yet. Import a timetable first.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if depts %}<p class="sub">{{ total }} faculty in {{ depts|length }} department{{ '' if depts|length == 1 else 's' }}.</p>{% endif %}
+</div>
+{% endblock %}

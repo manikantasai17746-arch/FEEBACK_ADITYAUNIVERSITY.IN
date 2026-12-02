@@ -7,6 +7,8 @@
 
 ## 1. Current state
 
+- 2026-12-02 (branch `faculty-directory-pdf-excel`, not merged, not pushed): HOD, Dean and Admin can download a department "Faculty Details" list (name, photo, designation, courses with times taught) as PDF and Excel (one sheet per department). Times taught = distinct (academic year, semester) terms in imported timetables. The photo import sheet also reads an optional Designation column. No migration. [Details and test results](PHASE_HANDOFFS/FACULTY_DIRECTORY_HANDOFF.md)
+
 - 2026-12-01 (branch `summary-excel-column-selection`, not merged): the HOD / Dean Excel summary lets the user pick which columns to download. [Details and test results](PHASE_HANDOFFS/SUMMARY_EXCEL_HANDOFF.md)
 
 - 2026-11-30 (branch `main` working tree, not committed, not deployed): the HOD Overview has a Department selector above the four tabs (Recent Forms, Pending submissions, Teachers by Score Band, Feedback Results). It lists only the HOD's own departments and narrows every tab and the banner counts; the Feedback Results "Branch" box was removed. No migration. [Handoff and test results](PHASE_HANDOFFS/HOD_DEPARTMENT_SELECTOR_HANDOFF.md)

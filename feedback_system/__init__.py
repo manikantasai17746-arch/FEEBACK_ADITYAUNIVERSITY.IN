@@ -241,6 +241,8 @@ def create_app(config=None):
     app.register_blueprint(lost_device_bp)
     app.register_blueprint(teacher_report_bp)
     app.register_blueprint(summary_excel_bp)
+    from .faculty_directory import bp as faculty_directory_bp
+    app.register_blueprint(faculty_directory_bp)
     from .people import bp as people_bp
     app.register_blueprint(people_bp)
 
