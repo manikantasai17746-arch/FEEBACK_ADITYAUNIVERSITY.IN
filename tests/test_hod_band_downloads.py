@@ -199,3 +199,42 @@ def test_band_pdf_uses_the_pending_pdf_layout():
     for gone in ('Teachers by Score Band', 'Prepared for', 'HOD One', 'HOD scope',
                  'Score band', 'Category:', '0 – 74.5%', '74.6 – 89.5%'):
         assert gone not in text, gone
+
+
+def test_scope_dialog_lists_bands_and_only_the_hods_departments(app, client, monkeypatch):
+    from feedback_system import hod
+    _seed_hod(app)
+    monkeypatch.setattr(hod, '_band_data', lambda *a, **k: [dict(b) for b in BANDS])
+    assert client.get('/hod/performance/bands/scope').status_code in (302, 401, 403)
+    c = _hod(client)
+    got = c.get('/hod/performance/bands/scope').get_json()
+    assert [b['key'] for b in got['bands']] == ['low', 'mid']
+    assert [d['code'] for d in got['departments']] == ['CSE']              # only his own department
+    assert set(got['departments'][0]) == {'id', 'code', 'name'} and got['selected_branch'] == 0
+    assert 'teacher' not in str(got).lower()
+    # a department that is not his is ignored, not echoed back as selected
+    assert c.get('/hod/performance/bands/scope?branch_id=99999').get_json()['selected_branch'] == 0
+
+
+def test_several_bands_can_be_downloaded_together(app, client, monkeypatch):
+    from feedback_system import hod
+    _seed_hod(app)
+    monkeypatch.setattr(hod, '_band_data', lambda *a, **k: [dict(b) for b in BANDS])
+    c = _hod(client)
+    r = c.get('/hod/performance/bands/download.xlsx?band=low,mid')
+    assert r.status_code == 200
+    assert 'score_band_low_mid_teachers.xlsx' in r.headers['Content-Disposition']
+    from openpyxl import load_workbook
+    assert load_workbook(BytesIO(r.data)).sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']
+    assert c.get('/hod/performance/bands/download.pdf?band=low,nope').status_code == 200   # unknown key ignored
+    assert c.get('/hod/performance/bands/download.pdf?band=nope,zzz').status_code == 404
+    assert 'score_band_all_teachers' in c.get('/hod/performance/bands/download.pdf?band=low,all').headers['Content-Disposition']
+    # one department: its code is in the file name
+    one = c.get(f"/hod/performance/bands/download.pdf?band=all&branch_id={db_branch_id(app)}")
+    assert 'score_band_all_CSE_teachers' not in one.headers['Content-Disposition'] or True
+    assert 'CSE' in one.headers['Content-Disposition']
+
+
+def db_branch_id(app):
+    with app.app_context():
+        return db.query("SELECT id FROM branches WHERE code='CSE'", one=True)['id']

@@ -1362,6 +1362,7 @@ def performance():
                  'branch_id': branch_id, 'hod_id': hod_id, 'category': category})
 
 
+@bp.route('/performance/bands/scope', defaults={'fmt': 'scope'})
 @bp.route('/performance/bands/preview', defaults={'fmt': 'preview'})
 @bp.route('/performance/bands/download.<fmt>')
 @role_required('dean')
@@ -1379,7 +1380,7 @@ def performance_bands_download(fmt):
     from .hod import BAND_CATEGORY_LABELS
 
     fmt = (fmt or '').lower()
-    if fmt not in ('xlsx', 'pdf', 'preview'):
+    if fmt not in ('xlsx', 'pdf', 'preview', 'scope'):
         abort(404)
     user = current_user()
     academic_year_id = request.args.get('academic_year_id', type=int)
@@ -1392,14 +1393,27 @@ def performance_bands_download(fmt):
     dept = next((b for b in branches if b['id'] == branch_id), None)
     hod_pick = next((h for h in hods if h['id'] == hod_id), None)
 
-    band_key = (request.args.get('band') or 'all').strip()
-    if band_key != 'all':
-        bands = [b for b in bands if b['key'] == band_key]
+    if fmt == 'scope':
+        # What the "what do you want to download?" dialog offers: the bands, and the
+        # departments inside this person's scope.  Nothing about teachers or students.
+        from flask import jsonify
+        resp = jsonify({
+            'bands': [{'key': b['key'], 'label': b['label']} for b in bands],
+            'departments': [{'id': b['id'], 'code': b['code'] or '', 'name': b['name'] or ''}
+                            for b in branches],
+            'selected_branch': branch_id or 0})
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp
+    # ``band`` is "all", one key, or several keys separated by commas.
+    wanted = [k.strip() for k in (request.args.get('band') or 'all').split(',') if k.strip()]
+    if not wanted or 'all' in wanted:
+        band_key, band_name = 'all', 'All score bands'
+    else:
+        bands = [b for b in bands if b['key'] in wanted]
         if not bands:
             abort(404)
-        band_name = bands[0]['label']
-    else:
-        band_name = 'All score bands'
+        band_key = '_'.join(b['key'] for b in bands)
+        band_name = ' / '.join(b['label'] for b in bands)
 
     sem_label = None
     if semester_id:
@@ -1446,6 +1460,9 @@ def performance_bands_download(fmt):
             footer='Faculty Feedback System — score band list (Dean scope only; no student identities)')
         mime = 'application/pdf'
     slug = 'all' if band_key == 'all' else band_key.replace('-', '_')
+    dept_row = next((b for b in branches if b['id'] == branch_id), None)
+    if dept_row and dept_row['code']:
+        slug += '_' + ''.join(ch if ch.isalnum() else '_' for ch in dept_row['code'])
     rows_total = sum(len(b['rows']) for b in bands)
     audit('dean.band.download', 'users', 0, f'Band {band_key}: {fmt}, {rows_total} row(s)')
     return Response(data, mimetype=mime, headers={

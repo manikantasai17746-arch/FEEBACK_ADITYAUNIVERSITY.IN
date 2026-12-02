@@ -107,3 +107,15 @@ def test_download_is_audited_and_changes_nothing(app, world):
     with app.app_context():
         assert db_module.query(
             "SELECT COUNT(*) c FROM audit_log WHERE action='dean.band.download'", one=True)['c'] >= 1
+
+
+def test_scope_dialog_and_several_bands(app, world):
+    c = _login(app, 'PDEAN1')
+    got = c.get('/dean/performance/bands/scope').get_json()
+    assert [b['key'] for b in got['bands']] == ['low', 'mid', 'high']
+    assert [d['code'] for d in got['departments']] == ['CSE']               # this Dean's department only
+    c2 = _login(app, 'PDEAN2').get('/dean/performance/bands/scope').get_json()
+    assert [d['code'] for d in c2['departments']] == ['MECH']
+    r = c.get(f'{BASE}.xlsx?band=low,high')
+    assert r.status_code == 200 and 'score_band_low_high_teachers' in r.headers['Content-Disposition']
+    assert c.get(f'{BASE}.pdf?band=zzz').status_code == 404

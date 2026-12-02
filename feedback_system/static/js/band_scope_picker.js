@@ -1,0 +1,137 @@
+/* Score-band downloads, step 1: "What do you want to download?"
+   Any Excel / PDF link of the score-band section (class "js-band-xlsx" / "js-band-pdf") first
+   asks which score bands to include and, when there is more than one department, whether to
+   take all departments in one file or one department at a time.  Then the link carries on as
+   before (the Excel column picker or the PDF notice box) with the answer in the address.
+   The choices come from ".../bands/scope"; if that cannot be loaded, or the browser has no
+   <dialog>, the link simply behaves as it always did. */
+(function () {
+  'use strict';
+  var dlg, bandBox, deptBox, deptWrap, okBtn, errorLine, titleEl, link, scope, bands = {}, ALL = 'all';
+
+  function el(tag, css, text) {
+    var n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function scopeUrl(href) {
+    var u = new URL(href, window.location.href);
+    u.pathname = u.pathname.replace(/download\.(xlsx|pdf)$/, 'scope');
+    return u.toString();
+  }
+  function row(input, text, hint) {
+    var lab = el('label', 'display:flex;align-items:flex-start;gap:.5rem;padding:.3rem 0;cursor:pointer;font-size:.95rem');
+    lab.appendChild(input);
+    var t = el('span'); t.appendChild(document.createTextNode(text));
+    if (hint) t.appendChild(el('span', 'display:block;font-size:.78rem;opacity:.7', hint));
+    lab.appendChild(t);
+    return lab;
+  }
+  function build() {
+    dlg = document.createElement('dialog');
+    dlg.setAttribute('aria-labelledby', 'bspTitle');
+    dlg.style.cssText = 'border:0;border-radius:14px;padding:1.2rem 1.4rem;width:min(560px,94vw);' +
+      'box-shadow:0 20px 60px rgba(0,0,0,.35);color:inherit;background:var(--card,#fff)';
+    titleEl = el('h3', 'margin:0 0 .2rem', 'What do you want to download?'); titleEl.id = 'bspTitle';
+    dlg.appendChild(titleEl);
+    dlg.appendChild(el('p', 'margin:0 0 .8rem;font-size:.9rem;opacity:.75',
+      'Choose the score bands first. The next step lets you pick the columns (Excel) or add a notice (PDF).'));
+    dlg.appendChild(el('div', 'font-weight:700;font-size:.85rem;margin-bottom:.1rem', 'Score bands'));
+    bandBox = el('div', 'margin-bottom:.8rem'); dlg.appendChild(bandBox);
+    deptWrap = el('div', 'margin-bottom:.4rem');
+    deptWrap.appendChild(el('div', 'font-weight:700;font-size:.85rem;margin-bottom:.1rem', 'Department'));
+    deptBox = el('div'); deptWrap.appendChild(deptBox);
+    dlg.appendChild(deptWrap);
+    errorLine = el('p', 'margin:.2rem 0 0;font-size:.85rem;color:#b91c1c;min-height:1.1rem');
+    dlg.appendChild(errorLine);
+    var foot = el('div', 'display:flex;justify-content:flex-end;gap:.5rem;margin-top:.6rem');
+    var cancel = el('button', null, 'Cancel'); cancel.type = 'button'; cancel.className = 'btn btn-ghost';
+    cancel.addEventListener('click', function () { dlg.close(); });
+    okBtn = el('button', null, 'Continue'); okBtn.type = 'button'; okBtn.className = 'btn btn-accent';
+    okBtn.addEventListener('click', go);
+    foot.appendChild(cancel); foot.appendChild(okBtn);
+    dlg.appendChild(foot);
+    document.body.appendChild(dlg);
+  }
+  function chosenBands() {
+    return scope.bands.filter(function (b) { return bands[b.key].checked; }).map(function (b) { return b.key; });
+  }
+  function fill(startBand, startBranch) {
+    bandBox.textContent = ''; deptBox.textContent = ''; errorLine.textContent = ''; bands = {};
+    var all = document.createElement('input'); all.type = 'checkbox';
+    var every = (startBand === ALL);
+    scope.bands.forEach(function (b) {
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = b.key;
+      cb.checked = every || startBand.split(',').indexOf(b.key) > -1;
+      cb.addEventListener('change', function () {
+        all.checked = chosenBands().length === scope.bands.length; errorLine.textContent = '';
+      });
+      bands[b.key] = cb;
+    });
+    all.checked = chosenBands().length === scope.bands.length;
+    all.addEventListener('change', function () {
+      scope.bands.forEach(function (b) { bands[b.key].checked = all.checked; }); errorLine.textContent = '';
+    });
+    bandBox.appendChild(row(all, 'All bands'));
+    scope.bands.forEach(function (b) {
+      var r = row(bands[b.key], b.label); r.style.paddingLeft = '1.4rem'; bandBox.appendChild(r);
+    });
+    var many = scope.departments.length > 1;
+    deptWrap.hidden = !many;
+    if (!many) return;
+    var mk = function (value, text, hint, on) {
+      var rb = document.createElement('input'); rb.type = 'radio'; rb.name = 'bspDept'; rb.value = value; rb.checked = on;
+      deptBox.appendChild(row(rb, text, hint));
+    };
+    mk('0', 'All departments', 'One file with every department together.', !startBranch);
+    scope.departments.forEach(function (d) {
+      mk(String(d.id), d.name || d.code, 'Only this department. Repeat for the next one to download them one by one.',
+         startBranch === d.id);
+    });
+  }
+  function go() {
+    var keys = chosenBands();
+    if (!keys.length) { errorLine.textContent = 'Tick at least one score band.'; return; }
+    var u = new URL(link.getAttribute('href'), window.location.href);
+    u.searchParams.set('band', keys.length === scope.bands.length ? ALL : keys.join(','));
+    if (scope.departments.length > 1) {
+      var picked = dlg.querySelector('input[name="bspDept"]:checked');
+      if (picked && picked.value !== '0') u.searchParams.set('branch_id', picked.value);
+      else u.searchParams.delete('branch_id');
+    }
+    var next = document.createElement('a');                 // same kind of link, already answered
+    next.className = link.className; next.dataset.scoped = '1';
+    next.setAttribute('href', u.pathname + u.search);
+    next.style.display = 'none';
+    dlg.close();
+    document.body.appendChild(next);
+    next.click();                                           // hands over to the column / notice dialog
+    setTimeout(function () { next.remove(); }, 0);
+  }
+  function proceed(a) {                                       // behave as before
+    var again = document.createElement('a');
+    again.className = a.className; again.dataset.scoped = '1';
+    again.setAttribute('href', a.getAttribute('href')); again.style.display = 'none';
+    document.body.appendChild(again); again.click(); setTimeout(function () { again.remove(); }, 0);
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a.js-band-xlsx, a.js-band-pdf');
+    if (!a || a.dataset.scoped || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (typeof HTMLDialogElement === 'undefined' || typeof fetch === 'undefined') return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    fetch(scopeUrl(a.getAttribute('href')), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) {
+        if (!d.bands || !d.bands.length) throw new Error('no bands');
+        scope = d; link = a;
+        if (!dlg) build();
+        var u = new URL(a.getAttribute('href'), window.location.href);
+        titleEl.textContent = a.classList.contains('js-band-pdf') ? 'What do you want to download? (PDF)'
+                                                                   : 'What do you want to download? (Excel)';
+        fill(u.searchParams.get('band') || ALL, d.selected_branch || 0);
+        dlg.showModal();
+      })
+      .catch(function () { proceed(a); });
+  }, true);
+})();
