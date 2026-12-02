@@ -194,11 +194,72 @@ def test_excel_has_one_sheet_per_department(app, data):
     ws = wb['CSE']
     assert ws['A3'].value == 'Faculty Details'
     assert [c.value for c in ws[5]] == [
-        'Sl.No', 'Name of the Faculty', 'Emp Code', 'Photo', 'Designation',
-        'Course Expertise (Course Taught for no.of times)']
+        'Sl.No', 'Name of the Faculty', 'Emp Code', 'Photo', 'Designation', 'Email',
+        'Subject (listed once)', 'Total Times Taught',
+        'Course Expertise (Course Taught for no.of times)', 'Subject Code',
+        'Semester(s) / Academic Year(s)', 'Time Table', 'Department (taught in)',
+        'Total Courses']
     first = [c.value for c in ws[6]]
     assert first[:3] == [1, 'DR HEAD', 'T1'] and first[4] == 'Assoc. Prof. & HoD'
-    assert [c.value for c in ws[8]][5] == 'Java Programming(3), Python(1)'
+
+
+def _rows(ws, key_col):
+    return [[c.value for c in row] for row in ws.iter_rows(min_row=6) if row[key_col].value]
+
+
+def test_excel_one_row_per_subject_with_teacher_cells_merged(app, data):
+    from openpyxl import load_workbook
+    with app.app_context():
+        raw = faculty_directory.build_xlsx(
+            faculty_directory.departments(faculty_directory.all_branches()))
+    ws = load_workbook(io.BytesIO(raw))['CSE']
+    # Asst Person teaches Java Programming (3 terms) and Python (1): two rows, one teacher block
+    rows = [[c.value for c in row] for row in ws.iter_rows(min_row=8, max_row=9)]
+    assert [r[8] for r in rows] == ['Java Programming(3)', 'Python(1)']
+    assert [r[6] for r in rows] == ['Java Programming', 'Python']
+    assert [r[7] for r in rows] == [3, 1]
+    assert rows[0][1] == 'ASST PERSON' and rows[1][1] is None          # merged name cell
+    assert rows[0][13] == 2 and rows[0][12] == 'CSE'
+    assert 'B8:B9' in {str(m) for m in ws.merged_cells.ranges}
+
+
+def test_excel_shows_codes_terms_and_timetables(app, data):
+    from openpyxl import load_workbook
+    with app.app_context():
+        raw = faculty_directory.build_xlsx(
+            faculty_directory.departments(faculty_directory.all_branches()),
+            'name,subject_code,term,timetable')
+    ws = load_workbook(io.BytesIO(raw))['CSE']
+    assert [c.value for c in ws[5]] == ['Name of the Faculty', 'Subject Code',
+                                         'Semester(s) / Academic Year(s)', 'Time Table']
+    java = [c.value for c in ws[8]]
+    assert java[0] == 'ASST PERSON' and java[3] == 'T1, T2'              # sections as imported
+    assert java[2].count('\n') == 2 and '2023-24' in java[2] and '2025-26' in java[2]
+
+
+def test_column_picker_ignores_unknown_keys_and_falls_back_to_standard():
+    assert [k for k, _ in faculty_directory.pick_columns('email,bogus,name')] == ['name', 'email']
+    assert len(faculty_directory.pick_columns('')) == len(faculty_directory.COLUMNS)
+    assert len(faculty_directory.pick_columns('bogus')) == len(faculty_directory.COLUMNS)
+
+
+def test_preview_matches_the_chosen_columns_and_blanks_merged_cells(app, data):
+    client = _client(app, data['hod'], 'hod')
+    got = client.get('/hod/faculty-directory-preview?cols=name,course').get_json()
+    assert [c['key'] for c in got['columns']] == ['name', 'course']
+    assert [b['name'] for b in got['branches']] == ['Computer Science and Engineering']
+    rows = got['branches'][0]['rows']
+    assert rows[2]['name'] == 'ASST PERSON' and rows[3]['name'] == ''     # 2nd subject row
+    assert rows[2]['course'] == 'Java Programming(3)'
+
+
+def test_preview_and_cols_respect_scope(app, data):
+    hod = _client(app, data['hod'], 'hod')
+    assert hod.get(f"/hod/faculty-directory-preview?branch_id={data['ece']}").status_code == 403
+    assert hod.get('/dean/faculty-directory-preview').status_code == 403
+    assert app.test_client().get('/hod/faculty-directory-preview').status_code == 302
+    xlsx = hod.get('/hod/faculty-directory.xlsx?cols=name,email')
+    assert xlsx.status_code == 200
 
 
 def test_excel_text_is_never_a_formula(app, data):

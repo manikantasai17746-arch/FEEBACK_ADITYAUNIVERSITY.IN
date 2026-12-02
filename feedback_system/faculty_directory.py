@@ -18,7 +18,7 @@ from collections import Counter
 from io import BytesIO
 from xml.sax.saxutils import escape
 
-from flask import Blueprint, Response, abort, render_template, request
+from flask import Blueprint, Response, abort, jsonify, render_template, request
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -42,6 +42,11 @@ _NO_DESIGNATION = '—'
 # --------------------------------------------------------------------------- #
 def _subject_key(name):
     return re.sub(r'[^a-z0-9]+', ' ', (name or '').lower()).strip()
+
+
+def _natural(text):
+    """'Time Table-10' sorts after 'Time Table-2'."""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)', text or '')]
 
 
 def designation_rank(designation):
@@ -88,7 +93,7 @@ def _designations(emp_codes):
 
 def departments(branches):
     """``branches``: iterable of {'id','code','name'}.  Returns
-    [{'id','code','name','faculty': [{'emp_code','name','designation','courses'}]}]
+    [{'id','code','name','faculty': [{'emp_code','name','designation','email','courses','detail'}]}]
     for the departments that have at least one teacher, ordered by name.  Each
     ``courses`` entry is (course name, times taught), most-taught first."""
     branches = [dict(b) for b in branches]
@@ -97,12 +102,16 @@ def departments(branches):
         return []
     rows = db.query(
         f"""SELECT u.id AS teacher_id, u.name AS teacher_name, u.emp_code,
-                   u.designation, t.branch_id,
+                   u.designation, u.email, t.branch_id,
                    COALESCE(t.academic_year_id, 0) AS year_id,
-                   t.semester_id, cs.subject_name
+                   t.semester_id, cs.subject_name, cs.subject_code,
+                   t.code AS timetable_code, sm.number AS sem_number,
+                   sm.label AS sem_label, ay.name AS year_name
               FROM class_sessions cs
               JOIN timetables t ON t.id=cs.timetable_id
               JOIN users u ON u.id=cs.teacher_user_id
+              LEFT JOIN semesters sm ON sm.id=t.semester_id
+              LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
              WHERE cs.is_deleted=0 AND t.is_deleted=0
                AND u.role='teacher' AND u.is_active=1
                AND t.branch_id IN ({','.join('?' * len(ids))})""", tuple(ids))
@@ -112,24 +121,43 @@ def departments(branches):
         person = people.setdefault(key, {
             'emp_code': (r['emp_code'] or '').strip(), 'name': (r['teacher_name'] or '').strip(),
             'designation': (r['designation'] or '').strip(),
-            'terms': {}, 'spellings': {}})
+            'email': (r['email'] or '').strip(),
+            'terms': {}, 'spellings': {}, 'extra': {}})
         subject = _subject_key(r['subject_name'])
         if not subject:
             continue
         person['terms'].setdefault(subject, set()).add((r['year_id'], r['semester_id']))
+        extra = person['extra'].setdefault(subject, {'codes': [], 'tts': [], 'terms': {}})
+        code = (r['subject_code'] or '').strip()
+        if code and code not in extra['codes']:
+            extra['codes'].append(code)
+        tt = (r['timetable_code'] or '').strip()
+        if tt and tt not in extra['tts']:
+            extra['tts'].append(tt)
+        sem = (r['sem_label'] or (f"Semester {r['sem_number']}" if r['sem_number'] else '')).strip()
+        year = (r['year_name'] or '').strip()
+        extra['terms'][(r['year_id'], r['semester_id'])] = (
+            year, r['sem_number'] or 0, f'{sem} / {year}' if sem and year else (sem or year))
         person['spellings'].setdefault(subject, Counter())[
             (r['subject_name'] or '').strip()] += 1
     fallback = _designations(p['emp_code'].upper() for p in people.values()
                              if not p['designation'])
     by_branch = {}
     for (branch_id, _teacher_id), p in people.items():
-        courses = [(p['spellings'][s].most_common(1)[0][0], len(terms))
+        entries = [(p['spellings'][s].most_common(1)[0][0], len(terms), s)
                    for s, terms in p['terms'].items()]
-        courses.sort(key=lambda c: (-c[1], c[0].lower()))
+        entries.sort(key=lambda e: (-e[1], e[0].lower()))
+        courses = [(name, times) for name, times, _key in entries]
+        detail = []
+        for name, times, key in entries:
+            extra = p['extra'].get(key, {'codes': [], 'tts': [], 'terms': {}})
+            terms = [label for _y, _n, label in sorted(extra['terms'].values()) if label]
+            detail.append({'course': name, 'times': times, 'codes': sorted(extra['codes']),
+                           'terms': terms, 'timetables': sorted(extra['tts'], key=_natural)})
         by_branch.setdefault(branch_id, []).append({
             'emp_code': p['emp_code'], 'name': p['name'],
             'designation': p['designation'] or fallback.get(p['emp_code'].upper(), ''),
-            'courses': courses})
+            'email': p['email'], 'courses': courses, 'detail': detail})
     result = []
     for b in sorted(branches, key=lambda b: ((b.get('name') or '').lower(), b['id'])):
         faculty = by_branch.get(b['id'])
@@ -283,68 +311,162 @@ def _excel_photo(photos, emp_code):
         return None
 
 
-def build_xlsx(depts):
-    """One worksheet per department."""
+# (key, label, ticked by default).  Order = column order in the sheet.
+COLUMNS = [
+    ('sno', 'Sl.No', 1), ('name', 'Name of the Faculty', 1), ('emp_code', 'Emp Code', 1),
+    ('photo', 'Photo', 1), ('designation', 'Designation', 1), ('email', 'Email', 1),
+    ('subject', 'Subject (listed once)', 1), ('subject_times', 'Total Times Taught', 1),
+    ('course', 'Course Expertise (Course Taught for no.of times)', 1),
+    ('subject_code', 'Subject Code', 1), ('term', 'Semester(s) / Academic Year(s)', 1),
+    ('timetable', 'Time Table', 1), ('department', 'Department (taught in)', 1),
+    ('total_courses', 'Total Courses', 1),
+]
+# Columns that describe the teacher, not one subject: merged over the teacher's rows.
+TEACHER_KEYS = {'sno', 'name', 'emp_code', 'photo', 'designation', 'email', 'total_courses'}
+_WIDTHS = {'sno': 7, 'name': 34, 'emp_code': 12, 'photo': 14, 'designation': 24, 'email': 30,
+           'subject': 34, 'subject_times': 11, 'course': 44, 'subject_code': 16, 'term': 30,
+           'timetable': 18, 'department': 18, 'total_courses': 10}
+_LEFT = {'name', 'email', 'subject', 'course', 'subject_code', 'term', 'timetable'}
+
+
+def pick_columns(raw):
+    """Comma separated keys -> [(key, label)] in sheet order; unknown keys are ignored
+    and nothing valid gives the standard columns."""
+    want = {k.strip() for k in (raw or '').split(',')}
+    cols = [(k, label) for k, label, _std in COLUMNS if k in want]
+    return cols or [(k, label) for k, label, std in COLUMNS if std]
+
+
+def sheet_rows(dept):
+    """One row per subject the teacher taught in this department.  ``first`` / ``span``
+    tell the sheet where a teacher's block starts and how many rows it covers."""
+    rows = []
+    for number, person in enumerate(dept['faculty'], 1):
+        details = person.get('detail') or [
+            {'course': '—', 'times': '', 'codes': [], 'terms': [], 'timetables': []}]
+        for i, d in enumerate(details):
+            rows.append({
+                'person': person, 'first': i == 0, 'span': len(details),
+                'sno': number, 'name': person['name'].upper(), 'emp_code': person['emp_code'],
+                'photo': '', 'designation': person['designation'] or _NO_DESIGNATION,
+                'email': person.get('email') or '',
+                'subject': d['course'], 'subject_times': d['times'],
+                'course': f"{d['course']}({d['times']})" if d['times'] != '' else '—',
+                'subject_code': ', '.join(d['codes']), 'term': '\n'.join(d['terms']),
+                'timetable': ', '.join(d['timetables']),
+                'department': dept['code'] or dept['name'],
+                'total_courses': len(person.get('detail') or [])})
+    return rows
+
+
+def preview(depts, cols):
+    """JSON for the column picker: exactly the cells the workbook will hold, with the
+    merged teacher cells left blank after the first row of a block."""
+    branches = []
+    for dept in depts:
+        rows = []
+        for r in sheet_rows(dept):
+            row = {}
+            for key, _label in cols:
+                if key in TEACHER_KEYS and not r['first']:
+                    row[key] = ''
+                elif key == 'photo':
+                    row[key] = '[photo]'
+                else:
+                    row[key] = '' if r[key] is None else str(r[key])
+            rows.append(row)
+        branches.append({'name': dept['name'], 'rows': rows})
+    return {'title': 'Faculty Details', 'columns': [{'key': k, 'label': l} for k, l in cols],
+            'branches': branches}
+
+
+def _sheet_title(dept, used):
+    # Excel sheet names stop at 31 characters: use the full name when it fits,
+    # otherwise the department code (a cut-off name reads badly).
+    name = re.sub(r'[\[\]:*?/\\]', ' ', dept['name'] or '').strip()
+    code = re.sub(r'[\[\]:*?/\\]', ' ', dept['code'] or '').strip()
+    base = (name if 0 < len(name) <= 31 else (code or name or 'Department'))[:31].strip()
+    title, n = base or 'Department', 2
+    while title.lower() in used:
+        suffix = f' {n}'
+        title, n = (base[:31 - len(suffix)] + suffix), n + 1
+    used.add(title.lower())
+    return title
+
+
+def build_xlsx(depts, cols=None):
+    """One worksheet per department; ``cols`` = comma separated column keys (see COLUMNS)."""
     from openpyxl import Workbook
     from openpyxl.drawing.image import Image as XlImage
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
     from . import photos
 
+    cols = pick_columns(cols) if not isinstance(cols, list) else cols
+    index = {key: n for n, (key, _l) in enumerate(cols, 1)}
     wb = Workbook()
     wb.remove(wb.active)
     thin = Side(style='thin', color='000000')
-    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    thick = Side(style='medium', color='000000')
     grey = PatternFill('solid', fgColor='C8C8C8')
     centre = Alignment(horizontal='center', vertical='center', wrap_text=True)
     wrap = Alignment(horizontal='left', vertical='center', wrap_text=True)
     used = set()
     for dept in depts:
-        # Excel sheet names stop at 31 characters: use the full name when it fits,
-        # otherwise the department code (a cut-off name reads badly).
-        name = re.sub(r'[\[\]:*?/\\]', ' ', dept['name'] or '').strip()
-        code = re.sub(r'[\[\]:*?/\\]', ' ', dept['code'] or '').strip()
-        base = (name if 0 < len(name) <= 31 else (code or name or 'Department'))[:31].strip()
-        title, n = base or 'Department', 2
-        while title.lower() in used:
-            suffix = f' {n}'
-            title, n = (base[:31 - len(suffix)] + suffix), n + 1
-        used.add(title.lower())
-        ws = wb.create_sheet(title)
-        for col, width in zip('ABCDEF', (7, 36, 12, 14, 24, 80)):
-            ws.column_dimensions[col].width = width
+        ws = wb.create_sheet(_sheet_title(dept, used))
+        for key, n in index.items():
+            ws.column_dimensions[get_column_letter(n)].width = _WIDTHS[key]
+        last = len(cols)
         _set(ws, 'A1', 'ADITYA UNIVERSITY', font=Font(bold=True, size=14), alignment=centre)
         _set(ws, 'A2', f"DEPARTMENT OF {dept['name']}".upper(),
              font=Font(bold=True, size=11), alignment=centre)
         _set(ws, 'A3', 'Faculty Details', font=Font(bold=True, size=13), alignment=centre)
         for row in (1, 2, 3):
-            ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=6)
-        heads = ('Sl.No', 'Name of the Faculty', 'Emp Code', 'Photo', 'Designation',
-                 'Course Expertise (Course Taught for no.of times)')
-        for col, text in enumerate(heads, 1):
-            c = ws.cell(5, col)
+            ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=last)
+        for n, (_key, text) in enumerate(cols, 1):
+            c = ws.cell(5, n)
             c.value, c.data_type = text, 's'
-            c.font, c.fill, c.alignment, c.border = Font(bold=True), grey, centre, border
-        for number, person in enumerate(dept['faculty'], 1):
-            row = 5 + number
-            values = (number, person['name'].upper(), person['emp_code'], None,
-                      person['designation'] or _NO_DESIGNATION,
-                      format_courses(person['courses']) or '—')
-            for col, value in enumerate(values, 1):
-                c = ws.cell(row, col)
+            c.font, c.fill, c.alignment = Font(bold=True), grey, centre
+            c.border = Border(left=thin, right=thin, top=thin, bottom=thin)
+        ws.row_dimensions[5].height = 42
+        row = 6
+        merges = []                       # merged after every cell is written
+        for r in sheet_rows(dept):
+            start, end = row, row + r['span'] - 1
+            # keep a teacher's block tall enough for the photo and any wrapped text
+            height = max(72 / r['span'], 16 * (r['term'].count('\n') + 1) + 8, 30)
+            for key, n in index.items():
+                c = ws.cell(row, n)
+                if key == 'photo' or (key in TEACHER_KEYS and not r['first']):
+                    value = None
+                else:
+                    value = r[key]
+                    if value == '':
+                        value = None
                 c.value = value
                 if isinstance(value, str):
                     c.data_type = 's'
-                c.border = border
-                c.alignment = centre if col in (1, 3, 4, 5) else wrap
-            ws.row_dimensions[row].height = 72
-            pic = _excel_photo(photos, person['emp_code'])
-            if pic:
-                try:
-                    image = XlImage(BytesIO(pic[0]))
-                    image.width, image.height = pic[1], pic[2]
-                    ws.add_image(image, f'D{row}')
-                except Exception:
-                    pass
+                c.border = Border(left=thin, right=thin,
+                                  top=thick if row == start else thin,
+                                  bottom=thick if row == end else thin)
+                c.alignment = wrap if key in _LEFT else centre
+            ws.row_dimensions[row].height = height
+            if r['first'] and r['span'] > 1:
+                for key in TEACHER_KEYS & set(index):
+                    n = index[key]
+                    merges.append((start, n, end))
+            if r['first'] and 'photo' in index:
+                pic = _excel_photo(photos, r['person']['emp_code'])
+                if pic:
+                    try:
+                        image = XlImage(BytesIO(pic[0]))
+                        image.width, image.height = pic[1], pic[2]
+                        ws.add_image(image, f"{get_column_letter(index['photo'])}{start}")
+                    except Exception:
+                        pass
+            row += 1
+        for start, n, end in merges:
+            ws.merge_cells(start_row=start, start_column=n, end_row=end, end_column=n)
         ws.freeze_panes = 'A6'
     if not wb.worksheets:
         ws = wb.create_sheet('Faculty Details')
@@ -379,7 +501,7 @@ def _download(fmt):
     if fmt == 'pdf':
         data, mime, ext = build_pdf(depts), 'application/pdf', 'pdf'
     else:
-        data, mime, ext = build_xlsx(depts), _XLSX_MIME, 'xlsx'
+        data, mime, ext = build_xlsx(depts, request.args.get('cols')), _XLSX_MIME, 'xlsx'
     audit(f"{user['role']}.faculty_directory.{ext}", 'branches', None,
           f"Faculty list {ext.upper()}: {len(depts)} department(s), "
           f"{sum(len(d['faculty']) for d in depts)} faculty")
@@ -387,6 +509,32 @@ def _download(fmt):
         'Content-Disposition': f'attachment; filename=faculty_details_{label}.{ext}',
         'Content-Length': str(len(data)),
         'Cache-Control': 'no-store'})
+
+
+def _preview():
+    user = current_user()
+    depts = departments(branches_for(user, _branch_arg()))
+    response = jsonify(preview(depts, pick_columns(request.args.get('cols'))))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@bp.route('/hod/faculty-directory-preview')
+@role_required('hod')
+def hod_preview():
+    return _preview()
+
+
+@bp.route('/dean/faculty-directory-preview')
+@role_required('dean')
+def dean_preview():
+    return _preview()
+
+
+@bp.route('/admin/faculty-directory-preview')
+@role_required('admin')
+def admin_preview():
+    return _preview()
 
 
 @bp.route('/hod/faculty-directory.<any(pdf,xlsx):fmt>')

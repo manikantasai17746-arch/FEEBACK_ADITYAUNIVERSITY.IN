@@ -12,7 +12,9 @@
 
 <p class="btn-row">
   <a class="btn btn-primary" href="{{ url_for('faculty_directory.admin_download', fmt='pdf') }}" data-no-loader>All departments (PDF)</a>
-  <a class="btn" href="{{ url_for('faculty_directory.admin_download', fmt='xlsx') }}" data-no-loader>All departments (Excel)</a>
+  <a class="btn js-faculty-xlsx" href="{{ url_for('faculty_directory.admin_download', fmt='xlsx') }}"
+     data-download="{{ url_for('faculty_directory.admin_download', fmt='xlsx') }}"
+     data-preview="{{ url_for('faculty_directory.admin_preview') }}" data-no-loader>All departments (Excel)</a>
 </p>
 
 <div class="card">
@@ -26,7 +28,9 @@
           <td>{{ d.faculty|length }}</td>
           <td class="btn-row">
             <a class="btn btn-ghost btn-sm" href="{{ url_for('faculty_directory.admin_download', fmt='pdf', branch_id=d.id) }}" data-no-loader>PDF</a>
-            <a class="btn btn-ghost btn-sm" href="{{ url_for('faculty_directory.admin_download', fmt='xlsx', branch_id=d.id) }}" data-no-loader>Excel</a>
+            <a class="btn btn-ghost btn-sm js-faculty-xlsx" href="{{ url_for('faculty_directory.admin_download', fmt='xlsx', branch_id=d.id) }}"
+               data-download="{{ url_for('faculty_directory.admin_download', fmt='xlsx', branch_id=d.id) }}"
+               data-preview="{{ url_for('faculty_directory.admin_preview', branch_id=d.id) }}" data-no-loader>Excel</a>
           </td>
         </tr>
         {% else %}
@@ -37,4 +41,5 @@
   </div>
   {% if depts %}<p class="sub">{{ total }} faculty in {{ depts|length }} department{{ '' if depts|length == 1 else 's' }}.</p>{% endif %}
 </div>
+<script src="{{ url_for('static', filename='js/faculty_excel_picker.js') }}"></script>
 {% endblock %}
