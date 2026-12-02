@@ -224,8 +224,85 @@ class _ListPhotos(_PhotoCache):
             return None
 
 
-def build_pdf(depts):
-    """One section per department, each starting on a new page."""
+_PDF_MM = {'sno': 10, 'name': 42, 'emp_code': 18, 'photo': 24, 'designation': 30, 'email': 46,
+           'subject': 40, 'subject_times': 16, 'course': 50, 'subject_code': 24, 'term': 36,
+           'timetable': 28, 'department': 26, 'total_courses': 20}
+# The PDF keeps its original five columns unless the person ticks others.
+PDF_STANDARD = ('sno', 'name', 'photo', 'designation', 'course')
+
+
+def build_pdf_columns(depts, cols):
+    """Chosen columns, one row per subject, landscape once there are more than six."""
+    from reportlab.lib.pagesizes import landscape
+    cols = pick_columns(cols) if not isinstance(cols, list) else cols
+    page = landscape(A4) if len(cols) > 6 else A4
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=12 * mm, rightMargin=12 * mm,
+                            topMargin=10 * mm, bottomMargin=12 * mm,
+                            title='Faculty Details', author='Faculty Feedback System')
+    raw = [_PDF_MM[k] * mm for k, _l in cols]
+    scale = doc.width / sum(raw)
+    widths = [w * scale for w in raw]
+    size = 9 if scale >= 0.85 else 7.5
+    cell = _style('c', alignment=1, fontSize=size)
+    left = _style('l', fontSize=size)
+    head = _style('h', bold=True, alignment=1, fontSize=size)
+    title = _style('t', bold=True, alignment=1, fontSize=10)
+    subtitle = _style('s', bold=True, alignment=1, fontSize=12.5)
+    photos = _ListPhotos()
+    index = {k: n for n, (k, _l) in enumerate(cols)}
+
+    def p(text, style=cell):
+        return Paragraph(escape(str(text)).replace('\n', '<br/>'), style)
+
+    story = []
+    for dept in depts:
+        if story:
+            story.append(PageBreak())
+        story += [Image(_LOGO, width=48 * mm, height=48 * mm * _logo_ratio()),
+                  Spacer(1, 1.5 * mm),
+                  p(f"DEPARTMENT OF {dept['name']}".upper(), title),
+                  p('Faculty Details', subtitle), Spacer(1, 1.5 * mm)]
+        data = [[p(label, head) for _k, label in cols]]
+        spans = []
+        for r in sheet_rows(dept):
+            row = []
+            for key, _label in cols:
+                if key in TEACHER_KEYS and not r['first']:
+                    row.append('')
+                elif key == 'photo':
+                    photo = photos.get(r['person']['emp_code'])
+                    if photo is None:
+                        from . import photos as photo_service
+                        photo = p(photo_service.initials(r['person']['name']),
+                                  _style('i', bold=True, alignment=1, fontSize=16))
+                    row.append(photo)
+                else:
+                    row.append(p(r[key], left if key in _LEFT else cell))
+            if r['first'] and r['span'] > 1:
+                top = len(data)
+                for key in TEACHER_KEYS & set(index):
+                    spans.append(('SPAN', (index[key], top), (index[key], top + r['span'] - 1)))
+            data.append(row)
+        table = Table(data, colWidths=widths, repeatRows=1)
+        table.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), 0.6, colors.black),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#c8c8c8')),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+            ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 3)] + spans))
+        story.append(table)
+    if not story:
+        story.append(p('No faculty with class sessions were found for these departments.', left))
+    doc.build(story)
+    return buffer.getvalue()
+
+
+def build_pdf(depts, cols=None):
+    """One section per department, each starting on a new page.  With ``cols`` (comma
+    separated keys) the chosen columns are used; without it the original layout."""
+    if cols:
+        return build_pdf_columns(depts, cols)
     cell = _style('c', alignment=1)
     left = _style('l')
     head = _style('h', bold=True, alignment=1)
@@ -499,7 +576,7 @@ def _download(fmt):
     depts = departments(branches_for(user, _branch_arg()))
     label = _file_label(depts)
     if fmt == 'pdf':
-        data, mime, ext = build_pdf(depts), 'application/pdf', 'pdf'
+        data, mime, ext = build_pdf(depts, request.args.get('cols')), 'application/pdf', 'pdf'
     else:
         data, mime, ext = build_xlsx(depts, request.args.get('cols')), _XLSX_MIME, 'xlsx'
     audit(f"{user['role']}.faculty_directory.{ext}", 'branches', None,

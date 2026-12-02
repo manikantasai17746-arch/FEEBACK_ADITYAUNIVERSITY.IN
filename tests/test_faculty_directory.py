@@ -262,6 +262,40 @@ def test_preview_and_cols_respect_scope(app, data):
     assert xlsx.status_code == 200
 
 
+def test_pdf_with_chosen_columns_has_them(app, data):
+    pytest.importorskip('pdfplumber')
+    with app.app_context():
+        _user('teacher', 'T7', 'Mail Person', 'Professor')
+        db.execute("UPDATE users SET email='mail.person@example.edu' WHERE emp_code='T7'")
+        _teach(data['cse'], db.query("SELECT id FROM users WHERE emp_code='T7'", one=True)['id'],
+               'Networks', '2025-26', 5, 'Time Table 1', code='23CSE301')
+        pdf = faculty_directory.build_pdf(
+            faculty_directory.departments(faculty_directory.all_branches()),
+            'name,email,subject_code,timetable,department')
+    text = _text(pdf)
+    assert 'mail.person@example.edu' in text and '23CSE301' in text and 'Time Table 1' in text
+
+
+def test_pdf_stays_portrait_up_to_six_columns_and_default_is_unchanged(app, data):
+    pytest.importorskip('pdfplumber')
+    import pdfplumber
+    with app.app_context():
+        depts = faculty_directory.departments(faculty_directory.all_branches())
+        six = faculty_directory.build_pdf(depts, 'name,course,emp_code,email,term,timetable')
+        seven = faculty_directory.build_pdf(depts, 'name,course,emp_code,email,term,timetable,department')
+        default = faculty_directory.build_pdf(depts)
+    for raw, landscape in ((six, False), (seven, True), (default, False)):
+        with pdfplumber.open(io.BytesIO(raw)) as doc:
+            assert (doc.pages[0].width > doc.pages[0].height) is landscape
+    assert 'Java Programming(3), Python(1)' in _text(default)           # original layout
+
+
+def test_hod_pdf_route_accepts_cols(app, data):
+    client = _client(app, data['hod'], 'hod')
+    resp = client.get('/hod/faculty-directory.pdf?cols=name,email')
+    assert resp.status_code == 200 and resp.data.startswith(b'%PDF')
+
+
 def test_excel_text_is_never_a_formula(app, data):
     from openpyxl import load_workbook
     with app.app_context():

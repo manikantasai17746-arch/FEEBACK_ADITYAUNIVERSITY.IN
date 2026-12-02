@@ -1,19 +1,19 @@
-/* "Faculty list (Excel)": choose the columns and preview first.
-   Any link with class "js-faculty-xlsx" opens the dialog (data-preview / data-download hold
+/* "Faculty list (Excel)" and "Faculty list (PDF)": choose the columns and preview first.
+   Any link with class "js-faculty-xlsx" or "js-faculty-pdf" opens the dialog (data-preview / data-download hold
    the two URLs; href is the plain download, used when JavaScript or <dialog> is missing).
    The preview shows exactly what the workbook will hold: one sheet per department. */
 (function () {
   'use strict';
   var COLS = [
-    ['sno', 'Sl.No', 1], ['name', 'Name of the Faculty', 1], ['emp_code', 'Emp Code', 1],
-    ['photo', 'Photo', 1], ['designation', 'Designation', 1], ['email', 'Email', 1],
-    ['subject', 'Subject (listed once)', 1], ['subject_times', 'Total Times Taught', 1],
-    ['course', 'Course Expertise', 1], ['subject_code', 'Subject Code', 1],
-    ['term', 'Semester(s) / Academic Year(s)', 1], ['timetable', 'Time Table', 1],
-    ['department', 'Department (taught in)', 1], ['total_courses', 'Total Courses', 1]
+    ['sno', 'Sl.No', 1, 1], ['name', 'Name of the Faculty', 1, 1], ['emp_code', 'Emp Code', 1, 0],
+    ['photo', 'Photo', 1, 1], ['designation', 'Designation', 1, 1], ['email', 'Email', 1, 0],
+    ['subject', 'Subject (listed once)', 1, 0], ['subject_times', 'Total Times Taught', 1, 0],
+    ['course', 'Course Expertise', 1, 1], ['subject_code', 'Subject Code', 1, 0],
+    ['term', 'Semester(s) / Academic Year(s)', 1, 0], ['timetable', 'Time Table', 1, 0],
+    ['department', 'Department (taught in)', 1, 0], ['total_courses', 'Total Courses', 1, 0]
   ];
   var LEFT = { name: 1, email: 1, subject: 1, course: 1, subject_code: 1, term: 1, timetable: 1 };
-  var dlg, boxes = {}, body, status, okBtn, link, ticket = 0, timer, chosen = null;
+  var dlg, boxes = {}, body, status, okBtn, link, ticket = 0, timer, chosen = {}, kind = 'xlsx', heading;
 
   function el(tag, css, text) {
     var n = document.createElement(tag);
@@ -21,6 +21,7 @@
     if (text != null) n.textContent = text;
     return n;
   }
+  function std(c) { return kind === 'pdf' ? !!c[3] : !!c[2]; }
   function selected() {
     return COLS.filter(function (c) { return boxes[c[0]].checked; }).map(function (c) { return c[0]; });
   }
@@ -35,15 +36,15 @@
     dlg.setAttribute('aria-labelledby', 'fxpTitle');
     dlg.style.cssText = 'border:0;border-radius:14px;padding:1.1rem 1.3rem;width:min(1100px,96vw);' +
       'box-shadow:0 20px 60px rgba(0,0,0,.35);color:inherit;background:var(--card,#fff)';
-    var h = el('h3', 'margin:0 0 .25rem', 'Download Excel'); h.id = 'fxpTitle';
+    var h = el('h3', 'margin:0 0 .25rem', 'Download Excel'); h.id = 'fxpTitle'; heading = h;
     dlg.appendChild(h);
     dlg.appendChild(el('p', 'margin:0 0 .6rem;font-size:.9rem;opacity:.75',
-      'Tick the columns you want. The preview below shows exactly what the file will hold: one sheet per department.'));
+      'Tick the columns you want. The preview below shows what the file will hold: one sheet (Excel) or one section (PDF) per department. The PDF turns landscape when you tick more than six columns.'));
     var picks = el('div', 'display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin-bottom:.5rem');
     COLS.forEach(function (c) {
       var lab = el('label', 'display:inline-flex;align-items:center;gap:.35rem;font-size:.9rem;cursor:pointer');
       var cb = document.createElement('input');
-      cb.type = 'checkbox'; cb.value = c[0]; cb.checked = !!c[2];
+      cb.type = 'checkbox'; cb.value = c[0]; cb.checked = std(c);
       cb.addEventListener('change', changed);
       boxes[c[0]] = cb;
       lab.appendChild(cb); lab.appendChild(document.createTextNode(c[1]));
@@ -67,7 +68,7 @@
     okBtn = el('button', null, 'Download Excel'); okBtn.type = 'button'; okBtn.className = 'btn btn-accent';
     okBtn.addEventListener('click', function () {
       if (!selected().length) return;
-      var target = urlFor('xlsx');
+      var target = urlFor('download');
       dlg.close();
       window.location.href = target;       // attachment: the page stays put
     });
@@ -76,7 +77,7 @@
     document.body.appendChild(dlg);
   }
   function setAll(on) { COLS.forEach(function (c) { boxes[c[0]].checked = on; }); changed(); }
-  function reset() { COLS.forEach(function (c) { boxes[c[0]].checked = !!c[2]; }); changed(); }
+  function reset() { COLS.forEach(function (c) { boxes[c[0]].checked = std(c); }); changed(); }
   function changed() {
     okBtn.disabled = !selected().length;
     clearTimeout(timer);
@@ -126,18 +127,21 @@
     status.textContent = d.branches.length + ' sheet(s), ' + total + ' line(s)';
   }
   document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('a.js-faculty-xlsx');
+    var a = e.target.closest && e.target.closest('a.js-faculty-xlsx, a.js-faculty-pdf');
     if (!a) return;
     if (typeof HTMLDialogElement === 'undefined' || typeof fetch === 'undefined') return;  // plain download
     e.preventDefault();
     link = a;
+    kind = a.classList.contains('js-faculty-pdf') ? 'pdf' : 'xlsx';
     if (!dlg) build();
-    if (chosen) COLS.forEach(function (c) { boxes[c[0]].checked = chosen.indexOf(c[0]) > -1; });
+    var label = kind === 'pdf' ? 'Download PDF' : 'Download Excel';
+    heading.textContent = label; okBtn.textContent = label;
+    if (chosen[kind]) COLS.forEach(function (c) { boxes[c[0]].checked = chosen[kind].indexOf(c[0]) > -1; });
     else reset();
     dlg.showModal();
     changed();
   });
   document.addEventListener('close', function (e) {
-    if (e.target === dlg) chosen = selected();
+    if (e.target === dlg) chosen[kind] = selected();
   }, true);
 })();
