@@ -312,7 +312,16 @@ def build_xlsx(depts):
         ws = wb.create_sheet(title)
         for col, width in zip('ABCDEF', (7, 36, 12, 14, 24, 80)):
             ws.column_dimensions[col].width = width
-        _set(ws, 'A1', 'ADITYA UNIVERSITY', font=Font(bold=True, size=14), alignment=centre)
+        # Row 1 carries the university logo (same picture as the PDF), roughly centred.
+        try:
+            logo = XlImage(_LOGO)
+            logo.width = 200
+            logo.height = round(200 * _logo_ratio())
+            ws.add_image(logo, 'E1')
+            ws.row_dimensions[1].height = logo.height * 0.75 + 6
+        except Exception:
+            _set(ws, 'A1', 'ADITYA UNIVERSITY', font=Font(bold=True, size=14),
+                 alignment=centre)
         _set(ws, 'A2', f"DEPARTMENT OF {dept['name']}".upper(),
              font=Font(bold=True, size=11), alignment=centre)
         _set(ws, 'A3', 'Faculty Details', font=Font(bold=True, size=13), alignment=centre)

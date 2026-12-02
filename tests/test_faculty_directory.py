@@ -193,6 +193,8 @@ def test_excel_has_one_sheet_per_department(app, data):
     assert wb.sheetnames == ['CSE', 'Electronics and Communication']
     ws = wb['CSE']
     assert ws['A3'].value == 'Faculty Details'
+    assert len(ws._images) == 1          # the university logo at the top of every sheet
+    assert ws['A1'].value is None
     assert [c.value for c in ws[5]] == [
         'Sl.No', 'Name of the Faculty', 'Emp Code', 'Photo', 'Designation',
         'Course Expertise (Course Taught for no.of times)']
@@ -225,7 +227,7 @@ def test_excel_embeds_a_photo_when_there_is_one(app, data):
         raw = faculty_directory.build_xlsx(
             faculty_directory.departments(faculty_directory.all_branches()))
     ws = load_workbook(io.BytesIO(raw))['CSE']
-    assert len(ws._images) == 1
+    assert len(ws._images) == 2          # the university logo + this one photo
 
 
 # --------------------------------------------------------------------------- #
