@@ -156,6 +156,8 @@ def _current_phase_scores(uid):
         tuple(f['form_id'] for f in forms))}
     years = {y['id']: y['name'] for y in db.query('SELECT id, name FROM academic_years')}
     semesters = {x['id']: x['number'] for x in db.query('SELECT id, number FROM semesters')}
+    departments = {b['id']: b['name'] or b['code']
+                   for b in db.query('SELECT id, code, name FROM branches')}
     rows = {}
     for f in sorted(forms, key=lambda f: f['form_id']):
         phase = phases.get(f['form_id'])
@@ -164,6 +166,7 @@ def _current_phase_scores(uid):
         key = (years.get(f.get('academic_year_id'), ''), semesters.get(f.get('semester_id'), 0),
                f.get('subject_name') or '', f.get('category') or '', f.get('timetable_id') or 0)
         row = rows.setdefault(key, {
+            'department': departments.get(f.get('branch_id')) or f.get('branch_code') or '',
             'year': key[0], 'semester': key[1], 'subject': key[2],
             'kind': {'second': 'Second Faculty', 'lab': 'Lab'}.get(key[3], ''),
             'phase1': 'No data', 'phase2': 'No data'})

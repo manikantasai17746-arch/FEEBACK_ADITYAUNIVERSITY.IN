@@ -85,6 +85,7 @@ def test_stats_page_shows_current_phase(app, admin, monkeypatch):
     html = admin.get(url).get_data(as_text=True)
     assert branch and 'Maths (Lab)' in html
     assert '<td>82.5</td><td>No data</td>' in html
+    assert html.index('<th>Department') < html.index('<th>Subject') < html.index('<th>Academic year')
 
 
 def test_batch_shown_as_academic_year():
