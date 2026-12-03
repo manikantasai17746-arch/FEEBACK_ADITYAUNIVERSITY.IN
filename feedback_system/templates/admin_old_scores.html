@@ -30,7 +30,9 @@
     <label>Excel file (.xlsx)
       <input type="file" name="workbook" accept=".xlsx" required></label>
     <p class="sub">Required columns: <em>Program, Emp Code, Teacher, Semester, Subject, Batch,
-      Phase 1 %, Phase 2 %</em>.</p>
+      Phase 1 %, Phase 2 %</em>. These names also work: Department, Employee ID, Staff Name,
+      Subject Name, Academic Year (like 2026-27). Under a teacher's first row the teacher, code,
+      department, semester and subject may be left blank (merged cells).</p>
     <p>
       <button class="btn btn-ghost" type="submit" name="action" value="check">Check file</button>
       <button class="btn btn-primary" type="submit" name="action" value="import">Import</button>

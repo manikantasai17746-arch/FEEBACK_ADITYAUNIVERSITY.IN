@@ -188,3 +188,59 @@ def test_delete_is_repeatable_after_reimport(app, admin):
     assert 'Nothing imported yet.' in admin.get(URL).get_data(as_text=True)
     _seed(admin)
     assert len(_ids(app)) == 3
+
+
+# ---- teacher-wise layout (merged cells, other header names) -----------------
+LAYOUT = ['S.no', 'Staff Name', 'Employee ID', 'Department', 'Semester', 'Subject Name',
+          'Academic Year', 'Phase 1 %', 'Phase 2 %']
+
+
+def _layout_book(*rows):
+    wb = openpyxl.Workbook()
+    wb.active.append(LAYOUT)
+    for row in rows:
+        wb.active.append(list(row))
+    out = BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+TEACHER_WISE = [
+    [1, 'TEST TEACHER', 7001, 'BCA', 1, 'Maths', '2026-27', 73.3, 68.1],
+    [None, None, None, None, None, None, '2027-28', 65.8, 92],
+    [None, None, None, 'BCA', 2, 'Web', '2026-27', 80.2, 84.2],
+    [2, 'SECOND TEACHER', 7002, 'MCA', 1, 'Cloud', '2026-27', 60, None],
+]
+
+
+def test_teacher_wise_layout_is_read(app, admin):
+    from feedback_system import history_import as hi
+    rows = hi.read_scores(_layout_book(*TEACHER_WISE))
+    assert [(r['emp_code'], r['program'], r['semester'], r['subject'], r['batch'])
+            for r in rows] == [
+        ('7001', 'BCA', 1, 'Maths', '2026 batch'), ('7001', 'BCA', 1, 'Maths', '2027 batch'),
+        ('7001', 'BCA', 2, 'Web', '2026 batch'), ('7002', 'MCA', 1, 'Cloud', '2026 batch')]
+    assert rows[3]['phase2'] is None
+    with admin.application.app_context():
+        db.execute('DELETE FROM historical_scores')
+    assert '<strong>4</strong> rows added' in _post(
+        admin, _layout_book(*TEACHER_WISE), 'import').get_data(as_text=True)
+
+
+def test_layout_reimport_updates_rows_stored_either_way(app, admin):
+    with app.app_context():
+        db.execute('DELETE FROM historical_scores')
+        for batch in ('2026 batch', '2027-28'):       # old imports may have used either wording
+            db.execute("INSERT INTO historical_scores(program, emp_code, teacher_name, semester, "
+                       "subject, batch, phase1, phase2) VALUES('BCA','7001','OLD',1,'Maths',?,1,1)",
+                       (batch,))
+    html = _post(admin, _layout_book(*TEACHER_WISE[:2]), 'import').get_data(as_text=True)
+    assert '<strong>0</strong> rows added' in html and '<strong>2</strong> updated' in html
+    assert _count(app) == 2
+
+
+def test_blank_cells_still_rejected_for_a_new_teacher(admin):
+    bad = _layout_book([1, 'TEST TEACHER', None, 'BCA', 1, 'Maths', '2026-27', 70, 80])
+    assert _post(admin, bad, 'import').status_code == 400
+    bad = _layout_book([1, 'TEST TEACHER', 7001, None, 1, 'Maths', '2026-27', 70, 80])
+    assert _post(admin, bad, 'import').status_code == 400
