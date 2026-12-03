@@ -4,8 +4,25 @@
 {% block body %}
 {{ m.back(url_for('admin.teachers'), 'All teachers') }}
 <h1>{{ teacher.name }}</h1>
-<p class="sub">Employee code {{ teacher.emp_code }} · Previous Phase 1 and Phase 2 results</p>
+<p class="sub">Employee code {{ teacher.emp_code }} · Current and previous results</p>
 <div class="card">
+  <h3>Current feedback</h3>
+  {% if current %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Phase</th><th>Subject</th><th>Type</th><th>Form</th><th>Status</th>
+      <th>Responses</th><th>Score %</th></tr></thead>
+    <tbody>{% for c in current %}
+      <tr><td>{{ c.phase }}</td><td class="wrap">{{ c.subject_name or '—' }}</td>
+        <td>{{ {'main': 'Main', 'second': 'Second Faculty', 'lab': 'Lab'}.get(c.category, '—') }}</td>
+        <td class="wrap">{{ c.title }}</td><td>{{ c.status|capitalize }}</td>
+        <td>{{ c.valid_responses }}</td>
+        <td>{{ '%.1f'|format(c.overall_score) if c.overall_score is not none else 'Not enough responses' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="sub">No current feedback forms for this teacher.</p>{% endif %}
+</div>
+<div class="card">
+  <h3>Previous data (imported)</h3>
   {% if rows %}
   <p>Average Phase 1: <strong>{{ '%.1f%%'|format(averages.phase1) if averages.phase1 is not none else '—' }}</strong>
     · Average Phase 2: <strong>{{ '%.1f%%'|format(averages.phase2) if averages.phase2 is not none else '—' }}</strong></p>

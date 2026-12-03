@@ -132,7 +132,26 @@ def teacher_stats(uid):
         values = [r[phase] for r in rows if r[phase] is not None]
         averages[phase] = round(sum(values) / len(values), 1) if values else None
     return render_template('admin_teacher_stats.html', user=current_user(),
-                           teacher=teacher, rows=rows, averages=averages)
+                           teacher=teacher, rows=rows, averages=averages,
+                           current=_current_phase_scores(uid))
+
+
+def _current_phase_scores(uid):
+    """This teacher's live feedback forms with phase and score.
+
+    Uses the shared scoring helper, so the minimum-response rule still applies.
+    """
+    from . import scoring
+    branch_ids = [b['id'] for b in db.query('SELECT id FROM branches')]
+    rows = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid)
+    if rows:
+        marks = ','.join('?' * len(rows))
+        phases = {f['id']: f['phase'] for f in db.query(
+            f'SELECT id, phase FROM feedback_forms WHERE id IN ({marks})',
+            tuple(r['form_id'] for r in rows))}
+        for r in rows:
+            r['phase'] = {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(phases.get(r['form_id']), '—')
+    return sorted(rows, key=lambda r: (r['phase'], r['subject_name'] or '', r['form_id']))
 
 
 @bp.route('/students')

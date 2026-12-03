@@ -63,3 +63,18 @@ def test_teacher_stats_page(app, admin):
     html = admin.get(url).get_data(as_text=True)
     assert '75.0%' in html and '80.0%' in html
     assert url in admin.get('/admin/teachers').get_data(as_text=True)
+
+
+def test_stats_page_shows_current_phase(app, admin, monkeypatch):
+    from feedback_system import scoring
+    with app.app_context():
+        db.execute("INSERT INTO users(role, username, emp_code, name, password_hash) "
+                   "VALUES('teacher','T9002','T9002','TEST CURRENT','x')")
+        uid = db.query("SELECT id FROM users WHERE emp_code='T9002'", one=True)['id']
+    url = f'/admin/teachers/{uid}/stats'
+    assert 'No current feedback forms' in admin.get(url).get_data(as_text=True)
+    row = {'form_id': 1, 'title': 'Round A', 'status': 'closed', 'category': 'main',
+           'subject_name': 'Maths', 'valid_responses': 12, 'overall_score': 82.5}
+    monkeypatch.setattr(scoring, 'faculty_scores_for_branches', lambda *a, **k: [dict(row)])
+    html = admin.get(url).get_data(as_text=True)
+    assert 'Round A' in html and '82.5' in html
