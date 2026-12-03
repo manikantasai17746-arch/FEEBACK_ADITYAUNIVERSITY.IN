@@ -42,10 +42,10 @@
   {% if scores %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Program</th><th>Emp Code</th><th>Teacher</th><th>Semester</th>
-      <th>Subject</th><th>Batch</th><th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
+      <th>Subject</th><th>Academic year</th><th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
     <tbody>{% for s in scores %}
       <tr><td>{{ s.program }}</td><td>{{ s.emp_code }}</td><td>{{ s.teacher_name }}</td>
-        <td>{{ s.semester }}</td><td>{{ s.subject }}</td><td>{{ s.batch }}</td>
+        <td>{{ s.semester }}</td><td>{{ s.subject }}</td><td>{{ s.year }}</td>
         <td>{{ s.phase1 if s.phase1 is not none else '—' }}</td>
         <td>{{ s.phase2 if s.phase2 is not none else '—' }}</td></tr>
     {% endfor %}</tbody>

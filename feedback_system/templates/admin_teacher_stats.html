@@ -25,10 +25,10 @@
   <p>Average Phase 1: <strong>{{ '%.1f%%'|format(averages.phase1) if averages.phase1 is not none else 'No data' }}</strong>
     · Average Phase 2: <strong>{{ '%.1f%%'|format(averages.phase2) if averages.phase2 is not none else 'No data' }}</strong></p>
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Program</th><th>Semester</th><th>Subject</th><th>Batch</th>
+    <thead><tr><th>Program</th><th>Semester</th><th>Subject</th><th>Academic year</th>
       <th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
     <tbody>{% for r in rows %}
-      <tr><td>{{ r.program }}</td><td>{{ r.semester }}</td><td class="wrap">{{ r.subject }}</td><td>{{ r.batch }}</td>
+      <tr><td>{{ r.program }}</td><td>{{ r.semester }}</td><td class="wrap">{{ r.subject }}</td><td>{{ r.year }}</td>
         <td>{{ r.phase1 if r.phase1 is not none else 'No data' }}</td>
         <td>{{ r.phase2 if r.phase2 is not none else 'No data' }}</td></tr>
     {% endfor %}</tbody>

@@ -85,3 +85,10 @@ def test_stats_page_shows_current_phase(app, admin, monkeypatch):
     html = admin.get(url).get_data(as_text=True)
     assert branch and 'Maths (Lab)' in html
     assert '<td>82.5</td><td>No data</td>' in html
+
+
+def test_batch_shown_as_academic_year():
+    from feedback_system.history_import import academic_year
+    assert academic_year('2026 batch') == '2026-27'
+    assert academic_year('2027 batch') == '2027-28'
+    assert academic_year('Evening') == 'Evening'

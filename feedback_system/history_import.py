@@ -3,6 +3,7 @@
 Rows go into ``historical_scores`` only.  Re-importing is safe: a row with the
 same program, emp code, semester, subject and batch is updated, not duplicated.
 """
+import re
 from io import BytesIO
 
 import openpyxl
@@ -19,6 +20,15 @@ class HistoryError(Exception):
     def __init__(self, problems):
         super().__init__('; '.join(problems))
         self.problems = problems
+
+
+def academic_year(batch):
+    """'2026 batch' -> '2026-27'. Any other wording is returned unchanged."""
+    match = re.fullmatch(r'\s*(20\d{2})(\s*batch)?\s*', batch or '', re.I)
+    if not match:
+        return batch
+    start = int(match.group(1))
+    return f'{start}-{(start + 1) % 100:02d}'
 
 
 def _text(value):

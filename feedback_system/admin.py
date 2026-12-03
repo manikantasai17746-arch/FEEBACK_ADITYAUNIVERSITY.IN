@@ -127,6 +127,8 @@ def teacher_stats(uid):
         abort(404)
     rows = db.query('SELECT * FROM historical_scores WHERE emp_code=? '
                     'ORDER BY program, semester, subject, batch', (teacher['emp_code'],))
+    from .history_import import academic_year
+    rows = [dict(r, year=academic_year(r['batch'])) for r in rows]
     averages = {}
     for phase in ('phase1', 'phase2'):
         values = [r[phase] for r in rows if r[phase] is not None]
@@ -1099,8 +1101,8 @@ def old_scores():
         except hi.HistoryError as exc:
             ctx['problems'] = exc.problems
             status = 400
-    ctx['scores'] = db.query(
-        'SELECT * FROM historical_scores ORDER BY program, teacher_name, semester, subject, batch')
+    ctx['scores'] = [dict(r, year=hi.academic_year(r['batch'])) for r in db.query(
+        'SELECT * FROM historical_scores ORDER BY program, teacher_name, semester, subject, batch')]
     return render_template('admin_old_scores.html', **ctx), status
 
 
