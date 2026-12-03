@@ -3,8 +3,16 @@
 {% block title %}Stats: {{ teacher.name }} — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.teachers'), 'All teachers') }}
-<h1>{{ teacher.name }}</h1>
-<p class="sub">Employee code {{ teacher.emp_code }} · Current and previous results</p>
+<div style="display:flex;align-items:center;gap:.9rem;margin:.4rem 0 1rem">
+  <div style="width:96px;height:120px;flex:0 0 96px;border-radius:8px;overflow:hidden;background:#0b2f6b;color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:700">
+    <img src="{{ url_for('photos.serve', emp_code=teacher.emp_code) }}" alt="{{ teacher.name }}"
+         style="display:block;width:100%;height:100%;object-fit:cover;object-position:center top"
+         onerror="this.style.display='none';this.nextElementSibling.style.display='block';">
+    <span style="display:none">{{ (teacher.name.split()|map('first')|join(''))[:2]|upper }}</span>
+  </div>
+  <div><h1 style="margin:0">{{ teacher.name }}</h1>
+    <p class="sub" style="margin:.2rem 0 0">Employee code {{ teacher.emp_code }} · Current and previous results</p></div>
+</div>
 {% for c in cards %}
 <div class="card">
   <h2 style="margin-top:0">{{ c.subject }}</h2>

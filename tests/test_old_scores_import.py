@@ -61,6 +61,7 @@ def test_teacher_stats_page(app, admin):
     _post(admin, _book(['BCA', 'T9001', 'T', 1, 'A', '2026 batch', 70, 80],
                        ['BCA', 'T9001', 'T', 2, 'B', '2026 batch', 80, None]), 'import')
     html = admin.get(url).get_data(as_text=True)
+    assert 'alt="TEST STATS"' in html
     assert '75.0%' in html and '80.0%' in html
     assert 'BCA · Semester 1' in html and 'Previous data' in html and '<polyline' in html
     assert url in admin.get('/admin/teachers').get_data(as_text=True)
