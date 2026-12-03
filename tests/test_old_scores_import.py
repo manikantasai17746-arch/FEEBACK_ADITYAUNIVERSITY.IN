@@ -78,7 +78,8 @@ def test_stats_page_shows_current_phase(app, admin, monkeypatch):
     with app.app_context():
         db.execute("INSERT INTO branches(code, name) VALUES('ZZT', 'Test')")
         branch = db.query("SELECT id FROM branches WHERE code='ZZT'", one=True)['id']
-    row = {'form_id': 1, 'category': 'lab', 'subject_name': 'Maths', 'overall_score': 82.5}
+    row = {'form_id': 1, 'category': 'lab', 'subject_name': 'Maths', 'overall_score': 82.5,
+           'valid_responses': 6, 'earned': 82.5, 'possible': 100}
     monkeypatch.setattr(scoring, 'faculty_scores_for_branches', lambda *a, **k: [dict(row)])
     real = db.query
     monkeypatch.setattr(db, 'query', lambda sql, args=(), one=False:

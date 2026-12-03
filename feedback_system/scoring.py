@@ -264,6 +264,8 @@ def _scores_from_data(form_id: int, min_responses: int, data: Dict[str, Any]) ->
             'distribution': {},
             'hidden': True,
             'reason': 'No scoreable questions',
+            'earned': 0.0,
+            'possible': 0,
         }
 
     sub_count = data['sub_count'].get(form_id, 0)
@@ -346,6 +348,9 @@ def _scores_from_data(form_id: int, min_responses: int, data: Dict[str, Any]) ->
         'distribution': distribution,
         'hidden': False,
         'reason': None,
+        # raw totals: points earned and scored answers, so forms can be pooled
+        'earned': total_earned,
+        'possible': total_max,
     }
 
 
@@ -368,6 +373,28 @@ def compute_form_scores_bulk(form_ids, min_responses: int = MIN_RESPONSE_THRESHO
     ids = list(dict.fromkeys(int(i) for i in form_ids if i))
     data = data or _load_form_data(ids)
     return {fid: _scores_from_data(fid, min_responses, data) for fid in ids}
+
+
+def pool_scores(rows: List[dict], min_responses: int = MIN_RESPONSE_THRESHOLD) -> Dict[str, Any]:
+    """Overall score for several forms taken together, e.g. one subject across its classes.
+
+    Points earned and scored answers are added up over the forms, so the result is
+    the same as scoring all the answers as one form. Averaging the forms' percentages
+    would give a small class the same weight as a large one, so it is not used.
+    ``rows`` must carry ``earned``, ``possible`` and ``valid_responses`` (see
+    ``faculty_scores_for_branches``). The response threshold applies to the total.
+    """
+    earned = sum(float(r.get('earned') or 0) for r in rows)
+    possible = sum(float(r.get('possible') or 0) for r in rows)
+    responses = sum(int(r.get('valid_responses') or 0) for r in rows)
+    if responses < min_responses:
+        return {'overall_score': None, 'valid_responses': responses, 'hidden': True,
+                'reason': f'Fewer than {min_responses} responses'}
+    if possible <= 0:
+        return {'overall_score': None, 'valid_responses': responses, 'hidden': True,
+                'reason': 'No scoreable answers'}
+    return {'overall_score': round(earned / possible * 100, 2), 'valid_responses': responses,
+            'hidden': False, 'reason': None}
 
 
 def faculty_scores_for_branches(
@@ -458,6 +485,8 @@ def faculty_scores_for_branches(
         f['hidden'] = scores['hidden']
         f['criteria'] = scores['criteria']
         f['reason'] = scores.get('reason')
+        f['earned'] = scores.get('earned', 0.0)
+        f['possible'] = scores.get('possible', 0)
         rows.append(f)
     return rows
 

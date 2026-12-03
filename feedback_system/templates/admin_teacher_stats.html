@@ -56,11 +56,12 @@
   {% if current %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Department</th><th>Semester</th><th>Subject</th><th>Academic year</th>
-      <th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
+      <th>Classes</th><th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
     <tbody>{% for c in current %}
       <tr><td class="wrap">{{ c.department or 'No data' }}</td><td>{{ c.semester or 'No data' }}</td>
         <td class="wrap">{{ c.subject or 'No data' }}{% if c.kind %} ({{ c.kind }}){% endif %}</td>
         <td>{{ c.year or 'No data' }}</td>
+        <td class="wrap">{{ c.classes or 'No data' }}</td>
         <td>{{ c.phase1 }}</td><td>{{ c.phase2 }}</td></tr>
     {% endfor %}</tbody>
   </table></div>

@@ -176,8 +176,8 @@ def _phase_cards(current, previous):
         if len(matches) == 1:
             joined.setdefault(matches[0], []).append(r)
         else:
-            alone.setdefault((match_key(r), r.get('department'), r.get('kind'),
-                              r.get('class')), []).append(r)
+            # one card per subject: its classes are already pooled into each row
+            alone.setdefault((match_key(r), r.get('department'), r.get('kind')), []).append(r)
 
     groups = []
     for key, rows in old.items():
@@ -185,9 +185,10 @@ def _phase_cards(current, previous):
                        points_of(rows, False) + points_of(joined.get(key, []), True)))
     for rows in alone.values():
         r = rows[0]
+        names = sorted({c for x in rows for c in (x.get('class_names') or [])})
         groups.append((r, ['Current feedback', r.get('kind'), r.get('department'),
                            f"Semester {r['semester']}",
-                           f"Class {r['class']}" if r.get('class') else ''],
+                           ('Classes ' + ', '.join(names)) if names else ''],
                        points_of(rows, True)))
 
     cards = []
@@ -212,15 +213,17 @@ def _phase_cards(current, previous):
 
 
 def _current_phase_scores(uid):
-    """Live scores, one row per class with Phase 1 and Phase 2 side by side.
+    """Live scores: one row per subject and academic year, Phase 1 and Phase 2 pooled.
 
-    Main, Second Faculty, Lab and different classes are never merged. If a phase
-    has several forms for one row, the newest is shown. Uses the shared scoring
-    helper, so the minimum-response rule still applies.
+    Each phase of a subject shows ONE overall score, taken over all of the teacher's
+    classes for that subject (its timetables). Main, Second Faculty and Lab are never
+    merged. Within one class and phase only the newest form counts, so a re-issued
+    form replaces the old one; the surviving forms of every class are then pooled
+    with ``scoring.pool_scores``. The minimum-response rule applies to the total.
     """
     from . import scoring
     branch_ids = [b['id'] for b in db.query('SELECT id FROM branches')]
-    forms = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid)
+    forms = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid, min_responses=0)
     if not forms:
         return []
     marks = ','.join('?' * len(forms))
@@ -231,22 +234,45 @@ def _current_phase_scores(uid):
     semesters = {x['id']: x['number'] for x in db.query('SELECT id, number FROM semesters')}
     departments = {b['id']: b['name'] or b['code']
                    for b in db.query('SELECT id, code, name FROM branches')}
-    rows = {}
+    class_codes = {t['id']: t['code'] for t in db.query('SELECT id, code FROM timetables')}
+
+    # newest form per (subject, class, phase): later forms (higher id) replace earlier ones
+    newest = {}
     for f in sorted(forms, key=lambda f: f['form_id']):
         phase = phases.get(f['form_id'])
         if phase not in ('phase1', 'phase2'):
             continue
-        key = (years.get(f.get('academic_year_id'), ''), semesters.get(f.get('semester_id'), 0),
-               f.get('subject_name') or '', f.get('category') or '', f.get('timetable_id') or 0)
-        row = rows.setdefault(key, {
-            'class': key[4],
-            'department': departments.get(f.get('branch_id')) or f.get('branch_code') or '',
-            'year': key[0], 'semester': key[1], 'subject': key[2],
-            'kind': {'second': 'Second Faculty', 'lab': 'Lab'}.get(key[3], ''),
-            'phase1': 'No data', 'phase2': 'No data'})
-        score = f['overall_score']
-        row[phase] = 'Not enough responses' if score is None else '%.1f' % score
-    return [rows[key] for key in sorted(rows)]
+        subject_key = (years.get(f.get('academic_year_id'), ''), semesters.get(f.get('semester_id'), 0),
+                       f.get('subject_name') or '', f.get('category') or '', f.get('branch_id') or 0)
+        newest[subject_key + (f.get('timetable_id') or 0, phase)] = f
+
+    grouped = {}
+    for key, f in newest.items():
+        subject_key, timetable_id, phase = key[:5], key[5], key[6]
+        g = grouped.setdefault(subject_key, {'forms': {'phase1': [], 'phase2': []}, 'classes': set()})
+        g['forms'][phase].append(f)
+        if timetable_id:
+            g['classes'].add(timetable_id)
+
+    rows = []
+    for subject_key in sorted(grouped, key=lambda k: tuple(str(x) for x in k)):
+        g = grouped[subject_key]
+        year, semester, subject, category, branch_id = subject_key
+        row = {
+            'class_names': sorted(class_codes.get(t, str(t)) for t in g['classes']),
+            'department': departments.get(branch_id) or '',
+            'year': year, 'semester': semester, 'subject': subject,
+            'kind': {'second': 'Second Faculty', 'lab': 'Lab'}.get(category, ''),
+            'phase1': 'No data', 'phase2': 'No data'}
+        row['classes'] = ', '.join(row['class_names'])
+        for phase in ('phase1', 'phase2'):
+            if not g['forms'][phase]:
+                continue
+            pooled = scoring.pool_scores(g['forms'][phase])
+            row[phase] = ('Not enough responses' if pooled['overall_score'] is None
+                          else '%.1f' % pooled['overall_score'])
+        rows.append(row)
+    return rows
 
 
 @bp.route('/students')
