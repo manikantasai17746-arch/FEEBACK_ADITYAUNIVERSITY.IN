@@ -1021,6 +1021,37 @@ def import_excel():
     return render_template('admin_import.html', **ctx)
 
 
+@bp.route('/old-scores', methods=['GET', 'POST'])
+@admin_only
+def old_scores():
+    """Check, import and view old Phase 1 / Phase 2 teacher scores."""
+    from . import history_import as hi
+
+    ctx = {'user': current_user(), 'preview': None, 'result': None, 'problems': []}
+    status = 200
+    if request.method == 'POST':
+        upload = request.files.get('workbook')
+        try:
+            if not upload or not upload.filename:
+                raise hi.HistoryError(['Choose an Excel (.xlsx) file first.'])
+            if not upload.filename.lower().endswith('.xlsx'):
+                raise hi.HistoryError(['Only .xlsx files are accepted.'])
+            rows = hi.read_scores(upload.read())
+            if request.form.get('action') == 'import':
+                stats = hi.save_scores(db.get_db(), rows, current_user()['id'])
+                audit('import_old_scores', 'historical_scores', None,
+                      f"{upload.filename}: {stats['added']} added, {stats['updated']} updated")
+                ctx['result'] = dict(stats, filename=upload.filename)
+            else:
+                ctx['preview'] = hi.summarize(rows)
+        except hi.HistoryError as exc:
+            ctx['problems'] = exc.problems
+            status = 400
+    ctx['scores'] = db.query(
+        'SELECT * FROM historical_scores ORDER BY program, teacher_name, semester, subject, batch')
+    return render_template('admin_old_scores.html', **ctx), status
+
+
 def _import_delete_purpose(import_id):
     return f'delete_import:{import_id}'
 

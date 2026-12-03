@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block title %}Import old teacher data — Admin{% endblock %}
+{% block body %}
+{{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
+<h1>Import old teacher data</h1>
+<p class="sub">Upload past Phase 1 and Phase 2 percentages. They are kept separately from
+  current feedback, which is not changed.</p>
+
+{% if problems %}
+<div class="flash flash-error"><strong>Cannot import this file:</strong>
+  <ul style="margin:.4rem 0 0 1.1rem">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% if result %}
+<div class="card"><h2>Import complete</h2>
+  <p>{{ result.filename }}: <strong>{{ result.added }}</strong> rows added,
+    <strong>{{ result.updated }}</strong> updated.</p></div>
+{% endif %}
+{% if preview %}
+<div class="card"><h2>File check — nothing saved yet</h2>
+  <p>{{ preview.rows }} rows, {{ preview.teachers }} teachers.<br>
+    Programs: {{ preview.programs }}<br>Batches: {{ preview.batches }}</p>
+  <p class="sub">Looks right? Choose the file again and press <strong>Import</strong>.</p></div>
+{% endif %}
+
+<div class="card">
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>Excel file (.xlsx)
+      <input type="file" name="workbook" accept=".xlsx" required></label>
+    <p class="sub">Required columns: <em>Program, Emp Code, Teacher, Semester, Subject, Batch,
+      Phase 1 %, Phase 2 %</em>.</p>
+    <p>
+      <button class="btn btn-ghost" type="submit" name="action" value="check">Check file</button>
+      <button class="btn btn-primary" type="submit" name="action" value="import">Import</button>
+    </p>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Imported data ({{ scores|length }} rows)</h2>
+  {% if scores %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Program</th><th>Emp Code</th><th>Teacher</th><th>Semester</th>
+      <th>Subject</th><th>Batch</th><th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
+    <tbody>{% for s in scores %}
+      <tr><td>{{ s.program }}</td><td>{{ s.emp_code }}</td><td>{{ s.teacher_name }}</td>
+        <td>{{ s.semester }}</td><td>{{ s.subject }}</td><td>{{ s.batch }}</td>
+        <td>{{ s.phase1 if s.phase1 is not none else '—' }}</td>
+        <td>{{ s.phase2 if s.phase2 is not none else '—' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="sub">Nothing imported yet.</p>{% endif %}
+</div>
+{% endblock %}
