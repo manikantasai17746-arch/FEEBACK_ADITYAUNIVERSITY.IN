@@ -118,6 +118,23 @@ def teacher_detail(uid):
                            teacher=teacher, sessions=sessions, eligible=eligible)
 
 
+@bp.route('/teachers/<int:uid>/stats')
+@admin_only
+def teacher_stats(uid):
+    """One teacher's imported Phase 1 / Phase 2 percentages."""
+    teacher = db.query("SELECT * FROM users WHERE id=? AND role='teacher'", (uid,), one=True)
+    if not teacher:
+        abort(404)
+    rows = db.query('SELECT * FROM historical_scores WHERE emp_code=? '
+                    'ORDER BY program, semester, subject, batch', (teacher['emp_code'],))
+    averages = {}
+    for phase in ('phase1', 'phase2'):
+        values = [r[phase] for r in rows if r[phase] is not None]
+        averages[phase] = round(sum(values) / len(values), 1) if values else None
+    return render_template('admin_teacher_stats.html', user=current_user(),
+                           teacher=teacher, rows=rows, averages=averages)
+
+
 @bp.route('/students')
 @admin_only
 def students():

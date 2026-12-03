@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block title %}Stats: {{ teacher.name }} — Admin{% endblock %}
+{% block body %}
+{{ m.back(url_for('admin.teachers'), 'All teachers') }}
+<h1>{{ teacher.name }}</h1>
+<p class="sub">Employee code {{ teacher.emp_code }} · Previous Phase 1 and Phase 2 results</p>
+<div class="card">
+  {% if rows %}
+  <p>Average Phase 1: <strong>{{ '%.1f%%'|format(averages.phase1) if averages.phase1 is not none else '—' }}</strong>
+    · Average Phase 2: <strong>{{ '%.1f%%'|format(averages.phase2) if averages.phase2 is not none else '—' }}</strong></p>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Program</th><th>Semester</th><th>Subject</th><th>Batch</th>
+      <th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr><td>{{ r.program }}</td><td>{{ r.semester }}</td><td class="wrap">{{ r.subject }}</td><td>{{ r.batch }}</td>
+        <td>{{ r.phase1 if r.phase1 is not none else '—' }}</td>
+        <td>{{ r.phase2 if r.phase2 is not none else '—' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <p class="sub">No old data for this teacher.
+    <a href="{{ url_for('admin.old_scores') }}">Import old teacher data</a></p>
+  {% endif %}
+</div>
+{% endblock %}

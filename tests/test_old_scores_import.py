@@ -49,3 +49,17 @@ def test_check_import_reimport_and_reject(app, admin):
 
 def test_admin_only(client):
     assert client.get(URL).status_code in (302, 401, 403)
+
+
+def test_teacher_stats_page(app, admin):
+    with app.app_context():
+        db.execute("INSERT INTO users(role, username, emp_code, name, password_hash) "
+                   "VALUES('teacher','T9001','T9001','TEST STATS','x')")
+        t = db.query("SELECT id FROM users WHERE emp_code='T9001'", one=True)
+    url = f"/admin/teachers/{t['id']}/stats"
+    assert 'No old data' in admin.get(url).get_data(as_text=True)
+    _post(admin, _book(['BCA', 'T9001', 'T', 1, 'A', '2026 batch', 70, 80],
+                       ['BCA', 'T9001', 'T', 2, 'B', '2026 batch', 80, None]), 'import')
+    html = admin.get(url).get_data(as_text=True)
+    assert '75.0%' in html and '80.0%' in html
+    assert url in admin.get('/admin/teachers').get_data(as_text=True)
