@@ -72,9 +72,16 @@ def test_stats_page_shows_current_phase(app, admin, monkeypatch):
                    "VALUES('teacher','T9002','T9002','TEST CURRENT','x')")
         uid = db.query("SELECT id FROM users WHERE emp_code='T9002'", one=True)['id']
     url = f'/admin/teachers/{uid}/stats'
-    assert 'No current feedback forms' in admin.get(url).get_data(as_text=True)
-    row = {'form_id': 1, 'title': 'Round A', 'status': 'closed', 'category': 'main',
-           'subject_name': 'Maths', 'valid_responses': 12, 'overall_score': 82.5}
+    assert 'No data.' in admin.get(url).get_data(as_text=True)
+    with app.app_context():
+        db.execute("INSERT INTO branches(code, name) VALUES('ZZT', 'Test')")
+        branch = db.query("SELECT id FROM branches WHERE code='ZZT'", one=True)['id']
+    row = {'form_id': 1, 'category': 'lab', 'subject_name': 'Maths', 'overall_score': 82.5}
     monkeypatch.setattr(scoring, 'faculty_scores_for_branches', lambda *a, **k: [dict(row)])
+    real = db.query
+    monkeypatch.setattr(db, 'query', lambda sql, args=(), one=False:
+                        [{'id': 1, 'phase': 'phase1'}] if 'SELECT id, phase' in sql
+                        else real(sql, args, one))
     html = admin.get(url).get_data(as_text=True)
-    assert 'Phase %' in html and '82.5%' in html and 'Round A' not in html
+    assert branch and 'Maths (Lab)' in html
+    assert '<td>82.5</td><td>No data</td>' in html

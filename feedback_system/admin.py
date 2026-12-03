@@ -137,21 +137,37 @@ def teacher_stats(uid):
 
 
 def _current_phase_scores(uid):
-    """This teacher's live feedback forms with phase and score.
+    """Live scores, one row per class with Phase 1 and Phase 2 side by side.
 
-    Uses the shared scoring helper, so the minimum-response rule still applies.
+    Main, Second Faculty, Lab and different classes are never merged. If a phase
+    has several forms for one row, the newest is shown. Uses the shared scoring
+    helper, so the minimum-response rule still applies.
     """
     from . import scoring
     branch_ids = [b['id'] for b in db.query('SELECT id FROM branches')]
-    rows = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid)
-    if rows:
-        marks = ','.join('?' * len(rows))
-        phases = {f['id']: f['phase'] for f in db.query(
-            f'SELECT id, phase FROM feedback_forms WHERE id IN ({marks})',
-            tuple(r['form_id'] for r in rows))}
-        for r in rows:
-            r['phase'] = {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(phases.get(r['form_id']), '—')
-    return sorted(rows, key=lambda r: (r['phase'], r['subject_name'] or '', r['form_id']))
+    forms = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid)
+    if not forms:
+        return []
+    marks = ','.join('?' * len(forms))
+    phases = {f['id']: f['phase'] for f in db.query(
+        f'SELECT id, phase FROM feedback_forms WHERE id IN ({marks})',
+        tuple(f['form_id'] for f in forms))}
+    years = {y['id']: y['name'] for y in db.query('SELECT id, name FROM academic_years')}
+    semesters = {x['id']: x['number'] for x in db.query('SELECT id, number FROM semesters')}
+    rows = {}
+    for f in sorted(forms, key=lambda f: f['form_id']):
+        phase = phases.get(f['form_id'])
+        if phase not in ('phase1', 'phase2'):
+            continue
+        key = (years.get(f.get('academic_year_id'), ''), semesters.get(f.get('semester_id'), 0),
+               f.get('subject_name') or '', f.get('category') or '', f.get('timetable_id') or 0)
+        row = rows.setdefault(key, {
+            'year': key[0], 'semester': key[1], 'subject': key[2],
+            'kind': {'second': 'Second Faculty', 'lab': 'Lab'}.get(key[3], ''),
+            'phase1': 'No data', 'phase2': 'No data'})
+        score = f['overall_score']
+        row[phase] = 'Not enough responses' if score is None else '%.1f' % score
+    return [rows[key] for key in sorted(rows)]
 
 
 @bp.route('/students')

@@ -9,26 +9,28 @@
   <h3>Current feedback</h3>
   {% if current %}
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Phase</th><th>Subject</th><th>Phase %</th></tr></thead>
+    <thead><tr><th>Academic year</th><th>Semester</th><th>Subject</th>
+      <th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
     <tbody>{% for c in current %}
-      <tr><td>{{ c.phase }}</td><td class="wrap">{{ c.subject_name or '—' }}</td>
-        <td>{{ '%.1f%%'|format(c.overall_score) if c.overall_score is not none else 'Not enough responses' }}</td></tr>
+      <tr><td>{{ c.year or 'No data' }}</td><td>{{ c.semester or 'No data' }}</td>
+        <td class="wrap">{{ c.subject or 'No data' }}{% if c.kind %} ({{ c.kind }}){% endif %}</td>
+        <td>{{ c.phase1 }}</td><td>{{ c.phase2 }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
-  {% else %}<p class="sub">No current feedback forms for this teacher.</p>{% endif %}
+  {% else %}<p class="sub">No data.</p>{% endif %}
 </div>
 <div class="card">
   <h3>Previous data (imported)</h3>
   {% if rows %}
-  <p>Average Phase 1: <strong>{{ '%.1f%%'|format(averages.phase1) if averages.phase1 is not none else '—' }}</strong>
-    · Average Phase 2: <strong>{{ '%.1f%%'|format(averages.phase2) if averages.phase2 is not none else '—' }}</strong></p>
+  <p>Average Phase 1: <strong>{{ '%.1f%%'|format(averages.phase1) if averages.phase1 is not none else 'No data' }}</strong>
+    · Average Phase 2: <strong>{{ '%.1f%%'|format(averages.phase2) if averages.phase2 is not none else 'No data' }}</strong></p>
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Program</th><th>Semester</th><th>Subject</th><th>Batch</th>
       <th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
     <tbody>{% for r in rows %}
       <tr><td>{{ r.program }}</td><td>{{ r.semester }}</td><td class="wrap">{{ r.subject }}</td><td>{{ r.batch }}</td>
-        <td>{{ r.phase1 if r.phase1 is not none else '—' }}</td>
-        <td>{{ r.phase2 if r.phase2 is not none else '—' }}</td></tr>
+        <td>{{ r.phase1 if r.phase1 is not none else 'No data' }}</td>
+        <td>{{ r.phase2 if r.phase2 is not none else 'No data' }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
   {% else %}
