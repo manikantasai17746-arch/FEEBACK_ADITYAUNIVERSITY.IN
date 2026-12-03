@@ -108,3 +108,83 @@ def test_current_points_join_previous_chart(app):
     assert [d['current'] for d in first['chart']['dots']] == [False, False, True]
     assert first['has_old'] and first['latest']['label'] == 'Phase 1 · Lab · 2026-27'
     assert second['subject'] == 'DBMS' and not second['has_old']
+
+
+# ---- delete selected rows ---------------------------------------------------
+def _seed(admin):
+    with admin.application.app_context():      # the test database is shared by the whole session
+        db.execute('DELETE FROM historical_scores')
+    _post(admin, _book(['BCA', 1, 'TEST TEACHER', 1, 'Maths', '2026 batch', 73.3, 68],
+                       ['BCA', 1, 'TEST TEACHER', 1, 'Maths', '2027 batch', 80, None],
+                       ['BCA', 2, 'OTHER TEACHER', 2, 'Web', '2026 batch', 60, 70]), 'import')
+
+
+def _ids(app):
+    with app.app_context():
+        return [r['id'] for r in db.query('SELECT id FROM historical_scores ORDER BY id')]
+
+
+def _delete(client, ids, confirm='DELETE', token=True):
+    data = {'action': 'delete', 'ids': ids, 'confirm': confirm}
+    if token:
+        data['_csrf'] = token_from(client, URL)
+    return client.post(URL, data=data, follow_redirects=True)
+
+
+def test_page_has_tick_boxes_and_delete_button(app, admin):
+    _seed(admin)
+    html = admin.get(URL).get_data(as_text=True)
+    assert html.count('class="os-row"') == 3
+    assert 'id="os-all"' in html and 'Delete selected' in html
+    assert 'old_scores_delete.js' in html
+
+
+def test_delete_selected_rows_only(app, admin):
+    _seed(admin)
+    first, second, third = _ids(app)
+    html = _delete(admin, f'{first},{third}').get_data(as_text=True)
+    assert '2 old-score rows were permanently deleted' in html
+    assert _ids(app) == [second]
+    assert 'Imported data (1 rows)' in html
+    with app.app_context():
+        assert db.query("SELECT COUNT(*) FROM audit_log WHERE action='delete_old_scores'",
+                        one=True)[0] == 1
+
+
+def test_delete_needs_the_typed_word(app, admin):
+    _seed(admin)
+    ids = ','.join(map(str, _ids(app)))
+    for wrong in ('', 'delete', 'DEL', 'yes'):
+        assert 'Type DELETE to confirm' in _delete(admin, ids, confirm=wrong).get_data(as_text=True)
+    assert len(_ids(app)) == 3
+
+
+def test_delete_rejects_bad_or_empty_ids(app, admin):
+    _seed(admin)
+    for bad in ('', ' , ', 'abc', '1;2', '-1', '0', '1,x'):
+        _delete(admin, bad)
+    assert len(_ids(app)) == 3
+
+
+def test_delete_unknown_ids_removes_nothing(app, admin):
+    _seed(admin)
+    assert 'already deleted' in _delete(admin, '999999').get_data(as_text=True)
+    assert len(_ids(app)) == 3
+
+
+def test_delete_needs_csrf_and_admin(app, admin, client):
+    _seed(admin)
+    ids = ','.join(map(str, _ids(app)))
+    assert _delete(admin, ids, token=False).status_code == 400
+    assert client.post(URL, data={'action': 'delete', 'ids': ids, 'confirm': 'DELETE'}
+                       ).status_code in (302, 400, 401, 403)
+    assert len(_ids(app)) == 3
+
+
+def test_delete_is_repeatable_after_reimport(app, admin):
+    _seed(admin)
+    _delete(admin, ','.join(map(str, _ids(app))))
+    assert _ids(app) == []
+    assert 'Nothing imported yet.' in admin.get(URL).get_data(as_text=True)
+    _seed(admin)
+    assert len(_ids(app)) == 3

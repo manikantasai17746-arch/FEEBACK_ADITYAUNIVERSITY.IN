@@ -1160,6 +1160,8 @@ def old_scores():
 
     ctx = {'user': current_user(), 'preview': None, 'result': None, 'problems': []}
     status = 200
+    if request.method == 'POST' and request.form.get('action') == 'delete':
+        return _delete_old_scores()
     if request.method == 'POST':
         upload = request.files.get('workbook')
         try:
@@ -1181,6 +1183,36 @@ def old_scores():
     ctx['scores'] = [dict(r, year=hi.academic_year(r['batch'])) for r in db.query(
         'SELECT * FROM historical_scores ORDER BY program, teacher_name, semester, subject, batch')]
     return render_template('admin_old_scores.html', **ctx), status
+
+
+def _delete_old_scores():
+    """Delete the ticked old Phase 1 / Phase 2 rows (the typed word is re-checked here)."""
+    from . import history_import as hi
+    back = redirect(url_for('admin.old_scores'))
+    if (request.form.get('confirm') or '').strip() != 'DELETE':
+        flash('Nothing was deleted. Type DELETE to confirm.', 'error')
+        return back
+    try:
+        ids = hi.parse_ids(request.form.get('ids'))
+    except hi.HistoryError as exc:
+        flash(exc.problems[0], 'error')
+        return back
+    if not ids:
+        flash('Tick at least one row to delete.', 'error')
+        return back
+    try:
+        removed = hi.delete_scores(db.get_db(), ids)
+    except Exception as exc:
+        current_app.logger.exception('Deleting old teacher scores failed')
+        flash(f'Deletion failed and nothing was removed: {exc}', 'error')
+        return back
+    audit('delete_old_scores', 'historical_scores', None, f'{removed} rows deleted')
+    if removed:
+        flash(f"{removed} old-score row{'s were' if removed != 1 else ' was'} permanently "
+              'deleted. Current feedback was not changed.', 'success')
+    else:
+        flash('Those rows were already deleted.', 'info')
+    return back
 
 
 def _import_delete_purpose(import_id):

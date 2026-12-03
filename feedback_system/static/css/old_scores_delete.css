@@ -1,0 +1,17 @@
+/* Old teacher data page: tick rows + "Delete selected" (scoped with the os- prefix). */
+.os-selbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--navy-soft);
+  border:1px solid #cfd9ea;border-radius:8px;padding:8px 12px;margin:10px 0}
+#os-delete-form tr.is-selected td{background:#eef4ff}
+#os-delete-form input[type=checkbox]{width:16px;height:16px;accent-color:var(--navy)}
+.os-overlay{position:fixed;inset:0;background:rgba(16,32,64,.45);display:flex;align-items:center;
+  justify-content:center;padding:16px;z-index:200}
+.os-overlay[hidden]{display:none}
+.os-modal{background:#fff;border-radius:14px;max-width:460px;width:100%;padding:22px;
+  box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.os-modal h3{margin:0 0 6px;color:var(--err)}
+.os-warn{background:#fdecea;border:1px solid #f3c0b8;color:#a03123;border-radius:8px;
+  padding:8px 12px;font-size:.84rem;margin:10px 0}
+.os-modal input[type=text]{width:100%;padding:9px 12px;border:1px solid var(--line);
+  border-radius:8px;font:inherit;margin-top:6px}
+.os-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}

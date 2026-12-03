@@ -130,3 +130,44 @@ def save_scores(conn, rows, user_id):
         conn.rollback()
         raise
     return {'added': added, 'updated': updated}
+
+
+MAX_DELETE = 20000
+
+
+def parse_ids(raw):
+    """'3,5,8' -> [3, 5, 8]. Anything that is not a positive whole number is rejected."""
+    ids = []
+    for part in (raw or '').split(','):
+        part = part.strip()
+        if not part:
+            continue
+        if not re.fullmatch(r'[0-9]{1,12}', part) or int(part) < 1:
+            raise HistoryError(['The selected rows were not understood. Reload the page and try again.'])
+        ids.append(int(part))
+    ids = list(dict.fromkeys(ids))
+    if len(ids) > MAX_DELETE:
+        raise HistoryError([f'Too many rows selected at once (limit {MAX_DELETE}).'])
+    return ids
+
+
+def delete_scores(conn, ids):
+    """Delete the chosen old-score rows in one transaction; returns how many existed.
+
+    Only ``historical_scores`` is touched: current feedback and results are not.
+    """
+    ids = list(dict.fromkeys(ids))
+    deleted = 0
+    try:
+        for start in range(0, len(ids), 500):
+            chunk = tuple(ids[start:start + 500])
+            marks = ','.join('?' * len(chunk))
+            found = conn.execute(
+                f'SELECT COUNT(*) FROM historical_scores WHERE id IN ({marks})', chunk).fetchone()
+            conn.execute(f'DELETE FROM historical_scores WHERE id IN ({marks})', chunk)
+            deleted += found[0]
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return deleted
