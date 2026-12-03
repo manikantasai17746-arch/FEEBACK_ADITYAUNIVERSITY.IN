@@ -10,7 +10,7 @@ Rules (Change 11 / 12):
   question_options.value when the label is not a known rating.
 - Unanswered / text-only items are excluded from both numerator and denominator.
 - Zero valid responses → overall = None ("N/A"), never 0.
-- Minimum response threshold (default 5) hides aggregates below the threshold.
+- Minimum response threshold (default 1): a score shows from the first response.
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ DEFAULT_SCALE = {
     'unsatisfactory': 1,
 }
 
-MIN_RESPONSE_THRESHOLD = 5
+MIN_RESPONSE_THRESHOLD = 1
 
 # The rating scale used by NEW forms (college report format).  "Good" and
 # "Average" mean one step higher here than on the older scale (Excellent, Very
@@ -275,7 +275,7 @@ def _scores_from_data(form_id: int, min_responses: int, data: Dict[str, Any]) ->
             'criteria': [],
             'distribution': {},
             'hidden': True,
-            'reason': f'Fewer than {min_responses} responses',
+            'reason': 'No responses yet' if not sub_count else f'Fewer than {min_responses} responses',
         }
 
     qids = {q['id'] for q in questions}

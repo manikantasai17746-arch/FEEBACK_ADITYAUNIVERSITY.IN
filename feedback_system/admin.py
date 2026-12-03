@@ -245,7 +245,7 @@ def _current_phase_scores(uid):
             'kind': {'second': 'Second Faculty', 'lab': 'Lab'}.get(key[3], ''),
             'phase1': 'No data', 'phase2': 'No data'})
         score = f['overall_score']
-        row[phase] = 'Not enough responses' if score is None else '%.1f' % score
+        row[phase] = 'No responses yet' if score is None else '%.1f' % score
     return [rows[key] for key in sorted(rows)]
 
 
