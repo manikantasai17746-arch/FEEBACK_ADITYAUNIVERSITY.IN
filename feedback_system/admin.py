@@ -136,32 +136,49 @@ def teacher_stats(uid):
     current = _current_phase_scores(uid)
     return render_template('admin_teacher_stats.html', user=current_user(),
                            teacher=teacher, rows=rows, averages=averages,
-                           current=current, graph=_phase_graph(current, rows))
+                           current=current, cards=_phase_cards(current, rows))
 
 
-def _phase_graph(current, previous):
-    """One graph entry per table row that has at least one score."""
-    def number(value):
-        try:
-            return float(value)
-        except (TypeError, ValueError):
-            return None
+def _phase_cards(current, previous):
+    """One chart card per subject, class and category; points run by year then phase.
 
-    graph = []
-    for row in list(current) + list(previous):
-        scores = {p: number(row[p]) for p in ('phase1', 'phase2')}
-        if all(v is None for v in scores.values()):
+    Imported rows and live rows are kept in separate cards.
+    """
+    from .hod import _chart_geometry
+
+    groups = {}
+    for source, rows in (('Previous data', previous), ('Current feedback', current)):
+        for r in rows:
+            kind, group = r.get('kind') or '', r.get('program') or r.get('department') or ''
+            key = (source, group, r['semester'], r['subject'], kind, r.get('class'))
+            groups.setdefault(key, []).append(r)
+
+    cards = []
+    for (source, group, semester, subject, kind, class_id), rows in groups.items():
+        points = []
+        for r in sorted(rows, key=lambda r: str(r['year'])):
+            for phase, name in (('phase1', 'Phase 1'), ('phase2', 'Phase 2')):
+                try:
+                    score = float(r[phase])
+                except (TypeError, ValueError):
+                    continue
+                points.append({'label': f"{name} · {r['year']}", 'score': score,
+                               'round_no': len(points) + 1})
+        if not points:
             continue
-        parts = [row['subject']]
-        if row.get('kind'):
-            parts[0] += f" ({row['kind']})"
-        if row.get('program'):
-            parts.append(row['program'])
-        elif row.get('department'):
-            parts.append(row['department'])
-        parts += [f"Semester {row['semester']}", row['year']]
-        graph.append(dict(scores, label=' · '.join(str(x) for x in parts if x)))
-    return graph
+        chart = _chart_geometry({'rounds': points, 'dept_average': {}})
+        for dot, point in zip(chart['dots'], points):
+            dot['label'] = point['label']
+        previous_point = points[-2] if len(points) > 1 else None
+        cards.append({
+            'subject': subject, 'chart': chart, 'points': points,
+            'meta': ' · '.join(str(x) for x in (
+                source, kind, group, f'Semester {semester}',
+                f'Class {class_id}' if class_id else '') if x),
+            'latest': points[-1], 'previous': previous_point,
+            'change': points[-1]['score'] - previous_point['score'] if previous_point else None,
+            'average': sum(p['score'] for p in points) / len(points)})
+    return cards
 
 
 def _current_phase_scores(uid):
@@ -192,6 +209,7 @@ def _current_phase_scores(uid):
         key = (years.get(f.get('academic_year_id'), ''), semesters.get(f.get('semester_id'), 0),
                f.get('subject_name') or '', f.get('category') or '', f.get('timetable_id') or 0)
         row = rows.setdefault(key, {
+            'class': key[4],
             'department': departments.get(f.get('branch_id')) or f.get('branch_code') or '',
             'year': key[0], 'semester': key[1], 'subject': key[2],
             'kind': {'second': 'Second Faculty', 'lab': 'Lab'}.get(key[3], ''),

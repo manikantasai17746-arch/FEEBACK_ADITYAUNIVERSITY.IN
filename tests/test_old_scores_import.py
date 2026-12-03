@@ -62,7 +62,7 @@ def test_teacher_stats_page(app, admin):
                        ['BCA', 'T9001', 'T', 2, 'B', '2026 batch', 80, None]), 'import')
     html = admin.get(url).get_data(as_text=True)
     assert '75.0%' in html and '80.0%' in html
-    assert 'Phase comparison graph' in html and 'A · BCA · Semester 1 · 2026-27' in html
+    assert 'Previous data · BCA · Semester 1' in html and 'Phase 2 · 2026-27' in html and '<polyline' in html
     assert url in admin.get('/admin/teachers').get_data(as_text=True)
 
 

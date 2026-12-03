@@ -5,29 +5,38 @@
 {{ m.back(url_for('admin.teachers'), 'All teachers') }}
 <h1>{{ teacher.name }}</h1>
 <p class="sub">Employee code {{ teacher.emp_code }} · Current and previous results</p>
-{% macro bar(label, value, color) %}
-  <div style="display:flex;align-items:center;gap:.5rem;font-size:.82rem">
-    <span style="flex:0 0 3.6rem">{{ label }}</span>
-    <svg width="100%" height="12" style="flex:1" aria-hidden="true">
-      <rect width="100%" height="12" rx="3" fill="#eef2f7"/>
-      {% if value is not none %}<rect width="{{ value }}%" height="12" rx="3" fill="{{ color }}"/>{% endif %}
-    </svg>
-    <strong style="flex:0 0 4.2rem;text-align:right">{{ '%.1f%%'|format(value) if value is not none else 'No data' }}</strong>
-  </div>
-{% endmacro %}
-{% if graph %}
+{% for c in cards %}
 <div class="card">
-  <h3>Phase comparison graph</h3>
-  <p class="sub"><span style="color:#0b2f6b">■</span> Phase 1 &nbsp; <span style="color:#f97316">■</span> Phase 2</p>
-  {% for g in graph %}
-  <div style="margin-bottom:.9rem">
-    <div style="font-weight:600;margin-bottom:.2rem">{{ g.label }}</div>
-    {{ bar('Phase 1', g.phase1, '#0b2f6b') }}
-    {{ bar('Phase 2', g.phase2, '#f97316') }}
+  <h2 style="margin-top:0">{{ c.subject }}</h2>
+  <p class="sub">{{ c.meta }}</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem">
+    {% for value, label in [
+        ('%.2f%%'|format(c.latest.score), 'Latest (' ~ c.latest.label ~ ')'),
+        ('%.2f%%'|format(c.previous.score) if c.previous else '—',
+         'Previous' ~ (' (' ~ c.previous.label ~ ')' if c.previous else '')),
+        ('%+.2f pts'|format(c.change) if c.change is not none else '—', 'Change'),
+        ('%.2f%%'|format(c.average), 'Average')] %}
+    <div style="background:#f1f5f9;border-radius:10px;padding:.7rem .8rem">
+      <div style="font-size:1.35rem;font-weight:800;color:#0f172a">{{ value }}</div>
+      <div style="font-size:.75rem;color:#475569">{{ label }}</div></div>
+    {% endfor %}
   </div>
-  {% endfor %}
+  {% set ch = c.chart %}
+  <svg viewBox="0 0 {{ ch.width }} {{ ch.height }}" style="width:100%;height:auto;display:block;margin-top:.8rem"
+       role="img" aria-label="Score trend by phase">
+    {% for t in ch.ticks %}
+      <line x1="{{ ch.pad_l }}" x2="{{ ch.width - ch.pad_r }}" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#e2e8f0"/>
+      <text x="{{ ch.pad_l - 8 }}" y="{{ t.y + 4 }}" text-anchor="end" font-size="11" fill="#64748b">{{ t.value }}%</text>
+    {% endfor %}
+    {% if ch.dots|length > 1 %}<polyline points="{{ ch.teacher_line }}" fill="none" stroke="#0b2f6b" stroke-width="3"/>{% endif %}
+    {% for d in ch.dots %}
+      <circle cx="{{ d.x }}" cy="{{ d.y }}" r="5" fill="#0b2f6b"/>
+      <text x="{{ d.x }}" y="{{ d.y - 10 }}" text-anchor="middle" font-size="12" font-weight="700" fill="#0b2f6b">{{ '%.1f'|format(d.score) }}%</text>
+      <text x="{{ d.x }}" y="{{ ch.height - 12 }}" text-anchor="{{ 'start' if loop.first and not loop.last else ('end' if loop.last and not loop.first else 'middle') }}" font-size="11" fill="#475569">{{ d.label }}</text>
+    {% endfor %}
+  </svg>
 </div>
-{% endif %}
+{% endfor %}
 <div class="card">
   <h3>Current feedback</h3>
   {% if current %}
