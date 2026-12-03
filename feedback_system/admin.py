@@ -118,6 +118,137 @@ def teacher_detail(uid):
                            teacher=teacher, sessions=sessions, eligible=eligible)
 
 
+@bp.route('/teachers/<int:uid>/stats')
+@admin_only
+def teacher_stats(uid):
+    """One teacher's imported Phase 1 / Phase 2 percentages."""
+    teacher = db.query("SELECT * FROM users WHERE id=? AND role='teacher'", (uid,), one=True)
+    if not teacher:
+        abort(404)
+    rows = db.query('SELECT * FROM historical_scores WHERE emp_code=? '
+                    'ORDER BY program, semester, subject, batch', (teacher['emp_code'],))
+    from .history_import import academic_year
+    rows = [dict(r, year=academic_year(r['batch'])) for r in rows]
+    averages = {}
+    for phase in ('phase1', 'phase2'):
+        values = [r[phase] for r in rows if r[phase] is not None]
+        averages[phase] = round(sum(values) / len(values), 1) if values else None
+    current = _current_phase_scores(uid)
+    return render_template('admin_teacher_stats.html', user=current_user(),
+                           teacher=teacher, rows=rows, averages=averages,
+                           current=current, cards=_phase_cards(current, rows))
+
+
+def _phase_cards(current, previous):
+    """One chart card per subject: imported points first, then current ones (green).
+
+    Current rows join an imported card only when subject and semester match
+    exactly one program; otherwise they get their own card per class and type.
+    Every current point keeps its Lab / Second Faculty label.
+    """
+    from .hod import _chart_geometry
+
+    def points_of(rows, is_current):
+        points = []
+        for r in sorted(rows, key=lambda r: str(r['year'])):
+            for phase, name in (('phase1', 'Phase 1'), ('phase2', 'Phase 2')):
+                try:
+                    score = float(r[phase])
+                except (TypeError, ValueError):
+                    continue
+                kind = r.get('kind') or ''
+                short = {'Second Faculty': '2nd'}.get(kind, kind)
+                points.append({
+                    'name': f'{name} {short}'.strip(), 'year': r['year'], 'score': score,
+                    'label': ' · '.join(x for x in (name, kind, str(r['year'])) if x),
+                    'current': is_current})
+        return points
+
+    def match_key(row):
+        return (' '.join(str(row['subject']).split()).lower(), str(row['semester']))
+
+    old = {}
+    for r in previous:
+        old.setdefault((r['program'], match_key(r)), []).append(r)
+    joined, alone = {}, {}
+    for r in current:
+        matches = [k for k in old if k[1] == match_key(r)]
+        if len(matches) == 1:
+            joined.setdefault(matches[0], []).append(r)
+        else:
+            alone.setdefault((match_key(r), r.get('department'), r.get('kind'),
+                              r.get('class')), []).append(r)
+
+    groups = []
+    for key, rows in old.items():
+        groups.append((rows[0], [key[0], f"Semester {rows[0]['semester']}"],
+                       points_of(rows, False) + points_of(joined.get(key, []), True)))
+    for rows in alone.values():
+        r = rows[0]
+        groups.append((r, ['Current feedback', r.get('kind'), r.get('department'),
+                           f"Semester {r['semester']}",
+                           f"Class {r['class']}" if r.get('class') else ''],
+                       points_of(rows, True)))
+
+    cards = []
+    for first, meta, points in groups:
+        if not points:
+            continue
+        for number, point in enumerate(points, start=1):
+            point['round_no'] = number
+        chart = _chart_geometry({'rounds': points, 'dept_average': {}})
+        for dot, point in zip(chart['dots'], points):
+            dot.update(name=point['name'], year=point['year'], current=point['current'])
+        before = points[-2] if len(points) > 1 else None
+        cards.append({
+            'subject': first['subject'], 'chart': chart,
+            'meta': ' · '.join(str(x) for x in meta if x),
+            'has_old': any(not p['current'] for p in points),
+            'has_current': any(p['current'] for p in points),
+            'latest': points[-1], 'previous': before,
+            'change': points[-1]['score'] - before['score'] if before else None,
+            'average': sum(p['score'] for p in points) / len(points)})
+    return cards
+
+
+def _current_phase_scores(uid):
+    """Live scores, one row per class with Phase 1 and Phase 2 side by side.
+
+    Main, Second Faculty, Lab and different classes are never merged. If a phase
+    has several forms for one row, the newest is shown. Uses the shared scoring
+    helper, so the minimum-response rule still applies.
+    """
+    from . import scoring
+    branch_ids = [b['id'] for b in db.query('SELECT id FROM branches')]
+    forms = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid)
+    if not forms:
+        return []
+    marks = ','.join('?' * len(forms))
+    phases = {f['id']: f['phase'] for f in db.query(
+        f'SELECT id, phase FROM feedback_forms WHERE id IN ({marks})',
+        tuple(f['form_id'] for f in forms))}
+    years = {y['id']: y['name'] for y in db.query('SELECT id, name FROM academic_years')}
+    semesters = {x['id']: x['number'] for x in db.query('SELECT id, number FROM semesters')}
+    departments = {b['id']: b['name'] or b['code']
+                   for b in db.query('SELECT id, code, name FROM branches')}
+    rows = {}
+    for f in sorted(forms, key=lambda f: f['form_id']):
+        phase = phases.get(f['form_id'])
+        if phase not in ('phase1', 'phase2'):
+            continue
+        key = (years.get(f.get('academic_year_id'), ''), semesters.get(f.get('semester_id'), 0),
+               f.get('subject_name') or '', f.get('category') or '', f.get('timetable_id') or 0)
+        row = rows.setdefault(key, {
+            'class': key[4],
+            'department': departments.get(f.get('branch_id')) or f.get('branch_code') or '',
+            'year': key[0], 'semester': key[1], 'subject': key[2],
+            'kind': {'second': 'Second Faculty', 'lab': 'Lab'}.get(key[3], ''),
+            'phase1': 'No data', 'phase2': 'No data'})
+        score = f['overall_score']
+        row[phase] = 'Not enough responses' if score is None else '%.1f' % score
+    return [rows[key] for key in sorted(rows)]
+
+
 @bp.route('/students')
 @admin_only
 def students():
@@ -1019,6 +1150,37 @@ def import_excel():
     ctx['years'] = services.academic_years()
     ctx['imports'] = list_timetable_imports(db.get_db())     # now includes the new file
     return render_template('admin_import.html', **ctx)
+
+
+@bp.route('/old-scores', methods=['GET', 'POST'])
+@admin_only
+def old_scores():
+    """Check, import and view old Phase 1 / Phase 2 teacher scores."""
+    from . import history_import as hi
+
+    ctx = {'user': current_user(), 'preview': None, 'result': None, 'problems': []}
+    status = 200
+    if request.method == 'POST':
+        upload = request.files.get('workbook')
+        try:
+            if not upload or not upload.filename:
+                raise hi.HistoryError(['Choose an Excel (.xlsx) file first.'])
+            if not upload.filename.lower().endswith('.xlsx'):
+                raise hi.HistoryError(['Only .xlsx files are accepted.'])
+            rows = hi.read_scores(upload.read())
+            if request.form.get('action') == 'import':
+                stats = hi.save_scores(db.get_db(), rows, current_user()['id'])
+                audit('import_old_scores', 'historical_scores', None,
+                      f"{upload.filename}: {stats['added']} added, {stats['updated']} updated")
+                ctx['result'] = dict(stats, filename=upload.filename)
+            else:
+                ctx['preview'] = hi.summarize(rows)
+        except hi.HistoryError as exc:
+            ctx['problems'] = exc.problems
+            status = 400
+    ctx['scores'] = [dict(r, year=hi.academic_year(r['batch'])) for r in db.query(
+        'SELECT * FROM historical_scores ORDER BY program, teacher_name, semester, subject, batch')]
+    return render_template('admin_old_scores.html', **ctx), status
 
 
 def _import_delete_purpose(import_id):

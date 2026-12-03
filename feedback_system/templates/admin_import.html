@@ -4,6 +4,7 @@
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
 <h1>Import semester timetable (Excel)</h1>
+<p><a class="btn btn-primary btn-sm" href="{{ url_for('admin.old_scores') }}">Import old teacher data (Phase 1 &amp; 2)</a></p>
 <p class="sub">Upload the student timetable report for a new semester. Existing records,
   forms and feedback are kept; only new teachers, students, timetables and subject sessions
   are added.</p>

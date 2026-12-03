@@ -5,6 +5,7 @@
 {{ m.back(url_for('admin.teachers'), 'All teachers') }}
 <h1>{{ teacher.name }}</h1>
 <p class="sub">Employee code {{ teacher.emp_code }} · {{ sessions|length }} session(s)</p>
+<p><a class="btn btn-ghost btn-sm" href="{{ url_for('admin.teacher_stats', uid=teacher.id) }}">Stats (old Phase 1 &amp; 2)</a></p>
 <div class="card">
   <h3>Teacher–subject assignments</h3>
   <div class="table-wrap">

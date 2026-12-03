@@ -914,4 +914,22 @@ MIGRATIONS = [
             changed_by INTEGER REFERENCES users(id),
             changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
     ]),
+    # ------------------------------------------------------------------ v34
+    # Old Phase 1 / Phase 2 percentages imported from the college workbook.
+    # Kept apart from live feedback: no responses or forms are invented.
+    (34, "Old teacher Phase 1 / Phase 2 scores imported from Excel", [
+        """CREATE TABLE IF NOT EXISTS historical_scores(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            program TEXT NOT NULL,
+            emp_code TEXT NOT NULL,
+            teacher_name TEXT NOT NULL,
+            semester INTEGER NOT NULL,
+            subject TEXT NOT NULL,
+            batch TEXT NOT NULL,
+            phase1 REAL,
+            phase2 REAL,
+            imported_by INTEGER REFERENCES users(id),
+            imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(program, emp_code, semester, subject, batch))""",
+    ]),
 ]
