@@ -21,8 +21,11 @@
       <div style="font-size:.75rem;color:#475569">{{ label }}</div></div>
     {% endfor %}
   </div>
+  <p class="sub" style="margin:.7rem 0 0">
+    {% if c.has_old %}<span style="color:#0b2f6b">●</span> Previous data &nbsp; {% endif %}
+    {% if c.has_current %}<span style="color:#16a34a">●</span> Current{% endif %}</p>
   {% set ch = c.chart %}
-  <svg viewBox="0 0 {{ ch.width }} {{ ch.height }}" style="width:100%;height:auto;display:block;margin-top:.8rem"
+  <svg viewBox="0 0 {{ ch.width + 24 }} {{ ch.height + 14 }}" style="width:100%;height:auto;display:block;margin-top:.8rem"
        role="img" aria-label="Score trend by phase">
     {% for t in ch.ticks %}
       <line x1="{{ ch.pad_l }}" x2="{{ ch.width - ch.pad_r }}" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#e2e8f0"/>
@@ -30,9 +33,12 @@
     {% endfor %}
     {% if ch.dots|length > 1 %}<polyline points="{{ ch.teacher_line }}" fill="none" stroke="#0b2f6b" stroke-width="3"/>{% endif %}
     {% for d in ch.dots %}
-      <circle cx="{{ d.x }}" cy="{{ d.y }}" r="5" fill="#0b2f6b"/>
-      <text x="{{ d.x }}" y="{{ d.y - 10 }}" text-anchor="middle" font-size="12" font-weight="700" fill="#0b2f6b">{{ '%.1f'|format(d.score) }}%</text>
-      <text x="{{ d.x }}" y="{{ ch.height - 12 }}" text-anchor="{{ 'start' if loop.first and not loop.last else ('end' if loop.last and not loop.first else 'middle') }}" font-size="11" fill="#475569">{{ d.label }}</text>
+      {% set color = '#16a34a' if d.current else '#0b2f6b' %}
+      <circle cx="{{ d.x }}" cy="{{ d.y }}" r="{{ 6 if d.current else 5 }}" fill="{{ color }}"/>
+      <text x="{{ d.x }}" y="{{ d.y - 10 }}" text-anchor="middle" font-size="12" font-weight="700" fill="{{ color }}">{{ '%.1f'|format(d.score) }}%</text>
+      <text text-anchor="middle" font-size="11" fill="#475569">
+        <tspan x="{{ d.x }}" y="{{ ch.height - 12 }}">{{ d.name }}</tspan>
+        <tspan x="{{ d.x }}" y="{{ ch.height + 3 }}">{{ d.year }}</tspan></text>
     {% endfor %}
   </svg>
 </div>

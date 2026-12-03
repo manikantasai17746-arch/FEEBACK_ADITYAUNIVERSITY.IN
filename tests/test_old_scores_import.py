@@ -62,7 +62,7 @@ def test_teacher_stats_page(app, admin):
                        ['BCA', 'T9001', 'T', 2, 'B', '2026 batch', 80, None]), 'import')
     html = admin.get(url).get_data(as_text=True)
     assert '75.0%' in html and '80.0%' in html
-    assert 'Previous data · BCA · Semester 1' in html and 'Phase 2 · 2026-27' in html and '<polyline' in html
+    assert 'BCA · Semester 1' in html and 'Previous data' in html and '<polyline' in html
     assert url in admin.get('/admin/teachers').get_data(as_text=True)
 
 
@@ -94,3 +94,16 @@ def test_batch_shown_as_academic_year():
     assert academic_year('2026 batch') == '2026-27'
     assert academic_year('2027 batch') == '2027-28'
     assert academic_year('Evening') == 'Evening'
+
+
+def test_current_points_join_previous_chart(app):
+    from feedback_system.admin import _phase_cards
+    old = {'program': 'BCA', 'semester': 1, 'subject': 'CODING PRACTICE', 'year': '2026-27',
+           'phase1': 73.3, 'phase2': 68.1}
+    now = {'semester': 1, 'subject': 'Coding Practice', 'year': '2026-27', 'kind': 'Lab',
+           'department': 'BCA', 'class': 1, 'phase1': '83.7', 'phase2': 'No data'}
+    other = dict(now, subject='DBMS')
+    first, second = _phase_cards([now, other], [old])
+    assert [d['current'] for d in first['chart']['dots']] == [False, False, True]
+    assert first['has_old'] and first['latest']['label'] == 'Phase 1 · Lab · 2026-27'
+    assert second['subject'] == 'DBMS' and not second['has_old']

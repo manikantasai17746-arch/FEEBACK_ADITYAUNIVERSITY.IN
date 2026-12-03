@@ -140,21 +140,15 @@ def teacher_stats(uid):
 
 
 def _phase_cards(current, previous):
-    """One chart card per subject, class and category; points run by year then phase.
+    """One chart card per subject: imported points first, then current ones (green).
 
-    Imported rows and live rows are kept in separate cards.
+    Current rows join an imported card only when subject and semester match
+    exactly one program; otherwise they get their own card per class and type.
+    Every current point keeps its Lab / Second Faculty label.
     """
     from .hod import _chart_geometry
 
-    groups = {}
-    for source, rows in (('Previous data', previous), ('Current feedback', current)):
-        for r in rows:
-            kind, group = r.get('kind') or '', r.get('program') or r.get('department') or ''
-            key = (source, group, r['semester'], r['subject'], kind, r.get('class'))
-            groups.setdefault(key, []).append(r)
-
-    cards = []
-    for (source, group, semester, subject, kind, class_id), rows in groups.items():
+    def points_of(rows, is_current):
         points = []
         for r in sorted(rows, key=lambda r: str(r['year'])):
             for phase, name in (('phase1', 'Phase 1'), ('phase2', 'Phase 2')):
@@ -162,21 +156,57 @@ def _phase_cards(current, previous):
                     score = float(r[phase])
                 except (TypeError, ValueError):
                     continue
-                points.append({'label': f"{name} · {r['year']}", 'score': score,
-                               'round_no': len(points) + 1})
+                kind = r.get('kind') or ''
+                short = {'Second Faculty': '2nd'}.get(kind, kind)
+                points.append({
+                    'name': f'{name} {short}'.strip(), 'year': r['year'], 'score': score,
+                    'label': ' · '.join(x for x in (name, kind, str(r['year'])) if x),
+                    'current': is_current})
+        return points
+
+    def match_key(row):
+        return (' '.join(str(row['subject']).split()).lower(), str(row['semester']))
+
+    old = {}
+    for r in previous:
+        old.setdefault((r['program'], match_key(r)), []).append(r)
+    joined, alone = {}, {}
+    for r in current:
+        matches = [k for k in old if k[1] == match_key(r)]
+        if len(matches) == 1:
+            joined.setdefault(matches[0], []).append(r)
+        else:
+            alone.setdefault((match_key(r), r.get('department'), r.get('kind'),
+                              r.get('class')), []).append(r)
+
+    groups = []
+    for key, rows in old.items():
+        groups.append((rows[0], [key[0], f"Semester {rows[0]['semester']}"],
+                       points_of(rows, False) + points_of(joined.get(key, []), True)))
+    for rows in alone.values():
+        r = rows[0]
+        groups.append((r, ['Current feedback', r.get('kind'), r.get('department'),
+                           f"Semester {r['semester']}",
+                           f"Class {r['class']}" if r.get('class') else ''],
+                       points_of(rows, True)))
+
+    cards = []
+    for first, meta, points in groups:
         if not points:
             continue
+        for number, point in enumerate(points, start=1):
+            point['round_no'] = number
         chart = _chart_geometry({'rounds': points, 'dept_average': {}})
         for dot, point in zip(chart['dots'], points):
-            dot['label'] = point['label']
-        previous_point = points[-2] if len(points) > 1 else None
+            dot.update(name=point['name'], year=point['year'], current=point['current'])
+        before = points[-2] if len(points) > 1 else None
         cards.append({
-            'subject': subject, 'chart': chart, 'points': points,
-            'meta': ' · '.join(str(x) for x in (
-                source, kind, group, f'Semester {semester}',
-                f'Class {class_id}' if class_id else '') if x),
-            'latest': points[-1], 'previous': previous_point,
-            'change': points[-1]['score'] - previous_point['score'] if previous_point else None,
+            'subject': first['subject'], 'chart': chart,
+            'meta': ' · '.join(str(x) for x in meta if x),
+            'has_old': any(not p['current'] for p in points),
+            'has_current': any(p['current'] for p in points),
+            'latest': points[-1], 'previous': before,
+            'change': points[-1]['score'] - before['score'] if before else None,
             'average': sum(p['score'] for p in points) / len(points)})
     return cards
 
