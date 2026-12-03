@@ -9,14 +9,10 @@
   <h3>Current feedback</h3>
   {% if current %}
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Phase</th><th>Subject</th><th>Type</th><th>Form</th><th>Status</th>
-      <th>Responses</th><th>Score %</th></tr></thead>
+    <thead><tr><th>Phase</th><th>Subject</th><th>Phase %</th></tr></thead>
     <tbody>{% for c in current %}
       <tr><td>{{ c.phase }}</td><td class="wrap">{{ c.subject_name or '—' }}</td>
-        <td>{{ {'main': 'Main', 'second': 'Second Faculty', 'lab': 'Lab'}.get(c.category, '—') }}</td>
-        <td class="wrap">{{ c.title }}</td><td>{{ c.status|capitalize }}</td>
-        <td>{{ c.valid_responses }}</td>
-        <td>{{ '%.1f'|format(c.overall_score) if c.overall_score is not none else 'Not enough responses' }}</td></tr>
+        <td>{{ '%.1f%%'|format(c.overall_score) if c.overall_score is not none else 'Not enough responses' }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
   {% else %}<p class="sub">No current feedback forms for this teacher.</p>{% endif %}

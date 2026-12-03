@@ -77,4 +77,4 @@ def test_stats_page_shows_current_phase(app, admin, monkeypatch):
            'subject_name': 'Maths', 'valid_responses': 12, 'overall_score': 82.5}
     monkeypatch.setattr(scoring, 'faculty_scores_for_branches', lambda *a, **k: [dict(row)])
     html = admin.get(url).get_data(as_text=True)
-    assert 'Round A' in html and '82.5' in html
+    assert 'Phase %' in html and '82.5%' in html and 'Round A' not in html
