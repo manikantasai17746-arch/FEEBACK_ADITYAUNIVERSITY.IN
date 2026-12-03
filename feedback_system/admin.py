@@ -133,9 +133,35 @@ def teacher_stats(uid):
     for phase in ('phase1', 'phase2'):
         values = [r[phase] for r in rows if r[phase] is not None]
         averages[phase] = round(sum(values) / len(values), 1) if values else None
+    current = _current_phase_scores(uid)
     return render_template('admin_teacher_stats.html', user=current_user(),
                            teacher=teacher, rows=rows, averages=averages,
-                           current=_current_phase_scores(uid))
+                           current=current, graph=_phase_graph(current, rows))
+
+
+def _phase_graph(current, previous):
+    """One graph entry per table row that has at least one score."""
+    def number(value):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    graph = []
+    for row in list(current) + list(previous):
+        scores = {p: number(row[p]) for p in ('phase1', 'phase2')}
+        if all(v is None for v in scores.values()):
+            continue
+        parts = [row['subject']]
+        if row.get('kind'):
+            parts[0] += f" ({row['kind']})"
+        if row.get('program'):
+            parts.append(row['program'])
+        elif row.get('department'):
+            parts.append(row['department'])
+        parts += [f"Semester {row['semester']}", row['year']]
+        graph.append(dict(scores, label=' · '.join(str(x) for x in parts if x)))
+    return graph
 
 
 def _current_phase_scores(uid):

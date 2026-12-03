@@ -5,6 +5,29 @@
 {{ m.back(url_for('admin.teachers'), 'All teachers') }}
 <h1>{{ teacher.name }}</h1>
 <p class="sub">Employee code {{ teacher.emp_code }} · Current and previous results</p>
+{% macro bar(label, value, color) %}
+  <div style="display:flex;align-items:center;gap:.5rem;font-size:.82rem">
+    <span style="flex:0 0 3.6rem">{{ label }}</span>
+    <svg width="100%" height="12" style="flex:1" aria-hidden="true">
+      <rect width="100%" height="12" rx="3" fill="#eef2f7"/>
+      {% if value is not none %}<rect width="{{ value }}%" height="12" rx="3" fill="{{ color }}"/>{% endif %}
+    </svg>
+    <strong style="flex:0 0 4.2rem;text-align:right">{{ '%.1f%%'|format(value) if value is not none else 'No data' }}</strong>
+  </div>
+{% endmacro %}
+{% if graph %}
+<div class="card">
+  <h3>Phase comparison graph</h3>
+  <p class="sub"><span style="color:#0b2f6b">■</span> Phase 1 &nbsp; <span style="color:#f97316">■</span> Phase 2</p>
+  {% for g in graph %}
+  <div style="margin-bottom:.9rem">
+    <div style="font-weight:600;margin-bottom:.2rem">{{ g.label }}</div>
+    {{ bar('Phase 1', g.phase1, '#0b2f6b') }}
+    {{ bar('Phase 2', g.phase2, '#f97316') }}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
 <div class="card">
   <h3>Current feedback</h3>
   {% if current %}
