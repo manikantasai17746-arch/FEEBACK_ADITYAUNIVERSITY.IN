@@ -108,3 +108,139 @@ def test_current_points_join_previous_chart(app):
     assert [d['current'] for d in first['chart']['dots']] == [False, False, True]
     assert first['has_old'] and first['latest']['label'] == 'Phase 1 · Lab · 2026-27'
     assert second['subject'] == 'DBMS' and not second['has_old']
+
+
+# ---- delete selected rows ---------------------------------------------------
+def _seed(admin):
+    with admin.application.app_context():      # the test database is shared by the whole session
+        db.execute('DELETE FROM historical_scores')
+    _post(admin, _book(['BCA', 1, 'TEST TEACHER', 1, 'Maths', '2026 batch', 73.3, 68],
+                       ['BCA', 1, 'TEST TEACHER', 1, 'Maths', '2027 batch', 80, None],
+                       ['BCA', 2, 'OTHER TEACHER', 2, 'Web', '2026 batch', 60, 70]), 'import')
+
+
+def _ids(app):
+    with app.app_context():
+        return [r['id'] for r in db.query('SELECT id FROM historical_scores ORDER BY id')]
+
+
+def _delete(client, ids, confirm='DELETE', token=True):
+    data = {'action': 'delete', 'ids': ids, 'confirm': confirm}
+    if token:
+        data['_csrf'] = token_from(client, URL)
+    return client.post(URL, data=data, follow_redirects=True)
+
+
+def test_page_has_tick_boxes_and_delete_button(app, admin):
+    _seed(admin)
+    html = admin.get(URL).get_data(as_text=True)
+    assert html.count('class="os-row"') == 3
+    assert 'id="os-all"' in html and 'Delete selected' in html
+    assert 'old_scores_delete.js' in html
+
+
+def test_delete_selected_rows_only(app, admin):
+    _seed(admin)
+    first, second, third = _ids(app)
+    html = _delete(admin, f'{first},{third}').get_data(as_text=True)
+    assert '2 old-score rows were permanently deleted' in html
+    assert _ids(app) == [second]
+    assert 'Imported data (1 rows)' in html
+    with app.app_context():
+        assert db.query("SELECT COUNT(*) FROM audit_log WHERE action='delete_old_scores'",
+                        one=True)[0] == 1
+
+
+def test_delete_needs_the_typed_word(app, admin):
+    _seed(admin)
+    ids = ','.join(map(str, _ids(app)))
+    for wrong in ('', 'delete', 'DEL', 'yes'):
+        assert 'Type DELETE to confirm' in _delete(admin, ids, confirm=wrong).get_data(as_text=True)
+    assert len(_ids(app)) == 3
+
+
+def test_delete_rejects_bad_or_empty_ids(app, admin):
+    _seed(admin)
+    for bad in ('', ' , ', 'abc', '1;2', '-1', '0', '1,x'):
+        _delete(admin, bad)
+    assert len(_ids(app)) == 3
+
+
+def test_delete_unknown_ids_removes_nothing(app, admin):
+    _seed(admin)
+    assert 'already deleted' in _delete(admin, '999999').get_data(as_text=True)
+    assert len(_ids(app)) == 3
+
+
+def test_delete_needs_csrf_and_admin(app, admin, client):
+    _seed(admin)
+    ids = ','.join(map(str, _ids(app)))
+    assert _delete(admin, ids, token=False).status_code == 400
+    assert client.post(URL, data={'action': 'delete', 'ids': ids, 'confirm': 'DELETE'}
+                       ).status_code in (302, 400, 401, 403)
+    assert len(_ids(app)) == 3
+
+
+def test_delete_is_repeatable_after_reimport(app, admin):
+    _seed(admin)
+    _delete(admin, ','.join(map(str, _ids(app))))
+    assert _ids(app) == []
+    assert 'Nothing imported yet.' in admin.get(URL).get_data(as_text=True)
+    _seed(admin)
+    assert len(_ids(app)) == 3
+
+
+# ---- teacher-wise layout (merged cells, other header names) -----------------
+LAYOUT = ['S.no', 'Staff Name', 'Employee ID', 'Department', 'Semester', 'Subject Name',
+          'Academic Year', 'Phase 1 %', 'Phase 2 %']
+
+
+def _layout_book(*rows):
+    wb = openpyxl.Workbook()
+    wb.active.append(LAYOUT)
+    for row in rows:
+        wb.active.append(list(row))
+    out = BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+TEACHER_WISE = [
+    [1, 'TEST TEACHER', 7001, 'BCA', 1, 'Maths', '2026-27', 73.3, 68.1],
+    [None, None, None, None, None, None, '2027-28', 65.8, 92],
+    [None, None, None, 'BCA', 2, 'Web', '2026-27', 80.2, 84.2],
+    [2, 'SECOND TEACHER', 7002, 'MCA', 1, 'Cloud', '2026-27', 60, None],
+]
+
+
+def test_teacher_wise_layout_is_read(app, admin):
+    from feedback_system import history_import as hi
+    rows = hi.read_scores(_layout_book(*TEACHER_WISE))
+    assert [(r['emp_code'], r['program'], r['semester'], r['subject'], r['batch'])
+            for r in rows] == [
+        ('7001', 'BCA', 1, 'Maths', '2026 batch'), ('7001', 'BCA', 1, 'Maths', '2027 batch'),
+        ('7001', 'BCA', 2, 'Web', '2026 batch'), ('7002', 'MCA', 1, 'Cloud', '2026 batch')]
+    assert rows[3]['phase2'] is None
+    with admin.application.app_context():
+        db.execute('DELETE FROM historical_scores')
+    assert '<strong>4</strong> rows added' in _post(
+        admin, _layout_book(*TEACHER_WISE), 'import').get_data(as_text=True)
+
+
+def test_layout_reimport_updates_rows_stored_either_way(app, admin):
+    with app.app_context():
+        db.execute('DELETE FROM historical_scores')
+        for batch in ('2026 batch', '2027-28'):       # old imports may have used either wording
+            db.execute("INSERT INTO historical_scores(program, emp_code, teacher_name, semester, "
+                       "subject, batch, phase1, phase2) VALUES('BCA','7001','OLD',1,'Maths',?,1,1)",
+                       (batch,))
+    html = _post(admin, _layout_book(*TEACHER_WISE[:2]), 'import').get_data(as_text=True)
+    assert '<strong>0</strong> rows added' in html and '<strong>2</strong> updated' in html
+    assert _count(app) == 2
+
+
+def test_blank_cells_still_rejected_for_a_new_teacher(admin):
+    bad = _layout_book([1, 'TEST TEACHER', None, 'BCA', 1, 'Maths', '2026-27', 70, 80])
+    assert _post(admin, bad, 'import').status_code == 400
+    bad = _layout_book([1, 'TEST TEACHER', 7001, None, 1, 'Maths', '2026-27', 70, 80])
+    assert _post(admin, bad, 'import').status_code == 400

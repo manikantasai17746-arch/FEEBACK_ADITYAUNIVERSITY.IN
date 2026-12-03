@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% import '_macros.html' as m %}
 {% block title %}Import old teacher data — Admin{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/old_scores_delete.css') }}">{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
 <h1>Import old teacher data</h1>
@@ -29,7 +30,9 @@
     <label>Excel file (.xlsx)
       <input type="file" name="workbook" accept=".xlsx" required></label>
     <p class="sub">Required columns: <em>Program, Emp Code, Teacher, Semester, Subject, Batch,
-      Phase 1 %, Phase 2 %</em>.</p>
+      Phase 1 %, Phase 2 %</em>. These names also work: Department, Employee ID, Staff Name,
+      Subject Name, Academic Year (like 2026-27). Under a teacher's first row the teacher, code,
+      department, semester and subject may be left blank (merged cells).</p>
     <p>
       <button class="btn btn-ghost" type="submit" name="action" value="check">Check file</button>
       <button class="btn btn-primary" type="submit" name="action" value="import">Import</button>
@@ -40,16 +43,47 @@
 <div class="card">
   <h2>Imported data ({{ scores|length }} rows)</h2>
   {% if scores %}
-  <div class="table-wrap"><table class="data">
-    <thead><tr><th>Program</th><th>Emp Code</th><th>Teacher</th><th>Semester</th>
-      <th>Subject</th><th>Academic year</th><th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
-    <tbody>{% for s in scores %}
-      <tr><td>{{ s.program }}</td><td>{{ s.emp_code }}</td><td>{{ s.teacher_name }}</td>
-        <td>{{ s.semester }}</td><td>{{ s.subject }}</td><td>{{ s.year }}</td>
-        <td>{{ s.phase1 if s.phase1 is not none else '—' }}</td>
-        <td>{{ s.phase2 if s.phase2 is not none else '—' }}</td></tr>
-    {% endfor %}</tbody>
-  </table></div>
+  <form method="post" id="os-delete-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="delete">
+    <input type="hidden" name="ids" id="os-ids" value="">
+    <div class="os-selbar">
+      <span id="os-count">Tick the rows you want to remove</span>
+      <button class="btn btn-danger btn-sm" type="button" id="os-open" disabled>🗑 Delete selected…</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="os-clear">Clear</button>
+    </div>
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th><input type="checkbox" id="os-all" aria-label="Select all rows"></th>
+        <th>Program</th><th>Emp Code</th><th>Teacher</th><th>Semester</th>
+        <th>Subject</th><th>Academic year</th><th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
+      <tbody>{% for s in scores %}
+        <tr><td><input type="checkbox" class="os-row" value="{{ s.id }}"
+              aria-label="Select {{ s.teacher_name }}, {{ s.subject }}, {{ s.year }}"></td>
+          <td>{{ s.program }}</td><td>{{ s.emp_code }}</td><td>{{ s.teacher_name }}</td>
+          <td>{{ s.semester }}</td><td>{{ s.subject }}</td><td>{{ s.year }}</td>
+          <td>{{ s.phase1 if s.phase1 is not none else '—' }}</td>
+          <td>{{ s.phase2 if s.phase2 is not none else '—' }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+
+    <div class="os-overlay" id="os-modal" role="dialog" aria-modal="true"
+         aria-labelledby="os-title" hidden>
+      <div class="os-modal">
+        <h3 id="os-title">Delete selected rows?</h3>
+        <p class="sub" id="os-text"></p>
+        <div class="os-warn">This only removes the old Phase 1 / Phase 2 numbers you imported.
+          Current feedback and results are not touched. It cannot be undone — to bring rows
+          back you would import the Excel file again.</div>
+        <label class="sub">Type <strong>DELETE</strong> to confirm
+          <input type="text" name="confirm" id="os-confirm" autocomplete="off"></label>
+        <div class="os-btns">
+          <button class="btn btn-ghost" type="button" id="os-cancel">Cancel</button>
+          <button class="btn btn-danger" type="submit" id="os-go" disabled>Delete</button>
+        </div>
+      </div>
+    </div>
+  </form>
   {% else %}<p class="sub">Nothing imported yet.</p>{% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/old_scores_delete.js') }}"></script>{% endblock %}
