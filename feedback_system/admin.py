@@ -246,6 +246,7 @@ def _phase_cards(current, previous):
                        overall=bool(point.get('overall')))
         # the connecting line joins the phase points only; overall points stand alone
         chart['teacher_line'] = ' '.join(f"{d['x']},{d['y']}" for d in chart['dots'] if not d['overall'])
+        chart['overall_line'] = ' '.join(f"{d['x']},{d['y']}" for d in chart['dots'] if d['overall'])
         before = points[-2] if len(points) > 1 else None
         cards.append({
             'subject': first['subject'], 'chart': chart,
