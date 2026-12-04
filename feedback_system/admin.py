@@ -163,6 +163,24 @@ def _overall_by_year(rows, current):
     return sorted(out, key=lambda o: (str(o['year']), str(o['subject'])), reverse=True)
 
 
+def _overall_points(points):
+    """One overall point per academic year: the simple average of its Phase 1 and Phase 2 scores.
+
+    Each phase counts equally whatever its number of answers. Used for the chart only;
+    Latest, Previous, Change and Average are still worked out from the phase points.
+    """
+    by_year = {}
+    for p in points:
+        phase = 'Phase 1' if p['name'].startswith('Phase 1') else 'Phase 2'
+        by_year.setdefault((p['year'], p['current']), {}).setdefault(phase, []).append(p['score'])
+    out = []
+    for (year, current), phases in by_year.items():
+        values = [sum(v) / len(v) for v in phases.values()]
+        out.append({'name': 'Overall', 'year': year, 'score': round(sum(values) / len(values), 1),
+                    'label': f'Overall · {year}', 'current': current, 'overall': True})
+    return out
+
+
 def _phase_cards(current, previous):
     """One chart card per subject: imported points first, then current ones (green).
 
@@ -218,16 +236,22 @@ def _phase_cards(current, previous):
     for first, meta, points in groups:
         if not points:
             continue
-        for number, point in enumerate(points, start=1):
+        chart_points = sorted(points + _overall_points(points),
+                              key=lambda p: (str(p['year']), bool(p.get('overall'))))
+        for number, point in enumerate(chart_points, start=1):
             point['round_no'] = number
-        chart = _chart_geometry({'rounds': points, 'dept_average': {}})
-        for dot, point in zip(chart['dots'], points):
-            dot.update(name=point['name'], year=point['year'], current=point['current'])
+        chart = _chart_geometry({'rounds': chart_points, 'dept_average': {}})
+        for dot, point in zip(chart['dots'], chart_points):
+            dot.update(name=point['name'], year=point['year'], current=point['current'],
+                       overall=bool(point.get('overall')))
+        # the connecting line joins the phase points only; overall points stand alone
+        chart['teacher_line'] = ' '.join(f"{d['x']},{d['y']}" for d in chart['dots'] if not d['overall'])
         before = points[-2] if len(points) > 1 else None
         cards.append({
             'subject': first['subject'], 'chart': chart,
             'meta': ' · '.join(str(x) for x in meta if x),
             'has_old': any(not p['current'] for p in points),
+            'has_overall': any(p.get('overall') for p in chart_points),
             'has_current': any(p['current'] for p in points),
             'latest': points[-1], 'previous': before,
             'change': points[-1]['score'] - before['score'] if before else None,
