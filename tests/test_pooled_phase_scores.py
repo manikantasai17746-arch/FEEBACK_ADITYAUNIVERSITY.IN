@@ -52,3 +52,20 @@ def test_stats_show_one_score_per_phase_across_classes(app, monkeypatch):
     assert row['phase1'] == '70.9'                    # (3 + 36) / (5 + 50), newest T1 form only
     assert row['phase2'] == '80.0'                    # single class in phase 2
     assert len(row['class_names']) == 3
+
+
+def test_simple_overall_averages_the_two_phases():
+    from feedback_system import admin
+    assert admin._simple_overall(60.0, 80.0) == 70.0
+    assert admin._simple_overall(60.0, None) == 60.0      # only one phase available
+    assert admin._simple_overall(None, None) is None
+
+
+def test_overall_by_year_covers_old_and_current_rows():
+    from feedback_system import admin
+    rows = [{'subject': 'DS', 'semester': 3, 'year': '2026-27', 'phase1': 81.0, 'phase2': 79.5}]
+    current = [{'subject': 'ML', 'semester': 5, 'year': '2026-27', 'phase1': '64.2', 'phase2': 'No data'}]
+    out = admin._overall_by_year(rows, current)
+    by = {o['subject']: o for o in out}
+    assert by['DS']['overall'] == 80.2 and by['DS']['source'] == 'Old data'
+    assert by['ML']['overall'] == 64.2 and by['ML']['phase2'] is None

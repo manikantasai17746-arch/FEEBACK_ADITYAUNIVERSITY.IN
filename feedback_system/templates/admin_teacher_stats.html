@@ -68,6 +68,23 @@
   {% else %}<p class="sub">No data.</p>{% endif %}
 </div>
 <div class="card">
+  <h3>Overall per academic year (Phase 1 and Phase 2 average)</h3>
+  <p class="sub">Simple average of the two phases; each phase counts equally, whatever its number of answers.</p>
+  {% if overall %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Source</th><th>Semester</th><th>Subject</th><th>Academic year</th>
+      <th>Phase 1 %</th><th>Phase 2 %</th><th>Overall %</th></tr></thead>
+    <tbody>{% for o in overall %}
+      <tr><td>{{ o.source }}</td><td>{{ o.semester or 'No data' }}</td><td class="wrap">{{ o.subject or 'No data' }}</td>
+        <td>{{ o.year or 'No data' }}</td>
+        <td>{{ o.phase1 if o.phase1 is not none else 'No data' }}</td>
+        <td>{{ o.phase2 if o.phase2 is not none else 'No data' }}</td>
+        <td><strong>{{ o.overall if o.overall is not none else 'No data' }}</strong></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="sub">No data.</p>{% endif %}
+</div>
+<div class="card">
   <h3>Previous data (imported)</h3>
   {% if rows %}
   <p>Average Phase 1: <strong>{{ '%.1f%%'|format(averages.phase1) if averages.phase1 is not none else 'No data' }}</strong>
