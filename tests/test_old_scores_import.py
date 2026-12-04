@@ -105,7 +105,9 @@ def test_current_points_join_previous_chart(app):
            'department': 'BCA', 'class': 1, 'phase1': '83.7', 'phase2': 'No data'}
     other = dict(now, subject='DBMS')
     first, second = _phase_cards([now, other], [old])
-    assert [d['current'] for d in first['chart']['dots']] == [False, False, True]
+    phase_dots = [d for d in first['chart']['dots'] if not d['overall']]
+    assert [d['current'] for d in phase_dots] == [False, False, True]
+    assert sum(1 for d in first['chart']['dots'] if d['overall']) == 2  # one per source
     assert first['has_old'] and first['latest']['label'] == 'Phase 1 · Lab · 2026-27'
     assert second['subject'] == 'DBMS' and not second['has_old']
 
