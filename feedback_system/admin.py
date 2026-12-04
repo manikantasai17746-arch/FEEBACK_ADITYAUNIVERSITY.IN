@@ -136,7 +136,31 @@ def teacher_stats(uid):
     current = _current_phase_scores(uid)
     return render_template('admin_teacher_stats.html', user=current_user(),
                            teacher=teacher, rows=rows, averages=averages,
-                           current=current, cards=_phase_cards(current, rows))
+                           current=current, cards=_phase_cards(current, rows),
+                           overall=_overall_by_year(rows, current))
+
+
+def _simple_overall(phase1, phase2):
+    """Simple average of Phase 1 and Phase 2: each phase counts equally, whatever its answers."""
+    values = [v for v in (phase1, phase2) if v is not None]
+    return round(sum(values) / len(values), 1) if values else None
+
+
+def _overall_by_year(rows, current):
+    """One line per subject and academic year, from old data and current results."""
+    def number(value):
+        try:
+            return float(str(value).rstrip('%'))
+        except (TypeError, ValueError):
+            return None  # 'No data', 'Not enough responses', blank
+    out = []
+    for source, items in (('Old data', rows), ('Current', current)):
+        for r in items:
+            p1, p2 = number(r.get('phase1')), number(r.get('phase2'))
+            out.append({'source': source, 'semester': r.get('semester'), 'subject': r.get('subject'),
+                        'year': r.get('year'), 'phase1': p1, 'phase2': p2,
+                        'overall': _simple_overall(p1, p2)})
+    return sorted(out, key=lambda o: (str(o['year']), str(o['subject'])), reverse=True)
 
 
 def _phase_cards(current, previous):
