@@ -64,7 +64,7 @@
       <g class="{{ 'overall-el' if d.overall else 'phase-el' }}">
       {% set color = '#d97706' if d.overall else ('#16a34a' if d.current else '#0b2f6b') %}
       <circle cx="{{ d.x }}" cy="{{ d.y }}" r="{{ 6 if d.current else 5 }}" fill="{{ color }}"/>
-      <text x="{{ d.x }}" y="{{ d.y - 10 }}" text-anchor="middle" font-size="12" font-weight="700" fill="{{ color }}">{{ '%.1f'|format(d.score) }}%</text>
+      <text class="pct-link" x="{{ d.x }}" y="{{ d.y - 10 }}" text-anchor="middle" font-size="12" font-weight="700" fill="{{ color }}" style="cursor:pointer" data-title="{{ d.name }} · {{ d.year }}" data-forms='{{ d.forms|tojson }}' onclick="openForms(this)">{{ '%.1f'|format(d.score) }}%</text>
       <text text-anchor="middle" font-size="11" fill="#475569">
         <tspan x="{{ d.x }}" y="{{ ch.height - 12 }}">{{ d.name }}</tspan>
         <tspan x="{{ d.x }}" y="{{ ch.height + 3 }}">{{ d.year }}</tspan></text>
@@ -124,4 +124,60 @@
     <a href="{{ url_for('admin.old_scores') }}">Import old teacher data</a></p>
   {% endif %}
 </div>
+<div id="forms-modal" hidden style="position:fixed;inset:0;background:rgba(11,47,107,.35);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px">
+  <div style="background:#fff;border-radius:14px;max-width:760px;width:100%;max-height:85vh;overflow:auto;padding:22px 24px;box-shadow:0 4px 18px rgba(0,0,0,.15)">
+    <button type="button" onclick="closeForms()" aria-label="Close" style="float:right;border:0;background:none;font-size:22px;color:#5b6474;cursor:pointer">&times;</button>
+    <h2 id="forms-title" style="color:#0b2f6b;font-size:20px;margin:0 0 4px"></h2>
+    <p id="forms-sub" style="color:#5b6474;font-size:14px;margin:0 0 14px"></p>
+    <div id="forms-body"></div>
+  </div>
+</div>
+<script>
+function openForms(el) {
+  var forms = JSON.parse(el.getAttribute('data-forms') || '[]');
+  document.getElementById('forms-title').textContent = el.getAttribute('data-title') || '';
+  var body = document.getElementById('forms-body');
+  body.textContent = '';
+  var sub = document.getElementById('forms-sub');
+  if (!forms.length) {
+    sub.textContent = 'No feedback forms are listed for this point.';
+    document.getElementById('forms-modal').hidden = false;
+    return;
+  }
+  var total = 0, n = 0;
+  forms.forEach(function (f) { if (f.score !== null) { total += f.score; n += 1; } });
+  sub.textContent = forms.length + ' feedback form' + (forms.length === 1 ? '' : 's') +
+    (n ? ' · average of counted forms ' + (total / n).toFixed(1) + '%' : '');
+  var table = document.createElement('table');
+  table.style.cssText = 'width:100%;border-collapse:collapse;font-size:14px';
+  var head = ['Form', 'Closes', 'Responses', 'Counted', 'Score'];
+  var thead = document.createElement('tr');
+  head.forEach(function (h, i) {
+    var th = document.createElement('th');
+    th.textContent = h;
+    th.style.cssText = 'text-align:' + (i >= 2 ? 'right' : 'left') + ';padding:8px;border-bottom:1px solid #dfe4ec;color:#5b6474;font-size:12px;font-weight:600';
+    thead.appendChild(th);
+  });
+  table.appendChild(thead);
+  forms.forEach(function (f) {
+    var tr = document.createElement('tr');
+    var cells = [f.title, f.closes, f.responses, f.counted,
+                 f.score === null ? (f.reason || 'Not enough responses') : f.score.toFixed(1) + '%'];
+    cells.forEach(function (c, i) {
+      var td = document.createElement('td');
+      td.textContent = String(c);
+      td.style.cssText = 'padding:9px 8px;border-bottom:1px solid #dfe4ec;text-align:' + (i >= 2 ? 'right' : 'left') + (i === 4 ? ';font-weight:700;color:#0b2f6b' : '');
+      tr.appendChild(td);
+    });
+    table.appendChild(tr);
+  });
+  body.appendChild(table);
+  document.getElementById('forms-modal').hidden = false;
+}
+function closeForms() { document.getElementById('forms-modal').hidden = true; }
+document.addEventListener('click', function (e) {
+  if (e.target.id === 'forms-modal') closeForms();
+});
+</script>
+
 {% endblock %}

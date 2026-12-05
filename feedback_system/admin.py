@@ -170,14 +170,17 @@ def _overall_points(points):
     Latest, Previous, Change and Average are still worked out from the phase points.
     """
     by_year = {}
+    year_forms = {}
     for p in points:
         phase = 'Phase 1' if p['name'].startswith('Phase 1') else 'Phase 2'
         by_year.setdefault((p['year'], p['current']), {}).setdefault(phase, []).append(p['score'])
+        year_forms.setdefault((p['year'], p['current']), []).extend(p.get('forms', []))
     out = []
     for (year, current), phases in by_year.items():
         values = [sum(v) / len(v) for v in phases.values()]
         out.append({'name': 'Overall', 'year': year, 'score': round(sum(values) / len(values), 1),
-                    'label': f'Overall · {year}', 'current': current, 'overall': True})
+                    'label': f'Overall · {year}', 'current': current, 'overall': True,
+                    'forms': year_forms.get((year, current), [])})
     return out
 
 
@@ -203,7 +206,7 @@ def _phase_cards(current, previous):
                 points.append({
                     'name': f'{name} {short}'.strip(), 'year': r['year'], 'score': score,
                     'label': ' · '.join(x for x in (name, kind, str(r['year'])) if x),
-                    'current': is_current})
+                    'current': is_current, 'forms': (r.get('forms') or {}).get(phase, [])})
         return points
 
     def match_key(row):
@@ -245,7 +248,7 @@ def _phase_cards(current, previous):
         chart = _chart_geometry({'rounds': chart_points, 'dept_average': {}, 'width': width})
         for dot, point in zip(chart['dots'], chart_points):
             dot.update(name=point['name'], year=point['year'], current=point['current'],
-                       overall=bool(point.get('overall')))
+                       overall=bool(point.get('overall')), forms=point.get('forms', []))
         # the connecting line joins the phase points only; overall points stand alone
         chart['teacher_line'] = ' '.join(f"{d['x']},{d['y']}" for d in chart['dots'] if not d['overall'])
         chart['overall_line'] = ' '.join(f"{d['x']},{d['y']}" for d in chart['dots'] if d['overall'])
@@ -295,9 +298,15 @@ def _current_phase_scores(uid):
             'class': '', 'department': '', 'year': key[0], 'semester': semesters.get(f.get('semester_id'), 0),
             'subject': f.get('subject_name') or '', 'kind': '',
             'scores': {'phase1': [], 'phase2': []}, 'missing': {'phase1': False, 'phase2': False},
-            'departments': set()})
+            'departments': set(), 'forms': {'phase1': [], 'phase2': []}})
         row['departments'].add(departments.get(f.get('branch_id')) or f.get('branch_code') or '')
         score = f['overall_score']
+        row['forms'][phase].append({
+            'title': f.get('title') or '', 'closes': str(f.get('deadline_at') or ''),
+            'responses': f.get('response_count', f.get('valid_responses', 0)) or 0,
+            'counted': f.get('valid_responses', 0) or 0,
+            'score': None if score is None else round(float(score), 1),
+            'reason': f.get('reason') or ''})
         if score is None:
             row['missing'][phase] = True
         else:
@@ -307,7 +316,7 @@ def _current_phase_scores(uid):
         row = rows[key]
         result = {'class': '', 'department': ', '.join(sorted(d for d in row['departments'] if d)),
                   'year': row['year'], 'semester': row['semester'], 'subject': row['subject'],
-                  'kind': ''}
+                  'kind': '', 'forms': row['forms']}
         for phase in ('phase1', 'phase2'):
             values = row['scores'][phase]
             if values:
