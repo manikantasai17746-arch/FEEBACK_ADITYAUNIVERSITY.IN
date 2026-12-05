@@ -13,8 +13,15 @@
          {% if filters.category == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
+    <nav class="subnav" aria-label="Feedback phase">
+      {% for key, label in [(none, 'Both phases'), ('phase1', 'Phase 1'), ('phase2', 'Phase 2')] %}
+      <a href="{{ url_for('dean.performance', band=band_key or none, **dict(filters, phase=key)) }}"
+         {% if filters.phase == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
     <form method="get" class="dz-filters">
       {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
+      {% if filters.phase %}<input type="hidden" name="phase" value="{{ filters.phase }}">{% endif %}
       <label>Department
         <select name="branch_id" onchange="this.form.submit()">
           <option value="">All departments</option>

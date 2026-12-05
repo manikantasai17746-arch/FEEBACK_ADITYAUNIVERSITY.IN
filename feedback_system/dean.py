@@ -1290,6 +1290,7 @@ def performance():
     academic_year_id = request.args.get('academic_year_id', type=int)
     semester_id = request.args.get('semester_id', type=int)
     category = _performance_category(request.args)
+    phase = _performance_phase(request.args)
     # Optional department filter (the Publication page's "View" button).
     branch_id = request.args.get('branch_id', type=int)
     if branch_id not in branch_ids:
@@ -1307,7 +1308,7 @@ def performance():
         rows = scoring.faculty_scores_for_branches(
             scope_ids,
             academic_year_id=academic_year_id,
-            semester_id=semester_id, category=category)
+            semester_id=semester_id, category=category, phase=phase)
         if hod_pick:
             rows = [r for r in rows if _hod_owns(hod_pick, r)]
         # Eligible counts and marks for ALL forms in a handful of queries
@@ -1343,7 +1344,8 @@ def performance():
     # Score bands live on this same page (click a band to list its teachers).
     from . import mailer
     from .hod import DEFAULT_BAND_SUBJECT
-    bands, _b, _h = _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, category)
+    bands, _b, _h = _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, category,
+                                    phase=phase)
     band_key = (request.args.get('band') or '').strip()
     active = next((b for b in bands if b['key'] == band_key), None)
     if not active:
@@ -1359,7 +1361,8 @@ def performance():
         mail_ready=mailer.is_configured(), today=date.today().isoformat(),
         hod_subject=DEFAULT_HOD_SUBJECT, hod_message=DEFAULT_HOD_MESSAGE,
         filters={'academic_year_id': academic_year_id, 'semester_id': semester_id,
-                 'branch_id': branch_id, 'hod_id': hod_id, 'category': category})
+                 'branch_id': branch_id, 'hod_id': hod_id, 'category': category,
+                 'phase': phase})
 
 
 @bp.route('/performance/bands/scope', defaults={'fmt': 'scope'})
@@ -1534,7 +1537,7 @@ def _hod_owns(hod, row):
             row.get('semester_id')) in hod['triples']
 
 
-def _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, category):
+def _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, category, phase=None):
     """Score bands for the Dean. Each row carries teacher email, department, HOD name(s)."""
     from . import scoring
     from .hod import SCORE_BANDS
@@ -1549,7 +1552,7 @@ def _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, cate
     if scope_ids:
         rows = scoring.faculty_scores_for_branches(
             scope_ids, academic_year_id=academic_year_id,
-            semester_id=semester_id, min_responses=1, category=category)
+            semester_id=semester_id, min_responses=1, category=category, phase=phase)
     rows = [dict(r) for r in rows if r.get('overall_score') is not None]
     if hod_pick:
         rows = [r for r in rows if _hod_owns(hod_pick, r)]
@@ -1585,6 +1588,11 @@ def _performance_category(src):
     from .feedback_categories import CATEGORIES
     value = (src.get('category') or '').strip().lower()
     return value if value in CATEGORIES else None
+
+
+def _performance_phase(src):
+    value = (src.get('phase') or '').strip().lower()
+    return value if value in ('phase1', 'phase2') else None
 
 
 def _band_filters_from(src):

@@ -383,6 +383,7 @@ def faculty_scores_for_branches(
     teacher_user_ids: Optional[List[int]] = None,
     min_responses: int = MIN_RESPONSE_THRESHOLD,
     category: Optional[str] = None,
+    phase: Optional[str] = None,
 ) -> List[dict]:
     """Marks-sheet rows for faculty in the given branches.
 
@@ -423,6 +424,9 @@ def faculty_scores_for_branches(
     if category:
         sql += ' AND ff.category = ?'
         params.append(category)
+    if phase:
+        sql += ' AND ff.phase = ?'
+        params.append(phase)
     if subject_code:
         sql += ' AND (ff.subject_code = ? OR ff.snapshot_subject_code = ?)'
         params.extend([subject_code, subject_code])
