@@ -36,7 +36,7 @@ DEFAULT_SCALE = {
     'unsatisfactory': 1,
 }
 
-MIN_RESPONSE_THRESHOLD = 5
+MIN_RESPONSE_THRESHOLD = 1
 
 # The rating scale used by NEW forms (college report format).  "Good" and
 # "Average" mean one step higher here than on the older scale (Excellent, Very
