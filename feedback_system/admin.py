@@ -113,9 +113,11 @@ def teacher_detail(uid):
     if not teacher:
         abort(404)
     sessions = services.teacher_sessions(uid)
-    eligible = services.eligible_counts([s['id'] for s in sessions])
+    ids = [s['id'] for s in sessions]
+    eligible = services.eligible_counts(ids)
+    phase1 = services.phase1_completion(ids)
     return render_template('admin_teacher_detail.html', user=current_user(),
-                           teacher=teacher, sessions=sessions, eligible=eligible)
+                           teacher=teacher, sessions=sessions, eligible=eligible, phase1=phase1)
 
 
 @bp.route('/teachers/<int:uid>/stats')

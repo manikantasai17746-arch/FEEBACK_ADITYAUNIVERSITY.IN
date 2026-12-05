@@ -168,6 +168,37 @@ def eligible_counts(session_ids):
     return out
 
 
+def phase1_completion(session_ids):
+    """{session_id: {'has_form', 'submitted', 'eligible'}} for the Phase 1 form.
+
+    Phase 1 is complete for a class when every eligible student of that class has
+    submitted a Phase 1 form covering it. Only completion counts are read.
+    """
+    ids = [int(i) for i in (session_ids or [])]
+    if not ids:
+        return {}
+    marks = ','.join('?' * len(ids))
+    eligible = eligible_counts(ids)
+    out = {i: {'has_form': False, 'submitted': 0, 'eligible': eligible.get(i, 0)} for i in ids}
+    for r in db.query(
+            f"""SELECT DISTINCT fs.session_id FROM form_sessions fs
+                JOIN feedback_forms f ON f.id=fs.form_id
+                WHERE f.phase='phase1' AND f.is_deleted=0 AND fs.session_id IN ({marks})""",
+            tuple(ids)):
+        out[r['session_id']]['has_form'] = True
+    for r in db.query(
+            f"""SELECT fs.session_id, COUNT(DISTINCT sb.student_user_id) AS c
+                FROM form_sessions fs
+                JOIN feedback_forms f ON f.id=fs.form_id AND f.phase='phase1' AND f.is_deleted=0
+                JOIN submissions sb ON sb.form_id=f.id
+                JOIN session_students ss ON ss.session_id=fs.session_id
+                    AND ss.student_user_id=sb.student_user_id
+                WHERE fs.session_id IN ({marks})
+                GROUP BY fs.session_id""", tuple(ids)):
+        out[r['session_id']]['submitted'] = r['c']
+    return out
+
+
 def eligible_count(session_id):
     return db.query('SELECT COUNT(*) c FROM session_students ss WHERE session_id=? AND '
                     + _STUDENT_ACTIVE.format(col='ss.student_user_id'),
