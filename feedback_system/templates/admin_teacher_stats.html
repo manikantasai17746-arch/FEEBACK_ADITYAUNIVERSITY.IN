@@ -217,8 +217,10 @@ function openReport(f) {
   var b = 'border:1px solid #000;padding:6px 8px;';
   function headerRow(label, value) {
     var tr = document.createElement('tr');
-    tr.appendChild(cell('td', label, b + 'font-weight:700;width:34%'));
-    tr.appendChild(cell('td', value, b));
+    tr.appendChild(cell('td', label, b + 'font-weight:700;width:30%'));
+    var v = cell('td', value, b);
+    v.colSpan = labels.length + 1;
+    tr.appendChild(v);
     return tr;
   }
   table.appendChild(headerRow('Faculty name', TEACHER.name + ' (' + TEACHER.code + ')'));
