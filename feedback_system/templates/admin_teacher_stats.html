@@ -124,7 +124,7 @@
     <a href="{{ url_for('admin.old_scores') }}">Import old teacher data</a></p>
   {% endif %}
 </div>
-<div id="forms-modal" hidden style="position:fixed;inset:0;background:rgba(11,47,107,.35);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px">
+<div id="forms-modal" hidden style="position:fixed;inset:0;background:rgba(11,47,107,.35);align-items:center;justify-content:center;z-index:1000;padding:16px">
   <div style="background:#fff;border-radius:14px;max-width:760px;width:100%;max-height:85vh;overflow:auto;padding:22px 24px;box-shadow:0 4px 18px rgba(0,0,0,.15)">
     <button type="button" onclick="closeForms()" aria-label="Close" style="float:right;border:0;background:none;font-size:22px;color:#5b6474;cursor:pointer">&times;</button>
     <h2 id="forms-title" style="color:#0b2f6b;font-size:20px;margin:0 0 4px"></h2>
@@ -141,7 +141,7 @@ function openForms(el) {
   var sub = document.getElementById('forms-sub');
   if (!forms.length) {
     sub.textContent = 'No feedback forms are listed for this point.';
-    document.getElementById('forms-modal').hidden = false;
+    showModal(true);
     return;
   }
   var total = 0, n = 0;
@@ -172,9 +172,14 @@ function openForms(el) {
     table.appendChild(tr);
   });
   body.appendChild(table);
-  document.getElementById('forms-modal').hidden = false;
+  showModal(true);
 }
-function closeForms() { document.getElementById('forms-modal').hidden = true; }
+function showModal(on) {
+  var m = document.getElementById('forms-modal');
+  m.hidden = !on;
+  m.style.display = on ? 'flex' : 'none';
+}
+function closeForms() { showModal(false); }
 document.addEventListener('click', function (e) {
   if (e.target.id === 'forms-modal') closeForms();
 });
