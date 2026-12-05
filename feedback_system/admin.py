@@ -259,6 +259,8 @@ def _phase_cards(current, previous):
             'latest': points[-1], 'previous': before,
             'change': points[-1]['score'] - before['score'] if before else None,
             'average': sum(p['score'] for p in points) / len(points)})
+    # subjects being taught right now (a current phase exists) come first
+    cards.sort(key=lambda c: not c['has_current'])
     return cards
 
 
