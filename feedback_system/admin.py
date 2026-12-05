@@ -240,7 +240,9 @@ def _phase_cards(current, previous):
                               key=lambda p: (str(p['year']), bool(p.get('overall'))))
         for number, point in enumerate(chart_points, start=1):
             point['round_no'] = number
-        chart = _chart_geometry({'rounds': chart_points, 'dept_average': {}})
+        # wider chart when there are many points, so the labels do not overlap
+        width = max(640, 80 * len(chart_points))
+        chart = _chart_geometry({'rounds': chart_points, 'dept_average': {}, 'width': width})
         for dot, point in zip(chart['dots'], chart_points):
             dot.update(name=point['name'], year=point['year'], current=point['current'],
                        overall=bool(point.get('overall')))

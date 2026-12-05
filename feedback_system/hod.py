@@ -4034,7 +4034,7 @@ def _chart_geometry(series):
     hi = min(100, math.ceil(max(values) / 5) * 5 + 5)
     if hi <= lo:
         hi = lo + 10
-    width, height, pad_l, pad_r, pad_t, pad_b = 640, 260, 48, 24, 20, 40
+    width, height, pad_l, pad_r, pad_t, pad_b = series.get('width', 640), 260, 48, 24, 20, 40
     n = len(rounds)
 
     def x_at(i):
