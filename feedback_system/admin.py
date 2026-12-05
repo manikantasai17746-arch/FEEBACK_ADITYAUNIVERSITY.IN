@@ -118,13 +118,9 @@ def teacher_detail(uid):
                            teacher=teacher, sessions=sessions, eligible=eligible)
 
 
-@bp.route('/teachers/<int:uid>/stats')
-@admin_only
-def teacher_stats(uid):
-    """One teacher's imported Phase 1 / Phase 2 percentages."""
-    teacher = db.query("SELECT * FROM users WHERE id=? AND role='teacher'", (uid,), one=True)
-    if not teacher:
-        abort(404)
+def _teacher_stats_page(teacher, *, is_admin, back_url, back_label, branch_ids=None):
+    """The teacher stats page, shared by Admin and Dean. branch_ids limits live scores."""
+    uid = teacher['id']
     rows = db.query('SELECT * FROM historical_scores WHERE emp_code=? '
                     'ORDER BY program, semester, subject, batch', (teacher['emp_code'],))
     from .history_import import academic_year
@@ -133,11 +129,23 @@ def teacher_stats(uid):
     for phase in ('phase1', 'phase2'):
         values = [r[phase] for r in rows if r[phase] is not None]
         averages[phase] = round(sum(values) / len(values), 1) if values else None
-    current = _current_phase_scores(uid)
+    current = _current_phase_scores(uid, branch_ids=branch_ids)
     return render_template('admin_teacher_stats.html', user=current_user(),
                            teacher=teacher, rows=rows, averages=averages,
                            current=current, cards=_phase_cards(current, rows),
-                           overall=_overall_by_year(rows, current))
+                           overall=_overall_by_year(rows, current),
+                           is_admin=is_admin, back_url=back_url, back_label=back_label)
+
+
+@bp.route('/teachers/<int:uid>/stats')
+@admin_only
+def teacher_stats(uid):
+    """One teacher's imported Phase 1 / Phase 2 percentages."""
+    teacher = db.query("SELECT * FROM users WHERE id=? AND role='teacher'", (uid,), one=True)
+    if not teacher:
+        abort(404)
+    return _teacher_stats_page(teacher, is_admin=True,
+                               back_url=url_for('admin.teachers'), back_label='All teachers')
 
 
 def _simple_overall(phase1, phase2):
@@ -267,7 +275,7 @@ def _phase_cards(current, previous):
     return cards
 
 
-def _current_phase_scores(uid):
+def _current_phase_scores(uid, branch_ids=None):
     """Live scores, one row per academic year and subject for this teacher.
 
     All classes, timetables, Main / Second Faculty / Lab forms of the same subject
@@ -276,7 +284,8 @@ def _current_phase_scores(uid):
     shows 'No data' or 'Not enough responses'.
     """
     from . import scoring
-    branch_ids = [b['id'] for b in db.query('SELECT id FROM branches')]
+    if branch_ids is None:
+        branch_ids = [b['id'] for b in db.query('SELECT id FROM branches')]
     forms = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid)
     if not forms:
         return []

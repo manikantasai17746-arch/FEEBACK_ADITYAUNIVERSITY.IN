@@ -10,6 +10,7 @@
 <div class="subject-detail-head">
   <div>
     <h1 style="margin:0 0 .35rem;font-size:1.25rem">{{ tname }} <span class="muted">({{ teacher.emp_code }})</span></h1>
+    <p style="margin:0 0 .75rem"><a class="btn btn-ghost btn-sm" href="{{ url_for('dean.teacher_stats', uid=teacher.id) }}">Subject stats</a></p>
     <p class="sub" style="margin:0">Anonymous results and comments — no student identity is ever shown.</p>
   </div>
   <a class="btn btn-accent btn-sm" href="#" onclick="window.print();return false;">⬇ Download PDF Report</a>

@@ -2222,6 +2222,26 @@ def _comparison_filter_args(extra=None):
     return args
 
 
+@bp.route('/teachers/<int:uid>/stats')
+@role_required('dean')
+def teacher_stats(uid):
+    """The Admin teacher stats page, limited to teachers with forms in the Dean's branches."""
+    from flask import url_for
+    from . import scoring
+    from .admin import _teacher_stats_page
+    user = current_user()
+    branch_ids = [b['id'] for b in _dean_branches(user)]
+    if not branch_ids:
+        abort(403)
+    if not scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid):
+        abort(404)
+    teacher = db.query("SELECT * FROM users WHERE id=? AND role='teacher'", (uid,), one=True)
+    if not teacher:
+        abort(404)
+    return _teacher_stats_page(teacher, is_admin=False, branch_ids=branch_ids,
+                               back_url=url_for('dean.performance'), back_label='Performance')
+
+
 @bp.route('/comparison')
 @role_required('dean')
 def comparison():
