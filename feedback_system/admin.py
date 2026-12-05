@@ -306,7 +306,13 @@ def _current_phase_scores(uid):
             'responses': f.get('response_count', f.get('valid_responses', 0)) or 0,
             'counted': f.get('valid_responses', 0) or 0,
             'score': None if score is None else round(float(score), 1),
-            'reason': f.get('reason') or ''})
+            'reason': f.get('reason') or '',
+            'phase': phase, 'semester': semesters.get(f.get('semester_id'), ''),
+            'subject': f.get('subject_name') or '',
+            'department': departments.get(f.get('branch_id')) or f.get('branch_code') or '',
+            'criteria': [{'text': c['text'], 'answers': c['valid_answers'], 'score': c['score'],
+                          'counts': {k: v['count'] for k, v in c['distribution'].items()}}
+                         for c in (f.get('criteria') or [])]})
         if score is None:
             row['missing'][phase] = True
         else:
