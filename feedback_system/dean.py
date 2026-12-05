@@ -2093,7 +2093,8 @@ def performance_result(teacher_id):
         pdf_url=url_for('dean.performance_result_pdf', teacher_id=teacher_id, form_id=form_id),
         # Dean-only extra: keep the shortcut that the old Dean popup had.
         action_url=url_for('dean.action_new', teacher_id=teacher_id,
-                           form_id=form_id or per_form[0][0]))
+                           form_id=form_id or per_form[0][0]),
+        stats_url=url_for('dean.teacher_stats', uid=teacher_id))
 
 
 @bp.route('/performance/faculty/<int:teacher_id>/result/pdf')
