@@ -85,7 +85,7 @@ def test_stats_page_shows_current_phase(app, admin, monkeypatch):
                         [{'id': 1, 'phase': 'phase1'}] if 'SELECT id, phase' in sql
                         else real(sql, args, one))
     html = admin.get(url).get_data(as_text=True)
-    assert branch and 'Maths (Lab)' in html
+    assert branch and 'Maths' in html and 'Maths (Lab)' not in html
     assert '<td>82.5</td><td>No data</td>' in html
     assert html.index('<th>Department') < html.index('<th>Subject') < html.index('<th>Academic year')
 
