@@ -263,11 +263,12 @@ def _phase_cards(current, previous):
 
 
 def _current_phase_scores(uid):
-    """Live scores, one row per class with Phase 1 and Phase 2 side by side.
+    """Live scores, one row per academic year and subject for this teacher.
 
-    Main, Second Faculty, Lab and different classes are never merged. If a phase
-    has several forms for one row, the newest is shown. Uses the shared scoring
-    helper, so the minimum-response rule still applies.
+    All classes, timetables, Main / Second Faculty / Lab forms of the same subject
+    and year are pooled: each phase is the simple average of the scores of every
+    form in that phase that has enough responses. A phase with no usable score
+    shows 'No data' or 'Not enough responses'.
     """
     from . import scoring
     branch_ids = [b['id'] for b in db.query('SELECT id FROM branches')]
@@ -287,17 +288,34 @@ def _current_phase_scores(uid):
         phase = phases.get(f['form_id'])
         if phase not in ('phase1', 'phase2'):
             continue
-        key = (years.get(f.get('academic_year_id'), ''), semesters.get(f.get('semester_id'), 0),
-               f.get('subject_name') or '', f.get('category') or '', f.get('timetable_id') or 0)
+        key = (years.get(f.get('academic_year_id'), ''), (f.get('subject_name') or '').strip().lower())
         row = rows.setdefault(key, {
-            'class': key[4],
-            'department': departments.get(f.get('branch_id')) or f.get('branch_code') or '',
-            'year': key[0], 'semester': key[1], 'subject': key[2],
-            'kind': {'second': 'Second Faculty', 'lab': 'Lab'}.get(key[3], ''),
-            'phase1': 'No data', 'phase2': 'No data'})
+            'class': '', 'department': '', 'year': key[0], 'semester': semesters.get(f.get('semester_id'), 0),
+            'subject': f.get('subject_name') or '', 'kind': '',
+            'scores': {'phase1': [], 'phase2': []}, 'missing': {'phase1': False, 'phase2': False},
+            'departments': set()})
+        row['departments'].add(departments.get(f.get('branch_id')) or f.get('branch_code') or '')
         score = f['overall_score']
-        row[phase] = 'Not enough responses' if score is None else '%.1f' % score
-    return [rows[key] for key in sorted(rows)]
+        if score is None:
+            row['missing'][phase] = True
+        else:
+            row['scores'][phase].append(float(score))
+    out = []
+    for key in sorted(rows):
+        row = rows[key]
+        result = {'class': '', 'department': ', '.join(sorted(d for d in row['departments'] if d)),
+                  'year': row['year'], 'semester': row['semester'], 'subject': row['subject'],
+                  'kind': ''}
+        for phase in ('phase1', 'phase2'):
+            values = row['scores'][phase]
+            if values:
+                result[phase] = '%.1f' % (sum(values) / len(values))
+            elif row['missing'][phase]:
+                result[phase] = 'Not enough responses'
+            else:
+                result[phase] = 'No data'
+        out.append(result)
+    return out
 
 
 @bp.route('/students')
