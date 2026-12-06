@@ -103,6 +103,27 @@ def archived_keys(conn):
         "WHERE status='archived'").fetchall()}
 
 
+def branches_with_active_terms(conn, branch_ids):
+    """The subset of ``branch_ids`` still worth offering in a Department picker.
+
+    A department drops out only when it has timetables and every one of them belongs
+    to an archived term.  A department with no timetables yet stays (nothing is
+    archived there), and so does one with at least one active term.
+    """
+    ids = [int(b) for b in dict.fromkeys(branch_ids or [])]
+    if not ids or not any_archived(conn):
+        return set(ids)
+    ph = _in(len(ids))
+    live = {r[0] for r in conn.execute(
+        f"""SELECT DISTINCT t.branch_id FROM timetables t
+            WHERE t.is_deleted = 0 AND t.branch_id IN ({ph})
+              AND NOT {archived_term_clause('t')}""", ids).fetchall()}
+    has_any = {r[0] for r in conn.execute(
+        f"""SELECT DISTINCT t.branch_id FROM timetables t
+            WHERE t.is_deleted = 0 AND t.branch_id IN ({ph})""", ids).fetchall()}
+    return {b for b in ids if b in live or b not in has_any}
+
+
 def is_term_archived(conn, academic_year_id, semester_id, branch_id):
     return conn.execute(
         "SELECT 1 FROM semester_lifecycle WHERE status='archived' AND academic_year_id=? "

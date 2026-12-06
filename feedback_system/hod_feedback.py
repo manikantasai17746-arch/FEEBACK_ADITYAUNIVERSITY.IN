@@ -44,13 +44,23 @@ def _dept_scope(raw=None):
     user, branches, branch_ids = _hod_or_abort()
     if raw is None:
         raw = request.args.get('branch_id')
-    selected = pick_department(branches, raw)
+    # A department whose semesters are all archived is not offered, so a stale
+    # ?branch_id= link for it falls back to "All departments".
+    selected = pick_department(_pickable_branches(branches), raw)
     return user, branches, selected, ([selected] if selected else branch_ids)
+
+
+def _pickable_branches(branches):
+    """The HOD's departments minus those whose every semester is archived."""
+    if not branches:
+        return branches
+    keep = lifecycle.branches_with_active_terms(db.get_db(), [b['id'] for b in branches])
+    return [b for b in branches if b['id'] in keep]
 
 
 def _dept_ctx(branches, selected):
     """Template context for the shared DEPARTMENT block."""
-    return dict(dept_branches=branches, dept_selected=selected)
+    return dict(dept_branches=_pickable_branches(branches), dept_selected=selected)
 
 
 def _check_one_department(branch_ids, selected, pairs, what='sections'):
