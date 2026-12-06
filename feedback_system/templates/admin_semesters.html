@@ -1,18 +1,32 @@
 {% extends 'base.html' %}
 {% block title %}Semester archive — Admin{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/semesters.css') }}">{% endblock %}
 {% block body %}
-<div class="container page">
-  <div class="page-header"><h1>Semester archive</h1></div>
-  <p class="muted" style="max-width:760px">Archiving a semester keeps every form, response, score and
-    assignment exactly as it is for reports and history. It only stops new feedback from being
-    opened, created or answered for that semester. A semester can be archived once all of its
-    feedback forms are closed. Each department's semester is archived separately, so other
-    semesters stay active.</p>
+{% set n_active = terms|selectattr('status', 'equalto', 'active')|list|length %}
+{% set n_archived = terms|selectattr('status', 'equalto', 'archived')|list|length %}
+{% set n_ready = terms|selectattr('ready')|list|length %}
+{% set n_blocked = n_active - n_ready %}
+<div class="container page sem-page">
 
-  <form method="get" class="card" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end">
+  <header class="sem-intro">
+    <h1>Semester archive</h1>
+    <p>Archiving a semester keeps every form, response, score and assignment exactly as it is for
+      reports and history. It only stops new feedback from being opened, created or answered.
+      A semester can be archived once all of its feedback forms are closed. Each department's
+      semester is archived on its own, so other semesters stay active.</p>
+  </header>
+
+  <div class="sem-summary">
+    <div class="sem-stat is-all"><strong>{{ terms|length }}</strong><span>Semesters shown</span></div>
+    <div class="sem-stat is-ready"><strong>{{ n_ready }}</strong><span>Ready to archive</span></div>
+    <div class="sem-stat is-blocked"><strong>{{ n_blocked }}</strong><span>Need attention first</span></div>
+    <div class="sem-stat is-archived"><strong>{{ n_archived }}</strong><span>Archived</span></div>
+  </div>
+
+  <form method="get" class="sem-toolbar">
     <label>Academic year
       <select name="academic_year_id">
-        <option value="">All</option>
+        <option value="">All years</option>
         {% for y in years %}<option value="{{ y.id }}" {{ 'selected' if sel_year == y.id }}>{{ y.name }}</option>{% endfor %}
       </select></label>
     <label>Status
@@ -21,62 +35,166 @@
         <option value="active" {{ 'selected' if sel_status == 'active' }}>Active</option>
         <option value="archived" {{ 'selected' if sel_status == 'archived' }}>Archived</option>
       </select></label>
-    <button class="btn" type="submit">Filter</button>
-    <a class="btn" href="{{ url_for('admin.import_excel') }}">Import a new semester</a>
+    <button class="btn" type="submit">Apply filter</button>
+    <span class="sem-spacer"></span>
+    <a class="btn btn-outline" href="{{ url_for('admin.import_excel') }}">Import a new semester</a>
   </form>
 
   {% if not terms %}
-    <div class="card"><p class="muted">No semesters match. Import a timetable first.</p></div>
+    <div class="sem-empty">
+      <p><strong>No semesters match these filters.</strong></p>
+      <p>Change the filter, or import a timetable to add a semester.</p>
+    </div>
   {% else %}
-  <form method="post" action="{{ url_for('admin.semester_archive') }}" class="card">
+  <form method="post" action="{{ url_for('admin.semester_archive') }}" id="archive-form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <div style="overflow-x:auto">
-    <table class="table">
-      <thead><tr><th></th><th>Semester</th><th>Status</th><th>Students</th><th>Sessions</th>
-        <th>Forms (open / closed / draft)</th><th>Responses</th><th>Readiness</th></tr></thead>
-      <tbody>
-      {% for t in terms %}
-      <tr>
-        <td>{% if t.status == 'active' %}<input type="checkbox" name="term" value="{{ t.token }}" {{ 'disabled' if t.blockers }} aria-label="Select {{ t.label }}">{% endif %}</td>
-        <td><strong>{{ t.label }}</strong><br><span class="muted">{{ t.branch_name }}</span></td>
-        <td>{% if t.status == 'archived' %}<span class="badge">Archived</span>
-            <br><span class="muted">{{ t.archived_at }}{% if t.archived_by %} by {{ t.archived_by }}{% endif %}</span>
-            {% else %}<span class="badge">Active</span>{% endif %}</td>
-        <td>{{ t.students }}</td><td>{{ t.sessions }}</td>
-        <td>{{ t.forms.open }} / {{ t.forms.closed + t.forms.archived }} / {{ t.forms.draft }}</td>
-        <td>{{ t.submissions }}</td>
-        <td>
-          {% if t.status == 'archived' %}
-            {% if t.archive_note %}<span class="muted">{{ t.archive_note }}</span>{% endif %}
-          {% elif t.blockers %}
-            {% for b in t.blockers %}<div style="color:#B3261E">{{ b }}</div>{% endfor %}
-          {% else %}<span>Ready to archive</span>{% endif %}
-          {% if t.status == 'active' %}{% for w in t.warnings %}<div class="muted">{{ w }}</div>{% endfor %}{% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+
+    {% for ay_name, ay_terms in (terms|groupby('academic_year'))|reverse %}
+    {% for sem_no, group in (ay_terms|groupby('semester'))|reverse %}
+    {% set selectable = group|selectattr('status', 'equalto', 'active')|rejectattr('blockers')|list %}
+    <section class="sem-group">
+      <div class="sem-group-head">
+        <h2>Semester {{ sem_no }}, {{ ay_name }}</h2>
+        <span class="sem-count">{{ group|length }} department{{ '' if group|length == 1 else 's' }}</span>
+        {% if selectable|length > 1 %}
+        <label class="sem-selectall">
+          <input type="checkbox" data-select-group aria-label="Select all ready departments in Semester {{ sem_no }}, {{ ay_name }}">
+          Select all ready ({{ selectable|length }})
+        </label>
+        {% endif %}
+      </div>
+      <div class="sem-scroll">
+      <table class="sem-table">
+        <thead><tr>
+          <th class="col-check" aria-label="Select"></th>
+          <th>Department</th>
+          <th class="num">Students</th>
+          <th class="num">Sessions</th>
+          <th>Forms</th>
+          <th class="num">Responses</th>
+          <th>Readiness</th>
+        </tr></thead>
+        <tbody>
+        {% for t in group %}
+        <tr>
+          <td class="col-check">{% if t.status == 'active' %}<input type="checkbox" name="term" value="{{ t.token }}" {{ 'disabled' if t.blockers }} aria-label="Select {{ t.label }}">{% endif %}</td>
+          <td class="sem-dept"><strong>{{ t.branch_code }}</strong><small>{{ t.branch_name }}</small></td>
+          <td class="num">{{ t.students }}</td>
+          <td class="num">{{ t.sessions }}</td>
+          <td>
+            <div class="sem-forms" title="Open, closed and draft feedback forms">
+              <span class="sem-chip {{ 'is-open' if t.forms.open else 'is-zero' }}"><b>{{ t.forms.open }}</b> open</span>
+              <span class="sem-chip {{ '' if (t.forms.closed + t.forms.archived) else 'is-zero' }}"><b>{{ t.forms.closed + t.forms.archived }}</b> closed</span>
+              <span class="sem-chip {{ '' if t.forms.draft else 'is-zero' }}"><b>{{ t.forms.draft }}</b> draft</span>
+            </div>
+          </td>
+          <td class="num">{{ t.submissions }}</td>
+          <td>
+            {% if t.status == 'archived' %}
+              <span class="sem-pill archived">Archived</span>
+              <p class="sem-note">{{ t.archived_at }}{% if t.archived_by %} by {{ t.archived_by }}{% endif %}</p>
+              {% if t.archive_note %}<p class="sem-note">{{ t.archive_note }}</p>{% endif %}
+            {% elif t.blockers %}
+              <span class="sem-pill blocked">Needs attention</span>
+              {% for b in t.blockers %}<p class="sem-note is-blocker">{{ b }}</p>{% endfor %}
+            {% else %}
+              <span class="sem-pill ok">Ready to archive</span>
+              {% for w in t.warnings %}<p class="sem-note is-warning">{{ w }}</p>{% endfor %}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </section>
+    {% endfor %}
+    {% endfor %}
+
+    {% if n_active %}
+    <div class="sem-actions">
+      <label class="sem-field">Note (optional)
+        <input type="text" name="note" maxlength="500" placeholder="Why these are being archived"></label>
+      <label class="sem-ack">
+        <input type="checkbox" name="acknowledge" value="1">
+        <span>Archive even where a warning says a phase has no closed form</span>
+      </label>
+      <div class="sem-submit">
+        <span class="sem-selected" aria-live="polite"><b id="sem-count">0</b> selected</span>
+        <button class="btn btn-primary" type="submit" id="sem-archive-btn" disabled>Archive selected</button>
+      </div>
     </div>
-    <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-top:.75rem">
-      <label>Note (optional)<input name="note" maxlength="500" style="min-width:18rem"></label>
-      <label><input type="checkbox" name="acknowledge" value="1">
-        Archive even where the warnings above say a phase has no closed form</label>
-      <button class="btn btn-primary" type="submit"
-        onclick="return confirm('Archive the selected semesters? New feedback will no longer be accepted for them.')">Archive selected</button>
-    </div>
+    {% endif %}
   </form>
 
-  {% for t in terms if t.status == 'archived' %}
-  {% if loop.first %}<h2 style="margin-top:1.5rem">Restore an archived semester</h2>{% endif %}
-  <form method="post" action="{{ url_for('admin.semester_restore') }}" class="card" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <input type="hidden" name="term" value="{{ t.token }}">
-    <strong style="min-width:16rem">{{ t.label }}</strong>
-    <label>Reason (required)<input name="reason" minlength="5" maxlength="500" required style="min-width:18rem"></label>
-    <button class="btn" type="submit" onclick="return confirm('Make {{ t.label }} active again?')">Restore</button>
-  </form>
-  {% endfor %}
+  {% set archived = terms|selectattr('status', 'equalto', 'archived')|list %}
+  {% if archived %}
+  <section class="sem-restore">
+    <h2>Restore an archived semester</h2>
+    <p>Restoring makes the semester active again, so new feedback can be opened for it. A reason is required and is recorded.</p>
+    {% for t in archived %}
+    <div class="sem-restore-row">
+      <div class="sem-who"><strong>{{ t.label }}</strong><small>{{ t.branch_name }}</small></div>
+      <details>
+        <summary>Restore this semester</summary>
+        <form method="post" action="{{ url_for('admin.semester_restore') }}" data-confirm="Make {{ t.label }} active again?">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="term" value="{{ t.token }}">
+          <label>Reason (required)
+            <input name="reason" minlength="5" maxlength="500" required></label>
+          <button class="btn" type="submit">Restore</button>
+        </form>
+      </details>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  var form = document.getElementById('archive-form');
+  if (form) {
+    var count = document.getElementById('sem-count');
+    var btn = document.getElementById('sem-archive-btn');
+    var boxes = function () { return form.querySelectorAll('input[name="term"]:not(:disabled)'); };
+    var refresh = function () {
+      var n = 0;
+      boxes().forEach(function (b) {
+        if (b.checked) n++;
+        var tr = b.closest('tr'); if (tr) tr.classList.toggle('is-selected', b.checked);
+      });
+      if (count) count.textContent = n;
+      if (btn) btn.disabled = n === 0;
+      form.querySelectorAll('[data-select-group]').forEach(function (g) {
+        var inner = g.closest('.sem-group').querySelectorAll('input[name="term"]:not(:disabled)');
+        var on = Array.prototype.filter.call(inner, function (b) { return b.checked; }).length;
+        g.checked = inner.length > 0 && on === inner.length;
+        g.indeterminate = on > 0 && on < inner.length;
+      });
+    };
+    form.addEventListener('change', function (e) {
+      if (e.target.matches('[data-select-group]')) {
+        e.target.closest('.sem-group').querySelectorAll('input[name="term"]:not(:disabled)')
+          .forEach(function (b) { b.checked = e.target.checked; });
+      }
+      refresh();
+    });
+    form.addEventListener('submit', function (e) {
+      if (!window.confirm('Archive the selected semesters? New feedback will no longer be accepted for them.')) {
+        e.preventDefault();
+      }
+    });
+    refresh();
+  }
+  document.querySelectorAll('form[data-confirm]').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      if (!window.confirm(f.getAttribute('data-confirm'))) e.preventDefault();
+    });
+  });
+})();
+</script>
 {% endblock %}
