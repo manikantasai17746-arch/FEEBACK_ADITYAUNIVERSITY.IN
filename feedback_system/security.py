@@ -493,7 +493,8 @@ def clear_login_failures(key):
 # --------------------------------------------------------------------------- #
 # Audit log
 # --------------------------------------------------------------------------- #
-def audit(action, entity=None, entity_id=None, detail=None, actor=None):
+def insert_audit(conn, action, entity=None, entity_id=None, detail=None, actor=None):
+    """Insert on the caller's transaction. The caller owns commit and rollback."""
     if actor is None:
         try:
             actor = current_user()
@@ -502,13 +503,19 @@ def audit(action, entity=None, entity_id=None, detail=None, actor=None):
     if detail is not None:
         # One line per entry and bounded size, so logged input cannot forge entries.
         detail = str(detail).replace('\r', ' ').replace('\n', ' ')[:2000]
+    conn.execute(
+        'INSERT INTO audit_log(actor_user_id, actor_label, action, entity, '
+        'entity_id, detail) VALUES(?,?,?,?,?,?)',
+        (actor['id'] if actor else None,
+         (actor['name'] or actor['username']) if actor else 'system',
+         action, entity, entity_id, detail))
+
+
+def audit(action, entity=None, entity_id=None, detail=None, actor=None):
     try:
-        db.execute(
-            'INSERT INTO audit_log(actor_user_id, actor_label, action, entity, '
-            'entity_id, detail) VALUES(?,?,?,?,?,?)',
-            (actor['id'] if actor else None,
-             (actor['name'] or actor['username']) if actor else 'system',
-             action, entity, entity_id, detail))
+        conn = db.get_db()
+        insert_audit(conn, action, entity, entity_id, detail, actor)
+        conn.commit()
     except Exception:
         # Auditing must never break the request flow, but a failure must not be silent.
         logger.exception('Audit log write failed for action=%s', action)

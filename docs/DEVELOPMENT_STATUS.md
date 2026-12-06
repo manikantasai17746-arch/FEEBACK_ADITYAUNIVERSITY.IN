@@ -2,6 +2,12 @@
 
 **Last updated:** 2026-12-06
 
+## 2026-12-06 — Lifecycle concurrency on 8d62e41
+
+PostgreSQL form-row locks now coordinate submissions, closure and archive summary calculation. Imports, term transitions and form writes share the lifecycle transaction lock. Required archive and restore audit events commit atomically with their state changes. Promotion/restore and import/archive synchronization address suspected races. The test procedure and transaction boundaries are in the [semester lifecycle handoff](PHASE_HANDOFFS/SEMESTER_LIFECYCLE_HANDOFF.md).
+
+The lifecycle suite passed all 39 PostgreSQL cases and all 34 applicable SQLite cases. Five PostgreSQL concurrency cases skip on SQLite. The broader comparison found no new unresolved failures against 8d62e41. See the lifecycle handoff for baseline limitations.
+
 ## 2026-12-06 — Import integrity and PostgreSQL archive fixes
 
 Verified against the changes based on main `c26fead`. Separate imports now check a student's existing timetable for the same year and semester. Validation includes all Second Faculty codes on lab rows. PostgreSQL archive lists and new audit entries now use the correct academic year and actor. Schema stays at v35.

@@ -580,12 +580,26 @@ def save_form(payload, questions, admin_id, form_id=None, session_ids=None):
     historical, session-scoped behaviour).
     """
     conn = db.get_db()
+    try:
+        lifecycle.lock_lifecycle(conn)
+        saved_id = _write_form(conn, payload, questions, admin_id, form_id, session_ids)
+        conn.commit()
+        return saved_id
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def _write_form(conn, payload, questions, admin_id, form_id, session_ids):
     now = datetime.utcnow().isoformat(timespec='seconds')
     if session_ids is None:
         session_ids = [payload.get('session_id')] if payload.get('session_id') else []
     session_ids = list(dict.fromkeys(sid for sid in session_ids if sid))
     # Backstop: no form may be created for, or moved into, an archived semester.
-    lifecycle.assert_sessions_not_archived(conn, session_ids)
+    lifecycle.assert_sessions_not_archived(conn, session_ids + [payload.get("session_id")])
+    if lifecycle.is_term_archived(conn, payload.get("academic_year_id"), payload.get("semester_id"),
+                                  payload.get("branch_id")):
+        raise lifecycle.SemesterArchived(lifecycle.ARCHIVED_MESSAGE)
     if form_id:
         lifecycle.assert_form_not_archived(conn, form_id)
     fields = dict(
@@ -690,7 +704,6 @@ def save_form(payload, questions, admin_id, form_id=None, session_ids=None):
             conn.execute(
                 'INSERT INTO question_options(question_id, position, label, value) VALUES '
                 + ','.join(o_rows), o_args)
-    conn.commit()
     return form_id
 
 
@@ -789,10 +802,11 @@ def validate_form_for_publish(form_id, form=None, skip_category_checks=False,
     return errors
 
 
-def _snapshot(form_id):
+def _snapshot(form_id, conn=None):
     """Persist human-readable snapshots so history survives later edits."""
     f = get_form(form_id)
-    db.execute("""UPDATE feedback_forms SET
+    execute = conn.execute if conn is not None else db.execute
+    execute("""UPDATE feedback_forms SET
         snapshot_academic_year=?, snapshot_semester=?, snapshot_branch=?,
         snapshot_timetable=?, snapshot_subject_code=?, snapshot_subject_name=?,
         snapshot_teacher=?, snapshot_period=? WHERE id=?""",
@@ -930,8 +944,6 @@ def set_form_deadline(form_id, deadline_iso):
 
 def set_form_status(form_id, status, admin_id=None):
     assert status in ('draft', 'open', 'closed', 'archived')
-    if status == 'open':
-        lifecycle.assert_form_not_archived(db.get_db(), form_id)
     if status == 'draft' and form_has_submissions(form_id):
         # Fail closed for every caller: a form students have answered can never
         # disappear back into draft (see category_forms.change_status).
@@ -941,7 +953,6 @@ def set_form_status(form_id, status, admin_id=None):
     if status == 'open':
         extra = ', published_at=COALESCE(published_at, ?)'
         args.append(now)
-        _snapshot(form_id)
     elif status == 'closed':
         extra = ', closed_at=?'
         args.append(now)
@@ -950,6 +961,11 @@ def set_form_status(form_id, status, admin_id=None):
         args.append(now)
     conn = db.get_db()
     try:
+        if status in ('open', 'draft'):
+            lifecycle.lock_lifecycle(conn)
+            lifecycle.assert_form_not_archived(conn, form_id)
+        if status == 'open':
+            _snapshot(form_id, conn)
         conn.execute(f'UPDATE feedback_forms SET status=?, updated_at=?{extra} WHERE id=?',
                      (status, now, *args, form_id))
         if status == 'open':
@@ -1450,15 +1466,12 @@ def submit_feedback(student_user_id, form_id, form_payload):
     conn = db.get_db()
     now = datetime.utcnow().isoformat(timespec='seconds')
     try:
-        if not db.using_postgres():
-            try:                       # take the write lock before re-checking the form
-                conn.execute('BEGIN IMMEDIATE')
-            except Exception:
-                pass
-        # Re-check inside the transaction: the form may have been closed or its
-        # deadline reached while the student was answering.
-        cur_form = conn.execute('SELECT status, deadline_at FROM feedback_forms WHERE id=?',
-                                (form_id,)).fetchone()
+        status_sql = 'SELECT status, deadline_at FROM feedback_forms WHERE id=?'
+        if db.using_postgres():
+            status_sql += ' FOR SHARE'
+        elif not conn.in_transaction:
+            conn.execute('BEGIN IMMEDIATE')
+        cur_form = conn.execute(status_sql, (form_id,)).fetchone()
         if not cur_form or cur_form[0] != 'open' or (
                 cur_form[1] and str(cur_form[1]) <= _utc_now_iso()):
             conn.rollback()

@@ -1,12 +1,18 @@
 """Semester lifecycle: archive / restore, new-semester import, history, safety.
 
-Self-contained: every test gets its own throwaway SQLite database and builds only the
+Each test gets its own SQLite file or opt-in PostgreSQL database and builds only the
 handful of rows it needs through the real import and form code.  It does not use the
 shared session database, the timetable workbook, or any production data.
 """
 import io
 import os
-import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from queue import Queue
+from threading import Event
+from time import monotonic
+from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
 
 import pytest
 
@@ -20,20 +26,40 @@ QUESTIONS = [{'text': 'Rate the teaching', 'qtype': 'rating', 'is_required': Tru
               'options': [{'label': 'Good', 'value': 5}, {'label': 'Poor', 'value': 1}]}]
 
 
+@contextmanager
+def lifecycle_database_url():
+    """Opt in using a disposable cluster whose test role may create databases."""
+    url = os.environ.get('FFS_TEST_PG_ADMIN_URL')
+    if not url:
+        yield None
+        return
+    import psycopg
+    from psycopg import sql
+    name = 'ffs_lifecycle_' + uuid4().hex
+    identifier = sql.Identifier(name)
+    with psycopg.connect(url, autocommit=True) as admin:
+        admin.execute(sql.SQL('CREATE DATABASE {}').format(identifier))
+        try:
+            parts = urlsplit(url)
+            yield urlunsplit(parts._replace(path='/' + name))
+        finally:
+            admin.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(identifier))
+
+
 @pytest.fixture()
-def app():
-    tmp = tempfile.mkdtemp(prefix='ffs-lifecycle-')
-    application = create_app({
-        'TESTING': True, 'DATABASE': os.path.join(tmp, 't.db'), 'DATABASE_URL': None,
-        'SECRET_KEY': 'k', 'AUTO_IMPORT': False, 'ADMIN_EMAIL': 'admin@college.edu',
-        'ADMIN_PASSWORD': 'admin123', 'DEFAULT_TEACHER_PASSWORD': 'teacher@123',
-        'DEFAULT_STUDENT_PASSWORD': 'student@123', 'LOGIN_MAX_ATTEMPTS': 50,
-        'REQUIRE_ACCOUNT_SETUP': False,
-        'TOTP_ENCRYPTION_KEY': 'slFqyvDkoDYXvVZAqiTyPsKcY1ekJ684A0nVc5i4JME='})
-    with application.app_context():
-        imp.ensure_admin(db.get_db(), 'admin@college.edu', 'admin123')
-        db.get_db().commit()
-    return application
+def app(tmp_path):
+    with lifecycle_database_url() as url:
+        application = create_app({
+            'TESTING': True, 'DATABASE': str(tmp_path / 't.db'), 'DATABASE_URL': url,
+            'SECRET_KEY': 'k', 'AUTO_IMPORT': False, 'ADMIN_EMAIL': 'admin@college.edu',
+            'ADMIN_PASSWORD': 'admin123', 'DEFAULT_TEACHER_PASSWORD': 'teacher@123',
+            'DEFAULT_STUDENT_PASSWORD': 'student@123', 'LOGIN_MAX_ATTEMPTS': 50,
+            'REQUIRE_ACCOUNT_SETUP': False,
+            'TOTP_ENCRYPTION_KEY': 'slFqyvDkoDYXvVZAqiTyPsKcY1ekJ684A0nVc5i4JME='})
+        with application.app_context():
+            imp.ensure_admin(db.get_db(), 'admin@college.edu', 'admin123')
+            db.get_db().commit()
+        yield application
 
 
 def load(app, sem, year, rows, dept='CSE'):
@@ -574,14 +600,14 @@ def _portal_user(app, role, username, branch_code):
 
 def test_hod_and_dean_history_pages_are_scoped_to_their_departments(app):
     load(app, 3, '2025-26', SEM3, dept='CSE')
-    load(app, 3, '2025-26', [('TX', 'EC301', 'T7', 'E1')], dept='ECE')
+    load(app, 3, '2025-26', [('TX', 'EC301', 'OUTSIDE_SCOPE_TEACHER', 'E1')], dept='OUTSIDE_SCOPE_BRANCH')
     _closed_scored_form(app, 3, '2025-26', ['R1'], emp='T1')
-    ece_sid = session_of(app, 3, '2025-26', 'T7')
-    fid = make_form(app, ece_sid, 'open', title='ECE round')
+    ece_sid = session_of(app, 3, '2025-26', 'OUTSIDE_SCOPE_TEACHER')
+    fid = make_form(app, ece_sid, 'open', title='OUTSIDE_SCOPE_BRANCH round')
     assert answer(app, ece_sid, fid, 'E1')[0]
     with app.app_context():
         services.set_form_status(fid, 'closed', admin_user(app)['id'])
-        ece_id = db.get_db().execute("SELECT id FROM branches WHERE code='ECE'").fetchone()[0]
+        ece_id = db.get_db().execute("SELECT id FROM branches WHERE code='OUTSIDE_SCOPE_BRANCH'").fetchone()[0]
     with app.app_context():
         lc.archive_terms(db.get_db(), [term(app, 3, '2025-26', 'CSE')], admin_user(app),
                          acknowledge_warnings=True)
@@ -593,8 +619,143 @@ def test_hod_and_dean_history_pages_are_scoped_to_their_departments(app):
         assert r.status_code == 302, role
         html = c.get(page).get_data(as_text=True)
         assert 'Semester 3, 2025-26, CSE' in html and 'Archived' in html
-        assert 'T7' not in html and 'ECE' not in html
+        assert 'OUTSIDE_SCOPE_TEACHER' not in html and 'OUTSIDE_SCOPE_BRANCH' not in html
         forged = c.get(f'{page}?branch_id={ece_id}')        # a department they do not own
-        assert forged.status_code == 200 and 'T7' not in forged.get_data(as_text=True)
+        assert forged.status_code == 200 and 'OUTSIDE_SCOPE_TEACHER' not in forged.get_data(as_text=True)
         assert c.get(f'{page}?term_status=active').status_code == 200
         assert 'No closed feedback' in c.get(f'{page}?term_status=active').get_data(as_text=True)
+
+
+@pytest.mark.parametrize("operation", ["archive", "restore"])
+def test_required_audit_failure_rolls_back(app, monkeypatch, operation):
+    load(app, 3, '2025-26', SEM3)
+    actor = admin_user(app)
+    tokens = [term(app, 3, '2025-26')]
+    if operation == 'restore':
+        archive(app, 3, '2025-26')
+    else:
+        load(app, 5, '2025-26', [('TT5', 'CS501', 'T2', 'R9')])
+        tokens.append(term(app, 5, '2025-26'))
+    original = lc.insert_audit
+    writes = []
+
+    def failing_writer(conn, *args, **kwargs):
+        writes.append(args[0])
+        if operation == 'archive' and len(writes) == 1:
+            return original(conn, *args, **kwargs)
+        # Real NOT NULL violation inside the new caller-owned transaction.
+        return original(conn, None, actor=actor)
+
+    monkeypatch.setattr(lc, 'insert_audit', failing_writer)
+    with app.app_context():
+        conn = db.get_db()
+        def snapshot_state():
+            return ([tuple(r) for r in conn.execute('SELECT * FROM semester_lifecycle ORDER BY id')],
+                    [tuple(r) for r in conn.execute('SELECT * FROM audit_log ORDER BY id')])
+        before = snapshot_state()
+        with pytest.raises(Exception, match='(?i)null'):
+            if operation == 'archive':
+                lc.archive_terms(conn, tokens, actor, acknowledge_warnings=True)
+            else:
+                lc.restore_term(conn, tokens[0], actor, 'Restore for review')
+        assert snapshot_state() == before
+        assert len(writes) == len(tokens)
+
+
+def assert_waits_for_commit(app, monkeypatch, holder, waiter, *, advisory=False):
+    """Wait for PostgreSQL to identify the actual blocking backend before releasing."""
+    import psycopg
+    release = Event()
+    pids = Queue()
+
+    def worker(fn, pause):
+        with app.app_context():
+            conn = db.get_db()
+            pid = conn.execute('SELECT pg_backend_pid()').fetchone()[0]
+            conn.execute("SET lock_timeout = '15s'")
+            if pause:
+                commit = conn.commit
+                def gated_commit():
+                    if not release.is_set():
+                        pids.put(pid)
+                        assert release.wait(15)
+                    commit()
+                monkeypatch.setattr(conn, 'commit', gated_commit)
+            else:
+                pids.put(pid)
+            return fn()
+
+    with psycopg.connect(app.config['DATABASE_URL'], autocommit=True) as observer, ThreadPoolExecutor(2) as pool:
+        first = pool.submit(worker, holder, True)
+        try:
+            blocker = pids.get(timeout=15)
+            second = pool.submit(worker, waiter, False)
+            waiting = pids.get(timeout=15)
+            assert blocker != waiting
+            deadline = monotonic() + 10
+            while blocker not in observer.execute('SELECT pg_blocking_pids(%s)', (waiting,)).fetchone()[0]:
+                if second.done():
+                    second.result()
+                    pytest.fail('Operation completed without waiting for its lock')
+                assert monotonic() < deadline, 'Expected lock dependency was never observed'
+                release.wait(0.02)
+            if advisory:
+                assert observer.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid=%s "
+                    "AND locktype='advisory' AND NOT granted)", (waiting,)).fetchone()[0]
+        finally:
+            release.set()
+        return first.result(), second.result()
+
+
+@pytest.mark.parametrize("operation", ["close", "archive_summary", "strict_promotion", "target_import", "create_form"])
+def test_postgres_lifecycle_lock_order(app, monkeypatch, operation):
+    if not app.config['DATABASE_URL']:
+        pytest.skip('Requires isolated PostgreSQL (FFS_TEST_PG_ADMIN_URL)')
+    load(app, 3, '2025-26', SEM3)
+    token = term(app, 3, '2025-26')
+    actor = admin_user(app)
+    def archive_target():
+        return lc.archive_terms(db.get_db(), [token], actor, acknowledge_warnings=True)
+
+    if operation in ('close', 'archive_summary'):
+        sid = session_of(app, 3, '2025-26')
+        fid = make_form(app, sid)
+        def close():
+            services.set_form_status(fid, 'closed', actor['id'])
+        def wait_for_submission():
+            if operation == 'archive_summary':
+                with pytest.raises(lc.LifecycleError) as refused:
+                    archive_target()
+                assert 'still open' in ' '.join(refused.value.problems)
+            close()
+        submitted, _ = assert_waits_for_commit(
+            app, monkeypatch, lambda: answer(app, sid, fid, 'R1'), wait_for_submission)
+        assert submitted[0]
+        with app.app_context():
+            assert archive_target()[0]['summary']['submissions'] == 1
+        assert not answer(app, sid, fid, 'R2')[0]
+    elif operation == 'strict_promotion':
+        app.config['ENFORCE_ARCHIVE_BEFORE_PROMOTION'] = True
+        archive(app, 3, '2025-26')
+        result, _ = assert_waits_for_commit(
+            app, monkeypatch,
+            lambda: load(app, 4, '2025-26', [('TT4', 'CS401', 'T2', 'R1')]),
+            lambda: lc.restore_term(db.get_db(), token, actor, 'Restore for review'), advisory=True)
+        assert result['enrollments'] == 1
+        with app.app_context():
+            assert not lc.is_term_archived(db.get_db(), *lc.parse_term(token))
+    elif operation == 'create_form':
+        sid = session_of(app, 3, '2025-26')
+
+        def create_draft():
+            with pytest.raises(lc.SemesterArchived):
+                make_form(app, sid, 'draft')
+
+        assert_waits_for_commit(app, monkeypatch, archive_target, create_draft, advisory=True)
+        assert snapshot(app)['feedback_forms'] == 0
+    else:
+        _, archived = assert_waits_for_commit(
+            app, monkeypatch, lambda: load(app, 3, '2025-26', SEM3 + [('TT1', 'CS301', 'T1', 'R3')]),
+            archive_target, advisory=True)
+        assert archived[0]['summary']['students'] == 3

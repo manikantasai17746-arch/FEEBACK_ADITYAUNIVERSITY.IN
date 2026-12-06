@@ -28,7 +28,7 @@ import json
 from datetime import datetime
 
 from . import db
-from .security import audit
+from .security import insert_audit
 
 ACTIVE = 'active'
 ARCHIVED = 'archived'
@@ -375,13 +375,25 @@ def list_terms(conn, branch_ids=None, academic_year_id=None, semester_id=None):
 # --------------------------------------------------------------------------- #
 # Archive / restore
 # --------------------------------------------------------------------------- #
-def _begin_write(conn):
-    """Take the write lock up front on SQLite (PostgreSQL uses row/transaction locks)."""
+def lock_lifecycle(conn):
+    """Acquire before validation and before form/term row locks. Held to commit."""
+    if db.using_postgres():
+        conn.execute('SELECT pg_advisory_xact_lock(?)', (0x5F0BAD,))
+    elif not conn.in_transaction:
+        conn.execute('BEGIN IMMEDIATE')
+
+
+def _lock_archive_forms(conn, keys):
     if not db.using_postgres():
-        try:
-            conn.execute('BEGIN IMMEDIATE')
-        except Exception:      # already inside a transaction: the writes below still commit together
-            pass
+        return
+    # Resolve all three historical form-to-term representations. Lock base rows
+    # once in id order, then read readiness/counts in a fresh READ COMMITTED statement.
+    membership = _FORM_TERMS.format(where='f.is_deleted = 0')
+    tuples = ','.join('(?,?,?)' for _ in keys)
+    conn.execute(
+        f'SELECT id FROM feedback_forms WHERE id IN (SELECT form_id FROM ({membership}) m '
+        f'WHERE (ay,sem,br) IN ({tuples})) ORDER BY id FOR NO KEY UPDATE',
+        tuple(value for key in keys for value in key)).fetchall()
 
 
 def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False):
@@ -395,8 +407,9 @@ def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False)
     if not keys:
         raise LifecycleError('Select at least one semester to archive.')
     note = (note or '').strip()[:500]
-    _begin_write(conn)
     try:
+        lock_lifecycle(conn)
+        _lock_archive_forms(conn, keys)
         terms = {t['key']: t for t in list_terms(conn)}
         problems = []
         for key in keys:
@@ -412,12 +425,11 @@ def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False)
                 problems.append(f"{label}: {' '.join(t['warnings'])} Tick the "
                                 'acknowledgement box to archive it anyway.')
         if problems:
-            conn.rollback()
             raise LifecycleError('Nothing was archived.', problems)
 
         now = _now()
-        done = []
-        for key in keys:
+        archived = {}
+        for key in sorted(keys):
             t = terms[key]
             summary = json.dumps({
                 'timetables': t['timetables'], 'sessions': t['sessions'],
@@ -435,23 +447,22 @@ def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False)
                      AND status='active'""",
                 (now, actor['id'] if actor else None, note or None, summary, now, *key))
             if cur.rowcount != 1:       # a concurrent request archived it first
-                conn.rollback()
                 raise LifecycleError('Nothing was archived.',
                                      [f"{t['label']}: already archived."])
-            done.append({'label': t['label'], 'token': t['token'],
-                         'summary': json.loads(summary)})
+            archived[key] = {'label': t['label'], 'token': t['token'],
+                             'summary': json.loads(summary)}
+        done = [archived[key] for key in keys]
+        for d in done:
+            s = d['summary']
+            insert_audit(
+                conn, 'semester.archive', 'semester_lifecycle', None,
+                f"{d['label']} archived: {s['sessions']} sessions, {s['students']} students, "
+                f"{sum(s['forms'].values())} forms, {s['submissions']} submissions"
+                + (f'. Note: {note}' if note else ''), actor=actor)
         conn.commit()
-    except LifecycleError:
-        raise
     except Exception:
         conn.rollback()
         raise
-    for d in done:          # audit() commits on its own, so it runs after our commit
-        s = d['summary']
-        audit('semester.archive', 'semester_lifecycle', None,
-              f"{d['label']} archived: {s['sessions']} sessions, {s['students']} students, "
-              f"{sum(s['forms'].values())} forms, {s['submissions']} submissions"
-              + (f'. Note: {note}' if note else ''), actor=actor)
     return done
 
 
@@ -463,8 +474,8 @@ def restore_term(conn, term_token_text, actor, reason):
         raise LifecycleError('Give a reason of at least 5 characters for restoring a '
                              'semester.')
     reason = reason[:500]
-    _begin_write(conn)
     try:
+        lock_lifecycle(conn)
         now = _now()
         cur = conn.execute(
             """UPDATE semester_lifecycle SET status='active', restored_at=?, restored_by=?,
@@ -473,15 +484,12 @@ def restore_term(conn, term_token_text, actor, reason):
                  AND status='archived'""",
             (now, actor['id'] if actor else None, reason, now, *key))
         if cur.rowcount != 1:
-            conn.rollback()
             raise LifecycleError('That semester is not archived.')
+        label = term_label(conn, *key)
+        insert_audit(conn, 'semester.restore', 'semester_lifecycle', None,
+                     f'{label} restored to active. Reason: {reason}', actor=actor)
         conn.commit()
-    except LifecycleError:
-        raise
     except Exception:
         conn.rollback()
         raise
-    label = term_label(conn, *key)
-    audit('semester.restore', 'semester_lifecycle', None,
-          f'{label} restored to active. Reason: {reason}', actor=actor)
     return label

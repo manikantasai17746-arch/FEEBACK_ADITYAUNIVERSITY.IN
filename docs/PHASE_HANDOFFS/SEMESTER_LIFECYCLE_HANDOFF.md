@@ -1,5 +1,21 @@
 # Semester Lifecycle and Archive Management Handoff
 
+## Concurrent lifecycle changes based on 8d62e41
+
+Submission takes a PostgreSQL `FOR SHARE` lock when it rereads status and deadline. The same transaction rechecks the archived state and writes completion and answers. Close updates the same form row. Archive locks all matching forms in ascending ID order with `FOR NO KEY UPDATE` before reading readiness and counting submissions at `READ COMMITTED`. The lookup includes covered sessions, the primary session and the form's stored academic context for older records.
+
+Imports, archive, restore, form saves and transitions into open or draft take the existing transaction-scoped lifecycle advisory lock before their authoritative lifecycle checks. Operations needing both kinds of lock acquire the advisory lock first. Multi-term archive writes term keys in sorted order and returns results in request order. A long import can delay lifecycle or form operations for unrelated terms. Direct database writers must participate in the same protocol to obtain these guarantees. The promotion/restore and import/archive cases (Bugs 3 and 4) are preventive changes. The original concurrent outcomes were never established.
+
+Archive and restore insert required audit events on the lifecycle connection and commit once. An audit error propagates and rolls back the batch. SQLite uses its existing write-transaction mechanism. Schema v35 and existing rows need no migration or backfill. The change cannot reconstruct an earlier missing audit event or correct a previously stored archive summary.
+
+Run `python -m pytest tests/test_semester_lifecycle.py` from the repository root. For PostgreSQL set `FFS_TEST_PG_ADMIN_URL` to a disposable cluster whose role can create test databases. Each case creates and removes its own database. The concurrency tests hold a transaction at its commit, use a separate database connection for the competing application operation, and release the first transaction only after PostgreSQL reports the blocking backend. Audit rollback tests reject an actual insert on restore and the second audit insert in a two-term archive.
+
+### Verification on 2026-12-06
+
+PostgreSQL 17.11 passed 39 lifecycle tests. SQLite passed 34 and skipped the five PostgreSQL lock checks. The seven new cases include two audit rollback tests. The history scope test now uses distinctive department and teacher identifiers because a random HTML nonce contained the old two-character teacher code.
+
+The broader SQLite selection passed 265 cases, skipped five and had 22 failures and two setup errors. Each unsuccessful test matched its baseline outcome. A separate PostgreSQL run of related tests using an external factory override recorded 217 passes, 34 failures and four errors. Two errors came from the new shared fixture. After correction, both HOD callers and all seven new cases passed together. The remaining 34 failures and two errors reproduced in a targeted baseline rerun. This comparison checks test names and result types. Some broader tests assume SQLite-specific queries or login pages. Large-scale load, hosted connection pooling and a full repository run were outside this verification.
+
 ## 2026-12-06 — Follow-up on main based on c26fead
 
 ### Fixes and data boundaries

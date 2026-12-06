@@ -444,6 +444,7 @@ def _open_with_snapshot(actor, form_id, sc):
     conn = db.get_db()
     now = datetime.utcnow().isoformat(timespec='seconds')
     try:
+        lifecycle.lock_lifecycle(conn)
         if lifecycle.form_is_archived(conn, form_id):      # last line of defence
             raise ScopeError('semester_archived', lifecycle.ARCHIVED_MESSAGE, 409)
         frozen = snapshot_eligibility(conn, form_id, sc)

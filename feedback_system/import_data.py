@@ -723,10 +723,7 @@ def _import_timetable(app, semester_number, academic_year, progress,
                 second_teachers.setdefault(code, name)
     # Serialize validation and insertion across imports, including first enrolments
     # for which there is no existing row to lock.
-    if db.using_postgres():
-        conn.execute('SELECT pg_advisory_xact_lock(?)', (0x5F0BAD,))
-    elif not conn.in_transaction:
-        conn.execute('BEGIN IMMEDIATE')
+    lifecycle.lock_lifecycle(conn)
     problems, warnings = validate_import_lifecycle(
         conn, raw, semester_number, academic_year,
         enforce_archive_first=bool(app.config.get('ENFORCE_ARCHIVE_BEFORE_PROMOTION')),
