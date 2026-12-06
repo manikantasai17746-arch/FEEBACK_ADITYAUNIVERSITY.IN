@@ -1177,7 +1177,8 @@ def api_timetables():
     year_id = request.args.get('year_id', type=int)
     semester_id = request.args.get('semester_id', type=int)
     branch_id = request.args.get('branch_id', type=int)
-    where, args = ['t.is_deleted=0'], []
+    # Timetables of an archived semester are history: never offered for new forms.
+    where, args = ['t.is_deleted=0', 'NOT ' + lifecycle.archived_term_clause('t')], []
     if allowed:
         ph = ','.join('?' * len(allowed))
         where.append(f't.branch_id IN ({ph})')
@@ -1213,10 +1214,13 @@ def api_sessions():
     out = []
     for timetable_id in tt_ids:
         tt = db.query(
-            'SELECT id, code, branch_id FROM timetables WHERE id=? AND is_deleted=0',
-            (timetable_id,), one=True)
+            'SELECT id, code, branch_id, academic_year_id, semester_id FROM timetables '
+            'WHERE id=? AND is_deleted=0', (timetable_id,), one=True)
         if not tt or tt['branch_id'] not in allowed:
             continue
+        if lifecycle.is_term_archived(db.get_db(), tt['academic_year_id'],
+                                      tt['semester_id'], tt['branch_id']):
+            continue        # archived semester: history only
         prefix = f"{tt['code']} Â· " if len(tt_ids) > 1 else ''
         for r in services.sessions_for_timetable(timetable_id):
             out.append({
@@ -1318,7 +1322,8 @@ def api_teacher_picker():
     if category == 'second':
         where = ['t.branch_id = ?', "sfa.status = 'confirmed'", 'sfa.removed_at IS NULL',
                  'sfa.second_teacher_user_id IS NOT NULL', 'cs.is_deleted = 0',
-                 "ts.lab_status = 'available'"]
+                 "ts.lab_status = 'available'",
+                 'NOT ' + lifecycle.archived_term_clause('t')]
         args = [branch_id]
         if year_id:
             where.append('t.academic_year_id = ?'); args.append(year_id)
