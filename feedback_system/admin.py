@@ -2015,6 +2015,7 @@ def hod_dean_delete_confirm(uid):
 
     ident = f"{user['role']} {user['emp_code'] or user['username']} ({user['name']})"
     conn = db.get_db()
+    report_access_detached = 0
     try:
         # Remove rows that only make sense for this account...
         for sql in (
@@ -2030,6 +2031,12 @@ def hod_dean_delete_confirm(uid):
             'DELETE FROM question_sets WHERE owner_user_id=?',
         ):
             conn.execute(sql, (uid,) * sql.count('?'))
+        # Sign-in secrets of an account that no longer exists have no historical value
+        # and must not outlive it (they would also block the delete via their FK).
+        credentials = {}
+        for table in ('student_backup_codes', 'student_authenticators'):
+            credentials[table] = conn.execute(
+                f'DELETE FROM {table} WHERE user_id=?', (uid,)).rowcount or 0
         # ...and keep history (forms, results, audit) but detach this person.
         for table, col in (
             ('feedback_forms', 'created_by'),
@@ -2047,18 +2054,35 @@ def hod_dean_delete_confirm(uid):
             ('employee_photos', 'uploaded_by'),
             ('teacher_subject_settings', 'updated_by'),
             ('lab_faculty_assignments', 'created_by'),
+            # Keeps the department's on/off setting; only the "changed by" link goes.
+            # Who toggled it stays in the audit log (actor_label) of that action.
+            ('teacher_report_access', 'changed_by'),
         ):
-            conn.execute(f'UPDATE {table} SET {col}=NULL WHERE {col}=?', (uid,))
+            cur = conn.execute(f'UPDATE {table} SET {col}=NULL WHERE {col}=?', (uid,))
+            if table == 'teacher_report_access':
+                report_access_detached = cur.rowcount or 0
         conn.execute("DELETE FROM users WHERE id=? AND role IN ('hod','dean')", (uid,))
         conn.commit()
-    except Exception as exc:
+    except Exception:
+        # Full detail goes to the server log only; the admin sees a safe message.
+        current_app.logger.exception('Deleting HOD/Dean account id=%s failed', uid)
         try:
             conn.rollback()
         except Exception:
             pass
-        flash(f'Deletion failed and was rolled back: {exc}', 'error')
+        audit('admin.hod_dean_delete_failed', 'users', uid,
+              'Deletion failed and was rolled back; nothing was changed')
+        flash('The account could not be deleted, and nothing was changed. '
+              'Please try again; if it keeps failing, contact the system administrator.',
+              'error')
         return redirect(url_for('admin.hod_dean_accounts'))
-    audit('admin.hod_dean_deleted', 'users', uid, f'Permanently deleted {ident}')
+    extra = ''
+    if credentials['student_authenticators'] or credentials['student_backup_codes']:
+        extra += (f"; removed authenticator credential ({credentials['student_authenticators']})"
+                  f" and backup codes ({credentials['student_backup_codes']})")
+    if report_access_detached:
+        extra += f'; detached from {report_access_detached} teacher-report access setting(s)'
+    audit('admin.hod_dean_deleted', 'users', uid, f'Permanently deleted {ident}{extra}')
     # Tell the person their account was removed (best effort: a mail problem
     # must never undo or block the deletion that already succeeded).
     notice = ''

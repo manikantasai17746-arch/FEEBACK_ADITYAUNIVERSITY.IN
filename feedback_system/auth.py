@@ -1281,21 +1281,30 @@ def _student_login_failed(message):
     return redirect(url_for('auth.student_login'))
 
 
+def _begin_student_sso(target, login_hint=None):
+    """Start the Microsoft sign-in, optionally pre-filling the typed college e-mail.
+
+    The single place that creates the state/nonce and the redirect target for the student
+    Microsoft flow; both ``/student/sso/start`` and ``/student/login/microsoft`` use it.
+    """
+    if not sso.student_microsoft_ready():
+        return _student_login_failed(
+            'Microsoft sign-in is not available right now. Please contact the administrator.')
+    state = secrets.token_urlsafe(24)
+    nonce = secrets.token_urlsafe(24)
+    session['student_sso'] = {'state': state, 'nonce': nonce,
+                              'next': target if is_safe_next(target) else None}
+    return redirect(sso.authorize_url(sso.MICROSOFT, _student_sso_redirect_uri(), state, nonce,
+                                      login_hint=login_hint))
+
+
 @bp.route('/student/sso/start')
 def student_sso_start():
     """Send the student to the college Microsoft sign-in page."""
     user = current_user()
     if user and user['role'] == 'student' and not request.args.get('reauth'):
         return redirect(url_for('student.dashboard'))
-    if not sso.student_microsoft_ready():
-        return _student_login_failed(
-            'Microsoft sign-in is not available right now. Please contact the administrator.')
-    state = secrets.token_urlsafe(24)
-    nonce = secrets.token_urlsafe(24)
-    target = request.args.get('next')
-    session['student_sso'] = {'state': state, 'nonce': nonce,
-                              'next': target if is_safe_next(target) else None}
-    return redirect(sso.authorize_url(sso.MICROSOFT, _student_sso_redirect_uri(), state, nonce))
+    return _begin_student_sso(request.args.get('next'))
 
 
 @bp.route('/student/sso/callback')
