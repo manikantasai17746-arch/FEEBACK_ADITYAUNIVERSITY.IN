@@ -6,7 +6,9 @@
 
 Verified against the changes based on main `c26fead`. Separate imports now check a student's existing timetable for the same year and semester. Validation includes all Second Faculty codes on lab rows. PostgreSQL archive lists and new audit entries now use the correct academic year and actor. Schema stays at v35.
 
-The focused suite passed **47/47 on SQLite and 47/47 on PostgreSQL 17.11**. Each backend also completed 2,400 serial submissions across semesters 3–7 and a populated v34 → v35 upgrade. The full SQLite rerun was still in progress at this checkpoint. Its pre-fix baseline had 736 passes, 263 failures, 304 errors and 55 skips. See the [semester handoff](PHASE_HANDOFFS/SEMESTER_LIFECYCLE_HANDOFF.md) for reproduction, coverage and pending work.
+The completed full SQLite rerun detected **zero new regressions** against `c26fead`. It recorded **742 passed, 263 pre-existing failures, 304 pre-existing errors and 55 skipped tests**. Every baseline test retained its previous outcome. Six new passing cases raised the pass count from 736 to 742.
+
+The focused suite passed **47/47 on SQLite and 47/47 on PostgreSQL 17.11**. The admin workbook retry test was added after full-suite collection and passed separately on both backends. The 742 passes exclude that case. Each backend also completed 2,400 serial submissions across semesters 3–7 and a populated v34 → v35 upgrade. See the [semester handoff](PHASE_HANDOFFS/SEMESTER_LIFECYCLE_HANDOFF.md) for reproduction, coverage and pending work.
 
 ### Earlier project context
 **Repository:** `manikantasai17746-arch/FEEBACK_ADITYAUNIVERSITY.IN`  

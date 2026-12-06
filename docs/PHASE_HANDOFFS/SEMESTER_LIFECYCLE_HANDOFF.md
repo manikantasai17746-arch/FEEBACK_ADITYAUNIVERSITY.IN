@@ -22,9 +22,15 @@ python -m pytest tests/test_semester_lifecycle.py tests/test_import_lab_room_sec
 - A separate serial scenario per backend used 60 students, one Main and two Second Faculty, two phases, Main, Lab and two Second forms per phase across semesters 3–7. Each run verified 40 closed forms, 2,400 submissions and 2,400 response rows, duplicate rejection, stable identities, category ownership, historical counts, archive, restore and reimport.
 - A populated v34 database created with `e164273` contained three closed forms and six submissions. On both backends the upgrade to v35 followed by archive and restore preserved all inspected values across 14 domain tables.
 
+### Completed full SQLite regression comparison
+
+The full rerun for the fixes in `edbe786` finished in 32 minutes 15 seconds with **742 passed, 263 pre-existing failures, 304 pre-existing errors and 55 skipped tests**. Comparing test names and outcomes against `c26fead` showed **zero new regressions**. All baseline outcomes matched. Six new lifecycle cases passed, raising the pass count from 736 to 742.
+
+The full run collected tests before the final admin retry case and the strengthened rollback assertion. Both passed in the separate 47/47 focused runs on SQLite and PostgreSQL. The admin test, `test_admin_rejects_conflicting_second_code_and_allows_corrected_retry`, verified HTTP 422 for a conflicting Second Faculty code, release of the failed import claim and successful import of the corrected workbook. The 742 passes exclude this additional test.
+
 ### Pending for independent review
 
-- At this checkpoint the full SQLite rerun was in progress. It collected before the final HTTP retry case and the strengthened rollback assertion. Both are included in the 47-test runs. Compare individual outcomes to the pre-fix full run of 736 passed, 263 failed, 304 errors and 55 skipped. Run `python -m pytest --tb=short` again with a representative sanitized timetable via `FEEDBACK_XLSX` and the optional browser and PDF dependencies. The original workbook is absent from Git.
+- Investigate the pre-existing failures and errors. Run `python -m pytest --tb=short` again with a representative sanitized timetable via `FEEDBACK_XLSX` and the optional browser and PDF dependencies. The original workbook is absent from Git.
 - Prior failures include teacher-login tests expecting a CSRF form on a redirect, missing user-reference entries for `teacher_report_access.changed_by` and `historical_scores.imported_by`, and Excel assertions involving the Lab suffix. The earlier synthetic HOD run passed 24/27, with three teacher authorization checks blocked at login. Recheck those flows independently.
 - The same-subject-code comparison grouping issue is deferred. Concurrent import, archive and submission races, browser workflows, hosted pooler behavior and load testing remain pending. Use isolated local or staging data only.
 
