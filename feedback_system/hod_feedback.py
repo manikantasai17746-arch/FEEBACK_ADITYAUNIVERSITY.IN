@@ -12,6 +12,7 @@ from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
                    request, url_for)
 
 from . import category_forms, db, services
+from . import semester_lifecycle as lifecycle
 from .feedback_categories import (LAB, MAIN, SECOND, ScopeError, eligible_count,
                                    eligible_students, resolve_scope)
 from .security import (audit, current_user, pick_department, role_required,
@@ -99,7 +100,9 @@ def _list_main_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=No
         return []
     ph = ','.join('?' * len(branch_ids))
     args = list(branch_ids)
-    where = [f't.branch_id IN ({ph})', 'cs.is_deleted=0', 'cs.teacher_user_id IS NOT NULL']
+    # Sessions of an archived semester are history: never offered for new forms.
+    where = [f't.branch_id IN ({ph})', 'cs.is_deleted=0', 'cs.teacher_user_id IS NOT NULL',
+             'NOT ' + lifecycle.archived_term_clause('t')]
     _tt_sql, _tt_args = timetable_scope_sql(current_user(), 't.id')
     if _tt_sql:
         where.append(_tt_sql[5:])
@@ -526,6 +529,7 @@ def _list_lab_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=Non
         'cs.is_deleted=0',
         'cs.teacher_user_id IS NOT NULL',
         "s.lab_status = 'available'",
+        'NOT ' + lifecycle.archived_term_clause('t'),
     ]
     _tt_sql, _tt_args = timetable_scope_sql(current_user(), 't.id')
     if _tt_sql:
@@ -830,6 +834,7 @@ def _list_second_assignments(branch_ids, subject_q=None, section_q=None,
         "sfa.status = 'confirmed'",
         'sfa.second_teacher_user_id IS NOT NULL',
         'sfa.removed_at IS NULL',
+        'NOT ' + lifecycle.archived_term_clause('t'),
         'cs.is_deleted = 0',
     ]
     _tt_sql, _tt_args = timetable_scope_sql(current_user(), 't.id')
