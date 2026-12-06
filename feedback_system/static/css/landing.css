@@ -843,3 +843,34 @@ body.lp-scanning .lp-header, body.lp-scanning .lp-drawer, body.lp-scanning .lp-d
 @media (max-width: 520px) {
   .role:hover .role-go, .role:focus-within .role-go { background: transparent; color: inherit; }
 }
+
+/* ---------- Refinements (upgrade pass) ---------- */
+
+/* Hero secondary action: an outlined pill so both sign-in paths look like buttons */
+.hero-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: .7rem 1.25rem; border-radius: 999px;
+  border: 1.5px solid var(--blue);
+  text-decoration: none !important; font-size: 1rem;
+  transition: background-color .15s, color .15s;
+}
+.hero-link:hover { background: var(--blue); color: #fff; }
+
+/* Reassurance line under the hero buttons */
+.hero-trust {
+  display: flex; align-items: flex-start; gap: .5rem;
+  margin: 1.4rem 0 0; max-width: 33rem;
+  font-size: .92rem; line-height: 1.45; color: var(--muted);
+}
+.hero-trust svg { flex: none; margin-top: .15rem; color: var(--blue); }
+
+/* Press feedback on primary buttons (hover-capable and touch alike) */
+.lp-btn-primary:active { transform: scale(.98); }
+.lp-btn { transition: background-color .15s, color .15s, transform .12s; }
+
+@media (max-width: 560px) {
+  .hero-trust { font-size: .8125rem; margin-top: .9rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-btn, .lp-btn-primary:active { transition: none; transform: none; }
+}
