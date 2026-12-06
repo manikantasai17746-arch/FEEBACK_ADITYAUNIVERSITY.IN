@@ -115,7 +115,12 @@ SEM3 = [('TT1', 'CS301', 'T1', 'R1'), ('TT1', 'CS301', 'T1', 'R2')]
 def test_migration_adds_table_and_existing_terms_stay_active(app):
     load(app, 3, '2025-26', SEM3)
     with app.app_context():
-        cols = [r[1] for r in db.get_db().execute('PRAGMA table_info(semester_lifecycle)')]
+        if db.using_postgres():
+            cols = [r[0] for r in db.query(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema=current_schema() AND table_name='semester_lifecycle'")]
+        else:
+            cols = [r[1] for r in db.get_db().execute('PRAGMA table_info(semester_lifecycle)')]
         assert {'status', 'archived_at', 'archived_by', 'restored_at'} <= set(cols)
         terms = lc.list_terms(db.get_db())
         assert [t['status'] for t in terms] == ['active']      # no row == active
@@ -353,17 +358,19 @@ def test_reused_timetable_code_never_leaks_between_terms(app):
         assert got == {3: {'R1', 'R3'}, 5: {'R2'}}
 
 
-def test_failed_import_rolls_back_completely(app, monkeypatch):
+def test_failed_import_rolls_back_completely(app):
     before = snapshot(app)
     raw = [('CSE', 'TT1', 'CS301', 'CS301', 'T1', 'Teacher T1', 'R1')]
     extras = {('CSE', 'TT1', 'CS301', 'T1'): {'lab': True, 'second_code': 'T9',
                                               'second_name': 'X', 'room': '1'}}
 
-    def boom(*a, **k):
-        raise RuntimeError('simulated failure part-way through the import')
-    monkeypatch.setattr(imp, 'split_second_faculty', boom)
-    with app.app_context(), pytest.raises(RuntimeError):
-        imp.import_timetable(app, 3, '2025-26', progress=lambda m: None,
+    def fail_after_writes(message):
+        if message.startswith('Session eligibility rows:'):
+            assert db.query('SELECT 1 FROM enrollments')
+            raise RuntimeError('simulated failure part-way through the import')
+
+    with app.app_context(), pytest.raises(RuntimeError, match='simulated failure'):
+        imp.import_timetable(app, 3, '2025-26', progress=fail_after_writes,
                              raw_data=(raw, {'CSE': 'CSE'}, extras))
     with app.app_context():
         c = db.get_db()
@@ -378,6 +385,52 @@ def test_student_in_two_timetables_is_rejected(app):
         load(app, 3, '2025-26', [('TT1', 'CS301', 'T1', 'R1'), ('TT2', 'CS302', 'T1', 'R1')])
     assert 'more than one timetable' in ' '.join(exc.value.problems)
     assert snapshot(app)['users'] == 1                      # only the admin exists
+
+
+@pytest.mark.parametrize('dept, timetable', [('CSE', 'TT2'), ('ECE', 'TT1')])
+def test_separate_import_cannot_add_a_second_timetable(app, dept, timetable):
+    load(app, 3, '2025-26', SEM3)
+    before = snapshot(app)
+    with pytest.raises(imp.ImportErrorReport, match='R1.*TT1'):
+        load(app, 3, '2025-26', [(timetable, 'NEW', 'T2', 'R1')], dept)
+    assert snapshot(app) == before
+    load(app, 3, '2026-27', [(timetable, 'NEW', 'T2', 'R1')], dept)
+    assert snapshot(app)['enrollments'] == before['enrollments'] + 1
+
+
+@pytest.mark.parametrize('roll, second', [('NEW', 'R1'), ('NEW', 'NEW'), ('T1', 'T9')])
+def test_second_faculty_identity_conflict_rejects_whole_import(app, roll, second):
+    load(app, 3, '2025-26', SEM3)
+    before = snapshot(app)
+    raw = [('CSE', 'TT2', 'CS401', 'Algorithms', 'T2', 'Teacher Two', roll)]
+    extras = {('CSE', 'TT2', 'CS401', 'T2'): {
+        'lab': True, 'second_code': 'T3;' + second, 'second_name': 'Three;Other', 'room': 'L1'}}
+    with app.app_context():
+        identities = [tuple(r) for r in db.query('SELECT * FROM users ORDER BY id')]
+        with pytest.raises(imp.ImportErrorReport, match='Identity conflict') as err:
+            imp.import_timetable(app, 4, '2025-26', raw_data=(raw, {'CSE': 'CSE'}, extras))
+        assert (second if roll == 'NEW' else roll) in str(err.value)
+        assert identities == [tuple(r) for r in db.query('SELECT * FROM users ORDER BY id')]
+        assert not db.query('SELECT 1 FROM second_faculty_assignments')
+    assert snapshot(app) == before
+
+
+def test_archive_year_actor_and_audit_are_distinct(app):
+    load(app, 3, '2025-26', SEM3)
+    token = term(app, 3, '2025-26')
+    actor = admin_user(app)
+    with app.app_context():
+        conn = db.get_db()
+        db.execute("UPDATE branches SET name='Computer Science'")
+        lc.archive_terms(conn, [token], actor, acknowledge_warnings=True)
+        row = lc.list_terms(conn)[0]
+        assert (row['academic_year'], row['branch_name']) == ('2025-26', 'Computer Science')
+        assert row['archived_by'] == actor['name']
+        audit = db.query("SELECT actor_user_id, detail FROM audit_log WHERE action='semester.archive'", one=True)
+        assert audit[0] == actor['id']
+        assert audit[1].startswith('Semester 3, 2025-26, CSE archived')
+        lc.restore_term(conn, token, actor, 'Check actor')
+        assert lc.list_terms(conn)[0]['restored_by'] == actor['name']
 
 
 def test_identity_clash_with_another_role_is_rejected(app):

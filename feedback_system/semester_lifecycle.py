@@ -271,8 +271,8 @@ def list_terms(conn, branch_ids=None, academic_year_id=None, semester_id=None):
     wh = ' AND '.join(where)
 
     base = conn.execute(
-        f"""SELECT t.academic_year_id, ay.name, t.semester_id, s.number, t.branch_id,
-                   b.code, b.name, COUNT(*)
+        f"""SELECT t.academic_year_id, ay.name AS academic_year, t.semester_id, s.number, t.branch_id,
+                   b.code, b.name AS branch_name, COUNT(*)
             FROM timetables t
             JOIN academic_years ay ON ay.id = t.academic_year_id
             JOIN semesters s ON s.id = t.semester_id
@@ -312,8 +312,9 @@ def list_terms(conn, branch_ids=None, academic_year_id=None, semester_id=None):
 
     meta = {(r[0], r[1], r[2]): r for r in conn.execute(
         """SELECT sl.academic_year_id, sl.semester_id, sl.branch_id, sl.status,
-                  sl.archived_at, a.name, sl.archive_note, sl.archive_summary,
-                  sl.restored_at, r.name, sl.restore_reason
+                  sl.archived_at, COALESCE(NULLIF(a.name, ''), a.username) AS archive_actor,
+                  sl.archive_note, sl.archive_summary, sl.restored_at,
+                  COALESCE(NULLIF(r.name, ''), r.username) AS restore_actor, sl.restore_reason
            FROM semester_lifecycle sl
            LEFT JOIN users a ON a.id = sl.archived_by
            LEFT JOIN users r ON r.id = sl.restored_by""").fetchall()}

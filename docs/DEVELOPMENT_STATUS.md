@@ -1,6 +1,14 @@
 # Development Status
 
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-06
+
+## 2026-12-06 — Import integrity and PostgreSQL archive fixes
+
+Verified against the changes based on main `c26fead`. Separate imports now check a student's existing timetable for the same year and semester. Validation includes all Second Faculty codes on lab rows. PostgreSQL archive lists and new audit entries now use the correct academic year and actor. Schema stays at v35.
+
+The focused suite passed **47/47 on SQLite and 47/47 on PostgreSQL 17.11**. Each backend also completed 2,400 serial submissions across semesters 3–7 and a populated v34 → v35 upgrade. The full SQLite rerun was still in progress at this checkpoint. Its pre-fix baseline had 736 passes, 263 failures, 304 errors and 55 skips. See the [semester handoff](PHASE_HANDOFFS/SEMESTER_LIFECYCLE_HANDOFF.md) for reproduction, coverage and pending work.
+
+### Earlier project context
 **Repository:** `manikantasai17746-arch/FEEBACK_ADITYAUNIVERSITY.IN`  
 **Documentation branch:** `docs/ai-agent-knowledge-base`  
 **Source baseline inspected:** GitHub `main` at `78c3cb9baa38b1e0168e9d4be2e63953e80216cd` (latest commit observed during preparation).

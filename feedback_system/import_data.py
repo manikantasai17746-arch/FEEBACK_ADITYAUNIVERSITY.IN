@@ -586,7 +586,7 @@ def validate_semester_year(semester_number, academic_year):
 
 
 def validate_import_lifecycle(conn, raw, semester_number, academic_year,
-                              enforce_archive_first=False):
+                              enforce_archive_first=False, second_codes=()):
     """Checks that must pass before any row is written.  Returns ``(problems, warnings)``.
 
     * the import may not write into an archived semester;
@@ -614,7 +614,7 @@ def validate_import_lifecycle(conn, raw, semester_number, academic_year,
                         'exactly one timetable.')
 
     rolls = sorted(tts)
-    emps = sorted({r[4] for r in raw})
+    emps = sorted({r[4] for r in raw}.union(second_codes))
     clash = []
     for names, role in ((rolls, 'student'), (emps, 'teacher')):
         for i in range(0, len(names), 500):
@@ -626,16 +626,17 @@ def validate_import_lifecycle(conn, raw, semester_number, academic_year,
     if both:
         clash += [f'{x} (used as both roll number and employee code)' for x in both]
     if clash:
-        problems.append('Identity conflict - already used by an account of another role: '
+        problems.append('Identity conflict - student rolls and Main or Second Faculty '
+                        'employee codes must belong to distinct accounts: '
                         + ', '.join(clash[:8]) + ('...' if len(clash) > 8 else ''))
 
     this = (academic_year, semester_number)
     earlier, other = defaultdict(set), defaultdict(set)
     for i in range(0, len(rolls), 500):
         chunk = rolls[i:i + 500]
-        for roll, ay, sem, br, ay_id, sem_id, br_id in conn.execute(
+        for roll, ay, sem, br, ay_id, sem_id, br_id, tt in conn.execute(
                 f"""SELECT u.roll, ay.name, s.number, b.code, t.academic_year_id,
-                           t.semester_id, t.branch_id
+                           t.semester_id, t.branch_id, t.code AS timetable_code
                     FROM enrollments e
                     JOIN users u ON u.id = e.student_user_id
                     JOIN timetables t ON t.id = e.timetable_id
@@ -645,8 +646,12 @@ def validate_import_lifecycle(conn, raw, semester_number, academic_year,
                     WHERE e.is_deleted = 0 AND t.is_deleted = 0
                       AND u.roll IN ({','.join('?' * len(chunk))})""", tuple(chunk)):
             term = (ay, sem)
-            if term == this and br in depts:
-                continue                          # same term: an idempotent re-import
+            if term == this:
+                if (br, tt) not in tts[roll]:
+                    problems.append(
+                        f'{roll} is already enrolled in {br} / {tt} for Semester {sem}, '
+                        f'{ay}. A student cannot join another timetable in the same term.')
+                continue
             label = f'Semester {sem}, {ay}, {br}'
             if term < this:
                 if not lifecycle.is_term_archived(conn, ay_id, sem_id, br_id):
@@ -709,10 +714,21 @@ def _import_timetable(app, semester_number, academic_year, progress,
     progress(f'Read {len(raw)} timetable rows from {label}')
 
     # --- 1b. lifecycle / identity validation (nothing has been written yet) -- #
-    lifecycle._begin_write(conn)
+    second_teachers = {}
+    for ex in extras.values():
+        if ex['lab']:
+            for code, name in split_second_faculty(ex['second_code'], ex['second_name']):
+                second_teachers.setdefault(code, name)
+    # Serialize validation and insertion across imports, including first enrolments
+    # for which there is no existing row to lock.
+    if db.using_postgres():
+        conn.execute('SELECT pg_advisory_xact_lock(?)', (0x5F0BAD,))
+    elif not conn.in_transaction:
+        conn.execute('BEGIN IMMEDIATE')
     problems, warnings = validate_import_lifecycle(
         conn, raw, semester_number, academic_year,
-        enforce_archive_first=bool(app.config.get('ENFORCE_ARCHIVE_BEFORE_PROMOTION')))
+        enforce_archive_first=bool(app.config.get('ENFORCE_ARCHIVE_BEFORE_PROMOTION')),
+        second_codes=second_teachers)
     for w in warnings:
         progress(f'Warning: {w}')
     if problems:
@@ -757,10 +773,8 @@ def _import_timetable(app, semester_number, academic_year, progress,
     teacher_users = {}
     for dept, tt, cc, cn, emp, empname, roll in raw:
         teacher_users.setdefault(emp, empname)
-    for ex in extras.values():                 # Second Faculty need an account too
-        if ex['lab']:
-            for code, name in split_second_faculty(ex['second_code'], ex['second_name']):
-                teacher_users.setdefault(code, name)
+    for code, name in second_teachers.items():
+        teacher_users.setdefault(code, name)
     conn.executemany(
         """INSERT OR IGNORE INTO users(role, username, name, emp_code, password_hash)
            VALUES('teacher', ?, ?, ?, ?)""",

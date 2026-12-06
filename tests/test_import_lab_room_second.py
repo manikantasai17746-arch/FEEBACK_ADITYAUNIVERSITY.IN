@@ -57,6 +57,38 @@ def _run(app, buf):
     return raw, report, stats
 
 
+def test_admin_rejects_conflicting_second_code_and_allows_corrected_retry():
+    from feedback_system.import_data import ensure_admin
+    from helpers import get_csrf, login
+
+    app = _app()
+    app.config['REQUIRE_ACCOUNT_SETUP'] = False
+    with app.app_context():
+        ensure_admin(db.get_db(), app.config['ADMIN_EMAIL'], app.config['ADMIN_PASSWORD'])
+        db.get_db().commit()
+    client = app.test_client()
+    login(client, '/admin/login', {'email': app.config['ADMIN_EMAIL'],
+                                   'password': app.config['ADMIN_PASSWORD']})
+
+    def upload(row):
+        token = get_csrf(client.get('/admin/import').get_data(as_text=True))
+        return client.post('/admin/import', data={
+            '_csrf': token, 'action': 'import', 'semester': '3', 'academic_year': '2025-26',
+            'workbook': (_workbook([row]), 'lab.xlsx')})
+
+    invalid = list(ROWS[0])
+    invalid[8] = '9002;' + invalid[6]
+    response = upload(invalid)
+    assert response.status_code == 422
+    assert b'Identity conflict' in response.data and b'T26A001' in response.data
+    with app.app_context():
+        assert not db.query('SELECT 1 FROM timetables')
+        assert not db.query('SELECT 1 FROM timetable_imports')
+    assert upload(ROWS[0]).status_code in (200, 302)
+    with app.app_context():
+        assert db.query('SELECT second_emp_code FROM second_faculty_assignments', one=True)[0] == '9002'
+
+
 def test_extra_columns_become_lab_room_and_second_faculty():
     app = _app()
     with app.app_context():

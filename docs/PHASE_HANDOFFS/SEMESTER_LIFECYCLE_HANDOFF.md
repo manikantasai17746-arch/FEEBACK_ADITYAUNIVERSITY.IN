@@ -1,4 +1,34 @@
 # Semester Lifecycle and Archive Management Handoff
+
+## 2026-12-06 — Follow-up on main based on c26fead
+
+### Fixes and data boundaries
+
+- `feedback_system/import_data.py` previously treated uploads to the same department as retries without checking the student's timetable. It now compares each roll's incoming department and timetable against non-deleted enrolments and timetables for that academic year and semester. An exact retry is valid. Changing either component rejects the whole upload. Different years and semester promotions remain supported. SQLite takes a write lock before validation and PostgreSQL serializes timetable imports with a transaction advisory lock.
+- Only main employee codes participated in the old identity check. The importer now splits multi-person Second Faculty cells on lab rows before writes and validates those codes alongside main faculty against incoming rolls and existing usernames. The admin route reports validation errors with HTTP 422 and releases the claim so a corrected workbook can be retried.
+- `feedback_system/semester_lifecycle.py` now assigns distinct SQL aliases to year, branch and both actor fields. PostgreSQL dictionary rows previously collapsed duplicate name columns. This replaced the year in labels and archive audit text and could hide the archiver before restoration. Actor display falls back to username when a name is missing.
+- Schema v35 needs no additional migration. Existing duplicate enrolments, missing assignments and inaccurate historical audit text require separate review. This change performs no historical repair.
+
+### Independent verification
+
+Run from a clean checkout using disposable databases, a clean environment and synthetic data. The focused selection is:
+
+```sh
+python -m pytest tests/test_semester_lifecycle.py tests/test_import_lab_room_second.py tests/test_second_faculty_multi_cell.py --tb=short
+```
+
+- **SQLite 3.49.1 and PostgreSQL 17.11 each passed 47/47** with Python 3.12.10. The selection includes 32 lifecycle, 5 lab/room import and 10 multi-person Second Faculty tests. Five are parser-only. Tests cover cross-upload conflicts, identity preservation, corrected HTTP retry, archive labels and actors, audit content, rollback after writes and native schema inspection.
+- The default fixtures explicitly select SQLite. For PostgreSQL an external pytest plugin replaced the test modules' application factory binding with a wrapper that supplied a fresh database URL per application. It verified the local cluster data directory before creating databases. Reproduce with an equivalent isolated fixture override. Setting an environment URL alone will still run SQLite. The local runner, generated records and credentials are excluded from Git.
+- A separate serial scenario per backend used 60 students, one Main and two Second Faculty, two phases, Main, Lab and two Second forms per phase across semesters 3–7. Each run verified 40 closed forms, 2,400 submissions and 2,400 response rows, duplicate rejection, stable identities, category ownership, historical counts, archive, restore and reimport.
+- A populated v34 database created with `e164273` contained three closed forms and six submissions. On both backends the upgrade to v35 followed by archive and restore preserved all inspected values across 14 domain tables.
+
+### Pending for independent review
+
+- At this checkpoint the full SQLite rerun was in progress. It collected before the final HTTP retry case and the strengthened rollback assertion. Both are included in the 47-test runs. Compare individual outcomes to the pre-fix full run of 736 passed, 263 failed, 304 errors and 55 skipped. Run `python -m pytest --tb=short` again with a representative sanitized timetable via `FEEDBACK_XLSX` and the optional browser and PDF dependencies. The original workbook is absent from Git.
+- Prior failures include teacher-login tests expecting a CSRF form on a redirect, missing user-reference entries for `teacher_report_access.changed_by` and `historical_scores.imported_by`, and Excel assertions involving the Lab suffix. The earlier synthetic HOD run passed 24/27, with three teacher authorization checks blocked at login. Recheck those flows independently.
+- The same-subject-code comparison grouping issue is deferred. Concurrent import, archive and submission races, browser workflows, hosted pooler behavior and load testing remain pending. Use isolated local or staging data only.
+
+## Original implementation record
 **Date:** 2026-12-06 · **Schema:** v34 → v35 · **Branch:** `semester-lifecycle-archive` (local, not pushed)
 
 ## What already existed (reused, not duplicated)
