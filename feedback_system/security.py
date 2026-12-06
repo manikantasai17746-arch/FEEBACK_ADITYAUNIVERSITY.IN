@@ -116,7 +116,8 @@ SESSION_MAX_SECONDS = 8 * 60 * 60     # and always after 8 hours
 
 
 def login_user(user_row):
-    session.clear()
+    # Reauthentication replaces the old signed session just as logout does.
+    logout_user()
     session['uid'] = user_row['id']
     session['role'] = user_row['role']
     session['name'] = user_row['name'] or user_row['username']
@@ -128,6 +129,11 @@ def login_user(user_row):
 
 
 def logout_user():
+    if session.get('uid') and session.get('token'):
+        now = int(time.time())
+        db.execute('DELETE FROM revoked_sessions WHERE expires_ts <= ?', (now,))
+        db.execute('INSERT OR IGNORE INTO revoked_sessions(token_hash, expires_ts) VALUES(?,?)',
+                   (_db_key(session['token']), now + SESSION_MAX_SECONDS + 1))
     session.clear()
 
 
@@ -160,7 +166,7 @@ def current_user():
             row = db.query(
                 'SELECT id, role, username, email, name, roll, emp_code, is_active, '
                 'must_change_password, email_verified, onboarding_complete, designation, '
-                'first_login_complete FROM users WHERE id=?', (uid,), one=True)
+                'first_login_complete, microsoft_identity, microsoft_provisioned_roll FROM users WHERE id=?', (uid,), one=True)
         except Exception:
             row = db.query(
                 'SELECT id, role, username, email, name, roll, emp_code, is_active, '
@@ -308,6 +314,13 @@ def init_security_headers(app):
 def init_csrf(app):
     @app.before_request
     def _csrf_protect():
+        if request.endpoint in ('static', 'favicon') and request.method in ('GET', 'HEAD'):
+            return
+        if session.get('uid') and session.get('token') and db.query(
+                'SELECT 1 FROM revoked_sessions WHERE token_hash=?',
+                (_db_key(session['token']),), one=True):
+            session.clear()
+            g.pop('user', None)
         if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
             # Exports/downloads and JSON APIs still must carry the token.
             if not _csrf_ok():

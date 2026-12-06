@@ -10,7 +10,7 @@ import pytest
 from feedback_system import authenticator as auth
 from feedback_system import db, recovery_lock as rl, security
 from feedback_system.security import hash_password, verify_password
-from helpers import login
+from helpers import logout, login
 
 from test_authenticator_enroll_cp2 import (LOGIN, PW, _codes_in, _enroll, _post,  # noqa: F401
                                            _sign_in, acct, sent)
@@ -91,7 +91,7 @@ def _wrong(code):
 @pytest.mark.parametrize('acct', ROLES4, indirect=True)
 def test_full_recovery_then_new_setup_with_confirmation_code(app, client, acct, sent):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     sent.clear()
     c, r = _start(app, acct)
     assert r.status_code == 302 and '/lost-phone/no-codes/verify' in r.headers['Location']
@@ -168,7 +168,7 @@ def test_password_rule_failures_do_not_use_up_the_code_or_count_as_wrong(app, cl
 @pytest.mark.parametrize('acct', ['student'], indirect=True)
 def test_five_wrong_codes_lock_recovery_for_two_hours_but_not_login(app, client, acct, sent, clock):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     sent.clear()
     c, _ = _start(app, acct)
     real = sent[0]['code']
@@ -268,7 +268,7 @@ def test_csrf_is_required(app, client):
 @pytest.mark.parametrize('acct', ['student'], indirect=True)
 def test_backup_code_page_locks_for_two_hours_after_five_wrong_codes(app, client, acct, sent, clock):
     _, codes = _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     anon = app.test_client()
     for _i in range(5):
         r = _recover(anon, acct, 'abcd-efgh-jkmn')
@@ -291,7 +291,7 @@ def test_backup_code_page_locks_for_two_hours_after_five_wrong_codes(app, client
 def test_wrong_passwords_on_the_backup_code_page_do_not_count_toward_the_two_hour_lock(
         app, client, acct, sent):
     _, codes = _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     anon = app.test_client()
     for _i in range(4):
         _recover(anon, acct, codes[0], password='wrong-password')

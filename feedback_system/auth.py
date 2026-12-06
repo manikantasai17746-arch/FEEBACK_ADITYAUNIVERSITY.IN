@@ -1,5 +1,4 @@
 """Authentication routes for all three roles."""
-import hmac
 import logging
 import os
 import re
@@ -12,7 +11,7 @@ from flask import (Blueprint, current_app, flash, jsonify, make_response, redire
 from . import authenticator, db, mailer, sso, trusted_devices, verification
 from .security import (audit, clear_login_failures, current_user, hash_password,
                        is_safe_next, login_locked, login_user, logout_user,
-                       register_login_failure, reserve_login_attempt, role_required,
+                       register_login_failure, role_required,
                        verify_password,
                        is_default_student_hash, is_default_student_password,
                        student_college_email, is_college_email)
@@ -703,7 +702,8 @@ def sso_start(provider):
         return redirect(url_for('auth.setup_email'))
     state = secrets.token_urlsafe(24)
     nonce = secrets.token_urlsafe(24)
-    session['sso'] = {'provider': provider, 'state': state, 'nonce': nonce, 'uid': user['id']}
+    session['sso'] = {'provider': provider, 'state': state, 'nonce': nonce,
+                      'uid': user['id'], 'expires': time.time() + 600}
     return redirect(sso.authorize_url(provider, _sso_redirect_uri(provider), state, nonce))
 
 
@@ -713,8 +713,8 @@ def sso_callback(provider):
     pending = session.pop('sso', None) or {}
     user = current_user()
     if (provider not in sso.PROVIDERS or pending.get('provider') != provider
-            or pending.get('uid') != user['id']
-            or not hmac.compare_digest(pending.get('state', ''), request.args.get('state', ''))):
+            or pending.get('expires', 0) <= time.time() or pending.get('uid') != user['id']
+            or not sso.matches_state(pending.get('state'), request.args.get('state'))):
         flash('That sign-in link has expired. Please try again.', 'error')
         return redirect(url_for('auth.setup_email'))
     if request.args.get('error'):
@@ -726,23 +726,22 @@ def sso_callback(provider):
         return redirect(url_for('auth.setup_email'))
     try:
         claims = sso.fetch_claims(provider, code, _sso_redirect_uri(provider))
+        if user['role'] == 'student':
+            sso.verified_student_identity(claims, pending['nonce'])
+            if provider != sso.MICROSOFT or not sso.student_matches(user, claims):
+                raise sso.SSOError('Use the Microsoft account linked to your student record.')
+            _grant_enrollment_proofs()
+            return redirect(url_for('student.dashboard'))
         email = sso.verified_email(provider, claims, pending['nonce'],
                                    sso.client_credentials(provider)[0])
     except sso.SSOError as exc:
         flash(str(exc), 'error')
-        return redirect(url_for('auth.setup_email'))
-    college = _student_email_rule(user)
-    if college and not is_college_email(email):
-        domain = college.rpartition('@')[2]
-        flash(f'Please sign in with your college Microsoft account (@{domain}).', 'error')
         return redirect(url_for('auth.setup_email'))
     problem = _store_sso_email(user, email, provider)
     if problem:
         flash(problem, 'error')
         return redirect(url_for('auth.setup_email'))
     flash(f'Email confirmed with {provider.title()}: {email}', 'success')
-    if user['role'] == 'student':
-        _grant_enrollment_proofs()
     return redirect(url_for(_home_for(user['role'])))
 
 
@@ -1097,14 +1096,6 @@ def _render_landing_login(role, **extra):
 # --------------------------------------------------------------------------- #
 # Student
 # --------------------------------------------------------------------------- #
-_STUDENT_CODE_PURPOSE = 'student_login'
-_STUDENT_CODE_WINDOW_SECONDS = 15 * 60
-_STUDENT_CODE_LOCK_SECONDS = 15 * 60
-# (attempts per college mail ID, attempts per IP address) in each window.
-_STUDENT_CODE_LIMITS = {'send': (5, 20), 'verify': (10, 40)}
-_STUDENT_CODE_SESSION_SECONDS = 15 * 60       # how long the "enter your code" step stays open
-
-
 def _clean_student_email(raw):
     """The typed college mail ID if it is well formed and on the college domain, else None."""
     email = (raw or '').strip().lower()
@@ -1118,61 +1109,13 @@ def _flash_bad_college_mail():
     flash(f'Please enter your college mail ID (name@{domain or "adityauniversity.in"}).', 'error')
 
 
-def _student_for_email(email):
-    """The ACTIVE student a college mail ID belongs to (roll number = part before the @)."""
-    roll = email.rpartition('@')[0].strip().upper()
-    if not roll:
-        return None
-    return db.query("SELECT * FROM users WHERE role='student' AND is_active=1 "
-                    "AND UPPER(username)=?", (roll,), one=True)
-
-
-def _student_code_attempt_allowed(kind, email):
-    """Count one send/verify attempt per mail ID and per IP. False once either is over its
-    limit (the key is then locked for a while). Both are always counted."""
-    per_mail, per_ip = _STUDENT_CODE_LIMITS[kind]
-    ip = request.remote_addr or '-'
-    ok_mail = reserve_login_attempt(f'student-code-{kind}:{email}', per_mail,
-                                    _STUDENT_CODE_LOCK_SECONDS, _STUDENT_CODE_WINDOW_SECONDS)
-    ok_ip = reserve_login_attempt(f'student-code-{kind}-ip:{ip}', per_ip,
-                                  _STUDENT_CODE_LOCK_SECONDS, _STUDENT_CODE_WINDOW_SECONDS)
-    return ok_mail and ok_ip
-
-
-def _student_code_step(email):
-    return _render_landing_login('student', student_step='code', student_email=email)
-
-
 @bp.route('/student/login', methods=['GET', 'POST'])
 def student_login():
-    """Student sign-in page: Microsoft, or a 6-digit code e-mailed to the college mail ID.
-
-    The only POST here is the typed college mail ID. Typing an address never signs anyone in
-    by itself: the student is then offered an e-mailed code or Microsoft. The one exception is
-    a browser the student has chosen to trust (see ``trusted_devices``), which skips the code.
-    """
     user = current_user()
     if user and user['role'] == 'student':
         return redirect(url_for('student.dashboard'))
     if request.method == 'POST':
-        if not (request.form.get('student_email') or '').strip():
-            return redirect(url_for('auth.student_login'))
-        email = _clean_student_email(request.form.get('student_email'))
-        if not email:
-            _flash_bad_college_mail()
-            return _render_landing_login('student')
-        student = _student_for_email(email)
-        trusted = trusted_devices.student_for_token(
-            request.cookies.get(trusted_devices.COOKIE_NAME))
-        if student and trusted and trusted['id'] == student['id']:
-            login_user(student)
-            audit('user.trusted_device_login', 'users', student['id'],
-                  'Student signed in from a trusted device')
-            flash('Welcome back!', 'success')
-            nxt = request.form.get('next')
-            return redirect(nxt if is_safe_next(nxt) else url_for('student.dashboard'))
-        # The same choice is shown whether or not the mail ID belongs to a student.
-        return _render_landing_login('student', student_step='choose', student_email=email)
+        return redirect(url_for('auth.student_login'))
     return _render_landing_login('student')
 
 
@@ -1186,80 +1129,6 @@ def student_login_microsoft():
     return _begin_student_sso(request.form.get('next'), login_hint=email)
 
 
-@bp.route('/student/login/code', methods=['POST'])
-def student_login_code_send():
-    """E-mail a 6-digit sign-in code to the college mail ID.
-
-    Only an active student's own college mail ID gets a code, but the page, the message and
-    the limits are identical for every well-formed college mail ID, so nobody can use this
-    form to find out which roll numbers exist.
-    """
-    email = _clean_student_email(request.form.get('student_email'))
-    if not email:
-        _flash_bad_college_mail()
-        return _render_landing_login('student')
-    if not _student_code_attempt_allowed('send', email):
-        flash('Too many code requests. Please wait a few minutes, or continue with Microsoft.',
-              'error')
-        return _student_code_step(email)
-    student = _student_for_email(email)
-    if student:
-        ok, problem = _send_code(student['id'], _STUDENT_CODE_PURPOSE, email)
-        if not ok:
-            # Not shown to the browser: a different message would reveal that the ID exists.
-            logger.warning('Student sign-in code not sent for user %s: %s', student['id'], problem)
-    session['student_code'] = {'email': email, 'until': int(time.time()) + _STUDENT_CODE_SESSION_SECONDS,
-                               'next': request.form.get('next') if is_safe_next(request.form.get('next')) else None}
-    flash('If that college mail ID belongs to an active student, we have sent a 6-digit code '
-          'to it. It works for 10 minutes.', 'success')
-    return _student_code_step(email)
-
-
-@bp.route('/student/login/code/verify', methods=['POST'])
-def student_login_code_verify():
-    """Check the e-mailed code and sign the student in. Optionally trust this browser."""
-    pending = session.get('student_code') or {}
-    email = pending.get('email')
-    if not email or int(pending.get('until') or 0) < time.time():
-        session.pop('student_code', None)
-        flash('That sign-in has expired. Please enter your college mail ID again.', 'warning')
-        return redirect(url_for('auth.student_login'))
-    if not _student_code_attempt_allowed('verify', email):
-        flash('Too many incorrect codes. Please wait a few minutes, or continue with Microsoft.',
-              'error')
-        return _student_code_step(email)
-    student = _student_for_email(email)
-    proved = (verification.check(student['id'], _STUDENT_CODE_PURPOSE,
-                                 request.form.get('code')) if student else None)
-    if not student or proved != email:
-        flash('That code is not correct or has expired. Check the latest e-mail, '
-              'or ask for a new code.', 'error')
-        return _student_code_step(email)
-    taken = db.query('SELECT id FROM users WHERE LOWER(email)=? AND id<>? LIMIT 1',
-                     (email, student['id']), one=True)
-    if taken:
-        flash('This email address is linked to another account. Please contact your '
-              'administrator.', 'error')
-        return _student_code_step(email)
-    for kind in _STUDENT_CODE_LIMITS:
-        clear_login_failures(f'student-code-{kind}:{email}')
-    db.execute('UPDATE users SET email=?, email_verified=1, must_change_password=0 WHERE id=?',
-               (email, student['id']))
-    nxt = pending.get('next')
-    trust = request.form.get('trust_device') == '1'
-    login_user(student)
-    # Reading the mailbox proves the student, exactly as the Microsoft sign-in does, so the
-    # authenticator QR can be shown straight away. The proof expires on its own.
-    _grant_enrollment_proofs()
-    audit('user.email_code_login', 'users', student['id'],
-          'Student signed in with an e-mailed code' + (' and trusted this device' if trust else ''))
-    flash('Welcome!', 'success')
-    resp = redirect(nxt if is_safe_next(nxt) else url_for('student.dashboard'))
-    if trust:
-        trusted_devices.set_cookie(resp, trusted_devices.issue(student['id']))
-    return resp
-
-
 @bp.route('/student/devices/forget', methods=['POST'])
 @role_required('student')
 def student_forget_devices():
@@ -1268,7 +1137,7 @@ def student_forget_devices():
     removed = trusted_devices.revoke_all(user['id'])
     audit('user.trusted_devices_removed', 'users', user['id'],
           f'Student removed {removed} trusted device(s)')
-    flash('All trusted devices were removed. You will get an e-mailed code next time.', 'success')
+    flash('All trusted devices were removed.', 'success')
     return trusted_devices.clear_cookie(redirect(url_for('account_security.index')))
 
 
@@ -1292,7 +1161,8 @@ def _begin_student_sso(target, login_hint=None):
             'Microsoft sign-in is not available right now. Please contact the administrator.')
     state = secrets.token_urlsafe(24)
     nonce = secrets.token_urlsafe(24)
-    session['student_sso'] = {'state': state, 'nonce': nonce,
+    session.setdefault('ms_browser', secrets.token_urlsafe(24))
+    session['student_sso'] = {'expires': time.time() + 600, 'state': state, 'nonce': nonce,
                               'next': target if is_safe_next(target) else None}
     return redirect(sso.authorize_url(sso.MICROSOFT, _student_sso_redirect_uri(), state, nonce,
                                       login_hint=login_hint))
@@ -1309,27 +1179,29 @@ def student_sso_start():
 
 @bp.route('/student/sso/callback')
 def student_sso_callback():
-    """Finish the Microsoft sign-in and log the matching student in.
-
-    The roll number is the part before ``@`` in the verified college e-mail
-    (``26b21cs073@adityauniversity.in`` -> ``26B21CS073``). Only students that already
-    exist are signed in; no account is ever created here.
-    """
+    """Resolve only an administrator-provisioned directory identity."""
     pending = session.pop('student_sso', None) or {}
-    key = f'student-sso:{request.remote_addr}'
-    remaining = login_locked(key)
-    if remaining:
+    if (pending.get('expires', 0) <= time.time() or not session.get('ms_browser')
+            or not sso.student_microsoft_ready()
+            or not sso.matches_state(pending.get('state'), request.args.get('state'))):
+        return _student_login_failed('That sign-in link has expired. Please try again.')
+    browser_key = 'student-sso-browser:' + session['ms_browser']
+    identity_key = None
+
+    def locked(seconds):
         return _student_login_failed(
-            f'Too many failed attempts. Please try again in {remaining} seconds.')
+            f'Too many failed attempts. Please try again in {seconds} seconds.')
 
     def fail(message):
-        register_login_failure(key, current_app.config['LOGIN_MAX_ATTEMPTS'],
-                               current_app.config['LOGIN_LOCKOUT_SECONDS'])
+        for key in (browser_key, identity_key):
+            if key:
+                register_login_failure(key, current_app.config['LOGIN_MAX_ATTEMPTS'],
+                                       current_app.config['LOGIN_LOCKOUT_SECONDS'])
         return _student_login_failed(message)
 
-    if (not pending or not sso.student_microsoft_ready()
-            or not hmac.compare_digest(pending.get('state', ''), request.args.get('state', ''))):
-        return _student_login_failed('That sign-in link has expired. Please try again.')
+    remaining = login_locked(browser_key)
+    if remaining:
+        return locked(remaining)
     if request.args.get('error'):
         return _student_login_failed('Sign-in was cancelled. Please try again.')
     code = request.args.get('code') or ''
@@ -1337,26 +1209,23 @@ def student_sso_callback():
         return _student_login_failed('Sign-in did not complete. Please try again.')
     try:
         claims = sso.fetch_claims(sso.MICROSOFT, code, _student_sso_redirect_uri())
-        email = sso.verified_email(sso.MICROSOFT, claims, pending['nonce'],
-                                   sso.client_credentials(sso.MICROSOFT)[0])
+        identity = sso.verified_student_identity(claims, pending['nonce'])
     except sso.SSOError as exc:
         return fail(str(exc))
-    domain = (current_app.config.get('STUDENT_EMAIL_DOMAIN') or '').strip().lower().lstrip('@')
-    if not domain or not is_college_email(email):
-        return fail(f'Please sign in with your college Microsoft account '
-                    f'(@{domain or "adityauniversity.in"}).')
-    student = _student_for_email(email)
-    if not student:
-        return fail('No active student record was found for your college email. '
-                    'Ask your department to check your roll number in the feedback system.')
-    taken = db.query('SELECT id FROM users WHERE LOWER(email)=? AND id<>? LIMIT 1',
-                     (email, student['id']), one=True)
-    if taken:
-        return fail('This email address is linked to another account. '
-                    'Please contact your administrator.')
-    clear_login_failures(key)
-    db.execute('UPDATE users SET email=?, email_verified=1, must_change_password=0 WHERE id=?',
-               (email, student['id']))
+    # A verified object ID remains stable across browsers and shared networks.
+    identity_key = 'student-sso-identity:' + identity
+    remaining = login_locked(identity_key)
+    if remaining:
+        return locked(remaining)
+    student = db.query(
+        "SELECT id, role, username, name FROM users WHERE microsoft_identity=? "
+        "AND role='student' AND is_active=1 AND roll<>'' AND microsoft_provisioned_roll=roll",
+        (identity,), one=True)
+    if not student or session.get('uid') not in (None, student['id']):
+        return fail('No active student record is linked to this Microsoft account. '
+                    'Please contact your department.')
+    clear_login_failures(browser_key)
+    clear_login_failures(identity_key)
     login_user(student)
     # Microsoft has just proved who this is, so the authenticator setup needs no password or
     # e-mailed code. The proof expires after AUTH_SETUP_PROOF_SECONDS.
@@ -1447,8 +1316,10 @@ def dean_login():
 # --------------------------------------------------------------------------- #
 # Logout / password change
 # --------------------------------------------------------------------------- #
-@bp.route('/logout')
+@bp.route('/logout', methods=['GET', 'POST'])
 def logout():
+    if request.method == 'GET':
+        return render_template('logout_confirm.html', user=current_user())
     logout_user()
     flash('You have been logged out.', 'success')
     return redirect(url_for('auth.landing'))

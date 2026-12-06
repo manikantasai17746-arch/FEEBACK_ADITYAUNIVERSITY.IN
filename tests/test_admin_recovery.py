@@ -5,7 +5,7 @@ import pytest
 
 from feedback_system import db, mailer
 from feedback_system.security import hash_password, verify_password
-from helpers import get_csrf, login
+from helpers import logout, get_csrf, login
 
 
 @pytest.fixture()
@@ -74,7 +74,7 @@ def test_wrong_code_does_not_save(app, client, box):
 
 def test_forgot_password_needs_both_emails_and_sends_to_one(app, client, box):
     _register(client, box)
-    client.get('/logout')
+    logout(client)
     box.clear()
     # wrong second email -> nothing is sent
     r = _post(client, '/admin/forgot-password', email1='one@gmail.com', email2='evil@gmail.com')
@@ -94,7 +94,7 @@ def test_forgot_password_needs_both_emails_and_sends_to_one(app, client, box):
 
 def test_both_addresses_get_used_over_time(app, client, box, monkeypatch):
     _register(client, box)
-    client.get('/logout')
+    logout(client)
     targets = set()
     for _ in range(30):
         box.clear()

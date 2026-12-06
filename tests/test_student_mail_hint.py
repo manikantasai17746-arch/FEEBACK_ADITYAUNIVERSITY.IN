@@ -1,4 +1,4 @@
-"""Typing a college e-mail on the student login modal hands it to Microsoft as a hint."""
+"""The legacy Microsoft POST accepts a login hint without identifying the student."""
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -16,18 +16,19 @@ def ms_env(monkeypatch):
     monkeypatch.setenv('MICROSOFT_TENANT_ID', TENANT)
 
 
-def test_modal_has_mail_form(client, ms_env):
+def test_modal_uses_direct_microsoft_sign_in(client, ms_env):
     html = client.get('/student/login').get_data(as_text=True)
-    assert 'name="student_email"' in html and 'id="lpMailForm"' in html
+    assert 'id="lpStudentMicrosoft"' in html and 'id="lpMailForm"' not in html
 
 
-def test_typed_college_mail_offers_a_choice_instead_of_leaving_for_microsoft(client, ms_env):
-    email = f'26b21cs073@{DOMAIN}'
-    r = client.post('/student/login', data={'student_email': email,
-                                            '_csrf': token_from(client, '/student/login')})
-    html = r.get_data(as_text=True)
-    assert r.status_code == 200
-    assert 'Email me a 6-digit code' in html and 'Continue with Microsoft' in html
+@pytest.mark.parametrize('email', ['26b21cs073@' + DOMAIN, 'someone@gmail.com'])
+def test_old_mail_form_returns_to_microsoft_only_login(client, ms_env, email):
+    response = client.post('/student/login', data={'student_email': email,
+                           '_csrf': token_from(client, '/student/login')}, follow_redirects=True)
+    assert b'Continue with Microsoft' in response.data
+    assert b'Email me a 6-digit code' not in response.data
+    with client.session_transaction() as session:
+        assert 'uid' not in session
 
 
 def test_college_mail_goes_to_microsoft_with_login_hint(client, ms_env):
@@ -38,12 +39,3 @@ def test_college_mail_goes_to_microsoft_with_login_hint(client, ms_env):
     q = parse_qs(urlparse(r.headers['Location']).query)
     assert r.headers['Location'].startswith('https://login.microsoftonline.com/')
     assert q['login_hint'] == [email]
-
-
-def test_non_college_mail_is_rejected_and_form_stays_open(client, ms_env):
-    r = client.post('/student/login', data={'student_email': 'someone@gmail.com',
-                                            '_csrf': token_from(client, '/student/login')})
-    html = r.get_data(as_text=True)
-    assert r.status_code == 200
-    assert 'Please enter your college mail ID' in html
-    assert 'id="lpMailForm"' in html and 'id="lpMailForm"' in html.split('hidden')[0] + 'id="lpMailForm"'

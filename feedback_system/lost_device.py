@@ -18,7 +18,6 @@ straight to authenticator setup. Nothing is removed on any failure. Every failur
 same message so the pages cannot be used to find out which accounts exist or which have an
 authenticator. Normal password reset (``auth.forgot_password`` and friends) is untouched.
 """
-import hmac
 import logging
 import secrets
 import time
@@ -408,8 +407,7 @@ def lost_phone_sso_callback(provider):
             or role not in ROLES or not isinstance(ident, str)
             or not isinstance(pending.get('exp'), int) or pending['exp'] <= int(time.time())
             or provider not in sso.recovery_providers_for(role)
-            or not hmac.compare_digest(str(pending.get('state', '')),
-                                       request.args.get('state', ''))):
+            or not sso.matches_state(pending.get('state'), request.args.get('state'))):
         return _back_to_start('That sign-in link has expired. Please start again.')
     if request.args.get('error'):
         return _back_to_start('Sign-in was cancelled. You can try again or use the emailed code.',
@@ -423,8 +421,11 @@ def lost_phone_sso_callback(provider):
         return _back_to_start('Too many attempts. Please try again later.')
     try:
         claims = sso.fetch_claims(provider, code, _sso_redirect_uri(provider))
-        email = sso.verified_email(provider, claims, pending.get('nonce'),
-                                   sso.client_credentials(provider)[0])
+        if role == 'student':
+            sso.verified_student_identity(claims, pending.get('nonce'))
+        else:
+            email = sso.verified_email(provider, claims, pending.get('nonce'),
+                                       sso.client_credentials(provider)[0])
     except sso.SSOError as exc:
         return _back_to_start(str(exc))
     user = _recovery_user(role, ident)
@@ -435,12 +436,11 @@ def lost_phone_sso_callback(provider):
         audit('user.lost_device_recovery_failed', 'users', uid, 'Blocked: recovery is locked',
               actor=_SYSTEM)
         return _back_to_start(SSO_FAIL)
-    on_file = (user.get('email') or '').strip().lower()
-    college = None
     if role == 'student':
-        from .security import student_college_email, is_college_email
-        college = student_college_email(user.get('roll') or user.get('username'))
-    if not on_file or email != on_file or (college and not is_college_email(email)):
+        matches = provider == sso.MICROSOFT and sso.student_matches(user, claims)
+    else:
+        matches = email == (user.get('email') or '').strip().lower()
+    if not matches:
         recovery_lock.record_failure(user)
         audit('user.lost_device_recovery_failed', 'users', uid,
               f'Failed: {provider} sign-in did not match the account', actor=_SYSTEM)

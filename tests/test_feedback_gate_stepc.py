@@ -14,7 +14,7 @@ import pyotp
 import pytest
 
 from feedback_system import authenticator, db
-from helpers import (eligible_rolls, find_session, login, login_student, make_form,
+from helpers import (logout, eligible_rolls, find_session, login, login_student, make_form,
                      publish_form, question_ids, token_from)
 
 STUDENT_STATE = {}
@@ -159,7 +159,7 @@ def test_logout_and_login_again_asks_again(app, admin, client, gate_setup):
     assert login_student(client, gate_setup['roll']).status_code == 302
     _verify(client, _current_code(app, gate_setup['uid']))
     assert client.get(f'/student/form/{fid}').status_code == 200
-    client.get('/logout')
+    logout(client)
     assert login_student(client, gate_setup['roll']).status_code == 302
     r = client.get(f'/student/form/{fid}')
     assert r.status_code == 302 and 'verify-code' in r.headers['Location']
@@ -171,7 +171,7 @@ def test_a_used_code_cannot_be_replayed_after_a_new_login(app, admin, client, ga
     assert login_student(client, gate_setup['roll']).status_code == 302
     code = _current_code(app, gate_setup['uid'])
     _verify(client, code)
-    client.get('/logout')
+    logout(client)
     assert login_student(client, gate_setup['roll']).status_code == 302
     _verify(client, code)                        # the same code again
     assert client.get(f'/student/form/{fid}').status_code == 302
@@ -197,7 +197,7 @@ def test_backup_code_opens_the_form_once(app, admin, client, gate_setup):
     assert login_student(client, gate_setup['roll']).status_code == 302
     _verify(client, codes[0])
     assert client.get(f'/student/form/{fid}').status_code == 200
-    client.get('/logout')
+    logout(client)
     assert login_student(client, gate_setup['roll']).status_code == 302
     _verify(client, codes[0])                    # a backup code is single use
     assert client.get(f'/student/form/{fid}').status_code == 302

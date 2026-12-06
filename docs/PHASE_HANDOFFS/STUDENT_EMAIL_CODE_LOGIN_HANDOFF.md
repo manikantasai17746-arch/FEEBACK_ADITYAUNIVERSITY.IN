@@ -1,5 +1,19 @@
 # Student sign-in by e-mailed code and "Trust this device"
 
+## Directory provisioning
+
+The Microsoft-only flow supersedes the historical student sign-in instructions below. Student access requires the exact tenant/object pair and a provisioned roll matching the current active roster record. The college confirmed that each student's official UPN is their unique roll followed by `@adityauniversity.in`. Only the provisioning command uses that convention. Browser-supplied names, email claims and IP addresses do not select the student.
+
+1. Apply the existing startup migrations through version 37 before switching student traffic. Version 36 stores the unique directory identity and session revocations. Version 37 adds a nullable roll to distinguish reviewed bindings. Old bindings need reconciliation. Unprovisioned students cannot sign in.
+2. On a restricted administrative host set the existing database target explicitly with `DATABASE_URL`, `SUPABASE_DB_URL` or `FEEDBACK_DB` in that precedence order. Configure `MICROSOFT_TENANT_ID` with the same college GUID as the web app. Use a separate tenant application with admin-consented Microsoft Graph application permission `User.Read.All`. Supply `MS_PROVISION_CLIENT_ID` and `MS_PROVISION_CLIENT_SECRET` only to the provisioning process. Keep them out of the login app, command arguments, logs and source control.
+3. Run `python -m feedback_system.provision_students` from the repository root. This reads the roster and queries Microsoft Graph for each exact UPN. Protect the preview as student data. Check the target, student IDs, rolls, object IDs, statuses and review fingerprint. Only enabled member accounts with matching UPNs qualify. Alphanumeric rolls preserve leading zeros. Invalid or duplicate rolls, guests, missing users, duplicate object IDs, and conflicting email or identity assignments require review.
+4. After approval run `python -m feedback_system.provision_students --apply REVIEWED_SHA256`, replacing the placeholder with the preview fingerprint. The command repeats the comparison, rejects a changed batch, rechecks the roster under a write lock and commits ready matches together. It records the official college address as verified for account contact and recovery. No network calls occur under the lock. Rerun the preview to confirm matches now show as verified.
+5. Repeat after new admissions. Investigate conflicts with college IT. The command never automatically replaces an existing object or disables an existing binding. Suspend the affected local account during a disputed reassignment. Re-enable it after the college resolves ownership and the binding is reviewed. Directory outages and throttling stop a run before any writes. Retry with a new preview. There is no continuous directory sync.
+
+The web app retains its existing tenant-specific OAuth credentials. Existing Authenticator enrollment policies can lead to setup before dashboard access. Login requires no email code. Email-based lost-device recovery remains separate from session creation. Previously issued student sessions retain their configured expiry and logout behavior.
+
+Local verification against the work based on `1991f1d` passed 103 authentication tests per database on SQLite and PostgreSQL. Overlapping follow-up selections passed 74 login and reconciliation cases and 9 provisioning cases per database, including the command-line preview and approved apply. Both engines passed a populated v36 upgrade, simultaneous shared-IP callbacks, feedback Authenticator and CSRF enforcement, eligibility and closure checks, and concurrent duplicate prevention with one completion and one answer group. Microsoft and Graph responses were simulated. The live tenant and full repository suite remain unverified.
+
 **Date:** 2026-11-29 · **Branch:** `student-email-code-login` (from `main` at `3a08aca`, not deployed, not pushed)
 
 ## 1. Goal and decisions
@@ -111,3 +125,12 @@ Verification used the bundled Python with `PYTHONPATH` pointing to the existing 
 
 - `python -X utf8 -m pytest -q tests/test_student_microsoft_login.py tests/test_student_email_code_login.py tests/test_student_mail_hint.py` passed all 67 tests. Microsoft responses and mail delivery were simulated.
 - `python -X utf8 -m pytest -q tests --maxfail=5 --tb=line -o addopts=` stopped with 5 failures and 1 skip in 8.59 seconds. Four account-setup tests could not find a student fixture. The teacher password-change test could not find the expected CSRF token. Remaining tests did not run.
+
+
+## 2026-12-06 — Microsoft student security verification
+
+The startup migration runner applies v36. Existing students begin with a null directory binding and prove their college mailbox once to link a Microsoft tenant and object ID. Importing by roll number does not establish that binding. Check college mail delivery and tenant signing-key access before enabling the updated flow. A directory account replacement requires identity review before changing a binding.
+
+Microsoft login checks the signature, tenant, issuer, audience, authorized party, subject, nonce and validity times. Student Microsoft setup and recovery also check the bound object. Browser and verified-identity throttles isolate normal Microsoft login failures on shared networks. Mailbox and recovery IP limits continue to apply. GET logout displays confirmation and a CSRF-protected POST revokes the session. Reauthentication revokes its predecessor.
+
+Synthetic checks on SQLite and PostgreSQL each passed 43 Microsoft login cases, followed by three passing logout and renewal checks after the session rotation change. The broader login and OTP selections passed 108 cases on SQLite and 113 on PostgreSQL as cases were added during verification. Counts overlap. Both engines upgraded a populated v35 fixture twice and preserved the original student. Real Microsoft login, tenant policy, mail delivery, deployment cookies, the full repository suite and production capacity remain unverified.

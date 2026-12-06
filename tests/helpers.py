@@ -20,6 +20,10 @@ def login(client, path, data, token_path=None):
     return client.post(path, data={**data, '_csrf': tok})
 
 
+def logout(client):
+    return client.post('/logout', data={'_csrf': token_from(client, '/logout')})
+
+
 def login_teacher(client, emp_code='6817', password='teacher@123', app=None):
     """Log in as a teacher and clear the forced password-change gate.
 
@@ -157,6 +161,16 @@ def ensure_personal_student_password(app, roll):
                    (hash_password(STUDENT_PERSONAL_PASSWORD), roll))
 
 
+def microsoft_claims(email, nonce, audience, tenant):
+    import time
+    import uuid
+    now = int(time.time())
+    oid = str(uuid.uuid5(uuid.NAMESPACE_DNS, email.lower()))
+    return {'iss': f'https://login.microsoftonline.com/{tenant}/v2.0', 'tid': tenant,
+            'sub': oid, 'oid': oid, 'aud': audience, 'nonce': nonce, 'email': email,
+            'iat': now, 'nbf': now, 'exp': now + 600}
+
+
 def login_student(client, roll):
     """Sign a student in through the Microsoft callback (the only student sign-in).
 
@@ -166,10 +180,18 @@ def login_student(client, roll):
     from unittest import mock
     from feedback_system import sso
     email = f"{roll.lower()}@{client.application.config['STUDENT_EMAIL_DOMAIN']}"
+    import time
+    tenant = '11111111-2222-3333-4444-555555555555'
+    claims = microsoft_claims(email, 'test-nonce', 'cid', tenant)
+    with client.application.app_context():
+        db.execute("UPDATE users SET microsoft_identity=?, microsoft_provisioned_roll=roll, "
+                   "email=?, email_verified=1 WHERE username=? AND role='student'",
+                   (sso.student_identity(claims), email, roll))
     with client.session_transaction() as s:
-        s['student_sso'] = {'state': 'test-state', 'nonce': 'test-nonce', 'next': None}
+        s['ms_browser'] = 'test-browser'
+        s['student_sso'] = {'expires': time.time() + 600, 'state': 'test-state', 'nonce': 'test-nonce', 'next': None}
     with mock.patch.object(sso, 'student_microsoft_ready', return_value=True), \
             mock.patch.object(sso, 'client_credentials', return_value=('cid', 'secret')), \
-            mock.patch.object(sso, 'fetch_claims', return_value={}), \
-            mock.patch.object(sso, 'verified_email', return_value=email):
+            mock.patch.object(sso, 'fetch_claims', return_value=claims), \
+            mock.patch.object(sso, '_microsoft_tenant', return_value=tenant):
         return client.get('/student/sso/callback', query_string={'state': 'test-state', 'code': 'c'})

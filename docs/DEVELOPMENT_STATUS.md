@@ -2,6 +2,14 @@
 
 **Last updated:** 2026-12-06
 
+## 2026-12-06 — Microsoft-only student sign-in
+
+Schema 37 requires college directory provisioning before student sign-in, including reconciliation of earlier mailbox-created bindings. The student login and recovery callbacks now use the validated tenant and object IDs. Email-code login and trusted-cookie session creation have been retired. Existing feedback Authenticator and form rules continue to apply. See the [provisioning and rollout instructions](PHASE_HANDOFFS/STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md#directory-provisioning) before deployment.
+
+## 2026-12-06 — Student Microsoft sign-in security fixes
+
+Local changes based on main `1991f1d` add migration 36, college mailbox proof for the first Microsoft link, immutable tenant/object identity checks, signed token validation, shared-IP lockout isolation and individual session revocation. The [student sign-in handoff](PHASE_HANDOFFS/STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md) records the mocked tests and rollout requirements. Live Entra testing is pending.
+
 ## 2026-12-06 — Lifecycle concurrency on 8d62e41
 
 PostgreSQL form-row locks now coordinate submissions, closure and archive summary calculation. Imports, term transitions and form writes share the lifecycle transaction lock. Required archive and restore audit events commit atomically with their state changes. Promotion/restore and import/archive synchronization address suspected races. The test procedure and transaction boundaries are in the [semester lifecycle handoff](PHASE_HANDOFFS/SEMESTER_LIFECYCLE_HANDOFF.md).

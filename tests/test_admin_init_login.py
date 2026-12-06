@@ -11,7 +11,7 @@ from feedback_system import create_app
 from feedback_system import db as db_module
 from feedback_system.import_data import ensure_admin, set_admin_credentials
 from feedback_system.security import hash_password, verify_password
-from helpers import get_csrf, login
+from helpers import logout, get_csrf, login
 
 
 @pytest.fixture()
@@ -167,7 +167,7 @@ def test_hod_login_after_csv_import_full(app_factory, monkeypatch):
         assert verify_password(u['password_hash'], temp_pw)
         assert u['must_change_password'] == 1
 
-    client.get('/logout')
+    logout(client)
     csrf2 = get_csrf(client.get('/hod/login').get_data(as_text=True))
     r2 = client.post('/hod/login', data={
         'emp_code': emp, 'password': temp_pw, '_csrf': csrf2,
@@ -215,7 +215,7 @@ def test_dean_login_after_csv_import_full(app_factory, monkeypatch):
     assert m
     temp_pw = m.group(1)
 
-    client.get('/logout')
+    logout(client)
     csrf2 = get_csrf(client.get('/dean/login').get_data(as_text=True))
     r2 = client.post('/dean/login', data={
         'emp_code': emp.lower(), 'password': temp_pw, '_csrf': csrf2,

@@ -958,4 +958,14 @@ MIGRATIONS = [
             UNIQUE(academic_year_id, semester_id, branch_id))""",
         "CREATE INDEX IF NOT EXISTS ix_semlife_status ON semester_lifecycle(status)",
     ]),
+    (36, "Student Microsoft identities and revoked browser sessions", [
+        "ALTER TABLE users ADD COLUMN microsoft_identity TEXT",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_microsoft_identity ON users(microsoft_identity)",
+        """CREATE TABLE IF NOT EXISTS revoked_sessions(
+            token_hash TEXT PRIMARY KEY, expires_ts INTEGER NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS ix_revoked_sessions_expiry ON revoked_sessions(expires_ts)",
+    ]),
+    (37, "Record the roster roll verified against Microsoft Graph", [
+        "ALTER TABLE users ADD COLUMN microsoft_provisioned_roll TEXT",
+    ]),
 ]

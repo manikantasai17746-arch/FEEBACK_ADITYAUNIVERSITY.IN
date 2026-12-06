@@ -6,7 +6,7 @@ import pytest
 
 from feedback_system import db, mailer
 from feedback_system.security import hash_password
-from helpers import get_csrf, login, login_student
+from helpers import logout, get_csrf, login, login_student
 
 
 @pytest.fixture()
@@ -194,7 +194,7 @@ def test_forgot_password_full_flow(app, client, sent):
     # old password dead, new one works; the code cannot be reused
     assert login(client, '/teacher/login', {'emp_code': '6817', 'password': 'Personal#Pass1'}).status_code == 200
     assert login(client, '/teacher/login', {'emp_code': '6817', 'password': 'BrandNew#123'}).status_code == 302
-    client.get('/logout')
+    logout(client)
     _post(client, '/forgot-password', role='teacher', ident='6817')   # new request
     old = _post(client, '/forgot-password/reset', code=code, new_password='Another#1234',
                 confirm_password='Another#1234')

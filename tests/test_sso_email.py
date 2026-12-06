@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from feedback_system import db, mailer, sso
-from helpers import get_csrf, login, login_student
+from helpers import microsoft_claims, get_csrf, login, login_student
 
 GID = 'google-client-id'
 MID = 'microsoft-client-id'
@@ -30,8 +30,8 @@ def sso_env(app, monkeypatch):
     with app.app_context():
         for table in ('student_backup_codes', 'student_authenticators'):
             db.execute(f"DELETE FROM {table} WHERE user_id IN (SELECT id FROM users "
-                       f"WHERE role='student' AND email LIKE '%@' || ?)",
-                       (app.config['STUDENT_EMAIL_DOMAIN'],))
+                       f"WHERE role='student' AND email LIKE ?)",
+                       ('%@' + app.config['STUDENT_EMAIL_DOMAIN'],))
         db.execute("UPDATE users SET email=NULL, email_verified=0, must_change_password=0, "
                    "first_login_complete=0 WHERE role IN ('student','teacher')")
         db.execute("DELETE FROM email_codes")
@@ -100,8 +100,8 @@ def test_google_domain_restriction(sso_env, monkeypatch):
 
 
 def test_microsoft_tenant_restriction_and_upn_fallback(sso_env):
-    ms = {'iss': 'x', 'aud': MID, 'nonce': 'n2', 'tid': TENANT,
-          'preferred_username': 'student@aditya.ac.in'}
+    ms = microsoft_claims('student@aditya.ac.in', 'n2', MID, TENANT)
+    ms['preferred_username'] = ms.pop('email')
     assert sso.verified_email('microsoft', ms, 'n2', MID) == 'student@aditya.ac.in'
     with pytest.raises(sso.SSOError, match='college Microsoft'):
         sso.verified_email('microsoft', {**ms, 'tid': '99999999-9999-9999-9999-999999999999'},
@@ -120,7 +120,7 @@ def _college(app, roll):
 
 
 def _ms_claims(nonce, email):
-    return {'iss': 'x', 'aud': MID, 'nonce': nonce, 'tid': TENANT, 'email': email}
+    return microsoft_claims(email, nonce, MID, TENANT)
 
 
 def _ms_signin(client, monkeypatch, email):

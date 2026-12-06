@@ -9,6 +9,8 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+from helpers import logout, microsoft_claims
+
 from feedback_system import authenticator as auth
 from feedback_system import db, recovery_lock as rl, security, sso
 from feedback_system.security import hash_password, verify_password
@@ -73,7 +75,9 @@ def _email_on_file(app, a):
     with app.app_context():
         if a['role'] == 'student':
             addr = security.student_college_email(a['ident'])
-            db.execute('UPDATE users SET email=? WHERE id=?', (addr, a['uid']))
+            identity = sso.student_identity(microsoft_claims(addr, '', MID, TENANT))
+            db.execute('UPDATE users SET email=?, microsoft_identity=?, microsoft_provisioned_roll=roll WHERE id=?',
+                       (addr, identity, a['uid']))
             return addr
         return db.query('SELECT email FROM users WHERE id=?', (a['uid'],), one=True)['email'].lower()
 
@@ -82,7 +86,7 @@ def _claims(provider, email, nonce, tid=TENANT):
     if provider == 'google':
         return {'iss': 'https://accounts.google.com', 'aud': GID, 'nonce': nonce,
                 'email': email, 'email_verified': True}
-    return {'iss': 'x', 'aud': MID, 'nonce': nonce, 'tid': tid, 'email': email}
+    return microsoft_claims(email, nonce, MID, tid)
 
 
 def _provider_for(a):
@@ -188,7 +192,7 @@ def test_an_unavailable_provider_cannot_be_started(app, client, monkeypatch):
 def test_full_recovery_with_microsoft_then_new_setup_with_confirmation(app, client, acct, sent,
                                                                       monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     email = _email_on_file(app, acct)
     sent.clear()
     c, r = _begin(app, acct)
@@ -234,7 +238,7 @@ def test_full_recovery_with_microsoft_then_new_setup_with_confirmation(app, clie
 @pytest.mark.parametrize('acct', ['teacher', 'hod', 'dean'], indirect=True)
 def test_staff_can_recover_with_google(app, client, acct, sent, monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     email = _email_on_file(app, acct)
     c, r = _begin(app, acct, provider='google')
     assert 'accounts.google.com' in r.headers['Location']
@@ -251,7 +255,7 @@ def test_staff_can_recover_with_google(app, client, acct, sent, monkeypatch):
 @pytest.mark.parametrize('acct', ['teacher'], indirect=True)
 def test_wrong_tenant_is_refused(app, client, acct, sent, monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     c, _ = _begin(app, acct)
     r = _callback(c, monkeypatch, 'microsoft', _email_on_file(app, acct), tid=OTHER_TENANT)
     assert r.headers['Location'].endswith('/lost-phone/no-codes')
@@ -263,7 +267,7 @@ def test_wrong_tenant_is_refused(app, client, acct, sent, monkeypatch):
 @pytest.mark.parametrize('acct', ['teacher'], indirect=True)
 def test_a_different_email_is_refused_and_counted(app, client, acct, sent, monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     c, _ = _begin(app, acct)
     r = _callback(c, monkeypatch, 'microsoft', 'someone.else@test.edu')
     assert r.headers['Location'].endswith('/lost-phone/no-codes')
@@ -279,7 +283,7 @@ def test_a_different_email_is_refused_and_counted(app, client, acct, sent, monke
 @pytest.mark.parametrize('acct', ['student'], indirect=True)
 def test_student_must_use_the_college_address(app, client, acct, sent, monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     college = _email_on_file(app, acct)
     # stored address is not the college one: even a matching sign-in is refused
     with app.app_context():
@@ -311,7 +315,7 @@ def test_unknown_id_not_enrolled_and_locked_all_give_the_same_answer(app, client
     assert outcomes[0] == outcomes[1] == (302, outcomes[0][1], True)
     # 3) enrolled but locked
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     u = {'id': acct['uid'], 'role': 'student'}
     with app.app_context():
         for _i in range(5):
@@ -328,7 +332,7 @@ def test_unknown_id_not_enrolled_and_locked_all_give_the_same_answer(app, client
 def test_five_wrong_sign_ins_lock_recovery_for_two_hours_not_login(app, client, acct, sent,
                                                                   monkeypatch, clock):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     email = _email_on_file(app, acct)
     for _i in range(5):
         c, _ = _begin(app, acct)
@@ -352,7 +356,7 @@ def test_five_wrong_sign_ins_lock_recovery_for_two_hours_not_login(app, client, 
 @pytest.mark.parametrize('acct', ['teacher'], indirect=True)
 def test_bad_state_missing_start_and_wrong_provider_are_refused(app, client, acct, sent, monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     email = _email_on_file(app, acct)
     c, _ = _begin(app, acct)
     r = _callback(c, monkeypatch, 'microsoft', email, state='forged')
@@ -380,7 +384,7 @@ def test_bad_state_missing_start_and_wrong_provider_are_refused(app, client, acc
 @pytest.mark.parametrize('acct', ['teacher'], indirect=True)
 def test_cancelled_sign_in_and_expired_state(app, client, acct, sent, monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     c, _ = _begin(app, acct)
     r = _callback(c, monkeypatch, 'microsoft', _email_on_file(app, acct), error='access_denied')
     assert r.headers['Location'].endswith('/lost-phone/no-codes')
@@ -399,7 +403,7 @@ def test_cancelled_sign_in_and_expired_state(app, client, acct, sent, monkeypatc
 @pytest.mark.parametrize('acct', ['teacher'], indirect=True)
 def test_proof_is_single_use_expires_and_password_rules_keep_it(app, client, acct, sent, monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     email = _email_on_file(app, acct)
     c, _ = _begin(app, acct)
     _callback(c, monkeypatch, 'microsoft', email)
@@ -425,7 +429,7 @@ def test_proof_is_single_use_expires_and_password_rules_keep_it(app, client, acc
 @pytest.mark.parametrize('acct', ['teacher'], indirect=True)
 def test_a_proof_cannot_finish_after_the_account_became_locked(app, client, acct, sent, monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     c, _ = _begin(app, acct)
     _callback(c, monkeypatch, 'microsoft', _email_on_file(app, acct))
     u = {'id': acct['uid'], 'role': 'teacher'}
@@ -444,7 +448,7 @@ def test_a_proof_cannot_finish_after_the_account_became_locked(app, client, acct
 @pytest.mark.parametrize('acct', ['admin'], indirect=True)
 def test_admin_is_excluded_and_unchanged(app, client, acct, sent, monkeypatch):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     assert sso.recovery_providers_for('admin') == []
     c, r = _begin(app, acct, role='admin', ident=acct['ident'])    # treated as a student ID
     r = _callback(c, monkeypatch, 'microsoft', acct['ident'])
@@ -471,7 +475,7 @@ def test_csrf_is_required_on_start(app, client):
 @pytest.mark.parametrize('acct', ['teacher'], indirect=True)
 def test_emailed_code_fallback_still_works_when_sso_is_available(app, client, acct, sent):
     _enrolled(client, app, acct, sent)
-    client.get('/logout')
+    logout(client)
     sent.clear()
     c = app.test_client()
     _post(c, '/lost-phone/no-codes', role='teacher', ident=acct['ident'])

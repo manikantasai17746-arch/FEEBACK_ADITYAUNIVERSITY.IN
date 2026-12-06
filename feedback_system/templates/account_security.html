@@ -63,8 +63,7 @@
     <form method="post" action="{{ url_for('auth.student_forget_devices') }}" class="card" style="margin-top:1rem">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <h3 style="margin-top:0">Trusted devices</h3>
-      <p class="sub">{{ trusted_count }} device{{ '' if trusted_count == 1 else 's' }} can sign in without an e-mailed code.
-        Remove them if you lost a phone or used a shared computer.</p>
+      <p class="sub">Microsoft sign-in is required on every device. You can remove older device registrations here.</p>
       <button class="btn btn-block" type="submit">Remove all trusted devices</button>
     </form>
     {% endif %}

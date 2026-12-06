@@ -14,7 +14,7 @@ import pyotp
 import pytest
 
 from feedback_system import authenticator, db, mailer
-from helpers import STUDENT_PERSONAL_PASSWORD, login, login_student
+from helpers import logout, STUDENT_PERSONAL_PASSWORD, login, login_student
 
 ROLL = '25B11CS016'            # a student no other test depends on
 
@@ -224,7 +224,7 @@ def test_logout_closes_the_setup_proof(app, client, student, sent, setup_on):
     _set_email(app, student)
     assert login_student(client, ROLL).status_code == 302
     _send_and_confirm_email(client, sent)
-    client.get('/logout')
+    logout(client)
     assert login_student(client, ROLL).status_code == 302
     assert b'setup-key' not in client.get('/setup/authenticator').data
     code = pyotp.TOTP(_secret(app, student)).now() if _secret(app, student) else '000000'
