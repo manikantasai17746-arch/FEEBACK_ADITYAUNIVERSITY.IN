@@ -932,4 +932,30 @@ MIGRATIONS = [
             imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(program, emp_code, semester, subject, batch))""",
     ]),
+    # ------------------------------------------------------------------ v35
+    # Semester lifecycle.  One row per (academic year, semester, branch) term that
+    # an administrator has archived (and possibly restored).  A term with NO row is
+    # active, so an existing database needs no back-fill and behaves exactly as it
+    # did before.  Nothing here deletes or rewrites feedback: archiving only flips
+    # ``status`` and the application refuses new feedback for an archived term.
+    (35, "Semester lifecycle: archive status per academic year, semester and branch", [
+        """CREATE TABLE IF NOT EXISTS semester_lifecycle(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            academic_year_id INTEGER NOT NULL REFERENCES academic_years(id),
+            semester_id INTEGER NOT NULL REFERENCES semesters(id),
+            branch_id INTEGER NOT NULL REFERENCES branches(id),
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK(status IN ('active','archived')),
+            archived_at TEXT,
+            archived_by INTEGER REFERENCES users(id),
+            archive_note TEXT,
+            archive_summary TEXT,
+            restored_at TEXT,
+            restored_by INTEGER REFERENCES users(id),
+            restore_reason TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(academic_year_id, semester_id, branch_id))""",
+        "CREATE INDEX IF NOT EXISTS ix_semlife_status ON semester_lifecycle(status)",
+    ]),
 ]

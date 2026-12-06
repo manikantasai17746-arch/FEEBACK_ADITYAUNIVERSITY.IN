@@ -8,6 +8,7 @@ from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
                    render_template, request, session, url_for, Response)
 
 from . import authenticator, category_forms, db, mailer, services, verification
+from . import semester_lifecycle as lifecycle
 from .feedback_categories import ScopeError
 from .security import current_user, hash_password, role_required, audit
 
@@ -1230,6 +1231,12 @@ def import_excel():
         stats = import_timetable(current_app, semester, year, progress=note,
                                  raw_data=(raw, branch_names, extras))
         complete_timetable_import(conn, import_id)
+    except ImportErrorReport as exc:           # refused by validation: nothing was written
+        conn.rollback()
+        if import_id is not None:
+            release_timetable_import(conn, import_id)
+        ctx['problems'] = list(exc.problems) + ['Nothing was imported.']
+        return render_template('admin_import.html', **ctx), 422
     except Exception as exc:
         current_app.logger.exception('Excel import failed')
         conn.rollback()
@@ -1245,6 +1252,51 @@ def import_excel():
     ctx['years'] = services.academic_years()
     ctx['imports'] = list_timetable_imports(db.get_db())     # now includes the new file
     return render_template('admin_import.html', **ctx)
+
+
+@bp.route('/semesters')
+@admin_only
+def semesters():
+    """Semester lifecycle: every term with its status, readiness and archive controls."""
+    conn = db.get_db()
+    ay = _int(request.args.get('academic_year_id'))
+    status = request.args.get('status') or ''
+    terms = lifecycle.list_terms(conn, academic_year_id=ay)
+    if status in ('active', 'archived'):
+        terms = [t for t in terms if t['status'] == status]
+    return render_template('admin_semesters.html', user=current_user(), terms=terms,
+                           years=services.academic_years(), sel_year=ay, sel_status=status)
+
+
+@bp.route('/semesters/archive', methods=['POST'])
+@admin_only
+def semester_archive():
+    try:
+        done = lifecycle.archive_terms(
+            db.get_db(), request.form.getlist('term'), current_user(),
+            note=request.form.get('note'),
+            acknowledge_warnings=request.form.get('acknowledge') == '1')
+    except lifecycle.LifecycleError as exc:
+        flash(str(exc), 'error')
+        for problem in exc.problems:
+            flash(problem, 'error')
+        return redirect(url_for('admin.semesters'))
+    flash('Archived: ' + '; '.join(d['label'] for d in done) +
+          '. All feedback and history were kept; new feedback is no longer accepted.', 'success')
+    return redirect(url_for('admin.semesters', status='archived'))
+
+
+@bp.route('/semesters/restore', methods=['POST'])
+@admin_only
+def semester_restore():
+    try:
+        label = lifecycle.restore_term(db.get_db(), request.form.get('term'),
+                                       current_user(), request.form.get('reason'))
+    except lifecycle.LifecycleError as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('admin.semesters', status='archived'))
+    flash(f'{label} is active again.', 'success')
+    return redirect(url_for('admin.semesters'))
 
 
 @bp.route('/old-scores', methods=['GET', 'POST'])

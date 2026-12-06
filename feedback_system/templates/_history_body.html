@@ -1,0 +1,83 @@
+{# Shared body of the Dean / HOD history pages.  Needs: profiles, years, semesters, options, args, branches, branch_id #}
+<form method="get" class="card filter-bar" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end">
+  <div class="field"><label>Academic year</label>
+    <select name="academic_year_id">
+      <option value="">All years</option>
+      {% for y in years %}<option value="{{ y.id }}" {{ 'selected' if args.academic_year_id == y.id }}>{{ y.name }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label>Semester</label>
+    <select name="semester_id">
+      <option value="">All semesters</option>
+      {% for s in semesters %}<option value="{{ s.id }}" {{ 'selected' if args.semester_id == s.id }}>Semester {{ s.number }}</option>{% endfor %}
+    </select></div>
+  {% if branches|length > 1 %}
+  <div class="field"><label>Department</label>
+    <select name="branch_id">
+      <option value="">All departments</option>
+      {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if branch_id == b.id }}>{{ b.code }}</option>{% endfor %}
+    </select></div>
+  {% endif %}
+  <div class="field"><label>Faculty</label>
+    <select name="teacher_id">
+      <option value="">All faculty</option>
+      {% for t in options.teachers %}<option value="{{ t.id }}" {{ 'selected' if args.teacher_user_id == t.id }}>{{ t.name }} ({{ t.emp_code }})</option>{% endfor %}
+    </select></div>
+  <div class="field"><label>Subject</label>
+    <select name="subject_code">
+      <option value="">All subjects</option>
+      {% for s in options.subjects %}<option value="{{ s.code }}" {{ 'selected' if args.subject_code == s.code }}>{{ s.code }} {{ s.name }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label>Semester status</label>
+    <select name="term_status">
+      <option value="">Active and archived</option>
+      <option value="archived" {{ 'selected' if args.term_status == 'archived' }}>Archived only</option>
+      <option value="active" {{ 'selected' if args.term_status == 'active' }}>Active only</option>
+    </select></div>
+  <div class="field"><label>Feedback type</label>
+    <select name="category">
+      <option value="main" {{ 'selected' if args.category == 'main' }}>Main Faculty</option>
+      <option value="lab" {{ 'selected' if args.category == 'lab' }}>Lab</option>
+      <option value="second" {{ 'selected' if args.category == 'second' }}>Second Faculty</option>
+      <option value="" {{ 'selected' if not args.category }}>All types</option>
+    </select></div>
+  <button class="btn btn-primary" type="submit">Apply</button>
+</form>
+
+{% if not profiles %}
+  <div class="card"><p class="muted">No closed feedback matches these filters.</p></div>
+{% endif %}
+
+{% for p in profiles %}
+<div class="card" style="margin-top:1rem">
+  <h2 style="margin:0">{{ p.teacher_name }} <span class="muted">({{ p.teacher_emp_code }})</span></h2>
+  <p class="muted" style="margin:.25rem 0 .75rem">
+    {{ p.term_count }} semester{{ '' if p.term_count == 1 else 's' }}
+    {% if p.net_change is not none %}· first to latest: {{ '%+.2f'|format(p.net_change) }} points ({{ p.net_trend }}){% endif %}</p>
+  <div style="overflow-x:auto">
+  <table class="table">
+    <thead><tr><th>Semester</th><th>Status</th><th>Subjects</th><th>Responses</th><th>Average</th><th>Change vs previous</th></tr></thead>
+    <tbody>
+    {% for t in p.terms %}
+    <tr>
+      <td><strong>{{ t.label }}</strong></td>
+      <td><span class="badge badge-{{ 'archived' if t.status == 'archived' else 'open' }}">{{ 'Archived' if t.status == 'archived' else 'Active' }}</span></td>
+      <td>{% for s in t.subjects %}<div>{{ s.subject_code }} {{ s.subject_name }}
+          <span class="muted">— {{ '%.2f'|format(s.average_score) }}% over {{ s.round_count }} round{{ '' if s.round_count == 1 else 's' }}</span></div>{% endfor %}</td>
+      <td>{{ t.responses }}</td>
+      <td>{{ '%.2f'|format(t.average_score) }}%</td>
+      <td>{% if t.change is none %}—{% else %}{{ '%+.2f'|format(t.change) }} ({{ t.trend }}){% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if p.subject_trends %}
+  <h3 style="margin:1rem 0 .25rem">Same subject across semesters</h3>
+  {% for st in p.subject_trends %}
+    <div>{{ st.subject_code }} {{ st.subject_name }}:
+      {% for pt in st.points %}{{ pt.term }} <strong>{{ '%.2f'|format(pt.score) }}%</strong>{% if not loop.last %} → {% endif %}{% endfor %}
+      <span class="muted">({{ '%+.2f'|format(st.net_change) }}, {{ st.net_trend }})</span></div>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endfor %}

@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}Semester History — HOD{% endblock %}
+{% block body %}
+<div class="container page">
+  <div class="page-header">
+    <h1>Semester history</h1>
+    <nav class="subnav">
+      <a href="{{ url_for('hod.performance') }}">Performance</a>
+      <a href="{{ url_for('hod.performance_compare') }}">Compare</a>
+      <a href="{{ url_for('hod.history') }}" class="active">History</a>
+      <a href="{{ url_for('auth.logout') }}">Logout</a>
+    </nav>
+  </div>
+  {% include '_history_body.html' %}
+</div>
+{% endblock %}

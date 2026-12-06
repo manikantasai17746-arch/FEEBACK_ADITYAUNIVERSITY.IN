@@ -10,8 +10,6 @@
       <a href="{{ url_for('dean.historical') }}" class="active">Historical</a>
     </nav>
   </div>
-  {% if not comparison_available %}
-  <div class="alert alert-info"><strong>Comparison unavailable.</strong> {{ reason }}</div>
-  {% endif %}
+  {% include '_history_body.html' %}
 </div>
 {% endblock %}

@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Semester archive — Admin{% endblock %}
+{% block body %}
+<div class="container page">
+  <div class="page-header"><h1>Semester archive</h1></div>
+  <p class="muted" style="max-width:760px">Archiving a semester keeps every form, response, score and
+    assignment exactly as it is for reports and history. It only stops new feedback from being
+    opened, created or answered for that semester. A semester can be archived once all of its
+    feedback forms are closed. Each department's semester is archived separately, so other
+    semesters stay active.</p>
+
+  <form method="get" class="card" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end">
+    <label>Academic year
+      <select name="academic_year_id">
+        <option value="">All</option>
+        {% for y in years %}<option value="{{ y.id }}" {{ 'selected' if sel_year == y.id }}>{{ y.name }}</option>{% endfor %}
+      </select></label>
+    <label>Status
+      <select name="status">
+        <option value="">All</option>
+        <option value="active" {{ 'selected' if sel_status == 'active' }}>Active</option>
+        <option value="archived" {{ 'selected' if sel_status == 'archived' }}>Archived</option>
+      </select></label>
+    <button class="btn" type="submit">Filter</button>
+    <a class="btn" href="{{ url_for('admin.import_excel') }}">Import a new semester</a>
+  </form>
+
+  {% if not terms %}
+    <div class="card"><p class="muted">No semesters match. Import a timetable first.</p></div>
+  {% else %}
+  <form method="post" action="{{ url_for('admin.semester_archive') }}" class="card">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div style="overflow-x:auto">
+    <table class="table">
+      <thead><tr><th></th><th>Semester</th><th>Status</th><th>Students</th><th>Sessions</th>
+        <th>Forms (open / closed / draft)</th><th>Responses</th><th>Readiness</th></tr></thead>
+      <tbody>
+      {% for t in terms %}
+      <tr>
+        <td>{% if t.status == 'active' %}<input type="checkbox" name="term" value="{{ t.token }}" {{ 'disabled' if t.blockers }} aria-label="Select {{ t.label }}">{% endif %}</td>
+        <td><strong>{{ t.label }}</strong><br><span class="muted">{{ t.branch_name }}</span></td>
+        <td>{% if t.status == 'archived' %}<span class="badge">Archived</span>
+            <br><span class="muted">{{ t.archived_at }}{% if t.archived_by %} by {{ t.archived_by }}{% endif %}</span>
+            {% else %}<span class="badge">Active</span>{% endif %}</td>
+        <td>{{ t.students }}</td><td>{{ t.sessions }}</td>
+        <td>{{ t.forms.open }} / {{ t.forms.closed + t.forms.archived }} / {{ t.forms.draft }}</td>
+        <td>{{ t.submissions }}</td>
+        <td>
+          {% if t.status == 'archived' %}
+            {% if t.archive_note %}<span class="muted">{{ t.archive_note }}</span>{% endif %}
+          {% elif t.blockers %}
+            {% for b in t.blockers %}<div style="color:#B3261E">{{ b }}</div>{% endfor %}
+          {% else %}<span>Ready to archive</span>{% endif %}
+          {% if t.status == 'active' %}{% for w in t.warnings %}<div class="muted">{{ w }}</div>{% endfor %}{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end;margin-top:.75rem">
+      <label>Note (optional)<input name="note" maxlength="500" style="min-width:18rem"></label>
+      <label><input type="checkbox" name="acknowledge" value="1">
+        Archive even where the warnings above say a phase has no closed form</label>
+      <button class="btn btn-primary" type="submit"
+        onclick="return confirm('Archive the selected semesters? New feedback will no longer be accepted for them.')">Archive selected</button>
+    </div>
+  </form>
+
+  {% for t in terms if t.status == 'archived' %}
+  {% if loop.first %}<h2 style="margin-top:1.5rem">Restore an archived semester</h2>{% endif %}
+  <form method="post" action="{{ url_for('admin.semester_restore') }}" class="card" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:end">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="term" value="{{ t.token }}">
+    <strong style="min-width:16rem">{{ t.label }}</strong>
+    <label>Reason (required)<input name="reason" minlength="5" maxlength="500" required style="min-width:18rem"></label>
+    <button class="btn" type="submit" onclick="return confirm('Make {{ t.label }} active again?')">Restore</button>
+  </form>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

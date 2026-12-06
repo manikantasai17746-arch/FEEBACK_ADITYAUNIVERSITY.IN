@@ -11,6 +11,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 from . import db, scoring
+from . import semester_lifecycle as lifecycle
 from .security import audit
 
 
@@ -583,6 +584,10 @@ def save_form(payload, questions, admin_id, form_id=None, session_ids=None):
     if session_ids is None:
         session_ids = [payload.get('session_id')] if payload.get('session_id') else []
     session_ids = list(dict.fromkeys(sid for sid in session_ids if sid))
+    # Backstop: no form may be created for, or moved into, an archived semester.
+    lifecycle.assert_sessions_not_archived(conn, session_ids)
+    if form_id:
+        lifecycle.assert_form_not_archived(conn, form_id)
     fields = dict(
         title=(payload.get('title') or 'Untitled feedback form').strip()[:200],
         instructions=((payload.get('instructions') or '').strip() or DEFAULT_INSTRUCTIONS)[:2000],
@@ -742,6 +747,8 @@ def validate_form_for_publish(form_id, form=None, skip_category_checks=False,
     if not form:
         return ['Form not found.']
     form = dict(form)  # sqlite3.Row has no .get; normalize for safe access
+    if form_id and lifecycle.form_is_archived(db.get_db(), form_id):
+        errors.append(lifecycle.ARCHIVED_MESSAGE)
     if not form['session_id']:
         errors.append('Select a subject / teacher / period (a teaching session), '
                       'or choose a subject to reach every matching timetable.')
@@ -923,6 +930,8 @@ def set_form_deadline(form_id, deadline_iso):
 
 def set_form_status(form_id, status, admin_id=None):
     assert status in ('draft', 'open', 'closed', 'archived')
+    if status == 'open':
+        lifecycle.assert_form_not_archived(db.get_db(), form_id)
     if status == 'draft' and form_has_submissions(form_id):
         # Fail closed for every caller: a form students have answered can never
         # disappear back into draft (see category_forms.change_status).
@@ -1402,6 +1411,9 @@ def submit_feedback(student_user_id, form_id, form_payload):
         return False, 'That feedback form is not available to you.'
     if form['status'] != 'open':
         return False, 'This feedback form is closed and no longer accepts responses.'
+    # An archived semester never accepts feedback, even if a form was somehow left open.
+    if lifecycle.form_is_archived(db.get_db(), form_id):
+        return False, lifecycle.ARCHIVED_MESSAGE
     if deadline_passed(form):
         close_expired_forms(force=True)
         return False, 'The deadline for this feedback form has passed. It is now closed.'
@@ -1451,6 +1463,9 @@ def submit_feedback(student_user_id, form_id, form_payload):
                 cur_form[1] and str(cur_form[1]) <= _utc_now_iso()):
             conn.rollback()
             return False, 'This feedback form is closed and no longer accepts responses.'
+        if lifecycle.form_is_archived(conn, form_id):     # archived while the student answered
+            conn.rollback()
+            return False, lifecycle.ARCHIVED_MESSAGE
         sub_id = db.insert_id(
             'INSERT INTO submissions(form_id, session_id, student_user_id, submitted_at, '
             'category, assignment_id) VALUES(?,?,?,?,?,?)',
@@ -2239,7 +2254,8 @@ def questions_not_from_sets(owner_id, questions):
 def sessions_for_bulk(filters=None):
     """Teaching sessions matching the given filters (all filters optional)."""
     filters = filters or {}
-    where, args = ['cs.is_deleted=0'], []
+    # Sessions of an archived semester are history: never offered for new forms.
+    where, args = ['cs.is_deleted=0', 'NOT ' + lifecycle.archived_term_clause('t')], []
     for key, col in (('academic_year_id', 't.academic_year_id'), ('semester_id', 't.semester_id'),
                      ('branch_id', 't.branch_id'), ('timetable_id', 'cs.timetable_id'),
                      ('teacher_id', 'cs.teacher_user_id'), ('subject_code', 'cs.subject_code')):

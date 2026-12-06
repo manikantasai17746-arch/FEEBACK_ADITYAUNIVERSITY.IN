@@ -4,6 +4,7 @@ from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
                    request, url_for)
 
 from . import category_forms, complaints, db, services
+from . import semester_lifecycle as lifecycle
 from .feedback_categories import ScopeError
 from .security import (audit, current_user, role_required, require_branch_access,
                        scoped_branch_ids_or_none, scoped_branches, csrf_token,
@@ -632,6 +633,10 @@ def _hod_validate_form_payload(user, data):
         errors.extend(services.phase_rule_errors(
             payload.get('phase'), session_ids, exclude_form_id=existing_id,
             category=category, second_assignment_id=payload.get('second_faculty_assignment_id')))
+    check_ids = list(session_ids) + [sid for g in (payload.get('_groups') or [])
+                                     for sid in g['session_ids']]
+    if lifecycle.sessions_in_archived_terms(db.get_db(), check_ids):
+        errors.append(lifecycle.ARCHIVED_MESSAGE)
     if errors:
         return None, None, None, errors
 
@@ -3966,6 +3971,26 @@ def performance_compare():
         user=user, branches=branches, teachers=teachers,
         teacher_id=teacher_id, form_a=form_a, form_b=form_b,
         teacher_forms=teacher_forms, comparison=comparison, error=error)
+
+
+@bp.route('/history')
+@role_required('hod')
+def history():
+    """Faculty results term by term, including archived semesters, within the HOD's departments."""
+    from . import analytics
+    user = current_user()
+    branches = _hod_branches(user)
+    branch_ids = [b['id'] for b in branches]
+    args = analytics.history_args(request.args)
+    branch_id = request.args.get('branch_id', type=int)
+    scope_ids = [branch_id] if branch_id in branch_ids else branch_ids
+    profiles = analytics.term_history(scope_ids, **args)
+    return render_template(
+        'hod_history.html', user=user, branches=branches, profiles=profiles,
+        years=db.query('SELECT id, name FROM academic_years ORDER BY name DESC'),
+        semesters=db.query('SELECT id, number FROM semesters ORDER BY number'),
+        options=analytics.history_filter_options(scope_ids), args=args,
+        branch_id=branch_id if branch_id in branch_ids else None)
 
 
 # --------------------------------------------------------------------------- #

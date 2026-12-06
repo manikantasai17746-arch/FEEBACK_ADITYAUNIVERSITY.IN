@@ -181,3 +181,147 @@ def profile_for_teacher(
         'teacher_emp_code': user['emp_code'],
         'subjects': [], 'subject_count': 0, 'round_count': 0, 'overall_average': None,
     }
+
+
+# --------------------------------------------------------------------------- #
+# Historical (cross-semester) view
+# --------------------------------------------------------------------------- #
+def term_history(
+    branch_ids: List[int],
+    *,
+    academic_year_id: Optional[int] = None,
+    semester_id: Optional[int] = None,
+    teacher_user_id: Optional[int] = None,
+    subject_code: Optional[str] = None,
+    term_status: Optional[str] = None,
+    category: Optional[str] = 'main',
+) -> List[Dict[str, Any]]:
+    """Faculty results laid out term by term, for the HOD and Dean history pages.
+
+    A *term* is one department's semester in one academic year.  Per faculty member
+    (the permanent ``users`` row, i.e. employee code) the result lists each term
+    with its subjects and rounds, the term average, the change from the previous
+    term, and per-subject trends across terms.  Rounds are never mixed across terms,
+    and the term a form belongs to is the one stored on the form, so later imports
+    cannot move old feedback.  Only closed/archived forms with a computed score are
+    used; ``term_status`` ('active' / 'archived') narrows to terms in that state.
+    Scope is exactly ``branch_ids``.
+    """
+    if not branch_ids:
+        return []
+    from . import semester_lifecycle as lifecycle
+    rows = scoring.faculty_scores_for_branches(
+        branch_ids, academic_year_id=academic_year_id, semester_id=semester_id,
+        teacher_user_id=teacher_user_id, subject_code=subject_code,
+        category=category, min_responses=1)
+    rows = [r for r in rows
+            if r.get('status') in CLOSED_STATUSES and r.get('overall_score') is not None
+            and r.get('teacher_user_id') and r.get('academic_year_id')
+            and r.get('semester_id')]
+    if not rows:
+        return []
+
+    years = {r['id']: r['name'] for r in db.query('SELECT id, name FROM academic_years')}
+    sems = {r['id']: r['number'] for r in db.query('SELECT id, number FROM semesters')}
+    branches = {r['id']: r['code'] for r in db.query('SELECT id, code FROM branches')}
+    archived = lifecycle.archived_keys(db.get_db())
+
+    teachers: Dict[int, Dict[str, Any]] = {}
+    for r in rows:
+        key = (r['academic_year_id'], r['semester_id'], r['branch_id'])
+        status = 'archived' if key in archived else 'active'
+        if term_status in ('active', 'archived') and status != term_status:
+            continue
+        t = teachers.setdefault(r['teacher_user_id'], {
+            'teacher_user_id': r['teacher_user_id'], 'teacher_name': r.get('teacher_name'),
+            'teacher_emp_code': r.get('teacher_emp_code'), 'terms': {}})
+        term = t['terms'].setdefault(key, {
+            'academic_year_id': key[0], 'semester_id': key[1], 'branch_id': key[2],
+            'academic_year': years.get(key[0], '?'), 'semester': sems.get(key[1]),
+            'branch_code': branches.get(key[2], '?'), 'status': status, 'subjects': {}})
+        code = (r.get('subject_code') or '').strip() or '—'
+        subj = term['subjects'].setdefault(code, {'name': r.get('subject_name') or '', 'forms': []})
+        subj['forms'].append(r)
+
+    out = []
+    for t in teachers.values():
+        terms = []
+        for term in t['terms'].values():
+            subjects = [_subject_block(c, s['name'], s['forms'])
+                        for c, s in sorted(term['subjects'].items())]
+            terms.append(dict(
+                {k: v for k, v in term.items() if k != 'subjects'},
+                subjects=subjects, subject_count=len(subjects),
+                label=f"Semester {term['semester']}, {term['academic_year']}, {term['branch_code']}",
+                average_score=round(sum(s['average_score'] for s in subjects) / len(subjects), 2),
+                responses=sum(rd['responses'] for s in subjects for rd in s['rounds'])))
+        terms.sort(key=lambda x: (x['academic_year'], x['semester'] or 0, x['branch_code']))
+        previous = None
+        for term in terms:
+            change = None if previous is None else round(term['average_score'] - previous, 2)
+            term['change'], term['trend'] = change, trend_label(change)
+            previous = term['average_score']
+
+        series: Dict[str, List[Dict[str, Any]]] = {}
+        for term in terms:
+            for s in term['subjects']:
+                series.setdefault(s['subject_code'], []).append(
+                    {'term': term['label'], 'subject_name': s['subject_name'],
+                     'score': s['average_score']})
+        subject_trends = []
+        for code, points in sorted(series.items()):
+            if len(points) < 2:
+                continue
+            net = round(points[-1]['score'] - points[0]['score'], 2)
+            subject_trends.append({'subject_code': code, 'subject_name': points[-1]['subject_name'],
+                                   'points': points, 'net_change': net,
+                                   'net_trend': trend_label(net)})
+        net = (round(terms[-1]['average_score'] - terms[0]['average_score'], 2)
+               if len(terms) >= 2 else None)
+        out.append({
+            'teacher_user_id': t['teacher_user_id'], 'teacher_name': t['teacher_name'],
+            'teacher_emp_code': t['teacher_emp_code'], 'terms': terms,
+            'term_count': len(terms), 'net_change': net, 'net_trend': trend_label(net),
+            'subject_trends': subject_trends,
+        })
+    out.sort(key=lambda p: ((p['teacher_name'] or '').lower(), p['teacher_user_id']))
+    return out
+
+
+def history_filter_options(branch_ids: List[int]) -> Dict[str, Any]:
+    """Dropdown contents for the history pages, limited to ``branch_ids``."""
+    if not branch_ids:
+        return {'teachers': [], 'subjects': []}
+    ph = ','.join('?' * len(branch_ids))
+    teachers = db.query(
+        f"""SELECT DISTINCT u.id, u.name, u.emp_code FROM users u
+            JOIN class_sessions cs ON cs.teacher_user_id = u.id
+            JOIN timetables t ON t.id = cs.timetable_id
+            WHERE t.branch_id IN ({ph}) ORDER BY u.name""", tuple(branch_ids))
+    subjects = db.query(
+        f"""SELECT DISTINCT snapshot_subject_code AS code, snapshot_subject_name AS name
+            FROM feedback_forms WHERE branch_id IN ({ph}) AND is_deleted = 0
+              AND snapshot_subject_code IS NOT NULL AND snapshot_subject_code <> ''
+            ORDER BY snapshot_subject_code""", tuple(branch_ids))
+    return {'teachers': teachers, 'subjects': subjects}
+
+
+def history_args(src) -> Dict[str, Any]:
+    """Parse and sanitise the shared history filters from a request's query string."""
+    from .feedback_categories import CATEGORIES
+
+    def _int(key):
+        try:
+            return int(src.get(key)) if src.get(key) else None
+        except (TypeError, ValueError):
+            return None
+    category = (src.get('category') if 'category' in src else 'main') or ''
+    category = category.strip().lower()
+    status = (src.get('term_status') or '').strip().lower()
+    return {
+        'academic_year_id': _int('academic_year_id'), 'semester_id': _int('semester_id'),
+        'teacher_user_id': _int('teacher_id'),
+        'subject_code': (src.get('subject_code') or '').strip() or None,
+        'term_status': status if status in ('active', 'archived') else None,
+        'category': category if category in CATEGORIES else None,
+    }

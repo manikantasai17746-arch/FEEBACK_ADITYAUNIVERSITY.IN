@@ -213,6 +213,10 @@ Dean pages use the new theme (`static/css/dean-theme.css`) and nav (`base.html`,
 - Not verified: anything needing real imported timetables (`test_dean_action_assignment` - 6 failures that also fail on the untouched baseline, `test_hod_timetable_scope`, `test_student_portal_theme`, authenticator/photo suites), PostgreSQL, real e-mail delivery (mailer replaced by a recording transport), a real OS print dialog (`window.print` is stubbed; the PDF is produced with Chromium `page.pdf()` after the real button adds `rd-printing`).
 - Open decision, not applied: dark mode, the Send button and the active comment-filter pill (white on `#3B82D6`) measure 3.93:1, below WCAG AA 4.5:1. Candidate CSS is in the Dean UI handoff.
 
+## 3o. Semester lifecycle and archive (2026-12-06) — schema v35
+
+Semester archive/restore per department term, safe repeatable import with rollback, and HOD/Dean semester history. A term with no `semester_lifecycle` row is active. Verified: `tests/test_semester_lifecycle.py` 26 passed; full suite identical to pristine (267 failed / 304 errors in both, caused by the missing timetable workbook). Open decision: `ENFORCE_ARCHIVE_BEFORE_PROMOTION` (default off). Details, limitations and operating steps: `docs/PHASE_HANDOFFS/SEMESTER_LIFECYCLE_HANDOFF.md`.
+
 ## 4. Phase 6 — planned, not implemented
 
 Proposed modules:

@@ -485,14 +485,21 @@ def analytics():
 @bp.route('/historical')
 @role_required('dean')
 def historical():
+    """Faculty results term by term, including archived semesters, within the Dean's scope."""
+    from . import analytics
     user = current_user()
     branches = _dean_branches(user)
-    # Historical comparison requires comparable stored answers.
-    # When insufficient data exists, mark as unavailable (do not invent scores).
-    return render_template('dean_historical.html', branches=branches,
-                           comparison_available=False,
-                           reason='Insufficient comparable historical periods or '
-                                  'configured department mappings for score-point change.')
+    branch_ids = [b['id'] for b in branches]
+    args = analytics.history_args(request.args)
+    branch_id = request.args.get('branch_id', type=int)
+    scope_ids = [branch_id] if branch_id in branch_ids else branch_ids
+    profiles = analytics.term_history(scope_ids, **args)
+    return render_template(
+        'dean_historical.html', user=user, branches=branches, profiles=profiles,
+        years=db.query('SELECT id, name FROM academic_years ORDER BY name DESC'),
+        semesters=db.query('SELECT id, number FROM semesters ORDER BY number'),
+        options=analytics.history_filter_options(scope_ids), args=args,
+        branch_id=branch_id if branch_id in branch_ids else None)
 
 
 # --------------------------------------------------------------------------- #

@@ -18,6 +18,7 @@ Rules enforced here (never in the browser):
 from datetime import datetime
 
 from . import db, services
+from . import semester_lifecycle as lifecycle
 from .feedback_categories import (LAB, MAIN, SECOND, ScopeError, conflicting_forms,
                                   eligible_count, expected_categories, has_snapshot,
                                   is_session_scoped, normalize_category, resolve_scope, scope_for_form,
@@ -156,6 +157,18 @@ def _check_questions(questions):
             raise ScopeError('invalid_question', f'Question {i} has an unknown type.', 400)
 
 
+def _refuse_archived(form_id=None, session_ids=None):
+    """Turn the lifecycle guard into this module's ScopeError (HTTP 409)."""
+    conn = db.get_db()
+    try:
+        if form_id:
+            lifecycle.assert_form_not_archived(conn, form_id)
+        if session_ids:
+            lifecycle.assert_sessions_not_archived(conn, session_ids)
+    except lifecycle.SemesterArchived as exc:
+        raise ScopeError('semester_archived', str(exc), 409)
+
+
 def create_form(actor, category, assignment_id, title, questions, instructions='',
                 deadline_at=None, auth_required=None, phase=None):
     """Create a DRAFT form for one assignment.  Returns the new form id.
@@ -165,6 +178,7 @@ def create_form(actor, category, assignment_id, title, questions, instructions='
     Phase 1 is closed.  ``None`` keeps the original behaviour."""
     sc = resolve_scope(category, assignment_id)
     _require_actor(actor, sc)
+    _refuse_archived(session_ids=[sc['session_id']])
     _check_questions(questions)
     if phase not in services.PHASE_LABELS:
         phase = None
@@ -430,6 +444,8 @@ def _open_with_snapshot(actor, form_id, sc):
     conn = db.get_db()
     now = datetime.utcnow().isoformat(timespec='seconds')
     try:
+        if lifecycle.form_is_archived(conn, form_id):      # last line of defence
+            raise ScopeError('semester_archived', lifecycle.ARCHIVED_MESSAGE, 409)
         frozen = snapshot_eligibility(conn, form_id, sc)
         if frozen == 0:
             raise ScopeError('no_eligible_students',
@@ -502,6 +518,8 @@ def change_status(actor, form_id, status):
     current = form['status']
     if status == current:                    # already there: nothing to change or re-freeze
         return
+    if status == 'open':                     # opening or re-opening needs an active semester
+        _refuse_archived(form_id=form_id)
     if status == 'closed':                   # covers legacy (non-managed) forms too
         _refuse_manual_close_after_deadline(form)
     try:
@@ -579,6 +597,7 @@ def create_forms_for_session(actor, session_id, deadline_at=None, phase=None):
     -> + one second form per Second Faculty.  Categories that already have a live
     form for the same phase are skipped.  Returns ``[{'category', 'form_id'|None,
     'skipped'}]``.  Each form uses its own category's default questions."""
+    _refuse_archived(session_ids=[session_id])
     exp = expected_categories(session_id)
     wanted = ([(MAIN, session_id)] if exp['main'] else []) \
         + ([(LAB, session_id)] if exp['lab'] else []) \

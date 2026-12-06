@@ -17,6 +17,7 @@ import openpyxl
 from werkzeug.security import generate_password_hash
 
 from . import db
+from . import semester_lifecycle as lifecycle
 
 
 def _row_id(row):
@@ -253,6 +254,11 @@ _BLOCKERS = (
      f"SELECT COUNT(*) FROM class_replacements WHERE old_session_id IN ({_SCOPE_SESSIONS})", 2),
     ('student complaint(s)',
      f"SELECT COUNT(*) FROM student_complaints WHERE timetable_id IN ({_SCOPE_TIMETABLES})", 2),
+    ('archived semester(s) - archived data is never deleted',
+     "SELECT COUNT(*) FROM semester_lifecycle sl "
+     "JOIN semesters s ON s.id = sl.semester_id "
+     "JOIN academic_years ay ON ay.id = sl.academic_year_id "
+     "WHERE sl.status = 'archived' AND s.number = ? AND ay.name = ?", 2),
 )
 
 # Every (table, column) that points at users.id.  A student/teacher account created by
@@ -278,6 +284,7 @@ USER_REFERENCES = (
     ('lab_faculty_assignments', 'main_teacher_user_id'),
     ('notifications', 'user_id'), ('question_sets', 'owner_user_id'),
     ('result_publications', 'unpublished_by'), ('result_publications', 'published_by'),
+    ('semester_lifecycle', 'archived_by'), ('semester_lifecycle', 'restored_by'),
     ('second_faculty_assignments', 'second_teacher_user_id'),
     ('second_faculty_assignments', 'main_teacher_user_id'),
     ('second_faculty_import_batches', 'imported_by'),
@@ -578,11 +585,104 @@ def validate_semester_year(semester_number, academic_year):
     return semester_number, academic_year
 
 
+def validate_import_lifecycle(conn, raw, semester_number, academic_year,
+                              enforce_archive_first=False):
+    """Checks that must pass before any row is written.  Returns ``(problems, warnings)``.
+
+    * the import may not write into an archived semester;
+    * a student may appear in only one timetable of the workbook;
+    * a roll number / employee code may not already belong to an account of another
+      role (it would silently lose its sessions);
+    * students still active in an EARLIER, un-archived semester produce a warning, or
+      block the import when ``enforce_archive_first`` is set (archive that semester
+      first) - this is how promotion is made explicit.
+    """
+    problems, warnings = [], []
+    depts = sorted({r[0] for r in raw})
+    for label in lifecycle.archived_conflicts_for_import(conn, semester_number,
+                                                          academic_year, depts):
+        problems.append(f'{label} is archived. Archived semesters are read-only; restore '
+                        'it first if it really must be changed.')
+
+    tts = defaultdict(set)
+    for dept, tt, _cc, _cn, _emp, _en, roll in raw:
+        tts[roll].add((dept, tt))
+    multi = sorted(r for r, v in tts.items() if len(v) > 1)
+    if multi:
+        problems.append(f'{len(multi)} student(s) appear in more than one timetable '
+                        f'(e.g. {", ".join(multi[:5])}). Each student must belong to '
+                        'exactly one timetable.')
+
+    rolls = sorted(tts)
+    emps = sorted({r[4] for r in raw})
+    clash = []
+    for names, role in ((rolls, 'student'), (emps, 'teacher')):
+        for i in range(0, len(names), 500):
+            chunk = names[i:i + 500]
+            clash += [f'{u} ({r})' for u, r in conn.execute(
+                f"SELECT username, role FROM users WHERE username IN "
+                f"({','.join('?' * len(chunk))}) AND role <> ?", (*chunk, role))]
+    both = sorted(set(rolls) & set(emps))
+    if both:
+        clash += [f'{x} (used as both roll number and employee code)' for x in both]
+    if clash:
+        problems.append('Identity conflict - already used by an account of another role: '
+                        + ', '.join(clash[:8]) + ('...' if len(clash) > 8 else ''))
+
+    this = (academic_year, semester_number)
+    earlier, other = defaultdict(set), defaultdict(set)
+    for i in range(0, len(rolls), 500):
+        chunk = rolls[i:i + 500]
+        for roll, ay, sem, br, ay_id, sem_id, br_id in conn.execute(
+                f"""SELECT u.roll, ay.name, s.number, b.code, t.academic_year_id,
+                           t.semester_id, t.branch_id
+                    FROM enrollments e
+                    JOIN users u ON u.id = e.student_user_id
+                    JOIN timetables t ON t.id = e.timetable_id
+                    JOIN academic_years ay ON ay.id = t.academic_year_id
+                    JOIN semesters s ON s.id = t.semester_id
+                    JOIN branches b ON b.id = t.branch_id
+                    WHERE e.is_deleted = 0 AND t.is_deleted = 0
+                      AND u.roll IN ({','.join('?' * len(chunk))})""", tuple(chunk)):
+            term = (ay, sem)
+            if term == this and br in depts:
+                continue                          # same term: an idempotent re-import
+            label = f'Semester {sem}, {ay}, {br}'
+            if term < this:
+                if not lifecycle.is_term_archived(conn, ay_id, sem_id, br_id):
+                    earlier[label].add(roll)
+            else:
+                other[label].add(roll)
+    for label, who in sorted(earlier.items()):
+        msg = (f'{len(who)} student(s) are still active in {label}, which is not archived. '
+               'Archive that semester before importing their next one.')
+        (problems if enforce_archive_first else warnings).append(msg)
+    for label, who in sorted(other.items()):
+        warnings.append(f'{len(who)} student(s) already have enrolments in {label}, which '
+                        f'is not before Semester {semester_number}, {academic_year}.')
+    return problems, warnings
+
+
 # --------------------------------------------------------------------------- #
 # Main import
 # --------------------------------------------------------------------------- #
 def import_timetable(app, semester_number=3, academic_year=None, progress=print,
                      source=None, raw_data=None):
+    """Import a timetable workbook as ONE transaction: it is committed only when every
+    step succeeds, and any failure rolls the whole import back before re-raising."""
+    try:
+        return _import_timetable(app, semester_number, academic_year, progress,
+                                 source, raw_data)
+    except BaseException:
+        try:
+            db.get_db().rollback()
+        except Exception:
+            pass
+        raise
+
+
+def _import_timetable(app, semester_number, academic_year, progress,
+                      source, raw_data):
     """Import a timetable workbook for one semester / academic year.
 
     ``source`` is a path or file-like object (defaults to the configured
@@ -607,6 +707,17 @@ def import_timetable(app, semester_number=3, academic_year=None, progress=print,
         extras = _report.get('extras') or {}
         label = os.path.basename(source) if isinstance(source, str) else 'uploaded workbook'
     progress(f'Read {len(raw)} timetable rows from {label}')
+
+    # --- 1b. lifecycle / identity validation (nothing has been written yet) -- #
+    lifecycle._begin_write(conn)
+    problems, warnings = validate_import_lifecycle(
+        conn, raw, semester_number, academic_year,
+        enforce_archive_first=bool(app.config.get('ENFORCE_ARCHIVE_BEFORE_PROMOTION')))
+    for w in warnings:
+        progress(f'Warning: {w}')
+    if problems:
+        conn.rollback()
+        raise ImportErrorReport(problems)
 
     # --- 2. period index per student (position within their own timetable) -- #
     subject_period = {}                       # (dept, roll, cc) -> 1-based period
@@ -721,12 +832,17 @@ def import_timetable(app, semester_number=3, academic_year=None, progress=print,
             sid = replaced[sid]
         return sid
 
+    # Only this import's own timetables: timetable codes (e.g. "T1-General") are reused
+    # across semesters and years, so an unscoped lookup would attach students to a
+    # session of a different (possibly archived) term.
+    this_tts = sorted(set(timetable_id.values()))
     session_id = {}
     for row in conn.execute(
-            """SELECT cs.id, t.branch_id, t.code AS tt, cs.subject_code, u.emp_code
+            f"""SELECT cs.id, t.branch_id, t.code AS tt, cs.subject_code, u.emp_code
                FROM class_sessions cs
                JOIN timetables t ON t.id = cs.timetable_id
-               LEFT JOIN users u ON u.id = cs.teacher_user_id"""):
+               LEFT JOIN users u ON u.id = cs.teacher_user_id
+               WHERE cs.timetable_id IN ({','.join('?' * len(this_tts))})""", tuple(this_tts)):
         dept = next((d for d, n in branch_id.items() if n == row['branch_id']), None)
         session_id[(dept, row['tt'], row['subject_code'], row['emp_code'])] = row['id']
     vacant = {k for k, sid in session_id.items() if current_session(sid) is None}

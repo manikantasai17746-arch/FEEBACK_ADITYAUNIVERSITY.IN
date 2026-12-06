@@ -4,6 +4,9 @@
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
 <h1>Import semester timetable (Excel)</h1>
+<p class="muted" style="max-width:760px">Importing a new semester? Archive the students' previous
+  semester first on the <a href="{{ url_for('admin.semesters') }}">Semester archive</a> page.
+  Roll numbers and employee codes are permanent, so repeating an import never creates duplicates.</p>
 <p><a class="btn btn-primary btn-sm" href="{{ url_for('admin.old_scores') }}">Import old teacher data (Phase 1 &amp; 2)</a></p>
 <p class="sub">Upload the student timetable report for a new semester. Existing records,
   forms and feedback are kept; only new teachers, students, timetables and subject sessions

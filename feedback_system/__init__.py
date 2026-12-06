@@ -7,6 +7,7 @@ from flask import Flask, Request, current_app, g, request, session, render_templ
 
 from . import authenticator as _authenticator
 from . import db as db_module
+from . import semester_lifecycle
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -95,6 +96,10 @@ def create_app(config=None):
         DATABASE_URL=(os.environ.get('DATABASE_URL')
                       or os.environ.get('SUPABASE_DB_URL')),
         XLSX_PATH=os.environ.get('FEEDBACK_XLSX', DEFAULT_XLSX),
+        # 1 = importing a student's next semester is refused until their previous semester
+        # is archived; 0 (default) = only a warning, so existing workflows keep working.
+        ENFORCE_ARCHIVE_BEFORE_PROMOTION=os.environ.get(
+            'ENFORCE_ARCHIVE_BEFORE_PROMOTION', '0').strip().lower() in ('1', 'true', 'yes'),
         # --- security ------------------------------------------------------
         SECRET_KEY=_load_or_create_secret_key(BASE_DIR),
         SESSION_COOKIE_HTTPONLY=True,
@@ -343,6 +348,20 @@ def _register_error_handlers(app):
         return render_template('error.html', code=404,
                                message='The page you requested was not found.',
                                user=current_user()), 404
+
+    @app.errorhandler(semester_lifecycle.LifecycleError)
+    def semester_archived(exc):
+        """Any feedback work aimed at an archived semester ends here as a clean 409
+        (JSON for fetch/XHR callers, an error page otherwise); no trace is exposed."""
+        from flask import jsonify, request
+        from .auth import current_user
+        message = str(exc) or semester_lifecycle.ARCHIVED_MESSAGE
+        wants_json = (request.is_json or request.headers.get('X-Requested-With') ==
+                      'XMLHttpRequest' or request.accept_mimetypes.best == 'application/json')
+        if wants_json:
+            return jsonify(ok=False, errors=[message]), 409
+        return render_template('error.html', code=409, message=message,
+                               user=current_user()), 409
 
     @app.errorhandler(500)
     def server_error(_e):
