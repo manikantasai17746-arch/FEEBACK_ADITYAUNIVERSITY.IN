@@ -265,7 +265,9 @@ def test_staff_filters_and_status_updates(complaint_app):
     resolved = {'_csrf': dean_token, 'prior_status': 'in_progress', 'status': 'resolved'}
     assert dean.post(f'{dean_url}/{ids[10]}/status', data=resolved).status_code == 302
     stale = dean.post(f'{dean_url}/{ids[10]}/status', data=change, follow_redirects=True)
-    assert b'This complaint changed' in stale.data and b'value="resolved" selected' in stale.data
+    assert b'This complaint changed' in stale.data
+    archived_page = dean.get(dean_url, query_string={'view': 'archived'}).data
+    assert b'value="resolved" selected' in archived_page
     assert _portal(app, 'student', 'STUDENT-A').get(dean_url).status_code == 403
     assert hod.get(dean_url).status_code == 403
     assert dean.post('/student/complaints', data={'_csrf': dean_token}).status_code == 403

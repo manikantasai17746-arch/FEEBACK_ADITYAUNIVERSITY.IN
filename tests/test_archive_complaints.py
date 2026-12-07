@@ -1,0 +1,104 @@
+"""Resolved student complaints move to an Archived view on the Dean and Admin pages."""
+from io import BytesIO
+from uuid import uuid4
+
+from openpyxl import load_workbook
+
+from feedback_system import db
+from helpers import get_csrf
+from test_student_complaints import complaint_app  # noqa: F401  (pytest fixture)
+
+USERS = {'STUDENT-A': (10, 'student'), 'STUDENT-B': (11, 'student'), 'DEAN-A': (40, 'dean'),
+         'ADMIN-A': (50, 'admin')}
+
+
+def _as(app, username):
+    uid, role = USERS[username]
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session.update(uid=uid, role=role)
+    return client
+
+
+def _insert(app, student_id, description):
+    with app.app_context():
+        return db.execute_returning_id("""
+            INSERT INTO student_complaints
+                (student_user_id, branch_id, semester_id, timetable_id, submission_key, category,
+                 description, status)
+            VALUES (?, 1, 1, 1, ?, 'lighting', ?, 'pending')
+        """, (student_id, uuid4().hex, description))
+
+
+def _archived(app, complaint_id):
+    with app.app_context():
+        row = db.query('SELECT archived_at, status FROM student_complaints WHERE id=?',
+                       (complaint_id,), one=True)
+    return row['archived_at'] is not None, row['status']
+
+
+def _excel_text(response):
+    workbook = load_workbook(BytesIO(response.data))
+    return ' '.join(str(cell) for sheet in workbook.worksheets for row in sheet.iter_rows(values_only=True)
+                    for cell in row if cell is not None)
+
+
+def test_resolving_archives_and_reopening_restores(complaint_app):
+    app = complaint_app
+    complaint = _insert(app, 10, 'Projector broken')
+    admin = _as(app, 'ADMIN-A')
+    token = get_csrf(admin.get('/admin/student-complaints').get_data(as_text=True))
+    admin.post(f'/admin/student-complaints/{complaint}/status',
+               data={'_csrf': token, 'prior_status': 'pending', 'status': 'resolved'})
+    assert _archived(app, complaint) == (True, 'resolved')
+
+    active = admin.get('/admin/student-complaints').get_data(as_text=True)
+    archived = admin.get('/admin/student-complaints', query_string={'view': 'archived'}).get_data(as_text=True)
+    assert 'Projector broken' not in active and 'Projector broken' in archived
+    assert 'Active (0)' in active and 'Archived (1)' in active
+    assert 'aria-current="page"' in archived
+
+    token = get_csrf(archived)
+    admin.post(f'/admin/student-complaints/{complaint}/status',
+               data={'_csrf': token, 'prior_status': 'resolved', 'status': 'in_progress'})
+    assert _archived(app, complaint) == (False, 'in_progress')
+    assert 'Projector broken' in admin.get('/admin/student-complaints').get_data(as_text=True)
+
+
+def test_bulk_resolve_archives_and_dean_sees_same_views(complaint_app):
+    app = complaint_app
+    first = _insert(app, 10, 'Fan noisy')
+    second = _insert(app, 11, 'Lights flicker')
+    dean = _as(app, 'DEAN-A')
+    token = get_csrf(dean.get('/dean/student-complaints').get_data(as_text=True))
+    dean.post('/dean/student-complaints/bulk-status', data={
+        '_csrf': token, 'scope': 'selected', 'status': 'resolved', 'complaint_ids': [str(first)]})
+    assert _archived(app, first) == (True, 'resolved')
+    assert _archived(app, second) == (False, 'pending')
+
+    active = dean.get('/dean/student-complaints').get_data(as_text=True)
+    archived = dean.get('/dean/student-complaints', query_string={'view': 'archived'}).get_data(as_text=True)
+    assert 'Fan noisy' not in active and 'Lights flicker' in active
+    assert 'Fan noisy' in archived and 'Lights flicker' not in archived
+
+
+def test_excel_follows_the_selected_view(complaint_app):
+    app = complaint_app
+    _insert(app, 10, 'Still open complaint')
+    done = _insert(app, 11, 'Finished complaint')
+    admin = _as(app, 'ADMIN-A')
+    token = get_csrf(admin.get('/admin/student-complaints').get_data(as_text=True))
+    admin.post(f'/admin/student-complaints/{done}/status',
+               data={'_csrf': token, 'prior_status': 'pending', 'status': 'resolved'})
+
+    active_file = _excel_text(admin.get('/admin/student-complaints/export.xlsx'))
+    archived_file = _excel_text(admin.get('/admin/student-complaints/export.xlsx',
+                                          query_string={'view': 'archived'}))
+    assert 'Still open complaint' in active_file and 'Finished complaint' not in active_file
+    assert 'Finished complaint' in archived_file and 'Still open complaint' not in archived_file
+
+
+def test_migration_adds_archive_column(complaint_app):
+    with complaint_app.app_context():
+        columns = [row['name'] for row in db.query('PRAGMA table_info(student_complaints)')]
+    assert 'archived_at' in columns

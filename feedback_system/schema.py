@@ -968,4 +968,11 @@ MIGRATIONS = [
     (37, "Record the roster roll verified against Microsoft Graph", [
         "ALTER TABLE users ADD COLUMN microsoft_provisioned_roll TEXT",
     ]),
+    (38, "Archive resolved student complaints", [
+        # Additive: NULL = active complaint, a timestamp = archived (hidden from the main list).
+        "ALTER TABLE student_complaints ADD COLUMN archived_at TEXT",
+        "UPDATE student_complaints SET archived_at=CAST(CURRENT_TIMESTAMP AS TEXT) "
+        "WHERE status='resolved' AND archived_at IS NULL",
+        "CREATE INDEX IF NOT EXISTS ix_complaints_archived ON student_complaints(archived_at)",
+    ]),
 ]
