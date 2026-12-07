@@ -78,10 +78,22 @@
 <dialog id="complaint-excel-dialog" aria-labelledby="complaint-excel-title"
         class="card" style="width:min(980px, 94vw);max-height:90vh;overflow:auto">
   <h2 id="complaint-excel-title">Download Excel</h2>
+  {% set cat_items = [] %}
+  {% for key, label in categories.items() %}
+    {% set _ = cat_items.append({'value': key, 'label': label ~ ' (' ~ category_counts[key] ~ ')'}) %}
+  {% endfor %}
+  <p class="sub"><strong>Which categories do you want?</strong></p>
+  <details id="complaint-cat-ms" style="max-width:380px"></details>
+  <div class="btn-row" style="flex-wrap:wrap;margin:.5rem 0">
+    <button class="btn btn-ghost btn-sm" id="complaint-cat-all" type="button">All categories</button>
+    <button class="btn btn-ghost btn-sm" id="complaint-cat-clear" type="button">Clear categories</button>
+    <button class="btn btn-ghost btn-sm" id="complaint-cat-used" type="button">Only with complaints</button>
+  </div>
+  <label style="display:flex;gap:.5rem;align-items:center;margin:.5rem 0"><input type="checkbox" id="complaint-split" checked style="width:auto;margin:0"> Separate sheet for each category</label>
   <p class="sub">Tick columns in the order you want them to appear.</p>
   <div class="btn-row" style="flex-wrap:wrap">
     {% for key, column in export_columns.items() %}
-      <label><input type="checkbox" value="{{ key }}" checked> {{ column[0] }}</label>
+      <label><input type="checkbox" name="col" value="{{ key }}" checked> {{ column[0] }}</label>
     {% endfor %}
   </div>
   <div class="btn-row" style="flex-wrap:wrap;margin:.75rem 0">
@@ -89,7 +101,7 @@
     <button class="btn btn-ghost" id="complaint-clear" type="button">Clear</button>
     <button class="btn btn-ghost" id="complaint-standard" type="button">Standard columns</button>
   </div>
-  <p id="complaint-preview-status" class="sub" role="status" data-total="{{ rows|length }}"
+  <p id="complaint-preview-status" class="sub" role="status" data-counts='{{ category_counts|tojson }}'
      data-limit="{{ preview_limit }}"></p>
   <div id="complaint-preview" class="table-wrap" style="max-height:50vh;overflow:auto"></div>
   <div class="btn-row" style="justify-content:flex-end;flex-wrap:wrap;margin-top:1rem">
@@ -97,6 +109,8 @@
     <a class="btn btn-accent" id="complaint-excel-download" download>Download Excel</a>
   </div>
 </dialog>
+<script id="complaint-cat-items" type="application/json">{{ cat_items|tojson }}</script>
 <script id="complaint-preview-data" type="application/json">{{ export_preview|tojson }}</script>
+<script src="{{ url_for('static', filename='js/multiselect.js') }}"></script>
 <script src="{{ url_for('static', filename='js/complaints_excel_picker.js') }}"></script>
 {% endblock %}

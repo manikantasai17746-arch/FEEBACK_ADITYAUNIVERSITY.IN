@@ -379,3 +379,63 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     assert _portal(app, 'student', 'STUDENT-A').get(path).status_code == 403
     with app.app_context():
         assert len(db.query("SELECT 1 FROM audit_log WHERE action='complaint.export'")) == 5
+
+
+def test_export_category_filter_and_sheet_per_category(complaint_app):
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    app = complaint_app
+    for username, category, text in [('STUDENT-A', 'fans', 'Fan A'), ('STUDENT-B', 'lighting', 'Light B'),
+                                     ('STUDENT-C', 'fans', 'Fan C')]:
+        student = _portal(app, 'student', username)
+        payload = _report_payload(student, text)
+        payload['category'] = category
+        assert student.post('/student/complaints', data=payload).status_code == 302
+    with app.app_context():        # a 4th report (a code can't be reused by the same student in 30s)
+        db.execute("""INSERT INTO student_complaints(student_user_id, branch_id, semester_id,
+                       timetable_id, academic_year_id, submission_key, category, description)
+                       VALUES (11, 1, 2, 2, 1, 'k-hostel', 'hostel', 'Hostel B')""")
+    dean = _portal(app, 'dean', 'DEAN-A')
+    path = '/dean/student-complaints'
+
+    page = dean.get(path).get_data(as_text=True)
+    assert 'Which categories do you want?' in page
+    assert 'id="complaint-cat-ms"' in page and 'Separate sheet for each category' in page
+    assert 'Fans (2)' in page and 'Hostel (1)' in page
+    assert '"category": "fans"' in page.replace('&#34;', '"') or '"category":"fans"' in page
+
+    def book(**query):
+        response = dean.get(path + '/export.xlsx', query_string=query)
+        assert response.status_code == 200
+        return load_workbook(BytesIO(response.data))
+
+    def text(ws):
+        return str(list(ws.values))
+
+    # One sheet per category, in the form's category order; semester/department bands inside.
+    wb = book(split='category')
+    assert wb.sheetnames == ['Fans', 'Lighting', 'Hostel']
+    fans = wb['Fans']
+    assert fans['A2'].value == 'Student Complaints \u00b7 Fans'
+    assert fans['A3'].value == 'COMPUTER SCIENCE \u00b7 III SEMESTER' and fans['B5'].value == 'Fan A'
+    assert fans['A7'].value == 'ELECTRONICS \u00b7 V SEMESTER' and fans['B9'].value == 'Fan C'
+    assert 'Light B' not in text(fans) and 'Hostel B' not in text(wb['Lighting'])
+
+    # Category filter limits the sheets; unknown keys are ignored.
+    wb = book(split='category', categories='hostel,bogus')
+    assert wb.sheetnames == ['Hostel'] and 'Hostel B' in text(wb.active)
+    assert book(split='category', categories='fans,hostel').sheetnames == ['Fans', 'Hostel']
+
+    # Filter without splitting keeps the per-semester layout.
+    wb = book(categories='lighting,hostel')
+    assert wb.sheetnames == ['V Semester'] and 'Fan' not in text(wb.active)
+    assert 'Light B' in text(wb.active) and 'Hostel B' in text(wb.active)
+
+    # Nothing selected -> a clear empty sheet, never an error or someone else's rows.
+    for query in ({'categories': ''}, {'categories': 'bogus', 'split': 'category'}):
+        ws = book(**query).active
+        assert 'No complaints match these filters.' in text(ws) and 'Fan' not in text(ws)
+
+    # Default (no parameters) is unchanged: per-semester sheets with every category.
+    assert book().sheetnames == ['III Semester', 'V Semester']

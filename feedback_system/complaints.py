@@ -193,6 +193,7 @@ def staff_list(actor):
         'staff_complaints.html', rows=rows, categories=CATEGORIES, statuses=STATUSES,
         export_columns=EXPORT_COLUMNS, export_preview=_preview_groups(rows),
         preview_limit=PREVIEW_LIMIT,
+        category_counts={key: sum(1 for row in rows if row['category'] == key) for key in CATEGORIES},
         departments=db.query('SELECT id, name FROM branches ORDER BY name'),
         semesters=db.query('SELECT id, number FROM semesters ORDER BY number'), filters=filters,
     )
@@ -220,19 +221,41 @@ def _export_values(index, complaint):
     }
 
 
+def _category_order(rows):
+    """Category order for sheets and previews: the form's order, then any legacy keys."""
+    known = list(CATEGORIES)
+    extra = sorted({row['category'] for row in rows} - set(known))
+    return {key: index for index, key in enumerate(known + extra)}
+
+
+def _category_label(key):
+    return CATEGORIES.get(key, key)
+
+
 def _preview_groups(rows):
+    """Preview tables, one set per category (each limited), so the dialog can filter by category."""
     from .summary_excel import _roman
 
     groups = []
-    sample = _export_order(rows)[:PREVIEW_LIMIT]
-    for (_, semester, department), complaints in groupby(
-            sample, key=lambda row: (row['department_id'], row['semester'], row['department'])):
-        groups.append({
-            'title': f'Student Complaints ({_roman(semester)} Semester)',
-            'department': department.upper(),
-            'rows': [_export_values(index, row) for index, row in enumerate(complaints, 1)],
-        })
+    order = _category_order(rows)
+    for key in sorted(order, key=order.get):
+        sample = _export_order([row for row in rows if row['category'] == key])[:PREVIEW_LIMIT]
+        for (_, semester, department), complaints in groupby(
+                sample, key=lambda row: (row['department_id'], row['semester'], row['department'])):
+            groups.append({
+                'category': key,
+                'title': f'{_category_label(key)} \u2014 Student Complaints ({_roman(semester)} Semester)',
+                'department': department.upper(),
+                'rows': [_export_values(index, row) for index, row in enumerate(complaints, 1)],
+            })
     return groups
+
+
+def _category_keys(raw):
+    """None when the filter is absent (all categories); otherwise the valid keys asked for."""
+    if raw is None:
+        return None
+    return {key.strip() for key in raw.split(',') if key.strip() in CATEGORIES}
 
 
 def _column_keys(raw):
@@ -240,8 +263,12 @@ def _column_keys(raw):
     return tuple(key for key in requested if key in EXPORT_COLUMNS) or tuple(EXPORT_COLUMNS)
 
 
-def build_xlsx(rows, semester=None, department=None, columns=None):
-    """Portrait workbook with the reference's logo, semester title and department bands."""
+def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
+    """Portrait workbook with the reference's logo, semester title and department bands.
+
+    ``split`` puts every complaint category on its own sheet (department/semester bands inside)
+    instead of one sheet per semester.
+    """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
@@ -267,13 +294,22 @@ def build_xlsx(rows, semester=None, department=None, columns=None):
     header_fill = PatternFill('solid', fgColor='E8EDF6')
     border = Border(bottom=Side(style='thin', color='D9DDE5'))
     ordered = _export_order(rows)
-    semesters = {number: list(group) for number, group in
-                 groupby(ordered, key=lambda r: r['semester'])} or {semester: []}
+    if split and ordered:
+        order = _category_order(ordered)
+        sheets = [(_category_label(key)[:31], f' \u00b7 {_category_label(key)}',
+                   [row for row in ordered if row['category'] == key])
+                  for key in sorted({r['category'] for r in ordered}, key=order.get)]
+    else:
+        split = False
+        semesters = {number: list(group) for number, group in
+                     groupby(ordered, key=lambda r: r['semester'])} or {semester: []}
+        sheets = [(f'{_roman(number)} Semester' if number else 'Student Complaints',
+                   f' ({_roman(number)} Semester)' if number else '', complaints)
+                  for number, complaints in semesters.items()]
     wb = Workbook()
     wb.remove(wb.active)
-    for number, complaints in semesters.items():
-        suffix = f' ({_roman(number)} Semester)' if number else ''
-        ws = wb.create_sheet(f'{_roman(number)} Semester' if number else 'Student Complaints')
+    for sheet_name, suffix, complaints in sheets:
+        ws = wb.create_sheet(sheet_name)
         for index, width in enumerate(widths, 1):
             ws.column_dimensions[get_column_letter(index)].width = width
         if len(columns) > 1:
@@ -291,9 +327,14 @@ def build_xlsx(rows, semester=None, department=None, columns=None):
         ws.sheet_properties.pageSetUpPr.fitToPage = True
         ws.print_title_rows = '1:2'
         row_number = 3
-        for _, group in groupby(complaints, key=lambda r: r['department_id']):
+        by_department = (lambda r: (r['semester'], r['department_id'])) if split \
+            else (lambda r: r['department_id'])
+        for _, group in groupby(complaints, key=by_department):
             group = list(group)
-            text_band(ws, row_number, group[0]['department'].upper(), 12, yellow, bold=True)
+            band = group[0]['department'].upper()
+            if split:
+                band += f' \u00b7 {_roman(group[0]["semester"])} SEMESTER'
+            text_band(ws, row_number, band, 12, yellow, bold=True)
             ws.row_dimensions[row_number].height = 24
             row_number += 1
             for column, label in enumerate(headers, 1):
@@ -333,14 +374,19 @@ def export_xlsx(actor):
     if actor['role'] != 'dean':
         abort(403)
     filters, rows = _dean_rows()
+    selected = _category_keys(request.args.get('categories'))
+    if selected is not None:
+        rows = [row for row in rows if row['category'] in selected]
+    split = request.args.get('split') == 'category'
     sem = db.query('SELECT number FROM semesters WHERE id=?', (filters['semester'],), one=True) \
         if 'semester' in filters and not rows else None
     branch = db.query('SELECT name FROM branches WHERE id=?', (filters['department'],), one=True) \
         if 'department' in filters and not rows else None
     data = build_xlsx(rows, semester=sem['number'] if sem else None,
                       department=branch['name'] if branch else None,
-                      columns=_column_keys(request.args.get('cols')))
-    audit('complaint.export', 'student_complaints', 0, f'xlsx, {len(rows)} row(s)', actor=actor)
+                      columns=_column_keys(request.args.get('cols')), split=split)
+    audit('complaint.export', 'student_complaints', 0,
+          f'xlsx, {len(rows)} row(s)' + (', sheet per category' if split else ''), actor=actor)
     return Response(
         data, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         headers={
