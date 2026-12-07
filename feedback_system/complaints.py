@@ -1,12 +1,13 @@
 """Student issue reports, independent of faculty feedback and its answers."""
 from datetime import datetime
 from io import BytesIO
+from itertools import groupby
 from uuid import UUID, uuid4
 
 from flask import Response, abort, current_app, flash, redirect, render_template, request, url_for
 
 from . import db, services
-from .security import audit, scoped_branch_ids_or_none
+from .security import audit
 
 
 CATEGORIES = {
@@ -95,29 +96,19 @@ def submit(student_id):
     return redirect(url_for('student.dashboard'))
 
 
-def _filters(dean):
+def _filters():
     filters = {}
-    for key in ('department', 'semester') if dean else ('semester',):
+    for key in ('department', 'semester'):
         selection = request.args.get(key, type=int)
         if selection is not None and 0 < selection <= 2147483647:
             filters[key] = selection
     return filters
 
 
-def _staff_rows(actor):
-    """(dean, filters, rows) for the staff complaint list and its Excel export.
-
-    One query serves both, so the download always matches what is on screen
-    (same HOD scope, same Department/Semester filters).
-    """
-    dean = actor['role'] == 'dean'
-    filters = _filters(dean)
+def _dean_rows():
+    """Return complaints using the same department and semester filters for page and export."""
+    filters = _filters()
     conditions, params = [], []
-    if not dean:
-        branch_ids = scoped_branch_ids_or_none(actor)
-        placeholders = ','.join('?' for _ in branch_ids)
-        conditions.append(f'c.branch_id IN ({placeholders})' if branch_ids else '1=0')
-        params.extend(branch_ids)
     if 'department' in filters:
         conditions.append('c.branch_id=?')
         params.append(filters['department'])
@@ -137,26 +128,25 @@ def _staff_rows(actor):
          WHERE scope.branch_id=c.branch_id AND h.role='hod' AND h.is_active=1
            AND NOT EXISTS (SELECT 1 FROM hod_allocations ha WHERE ha.hod_user_id=h.id)
          ORDER BY scope.is_primary DESC, h.id LIMIT 1)
-    ) AS hod_name""" if dean else ''
+    ) AS hod_name"""
     rows = db.query("""
         SELECT c.id, c.category, c.description, c.status, c.created_at,
-               s.number AS semester, b.name AS department
+               s.number AS semester, b.name AS department, b.id AS department_id
     """ + hod_name + """
         FROM student_complaints c JOIN semesters s ON s.id=c.semester_id
         JOIN branches b ON b.id=c.branch_id
     """ + where + ' ORDER BY c.created_at DESC, c.id DESC', tuple(params))
-    return dean, filters, rows
+    return filters, rows
 
 
 def staff_list(actor):
-    dean, filters, rows = _staff_rows(actor)
+    if actor['role'] != 'dean':
+        abort(403)
+    filters, rows = _dean_rows()
     return render_template(
-        'staff_complaints.html', dean=dean, rows=rows, categories=CATEGORIES, statuses=STATUSES,
-        departments=db.query('SELECT id, name FROM branches ORDER BY name') if dean else [],
-        semesters=db.query('SELECT id, number FROM semesters ORDER BY number'),
-        filters=filters, list_endpoint=f"{actor['role']}.student_complaints",
-        status_endpoint=f"{actor['role']}.complaint_status",
-        export_endpoint=f"{actor['role']}.student_complaints_export",
+        'staff_complaints.html', rows=rows, categories=CATEGORIES, statuses=STATUSES,
+        departments=db.query('SELECT id, name FROM branches ORDER BY name'),
+        semesters=db.query('SELECT id, number FROM semesters ORDER BY number'), filters=filters,
     )
 
 
@@ -166,85 +156,107 @@ def _excel_text(value):
     return "'" + text if text[:1] in ('=', '+', '-', '@', '\t', '\r') else text
 
 
-def build_xlsx(rows, dean, filter_lines=()):
-    """Excel workbook of the given complaint rows. No student identity is included."""
+def build_xlsx(rows, semester=None, department=None):
+    """Portrait workbook with the reference's logo, semester title and department bands."""
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
-    headers = ['#']
-    widths = [6]
-    if dean:
-        headers += ['Department']
-        widths += [26]
-    headers += ['Semester']
-    widths += [10]
-    if dean:
-        headers += ['Assigned HOD']
-        widths += [24]
-    headers += ['Category', 'Description', 'Date', 'Status']
-    widths += [20, 70, 20, 14]
+    from .summary_excel import _add_logo, _lines, _roman
 
+    def text_band(ws, row, value, size, fill=None, bold=False):
+        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=len(headers))
+        cell = ws.cell(row, 1, value)
+        cell.data_type = 's'
+        cell.font = Font(name='Times New Roman', size=size, bold=bold)
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        if fill:
+            cell.fill = fill
+
+    headers = ('S.No', 'Description', 'Category', 'Assigned HOD', 'Date', 'Status')
+    widths = (7, 57, 17, 21, 24, 15)
+    last = get_column_letter(len(headers))
+    yellow = PatternFill('solid', fgColor='FFFF00')
+    header_fill = PatternFill('solid', fgColor='E8EDF6')
+    border = Border(bottom=Side(style='thin', color='D9DDE5'))
+    ordered = sorted(rows, key=lambda r: (r['semester'], r['department'].casefold(),
+                                          r['department_id']))
+    semesters = {number: list(group) for number, group in
+                 groupby(ordered, key=lambda r: r['semester'])} or {semester: []}
     wb = Workbook()
-    ws = wb.active
-    ws.title = 'Student Complaints'
-    ws.append(['Student Complaints'])
-    ws['A1'].font = Font(bold=True, size=13, color='1F3A68')
-    for line in filter_lines:
-        ws.append([str(line)])
-    ws.append([])
-    ws.append(headers)
-    header_row = ws.max_row
-    for cell in ws[header_row]:
-        cell.font = Font(bold=True, color='FFFFFF')
-        cell.fill = PatternFill('solid', fgColor='1F3A68')
-        cell.alignment = Alignment(vertical='center', wrap_text=True)
-    for number, row in enumerate(rows, 1):
-        values = [number]
-        if dean:
-            values.append(_excel_text(row['department']))
-        values.append(row['semester'])
-        if dean:
-            values.append(_excel_text(row['hod_name'] or 'Unassigned'))
-        values += [
-            CATEGORIES.get(row['category'], row['category']),
-            _excel_text(row['description']),
-            services.format_deadline(row['created_at']),
-            STATUSES.get(row['status'], row['status']),
-        ]
-        ws.append(values)
-    description_col = headers.index('Description') + 1
-    for index, width in enumerate(widths, 1):
-        ws.column_dimensions[get_column_letter(index)].width = width
-    for r in range(header_row + 1, ws.max_row + 1):
-        for c in range(1, len(headers) + 1):
-            ws.cell(row=r, column=c).alignment = Alignment(
-                vertical='top', wrap_text=(c == description_col))
-    ws.freeze_panes = ws.cell(row=header_row + 1, column=1)
-    if rows:
-        ws.auto_filter.ref = f'A{header_row}:{get_column_letter(len(headers))}{ws.max_row}'
+    wb.remove(wb.active)
+    for number, complaints in semesters.items():
+        suffix = f' ({_roman(number)} Semester)' if number else ''
+        ws = wb.create_sheet(f'{_roman(number)} Semester' if number else 'Student Complaints')
+        for index, width in enumerate(widths, 1):
+            ws.column_dimensions[get_column_letter(index)].width = width
+        ws.merge_cells(f'A1:{last}1')
+        logo_height = _add_logo(ws, widths)
+        ws.row_dimensions[1].height = max(55, (logo_height + 12) * .75)
+        text_band(ws, 2, 'Student Complaints' + suffix, 14, bold=True)
+        ws.row_dimensions[2].height = 24
+        ws.freeze_panes = 'A3'
+        ws.sheet_view.showGridLines = False
+        ws.page_setup.orientation = 'portrait'
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.print_title_rows = '1:2'
+        row_number = 3
+        for _, group in groupby(complaints, key=lambda r: r['department_id']):
+            group = list(group)
+            text_band(ws, row_number, group[0]['department'].upper(), 12, yellow, bold=True)
+            ws.row_dimensions[row_number].height = 24
+            row_number += 1
+            for column, label in enumerate(headers, 1):
+                cell = ws.cell(row_number, column, label)
+                cell.font = Font(name='Times New Roman', size=12, bold=True)
+                cell.fill = header_fill
+                cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+            ws.row_dimensions[row_number].height = 22
+            row_number += 1
+            for index, complaint in enumerate(group, 1):
+                values = (
+                    index, _excel_text(complaint['description']),
+                    CATEGORIES.get(complaint['category'], complaint['category']),
+                    _excel_text(complaint['hod_name'] or 'Unassigned'),
+                    services.format_deadline(complaint['created_at']),
+                    STATUSES.get(complaint['status'], complaint['status']),
+                )
+                for column, value in enumerate(values, 1):
+                    cell = ws.cell(row_number, column, value)
+                    if isinstance(value, str):
+                        cell.data_type = 's'
+                    cell.font = Font(name='Times New Roman', size=12)
+                    cell.border = border
+                    cell.alignment = Alignment(horizontal='left' if column == 2 else 'center',
+                                               vertical='top', wrap_text=True)
+                lines = max(sum(_lines(line, width) for line in str(value or '').split('\n'))
+                            for value, width in zip(values, widths))
+                ws.row_dimensions[row_number].height = min(409, max(22, 16 * lines + 8))
+                row_number += 1
+            row_number += 1
+        if not complaints:
+            if department:
+                text_band(ws, row_number, department.upper(), 12, yellow, bold=True)
+                row_number += 1
+            text_band(ws, row_number, 'No complaints match these filters.', 12)
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()
 
 
 def export_xlsx(actor):
-    """Download the complaints the actor can see now, honouring the on-screen filters."""
-    dean, filters, rows = _staff_rows(actor)
-    lines = []
-    if dean:
-        if 'department' in filters:
-            branch = db.query('SELECT name FROM branches WHERE id=?', (filters['department'],), one=True)
-            lines.append(f"Department: {branch['name'] if branch else filters['department']}")
-        else:
-            lines.append('Department: All departments')
-    if 'semester' in filters:
-        sem = db.query('SELECT number FROM semesters WHERE id=?', (filters['semester'],), one=True)
-        lines.append(f"Semester: {sem['number'] if sem else filters['semester']}")
-    else:
-        lines.append('Semester: All semesters')
-    lines.append(f"Generated: {datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}")
-    data = build_xlsx(rows, dean, lines)
+    if actor['role'] != 'dean':
+        abort(403)
+    filters, rows = _dean_rows()
+    sem = db.query('SELECT number FROM semesters WHERE id=?', (filters['semester'],), one=True) \
+        if 'semester' in filters and not rows else None
+    branch = db.query('SELECT name FROM branches WHERE id=?', (filters['department'],), one=True) \
+        if 'department' in filters and not rows else None
+    data = build_xlsx(rows, semester=sem['number'] if sem else None,
+                      department=branch['name'] if branch else None)
     audit('complaint.export', 'student_complaints', 0, f'xlsx, {len(rows)} row(s)', actor=actor)
     return Response(
         data, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -257,11 +269,11 @@ def export_xlsx(actor):
 
 
 def update_status(actor, complaint_id):
-    complaint = db.query('SELECT branch_id, status FROM student_complaints WHERE id=?',
+    if actor['role'] != 'dean':
+        abort(403)
+    complaint = db.query('SELECT status FROM student_complaints WHERE id=?',
                          (complaint_id,), one=True)
     if complaint is None:
-        abort(404)
-    if actor['role'] == 'hod' and complaint['branch_id'] not in scoped_branch_ids_or_none(actor):
         abort(404)
     status = request.form.get('status')
     prior_status = request.form.get('prior_status')
@@ -275,12 +287,11 @@ def update_status(actor, complaint_id):
                 RETURNING student_user_id, category
             """, (status, complaint_id, prior_status, status)).fetchone()
             if updated is not None and updated['student_user_id'] is not None:
-                role = 'HOD' if actor['role'] == 'hod' else 'Dean'
                 category = CATEGORIES.get(updated['category'], 'college issue')
                 conn.execute("""
                     INSERT INTO notifications(user_id, kind, title, body) VALUES (?, 'info', ?, ?)
                 """, (updated['student_user_id'], f'Complaint #{complaint_id} · {STATUSES[status]}',
-                      f'The {role} updated your {category} complaint from {STATUSES[prior_status]} '
+                      f'The Dean updated your {category} complaint from {STATUSES[prior_status]} '
                       f'to {STATUSES[status]}.'))
             conn.commit()
         except Exception:
@@ -291,4 +302,4 @@ def update_status(actor, complaint_id):
             flash('Complaint status updated.', 'success')
         else:
             flash('This complaint changed since you opened the page. Review its current status.', 'warning')
-    return redirect(url_for(f"{actor['role']}.student_complaints", **_filters(actor['role'] == 'dean')))
+    return redirect(url_for('dean.student_complaints', **_filters()))

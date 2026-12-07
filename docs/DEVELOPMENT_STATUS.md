@@ -582,3 +582,15 @@ Verified: `python -m pytest -p no:cacheprovider tests/test_summary_excel.py`: th
 Enrolled students can choose **Email me a code instead** on the protected feedback confirmation page. A new single-use code goes to the verified roster address, is bound to this browser session, and expires after ten minutes. An email sign-in still requires separate feedback confirmation. Both email steps rely on possession of the same mailbox. Configure the existing SMTP sender for delivery. No migration is needed.
 
 Local verification passed 96 student authentication regression tests per engine on SQLite and PostgreSQL with simulated providers. End-to-end probes on both engines opened the requested form and recorded exactly one completion and one response group after two simultaneous submissions.
+
+## 2026-12-07 — Dean student complaints export
+
+The Dean handles student complaints and status updates. The HOD navigation and
+complaint routes were removed. Students continue to submit complaints through
+the existing form. The Dean's Excel download uses the reference workbook's
+logo, semester headings and yellow department bands. It keeps the selected
+filters and includes readable complaint details without listing student identities.
+
+`python -m pytest -o addopts='-p no:cacheprovider' -q tests/test_student_complaints.py`
+passed all four tests covering submission, status notifications, access, filters,
+and workbook layout. The change requires no migration.

@@ -4,8 +4,7 @@
 <div class="page">
   <div class="page-header"><h1>Student Complaints</h1></div>
   <section class="card">
-    <form class="filter-bar" method="get" action="{{ url_for(list_endpoint) }}">
-      {% if dean %}
+    <form class="filter-bar" method="get" action="{{ url_for('dean.student_complaints') }}">
       <div class="field">
         <label for="complaint-department">Department</label>
         <select id="complaint-department" name="department">
@@ -15,7 +14,6 @@
           {% endfor %}
         </select>
       </div>
-      {% endif %}
       <div class="field">
         <label for="complaint-semester">Semester</label>
         <select id="complaint-semester" name="semester">
@@ -26,17 +24,17 @@
         </select>
       </div>
       <button class="btn" type="submit">Filter</button>
-      {% if filters %}<a class="btn btn-ghost" href="{{ url_for(list_endpoint) }}">Clear filters</a>{% endif %}
-      <a class="btn btn-ghost" href="{{ url_for(export_endpoint, **filters) }}" download>Download Excel</a>
+      {% if filters %}<a class="btn btn-ghost" href="{{ url_for('dean.student_complaints') }}">Clear filters</a>{% endif %}
+      <a class="btn btn-ghost" href="{{ url_for('dean.student_complaints_export', **filters) }}" download>Download Excel</a>
     </form>
     {% if rows %}
     <div class="table-wrap">
       <table class="data">
         <thead>
           <tr>
-            {% if dean %}<th scope="col">Department</th>{% endif %}
+            <th scope="col">Department</th>
             <th scope="col">Semester</th>
-            {% if dean %}<th scope="col">Assigned HOD</th>{% endif %}
+            <th scope="col">Assigned HOD</th>
             <th scope="col">Category</th>
             <th scope="col">Description</th>
             <th scope="col">Date</th>
@@ -46,14 +44,14 @@
         <tbody>
           {% for complaint in rows %}
           <tr>
-            {% if dean %}<td>{{ complaint.department }}</td>{% endif %}
+            <td>{{ complaint.department }}</td>
             <td>{{ complaint.semester }}</td>
-            {% if dean %}<td>{{ complaint.hod_name or 'Unassigned' }}</td>{% endif %}
+            <td>{{ complaint.hod_name or 'Unassigned' }}</td>
             <td>{{ categories[complaint.category] }}</td>
             <td class="wrap" style="white-space:pre-wrap;overflow-wrap:anywhere">{{ complaint.description }}</td>
             <td>{{ complaint.created_at|deadline }}</td>
             <td>
-              <form class="btn-row" method="post" action="{{ url_for(status_endpoint, complaint_id=complaint.id, **filters) }}">
+              <form class="btn-row" method="post" action="{{ url_for('dean.complaint_status', complaint_id=complaint.id, **filters) }}">
                 <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                 <input type="hidden" name="prior_status" value="{{ complaint.status }}">
                 <select name="status" aria-label="Status for complaint {{ complaint.id }}">

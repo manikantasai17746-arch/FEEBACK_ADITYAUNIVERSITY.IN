@@ -61,7 +61,6 @@
         <a class="{{ 'active' if ep.startswith('hod.performance') }}" href="{{ url_for('hod.performance') }}">Reports</a>
         <a class="{{ 'active' if ep.startswith('hod.comparison') }}" href="{{ url_for('hod.comparison') }}">Comparison</a>
         <a class="{{ 'active' if ep.startswith('hod.my_action') }}" href="{{ url_for('hod.my_actions') }}">My Actions</a>
-        <a class="{{ 'active' if ep == 'hod.student_complaints' }}" href="{{ url_for('hod.student_complaints') }}">Student Complaints</a>
         <a class="{{ 'active' if ep.startswith('photos.') }}" href="{{ url_for('photos.profile') }}">Profile</a>
       {% elif current_user and current_user.role == 'dean' %}
         {% set ep = request.endpoint or '' %}
