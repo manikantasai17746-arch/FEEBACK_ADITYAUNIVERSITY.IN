@@ -1,5 +1,5 @@
 /* Anonymous session (front-end only).
-   The authenticator page remembers the accepted code in this browser tab (sessionStorage),
+   The feedback verification page remembers a random display ID in this browser tab (sessionStorage),
    tied to the logged-in student. This script then:
      - on the feedback form and "submitted" pages, shows the code as the anonymous ID;
      - on the dashboard, blurs the student's details and counts while the ID is active;

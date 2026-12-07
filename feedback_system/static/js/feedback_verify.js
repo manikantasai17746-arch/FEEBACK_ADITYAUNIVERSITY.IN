@@ -10,7 +10,6 @@
   var stage = document.getElementById('fvStage');
   if (!form || !card || !stage || !window.fetch || !window.FormData) return;   // plain form post still works
 
-  var MSG_KEY = 'ffs_verify_msg';
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var busy = false;
   var timers = [];
@@ -37,15 +36,6 @@
     el.textContent = text;                       // text only, never markup
     box.appendChild(el);
   }
-  try {                                          // message saved just before the page reloaded
-    var saved = sessionStorage.getItem(MSG_KEY);
-    if (saved) {
-      sessionStorage.removeItem(MSG_KEY);
-      var o = JSON.parse(saved);
-      if (o && typeof o.text === 'string') showFlash(o.text, o.cls === 'flash flash-warning' ? o.cls : 'flash flash-error');
-    }
-  } catch (e) {}
-
   /* ---- the animation ---- */
   function play(code, dest) {
     try {                                        // remembered in this tab for the anonymous session
@@ -109,8 +99,11 @@
     }).then(function (res) {
       if (res.redirected) {
         var dest = new URL(res.url);
-        if (dest.origin === window.location.origin && nextPath && dest.pathname === nextPath) {
-          play(code, res.url);                   // accepted: the server sent us on to the feedback form
+        if (res.ok && dest.origin === window.location.origin && nextPath && dest.pathname === nextPath) {
+          var random = new Uint32Array(1);
+          window.crypto.getRandomValues(random);
+          var displayId = String(random[0] % 1000000).padStart(6, '0');
+          play(displayId, res.url);                   // accepted: the server sent us on to the feedback form
         } else {
           window.location.assign(res.url);       // sent somewhere else (for example, session ended)
         }
@@ -123,8 +116,11 @@
           var f = doc.querySelector('.flashes .flash');
           if (f) { msg = (f.textContent || '').trim(); if (f.classList.contains('flash-warning')) cls = 'flash flash-warning'; }
         } catch (err) {}
-        try { sessionStorage.setItem(MSG_KEY, JSON.stringify({ text: msg || 'That code is not correct. Check your authenticator app and try again.', cls: cls })); } catch (err) {}
-        window.location.reload();                // fresh page: the code box and auto-submit work again
+        busy = false;
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+        showFlash(msg || 'Check the code and try again.', cls);
       });
     }).catch(function () {
       busy = false;                              // network problem: nothing was checked

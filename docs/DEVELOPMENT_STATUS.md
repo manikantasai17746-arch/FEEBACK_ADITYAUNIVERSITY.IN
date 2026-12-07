@@ -568,3 +568,5 @@ Verified: `python -m pytest -p no:cacheprovider tests/test_summary_excel.py`: th
 Enrolled students can choose **Email me a code instead** on the protected feedback confirmation page. A new single-use code goes to the verified roster address, is bound to this browser session, and expires after ten minutes. An email sign-in still requires separate feedback confirmation. Both email steps rely on possession of the same mailbox. Configure the existing SMTP sender for delivery. No migration is needed.
 
 Local verification passed 96 student authentication regression tests per engine on SQLite and PostgreSQL with simulated providers. End-to-end probes on both engines opened the requested form and recorded exactly one completion and one response group after two simultaneous submissions.
+
+Email feedback verification now plays the existing acceptance animation after successful verification and keeps the email entry screen available after an invalid code. The animation uses an independently generated display ID. An isolated Chrome check exercised a rejected code, retry, accepted animation, and navigation. The two targeted SQLite feedback email tests passed.

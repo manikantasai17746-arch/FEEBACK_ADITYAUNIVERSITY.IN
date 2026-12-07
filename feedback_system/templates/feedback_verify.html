@@ -9,7 +9,7 @@
       <h2>{{ 'Enter your email code' if email_mode else 'Enter your authenticator code' }}</h2>
       <p class="sub" style="margin-bottom:1.2rem">Enter the 6-digit code {{ 'sent to your college email' if email_mode else 'shown in your authenticator app' }}
         to open this feedback form. You will not be asked again until you log out.</p>
-      <form method="post" autocomplete="off" class="card" {% if not email_mode %}data-fv-form{% endif %}>
+      <form method="post" autocomplete="off" class="card" data-fv-form>
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="{{ next }}">
         <input type="hidden" name="action" value="{{ 'verify_email' if email_mode else 'authenticator' }}">

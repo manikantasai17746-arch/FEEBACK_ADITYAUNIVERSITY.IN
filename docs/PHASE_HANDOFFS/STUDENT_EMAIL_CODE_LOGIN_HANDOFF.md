@@ -170,3 +170,5 @@ Verification used the local synthetic fixture runner with the following commands
     python work/otp_feedback.py BACKEND check
 
 The regression suite passed 96 tests on each engine. Delivery used a mock inbox. Live mail delivery requires the existing SMTP configuration.
+
+The email code entry form now uses the same success animation as the authenticator. Both methods generate a separate random display ID for the animation. A local headless Chrome test with simulated server responses verified retry after an invalid email code, six animation tiles after acceptance, and navigation to the form. The SQLite run of tests/test_student_email_code_login.py with -k feedback_email passed both selected tests.

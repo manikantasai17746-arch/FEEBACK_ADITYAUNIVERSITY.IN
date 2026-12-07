@@ -9,6 +9,7 @@
     input.addEventListener('input', function () {
       var digits = (input.value || '').replace(/\D/g, '').slice(0, 6);   // digits only, also on paste
       if (digits !== input.value) input.value = digits;
+      if (digits.length < 6) sent = false;
       if (digits.length === 6 && !sent && input.form) {
         sent = true;                                                       // never submit twice
         if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
