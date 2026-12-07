@@ -19,12 +19,14 @@ def _as(app, username):
 
 
 def _insert(app, student_id, status, description):
+    # Mirror the app: resolved complaints are archived (archived_at set).
+    archived = 'CAST(CURRENT_TIMESTAMP AS TEXT)' if status == 'resolved' else 'NULL'
     with app.app_context():
-        return db.execute_returning_id("""
+        return db.execute_returning_id(f"""
             INSERT INTO student_complaints
                 (student_user_id, branch_id, semester_id, timetable_id, submission_key, category,
-                 description, status)
-            VALUES (?, 1, 1, 1, ?, 'lighting', ?, ?)
+                 description, status, archived_at)
+            VALUES (?, 1, 1, 1, ?, 'lighting', ?, ?, {archived})
         """, (student_id, uuid4().hex, description, status))
 
 
@@ -37,7 +39,7 @@ def test_admin_page_filters_exports_and_updates_status(complaint_app):
     page = admin.get('/admin/student-complaints')
     html = page.get_data(as_text=True)
     assert page.status_code == 200
-    assert 'Projector broken' in html and 'Fan noisy' in html
+    assert 'Projector broken' in html and 'Fan noisy' not in html  # resolved ones are archived
     assert 'id="complaint-status"' in html
     assert 'action="/admin/student-complaints"' in html
     assert 'href="/admin/student-complaints/export.xlsx"' in html
@@ -48,7 +50,8 @@ def test_admin_page_filters_exports_and_updates_status(complaint_app):
     assert 'id="complaint-status"' not in dean_html
     assert 'action="/dean/student-complaints/' in dean_html
 
-    resolved = admin.get('/admin/student-complaints', query_string={'status': 'resolved'}).get_data(as_text=True)
+    resolved = admin.get('/admin/student-complaints',
+                         query_string={'view': 'archived', 'status': 'resolved'}).get_data(as_text=True)
     assert 'Fan noisy' in resolved and 'Projector broken' not in resolved
 
     export = admin.get('/admin/student-complaints/export.xlsx')

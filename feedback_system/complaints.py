@@ -152,6 +152,8 @@ def _filters():
     status = request.args.get('status')
     if status in STATUSES:
         filters['status'] = status
+    if request.args.get('view') == 'archived':
+        filters['view'] = 'archived'
     return filters
 
 
@@ -168,6 +170,9 @@ def _dean_rows():
     if 'status' in filters:
         conditions.append('c.status=?')
         params.append(filters['status'])
+    # Resolved complaints are archived; the default view shows only active ones.
+    conditions.append('c.archived_at IS NOT NULL' if filters.get('view') == 'archived'
+                      else 'c.archived_at IS NULL')
     where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
     # An exact timetable allocation takes precedence over a legacy department scope.
     hod_name = """, COALESCE(
@@ -207,9 +212,24 @@ def _endpoints(actor):
 def staff_list(actor):
     _check_staff(actor)
     filters, rows = _dean_rows()
+    endpoints = _endpoints(actor)
+    current_view = 'archived' if filters.get('view') == 'archived' else 'active'
+    counts = db.query("""
+        SELECT SUM(CASE WHEN archived_at IS NULL THEN 1 ELSE 0 END) AS active,
+               SUM(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END) AS archived
+        FROM student_complaints
+    """, one=True)
+    base = {key: value for key, value in filters.items() if key != 'view'}
+    view_tabs = [
+        {'key': 'active', 'label': 'Active', 'count': counts['active'] or 0,
+         'url': url_for(endpoints['page'], **base)},
+        {'key': 'archived', 'label': 'Archived', 'count': counts['archived'] or 0,
+         'url': url_for(endpoints['page'], view='archived', **base)},
+    ]
     return render_template(
         'staff_complaints.html', rows=rows, categories=CATEGORIES, statuses=STATUSES,
-        endpoints=_endpoints(actor), show_status_filter=actor['role'] == 'admin',
+        endpoints=endpoints, show_status_filter=actor['role'] == 'admin',
+        view_tabs=view_tabs, current_view=current_view,
         export_columns=EXPORT_COLUMNS, export_preview=_preview_groups(rows),
         preview_limit=PREVIEW_LIMIT,
         category_counts={key: sum(1 for row in rows if row['category'] == key) for key in CATEGORIES},
@@ -430,9 +450,11 @@ def update_status(actor, complaint_id):
         conn = db.get_db()
         try:
             updated = conn.execute("""
-                UPDATE student_complaints SET status=? WHERE id=? AND status=? AND status<>?
+                UPDATE student_complaints
+                SET status=?, archived_at=CASE WHEN ?='resolved' THEN CAST(CURRENT_TIMESTAMP AS TEXT) ELSE NULL END
+                WHERE id=? AND status=? AND status<>?
                 RETURNING student_user_id, category
-            """, (status, complaint_id, prior_status, status)).fetchone()
+            """, (status, status, complaint_id, prior_status, status)).fetchone()
             if updated is not None and updated['student_user_id'] is not None:
                 category = CATEGORIES.get(updated['category'], 'college issue')
                 conn.execute("""
@@ -482,7 +504,11 @@ def bulk_update_status(actor):
             WHERE id IN ({placeholders}) AND status<>?
         """, (*ids, status)).fetchall()
         for item in changed:
-            conn.execute('UPDATE student_complaints SET status=? WHERE id=?', (status, item['id']))
+            conn.execute("""
+                UPDATE student_complaints
+                SET status=?, archived_at=CASE WHEN ?='resolved' THEN CAST(CURRENT_TIMESTAMP AS TEXT) ELSE NULL END
+                WHERE id=?
+            """, (status, status, item['id']))
             if item['student_user_id'] is not None:
                 category = CATEGORIES.get(item['category'], 'college issue')
                 conn.execute("""

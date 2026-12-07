@@ -4,7 +4,13 @@
 <div class="page">
   <div class="page-header"><h1>Student Complaints</h1></div>
   <section class="card">
+    <nav class="btn-row" aria-label="Complaint views" style="margin-bottom:.75rem">
+      {% for tab in view_tabs %}
+      <a class="btn {{ 'btn-accent' if tab.key == current_view else 'btn-ghost' }}" href="{{ tab.url }}"{% if tab.key == current_view %} aria-current="page"{% endif %}>{{ tab.label }} ({{ tab.count }})</a>
+      {% endfor %}
+    </nav>
     <form class="filter-bar" method="get" action="{{ url_for(endpoints.page) }}">
+      <input type="hidden" name="view" value="{{ current_view }}">
       <div class="field">
         <label for="complaint-department">Department</label>
         <select id="complaint-department" name="department">

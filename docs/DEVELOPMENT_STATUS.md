@@ -635,3 +635,15 @@ Routes: `POST /dean/student-complaints/bulk-status` and `POST /admin/student-com
 Not included yet: pagination for very large lists. Each filtered request still returns all matching rows on one page.
 
 Verified with `python -m pytest -q tests/test_bulk_complaint_status.py tests/test_student_complaints.py tests/test_admin_student_complaints.py` (20 passed). The wider admin, dean, student, auth, and bulk test files (`tests/test_admin*`, `tests/test_dean*`, `tests/test_student*`, `tests/test_auth*`, `tests/test_bulk*`) produce the same failing and erroring tests as the original commit `d53b48b`, so no new failures were introduced.
+
+## Archived student complaints
+
+Resolved complaints are archived. Migration 38 adds a nullable `student_complaints.archived_at` column and an index on it. Existing resolved complaints are archived by the migration. The change is additive and needs no other schema change.
+
+Setting a complaint to Resolved, whether from the single-row control or a bulk action, sets `archived_at`. Changing it to Pending or In Progress clears it. Both the Dean and Admin pages now default to an Active view and provide an Archived tab with counts. The Excel download follows the selected tab. Active exports exclude archived complaints; Archived exports contain only them. The status filter and bulk controls work within whichever tab is open.
+
+Existing tests were updated where they assumed resolved complaints stayed on the main list.
+
+Verified with `python -m pytest -q tests/test_archive_complaints.py tests/test_admin_student_complaints.py tests/test_bulk_complaint_status.py tests/test_student_complaints.py` (24 passed). The wider admin, dean, student, auth, bulk, and archive test files show the same failing set as the original commit `d53b48b`, so no new failures were introduced.
+
+Deployment: run the app against the database so migration 38 applies. PostgreSQL SQL was reviewed through `pg.to_postgres`, but it has not been run against a live PostgreSQL database.
