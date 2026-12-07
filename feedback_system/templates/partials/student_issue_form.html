@@ -20,8 +20,18 @@
       <textarea id="issue-description" name="description" rows="4" maxlength="{{ report.maximum }}" required
                 placeholder="For example, the lights in room 204 are out.">{{ report.description }}</textarea>
     </div>
+    {% if report.verify %}
+    <div class="field">
+      <label for="issue-code">{{ 'College email code' if email_mode else 'Authenticator code' }}</label>
+      <input id="issue-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code">
+    </div>
+    {% endif %}
     <div class="btn-row">
-      <button class="btn" type="submit">Submit complaint</button>
+      <button class="btn" type="submit" name="action" value="{{ 'verify_email' if email_mode else 'authenticator' }}">Submit complaint</button>
+      {% if report.verify and report.email %}
+      <button class="btn btn-ghost" type="submit" name="action" value="send_email">{{ 'Resend email code' if email_mode else 'Email me a code instead' }}</button>
+      {% if email_mode %}<button class="btn btn-ghost" type="submit" name="action" value="switch_authenticator">Use authenticator instead</button>{% endif %}
+      {% endif %}
       <a class="btn btn-ghost" href="{{ url_for('student.progress') }}">Skip for now</a>
     </div>
   </form>

@@ -4,10 +4,10 @@ from io import BytesIO
 from itertools import groupby
 from uuid import UUID, uuid4
 
-from flask import Response, abort, flash, redirect, render_template, request, url_for
+from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
-from . import db, services
-from .security import audit
+from . import authenticator, db, services, verification
+from .security import audit, current_user, student_college_email
 
 
 CATEGORIES = {
@@ -47,11 +47,21 @@ def report_context(student_id):
 
 
 def report_form(context, category='', description='', submission_key=None):
+    user = current_user()
+    email = student_college_email(user['roll'])
     return {
+        'verify': not submission_key or submission_key != session.get('final_complaint_key'),
+        'email': email if user.get('email_verified') and email == (user['email'] or '').lower() else None,
         'context': context, 'categories': CATEGORIES, 'category': category,
         'description': description, 'maximum': MAX_DESCRIPTION,
         'submission_key': submission_key or uuid4().hex,
     }
+
+
+def final_report(student_id):
+    key = session.get('final_complaint_key')
+    context = report_context(student_id) if key else None
+    return report_form(context, submission_key=key) if context else None
 
 
 def submit(student_id):
@@ -64,11 +74,41 @@ def submit(student_id):
         key = UUID(request.form.get('submission_key', '')).hex
     except ValueError:
         abort(400)
+    report = report_form(context, category, description, key)
+    action = request.form.get('action', 'authenticator')
+    def page(error=None, status=422):
+        return render_template('student_complaint.html', report=report, complaint_error=error,
+                               email_mode=action in ('send_email', 'verify_email')), status
+
     if category not in CATEGORIES or not description or len(description) > MAX_DESCRIPTION:
-        return render_template(
-            'student_complaint.html', report=report_form(context, category, description, key),
-            complaint_error=f'Choose a category and enter a description of up to {MAX_DESCRIPTION} characters.',
-        ), 422
+        return page(f'Choose a category and enter a description of up to {MAX_DESCRIPTION} characters.')
+    if db.query('SELECT id FROM student_complaints WHERE student_user_id=? AND submission_key=?',
+                (student_id, key), one=True):
+        return redirect(url_for('student.dashboard'))
+    if report['verify']:
+        if action == 'switch_authenticator':
+            return page(status=200)
+        if action == 'send_email':
+            if not report['email']:
+                return page('A verified college email is required.')
+            error = verification.send_student_code(current_user(), report['email'],
+                                                   verification.STUDENT_COMPLAINT, binding=key)
+            if error:
+                return page(error)
+            flash('Check your college inbox for a six-digit code. It expires in 10 minutes.', 'info')
+            return page(status=200)
+        code = request.form.get('code', '').strip()
+        ok = False
+        if len(code) == 6 and code.isascii() and code.isdigit():
+            if action == 'verify_email':
+                ok = verification.check_complaint_code(student_id, report['email'], key, code)
+            elif action == 'authenticator':
+                try:
+                    ok, _ = authenticator.verify_second_factor(student_id, code)
+                except authenticator.AuthenticatorConfigError:
+                    return page('Authenticator verification is unavailable. Try your verified college email.')
+        if not ok:
+            return page('Enter a valid six-digit code for this complaint.')
     db.execute("""
         INSERT INTO student_complaints
             (student_user_id, branch_id, semester_id, timetable_id, academic_year_id,
@@ -77,6 +117,8 @@ def submit(student_id):
         ON CONFLICT(student_user_id, submission_key) DO NOTHING
     """, (student_id, context['branch_id'], context['semester_id'], context['timetable_id'],
           context['academic_year_id'], key, category, description))
+    if not report['verify']:
+        session.pop('final_complaint_key', None)
     flash('Your college issue was submitted.', 'success')
     return redirect(url_for('student.dashboard'))
 

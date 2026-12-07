@@ -1,18 +1,21 @@
 """One-time e-mail codes (verify an address / reset a password)."""
 import hashlib
 import hmac
+import os
 import secrets
 import time
 
-from flask import current_app
+from flask import current_app, session
 
-from . import db
+from . import db, mailer
+from .security import reserve_login_attempt
 
 CODE_TTL_SECONDS = 10 * 60
 RESEND_COOLDOWN_SECONDS = 60
 MAX_ATTEMPTS = 5
 STUDENT_LOGIN = 'student_login'
 STUDENT_FEEDBACK = 'student_feedback'
+STUDENT_COMPLAINT = 'student_complaint'
 
 
 class Cooldown(Exception):
@@ -55,7 +58,7 @@ def _student_code(email, challenge, code, purpose, expected_uid=None):
                 or db.query('SELECT id FROM users WHERE LOWER(email)=? AND id<>?',
                             (email, uid), one=True)):
             return None
-        if purpose == STUDENT_FEEDBACK and (uid != expected_uid or not student['email_verified']
+        if expected_uid is not None and (uid != expected_uid or not student['email_verified']
                                             or (student['email'] or '').lower() != email):
             return None
         now = int(time.time())
@@ -86,6 +89,40 @@ def _student_code(email, challenge, code, purpose, expected_uid=None):
     finally:
         # Release the lock on refusals and roll back partial updates on errors.
         conn.rollback()
+
+
+def send_student_code(user, email, purpose, binding=''):
+    if not current_app.testing and not (os.getenv('MAIL_USER', '').strip()
+                                        and os.getenv('MAIL_APP_PASSWORD', '').strip()):
+        return 'Email delivery is unavailable. Use your authenticator or try again later.'
+    uid = user['id']
+    limit = 'feedback-email-send' if purpose == STUDENT_FEEDBACK else 'complaint-email-send'
+    if not reserve_login_attempt(f'{limit}:{uid}', 5, 900):
+        return 'Too many email requests. Try again in 15 minutes.'
+    challenge_key = 'feedback_email_challenge' if purpose == STUDENT_FEEDBACK else 'complaint_email_challenge'
+    challenge = session.setdefault(challenge_key, secrets.token_urlsafe(24))
+    issued = _student_code(email, challenge + binding, None, purpose, expected_uid=uid)
+    if not issued:
+        return 'A new code could not be issued. Wait at least 60 seconds before resending.'
+    digits, digest = issued
+    message = mailer.code_email(digits, purpose,
+                                CODE_TTL_SECONDS // 60)
+    try:
+        delivered = mailer.send_email(email, *message)
+    except Exception:
+        delivered = False
+    if not delivered:
+        db.execute('DELETE FROM email_codes WHERE user_id=? AND purpose=? AND code_hash=?',
+                   (uid, purpose, digest))
+        return 'Email delivery failed. Try again or use your authenticator.'
+    return None
+
+
+def check_complaint_code(user_id, email, key, code):
+    challenge = session.get('complaint_email_challenge')
+    if not challenge or not email:
+        return False
+    return bool(_student_code(email, challenge + key, code, STUDENT_COMPLAINT, expected_uid=user_id))
 
 
 def issue(user_id, purpose, email):

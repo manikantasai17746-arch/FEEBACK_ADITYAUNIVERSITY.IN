@@ -154,6 +154,9 @@ def code_email(code, purpose, minutes):
     elif purpose == 'setup_authenticator':
         subject = 'Set up your authenticator app'
         lead = 'Use this code to set up the authenticator app for your feedback account:'
+    elif purpose == 'student_complaint':
+        subject = 'Your college issue reporting code'
+        lead = 'Use this code to submit your college issue report:'
     elif purpose == 'student_feedback':
         subject = 'Your feedback verification code'
         lead = 'Use this code to open protected feedback in your current session:'

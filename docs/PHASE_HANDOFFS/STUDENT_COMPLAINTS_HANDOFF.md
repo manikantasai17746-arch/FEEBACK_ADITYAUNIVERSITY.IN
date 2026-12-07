@@ -23,6 +23,8 @@ Both staff portals use the existing complaint status handler. When its condition
 
 ## Current student reporting flow
 
-The dashboard shows the optional report below the feedback totals for enrolled students, including before feedback is assigned and while forms are pending. The protected feedback receipt also offers the report after the final pending form. Skip for now opens feedback progress. Students submit under their signed-in account using CSRF and a retry key. No database migration is required.
+The dashboard shows the optional report below the feedback totals for enrolled students, including before feedback is assigned and while forms are pending. The protected feedback receipt also offers the report after the final pending form. Skip for now opens feedback progress. Dashboard submission requires a fresh six-digit authenticator or email code. The email challenge is tied to the signed-in student, browser and report retry key. The server grants the code-free final report its own retry key on successful completion of the last pending feedback form. Both paths retain CSRF and duplicate protection. No database migration is required.
 
 The isolated fixture runner executed tests/test_student_complaints.py and tests/test_student_email_code_login.py together on SQLite and PostgreSQL. All 36 selected tests passed on each. The final skip-and-submit test also passed independently on both databases.
+
+Dashboard verification regression run: tests/test_student_complaints.py and tests/test_student_email_code_login.py passed all 37 selected cases on each engine. The tests used synthetic enrolled authenticators and captured email locally.

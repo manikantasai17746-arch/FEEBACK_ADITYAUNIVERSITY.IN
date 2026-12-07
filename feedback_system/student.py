@@ -1,12 +1,11 @@
 """Student dashboard and feedback submission."""
-import os
-import secrets
+from uuid import uuid4
 
 from flask import (Blueprint, current_app, flash, redirect, render_template, request,
                    session, url_for)
 
-from . import authenticator, complaints, db, mailer, photos, services, verification
-from .security import audit, current_user, is_safe_next, reserve_login_attempt, role_required, student_college_email
+from . import authenticator, complaints, db, photos, services, verification
+from .security import audit, current_user, is_safe_next, role_required, student_college_email
 
 bp = Blueprint('student', __name__, url_prefix='/student')
 
@@ -97,31 +96,6 @@ def _feedback_gate(user, form_id):
     return redirect(url_for('student.verify_code', next=url_for('student.view_form', form_id=form_id)))
 
 
-def _send_feedback_code(user, email):
-    if not current_app.testing and not (os.getenv('MAIL_USER', '').strip()
-                                        and os.getenv('MAIL_APP_PASSWORD', '').strip()):
-        return 'Email delivery is unavailable. Use your authenticator or try again later.'
-    uid = user['id']
-    if not reserve_login_attempt(f'feedback-email-send:{uid}', 5, 900):
-        return 'Too many email requests. Try again in 15 minutes.'
-    challenge = session.setdefault('feedback_email_challenge', secrets.token_urlsafe(24))
-    issued = verification.feedback_email_code(uid, email, challenge)
-    if not issued:
-        return 'A new code could not be issued. Wait at least 60 seconds before resending.'
-    digits, digest = issued
-    message = mailer.code_email(digits, verification.STUDENT_FEEDBACK,
-                                verification.CODE_TTL_SECONDS // 60)
-    try:
-        delivered = mailer.send_email(email, *message)
-    except Exception:
-        delivered = False
-    if not delivered:
-        db.execute('DELETE FROM email_codes WHERE user_id=? AND purpose=? AND code_hash=?',
-                   (uid, verification.STUDENT_FEEDBACK, digest))
-        return 'Email delivery failed. Try again or use your authenticator.'
-    return None
-
-
 @bp.route('/verify-code', methods=['GET', 'POST'])
 @role_required('student')
 def verify_code():
@@ -147,7 +121,7 @@ def verify_code():
                 flash('A verified college email is required for this option.', 'error')
                 return page()
             if action == 'send_email':
-                error = _send_feedback_code(user, email)
+                error = verification.send_student_code(user, email, verification.STUDENT_FEEDBACK)
                 flash(error or 'Check your college inbox. The code expires in 10 minutes.',
                       'error' if error else 'info')
                 return page()
@@ -227,6 +201,10 @@ def submit(form_id):
         pending = [f for f in forms
                    if f['status'] == 'open' and not f['submission_id']
                    and f['id'] != form_id and not f.get('locked')]
+        if not any(f['status'] == 'open' and not f['submission_id'] for f in forms):
+            session['final_complaint_key'] = uuid4().hex
+        else:
+            session.pop('final_complaint_key', None)
         if anon:
             if pending:
                 return redirect(url_for('student.view_form', form_id=pending[0]['id'],
@@ -237,7 +215,9 @@ def submit(form_id):
         if pending:
             flash('Opening your next pending form…', 'info')
             return redirect(url_for('student.view_form', form_id=pending[0]['id'], from_feedback=1))
-        return redirect(url_for('student.dashboard', _anchor='report-college-issue'))
+        if session.get('final_complaint_key'):
+            return redirect(url_for('student.completed_complaint'))
+        return redirect(url_for('student.dashboard'))
     flash(message, 'error')
     # Re-render preserving the student's answers so nothing is lost.
     form = services.student_form(user['id'], form_id)
@@ -261,14 +241,24 @@ def anonymous_submitted():
     forms = services.student_forms(uid)
     finished = any(f['submission_id'] for f in forms) and not any(
         f['status'] == 'open' and not f['submission_id'] for f in forms)
-    context = complaints.report_context(uid) if finished else None
-    return render_template('anonymous_submitted.html', report=complaints.report_form(context) if context else None)
+    report = complaints.final_report(uid) if finished else None
+    return render_template('anonymous_submitted.html', report=report)
+
+
+@bp.get('/completed/complaint')
+@role_required('student')
+def completed_complaint():
+    report = complaints.final_report(current_user()['id'])
+    if not report:
+        return redirect(url_for('student.dashboard'))
+    return render_template('student_complaint.html', report=report)
 
 
 @bp.post('/anonymous/logout')
 @role_required('student')
 def anonymous_logout():
     """Leave anonymous mode. The next protected form asks for a new code."""
+    session.pop('final_complaint_key', None)
     session.pop(FEEDBACK_CODE_KEY, None)
     return redirect(url_for('student.progress'))
 

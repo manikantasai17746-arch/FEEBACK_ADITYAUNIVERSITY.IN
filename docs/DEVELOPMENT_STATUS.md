@@ -604,4 +604,4 @@ verified the dialog, filter preservation, and the downloaded workbook.
 
 ## Optional issue reporting after feedback
 
-Students can submit or skip a college issue after completing their last pending feedback form. The dashboard also offers the complaint form below the feedback totals at any time for enrolled students. Complaint submission uses the signed-in account and requires no additional verification code. Existing feedback verification and complaint retry protection still apply.
+Students can submit or skip a college issue after completing their last pending feedback form. The dashboard also offers the complaint form below the feedback totals at any time for enrolled students. Dashboard complaints require a fresh authenticator code or an email code sent to the verified college address. The optional report offered immediately after the final feedback submission can be submitted without another code. Existing feedback verification and complaint retry protection still apply.

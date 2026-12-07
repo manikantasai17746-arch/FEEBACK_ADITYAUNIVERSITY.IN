@@ -1,11 +1,14 @@
 """Exercise report gating, enrollment, and staff access through the real routes."""
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
+import pyotp
 import pytest
+from cryptography.fernet import Fernet
 
-from feedback_system import category_forms, create_app, db, services
+from feedback_system import authenticator, mailer, category_forms, create_app, db, services
 from feedback_system.security import hash_password
 from helpers import get_csrf, login
 
@@ -15,6 +18,7 @@ def complaint_app(tmp_path):
     app = create_app({
         'TESTING': True, 'DATABASE': str(tmp_path / 'complaints.sqlite'),
         'DATABASE_URL': None, 'SECRET_KEY': 'complaint-test',
+        'TOTP_ENCRYPTION_KEY': Fernet.generate_key().decode(),
         'AUTO_IMPORT': False, 'REQUIRE_ACCOUNT_SETUP': False,
     })
     with app.app_context():
@@ -62,6 +66,12 @@ def complaint_app(tmp_path):
                          [(31, 2), (32, 1)])
         conn.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id) VALUES (40, 30)')
         conn.commit()
+        app.config['TEST_STUDENT_SEEDS'] = {}
+        past = time.time() - 120
+        for uid in (10, 11, 12):
+            seed = authenticator.begin_enrollment(uid)
+            assert authenticator.confirm_enrollment(uid, pyotp.TOTP(seed).at(past), now=past)
+            app.config['TEST_STUDENT_SEEDS'][uid] = seed
     return app
 
 
@@ -109,8 +119,10 @@ def _complete(app, client, form_id):
 def _report_payload(client, description):
     html = client.get('/student/').get_data(as_text=True)
     assert 'Report a College Issue' in html
+    with client.session_transaction() as state:
+        seed = client.application.config['TEST_STUDENT_SEEDS'][state['uid']]
     return {
-        '_csrf': get_csrf(html), 'category': 'lighting', 'description': description,
+        '_csrf': get_csrf(html), 'code': pyotp.TOTP(seed).now(), 'category': 'lighting', 'description': description,
         'submission_key': re.search(r'name="submission_key" value="([^"]+)"', html)[1],
     }
 
@@ -123,6 +135,8 @@ def test_complaint_available_on_dashboard_and_after_final_feedback(complaint_app
     first, last = _publish(app, 1), _publish(app, 4)
     _complete(app, student, first)
     early = _report_payload(student, 'Dashboard report')
+    for invalid in ('', 'not-a-code'):
+        assert student.post('/student/complaints', data=dict(early, code=invalid)).status_code == 422
     assert student.post('/student/complaints', data=early).status_code == 302
     with app.app_context():
         db.execute('UPDATE feedback_forms SET auth_required=1 WHERE id=?', (last,))
@@ -136,6 +150,9 @@ def test_complaint_available_on_dashboard_and_after_final_feedback(complaint_app
     with app.app_context():
         assert len(db.query('SELECT id FROM student_complaints')) == 1
     payload = _report_payload(student, '  Lights flicker.  ')
+    payload.pop('code')
+    assert student.post('/student/complaints', data=payload).status_code == 422
+    payload['submission_key'] = re.search(rb'name="submission_key" value="([^"]+)"', page.data)[1].decode()
     invalid = student.post('/student/complaints', data={**payload, 'category': 'invalid'})
     assert invalid.status_code == 422 and b'Lights flicker.' in invalid.data
     payload.update(branch_id=2, semester_id=2, status='resolved', student_user_id=12)
@@ -147,6 +164,27 @@ def test_complaint_available_on_dashboard_and_after_final_feedback(complaint_app
         assert (complaint['student_user_id'], complaint['branch_id'], complaint['semester_id']) == (10, 1, 1)
         assert complaint['status'] == 'pending' and complaint['description'] == 'Lights flicker.'
         assert len(db.query('SELECT id FROM submissions')) == 2
+
+
+def test_dashboard_email_code(complaint_app, monkeypatch):
+    app = complaint_app
+    mailbox = []
+    monkeypatch.setattr(mailer, 'send_email', lambda address, subject, text, html:
+                        mailbox.append((address, text)) or True)
+    with app.app_context():
+        db.execute("UPDATE users SET roll='STUDENTA', email='studenta@adityauniversity.in', email_verified=1 WHERE id=10")
+    student = _portal(app, 'student', 'STUDENT-A')
+    payload = _report_payload(student, 'Lights flicker.')
+    payload.pop('code')
+    path = '/student/complaints'
+    assert student.post(path, data=dict(payload, action='send_email')).status_code == 200
+    assert mailbox[0][0] == 'studenta@adityauniversity.in'
+    code = re.search(r'\b[0-9]{6}\b', mailbox[0][1])[0]
+    proof = dict(payload, action='verify_email', code=code)
+    assert student.post(path, data=dict(proof, submission_key=uuid4().hex)).status_code == 422
+    assert student.post(path, data=proof).status_code == 302
+    with app.app_context():
+        assert len(db.query('SELECT id FROM student_complaints')) == 1
 
 
 def test_staff_filters_and_status_updates(complaint_app):
