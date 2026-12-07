@@ -2,6 +2,7 @@
 with a column picker and preview.  Kept apart from ``summary_excel``, whose own report
 has its own column choices.  No student identity is read.
 """
+import re
 from io import BytesIO
 
 from . import db, services
@@ -14,9 +15,9 @@ from .teacher_report import _CATEGORY, overall_average
 # order; the rest are optional extras of the score-band download (off by default).
 # ``questions`` expands into one column per question.
 _COLS = {
-    'sno': ('S.no', 8), 'staff': ('Staff Name', 30), 'emp': ('Employee ID', 14),
-    'subject': ('Subject Name', 52), 'semester': ('Semester', 11),
-    'section': ('Branch-Section', 24), 'eligible': ('Total Eligible Students', 16),
+    'sno': ('S.no', 8), 'staff': ('Staff Name', 34), 'emp': ('Employee ID', 14),
+    'subject': ('Subject Name', 54), 'semester': ('Semester', 11),
+    'section': ('Branch-Section', 31), 'eligible': ('Total Eligible Students', 16),
     'responded': ('Responded Students', 16), 'total': ('Total Percentage', 16),
     'overall': ('Overall Percentage', 16), 'email': ('Email', 32),
     'band': ('Score Band', 28), 'type': ('Feedback Type', 24),
@@ -35,6 +36,51 @@ _PLAIN_ROW_KEYS = ('subject', 'semester', 'section', 'eligible', 'responded', 'b
                    'academic_year', 'phase')
 # Filled once per teacher and merged over that teacher's rows.
 TEACHER_COLUMN_KEYS = ('sno', 'staff', 'emp', 'overall', 'email')
+
+
+# Font size of the report heading and of every Excel cell (the college's 12 pt format).
+HEADING_FONT_SIZE = 12
+EXCEL_FONT_SIZE = 12
+# Largest table font tried in the portrait A4 PDF; it shrinks only when the picked columns
+# cannot fit the page width at that size.
+PDF_TABLE_FONT_SIZE = 9
+
+
+def _band_phrase(title):
+    """'Teachers by Score Band \u2014 Above 90% (89.6 \u2013 100%)' -> 'above 90 %'.
+
+    The text after the dash, brackets dropped, a space before each '%', first letter
+    lower case; several bands (\" / \"-separated) keep their separator.
+    """
+    text = str(title or '').split(' \u2014 ', 1)[-1]
+    parts = []
+    for part in text.split(' / '):
+        part = re.sub(r'\s*\([^)]*\)', '', part).strip()
+        part = re.sub(r'(\d)\s*%', r'\1 %', part)
+        if part:
+            parts.append(part[0].lower() + part[1:])
+    return ' / '.join(parts)
+
+
+def report_heading(rows, title):
+    """The one-line heading of the college's manual sheets, e.g.
+    ``III Sem Phase-I Feedback Summary Report(2024-25)  TLP above 90 %``.
+
+    Semester, phase and academic year come from ``rows`` (as made by
+    :func:`band_sheet_rows`); a part that is missing is left out, several different
+    values are joined.  The band wording comes from ``title``.
+    """
+    def uniq(key):
+        return list(dict.fromkeys(str(r[key]) for r in rows if r.get(key)))
+
+    sems, phases, years = uniq('semester'), uniq('phase'), uniq('academic_year')
+    parts = [f"{', '.join(sems)} Sem" if sems else '', ' & '.join(phases)]
+    heading = ' '.join(x for x in parts if x)
+    heading = f'{heading} Feedback Summary Report'.strip()
+    if years:
+        heading += f"({', '.join(years)})"
+    band = _band_phrase(title)
+    return f'{heading}  TLP {band}' if band else heading
 
 
 def column_options():
@@ -102,7 +148,8 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
 
     ``rows``: [{teacher_id, teacher, emp_code, subject, semester, section, eligible,
     responded, percent}] already ordered; consecutive rows of one teacher share the
-    merged S.no / Staff Name / Employee ID / Overall Percentage cells.  ``columns`` are
+    merged S.no / Staff Name / Employee ID / Overall Percentage cells.  ``subtitle`` is the one-line report heading (see :func:`report_heading`).
+    ``columns`` are
     the keys to write (see :func:`pick_columns`).  ``notes`` are plain lines (filters,
     time stamp) written under the table.  Shared by the Summary Report and the
     Teachers-by-Score-Band Excel so both look identical.
@@ -119,31 +166,32 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
     last = len(columns)
     widths = [_width(k) for k in columns]
     pos = {k: i for i, k in enumerate(columns, 1)}
-    font = Font(name='Times New Roman', size=11)
+    font = Font(name='Times New Roman', size=EXCEL_FONT_SIZE)
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
-    # Row 1: logo + college line.
+    # Row 1: logo, with the "DEPARTMENT OF ..." line under it (the "Applicable for
+    # Students ..." line is gone).
     if last > 1:
         ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last)
     logo_h = _add_logo(ws, widths)
-    top = ws.cell(1, 1, 'Applicable for Students of Aditya Engineering College (A)')
-    top.font = Font(name='Times New Roman', bold=True, size=12)
+    top = ws.cell(1, 1, heading)
+    top.font = Font(name='Times New Roman', bold=True, size=HEADING_FONT_SIZE)
     top.alignment = Alignment(horizontal='center', vertical='bottom')
-    ws.row_dimensions[1].height = (logo_h + 34) * 0.75 if logo_h else 24
-    # Row 2: department + report title.
+    ws.row_dimensions[1].height = (logo_h + 26) * 0.75 if logo_h else 24
+    # Row 2: the one-line report heading, on its own line below the department line.
     if last > 1:
         ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=last)
-    title = ws.cell(2, 1, f'{heading}\n{subtitle}')
-    title.font = Font(name='Times New Roman', bold=True, size=13)
+    title = ws.cell(2, 1, subtitle)
+    title.font = Font(name='Times New Roman', bold=True, size=HEADING_FONT_SIZE)
     title.alignment = center
-    ws.row_dimensions[2].height = 42
+    ws.row_dimensions[2].height = 28
     # Row 3: column headings.
     for i, key in enumerate(columns, 1):
         c = ws.cell(3, i, _label(key))
-        c.font = Font(name='Times New Roman', bold=True, size=11)
+        c.font = Font(name='Times New Roman', bold=True, size=EXCEL_FONT_SIZE)
         c.fill, c.border, c.alignment = head_fill, border, center
     ws.row_dimensions[3].height = max(
-        34, max(15 * _lines(_label(k), _width(k)) + 5 for k in columns))
+        34, max(17 * _lines(_label(k), _width(k)) + 6 for k in columns))
     # Data: the teacher columns are merged over a teacher's rows.
     row_no = 4
     for g in _group_rows(rows):
@@ -164,9 +212,10 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
                     c.number_format = '0.00'
             # Tall enough for a long subject or (single-row teacher) a long name.
             lines = max(_lines(r['subject'], _COLS['subject'][1]) if 'subject' in pos else 1,
+                        _lines(r['section'], _COLS['section'][1]) if 'section' in pos else 1,
                         _lines(g['teacher'], _COLS['staff'][1])
                         if 'staff' in pos and len(items) == 1 else 1)
-            ws.row_dimensions[row_no].height = max(20, 15 * lines + 5)
+            ws.row_dimensions[row_no].height = max(22, 17 * lines + 6)
             row_no += 1
         emp = g['emp_code']
         teacher_values = {
@@ -178,7 +227,7 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
             if key in pos:
                 cell = ws.cell(start, pos[key], teacher_values[key])
                 if key == 'overall':
-                    cell.font = Font(name='Times New Roman', bold=True, size=11)
+                    cell.font = Font(name='Times New Roman', bold=True, size=EXCEL_FONT_SIZE)
                     if g['overall'] is not None:
                         cell.number_format = '0.00'
                 if row_no - 1 > start:
@@ -187,10 +236,12 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
     if notes:
         row_no += 1
         for line in notes:
-            ws.cell(row_no, 1, str(line)).font = Font(name='Times New Roman', italic=True, size=10)
+            ws.cell(row_no, 1, str(line)).font = Font(name='Times New Roman', italic=True, size=EXCEL_FONT_SIZE)
             row_no += 1
     ws.freeze_panes = 'A4'
-    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.orientation = 'portrait'
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_margins.left = ws.page_margins.right = 0.4
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
@@ -332,7 +383,7 @@ def build_band_workbook(bands, title, filter_lines=None, columns=None):
         ws = wb.create_sheet(_sheet_title(name.replace('\u2013', '-'), used))
         dept = _department_text(rows)
         _write_sheet(ws, f'DEPARTMENT OF  {dept}' if dept else 'DEPARTMENT OF',
-                     f'{heading} (Feedback Summary Report)', rows, notes, columns)
+                     report_heading(rows, heading), rows, notes, columns)
     buffer = BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
@@ -382,30 +433,63 @@ def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice
                            generated_at='', footer=''):
     """The same table as the Excel's 'All bands' sheet, as a PDF: the chosen columns, one
     teacher group per teacher with S.no / Staff Name / Employee ID / Overall merged over the
-    teacher's rows.  Landscape once there are more than seven columns.  ``bands`` rows
-    should come from :func:`enrich_band_rows`.  Counts only - no student identity."""
+    teacher's rows.  Always A4 portrait; the heading is the one-line report heading
+    (12 pt) and the table text is the largest size at which the picked columns fit the
+    page width.  ``bands`` rows should come from :func:`enrich_band_rows`.  Counts only - no student identity."""
     from html import escape
 
     from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.lib.utils import ImageReader
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     from .reports import _PENDING_LOGO
 
     rows = band_sheet_rows([r for b in bands for r in b['rows']])
     columns = _expand(pick_columns(columns) if columns else DEFAULT_COLUMN_KEYS, rows)
-    page = landscape(A4) if len(columns) > 7 else A4
+    page = A4                                     # portrait, whatever the columns
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=10 * mm, rightMargin=10 * mm,
                             topMargin=10 * mm, bottomMargin=14 * mm, title=title,
                             author='Faculty Feedback System')
     raw = [_width(k) for k in columns]
-    scale = doc.width / (sum(raw) * 2.2)          # Excel character widths -> points, then fit
-    widths = [w * 2.2 * scale for w in raw]
-    size = 9 if sum(raw) * 2.2 * 0.72 <= doc.width else 7.5
+    flexible = [k for k in columns if k in ('staff', 'subject', 'section', 'email')
+                or k.startswith('q:')]
+
+    field_of = {'staff': 'teacher', 'subject': 'subject', 'section': 'section', 'email': 'email'}
+
+    def longest_word(key, size):
+        field = field_of.get(key)
+        return min(140, max((stringWidth(w, 'Times-Roman', size) for r in rows
+                             for w in str(r.get(field) or '').split()), default=0)) if field else 0
+
+    def column_widths(size):
+        """Points per column: every column at least as wide as its longest heading word
+        (and, for the text columns, its longest word) so nothing overflows or breaks
+        mid-word; the text columns get the rest in proportion."""
+        floor = [max(stringWidth(w, 'Times-Bold', size) for w in _label(k).split() or ['x']) + 9
+                 for k in columns]
+        floor = [max(f, 62, longest_word(k, size) + 9) if k in flexible else f
+                 for f, k in zip(floor, columns)]
+        spare = doc.width - sum(floor)
+        if spare < 0:
+            return None
+        # Spare width goes mostly to Subject (the longest text); names already have room.
+        share = {'staff': 8, 'subject': 52, 'section': 8, 'email': 14}
+        weights = [share.get(k, 14) if k in flexible else 0 for k in columns]
+        total = sum(weights) or 1
+        return [f + spare * w / total for f, w in zip(floor, weights)]
+
+    size = PDF_TABLE_FONT_SIZE
+    widths = column_widths(size)
+    while widths is None and size > 5:             # many extra columns: shrink until they fit
+        size -= 0.5
+        widths = column_widths(size)
+    if widths is None:
+        widths = [doc.width * r / sum(raw) for r in raw]
 
     def st(name, bold=False, **kw):
         kw.setdefault('fontSize', size)
@@ -415,7 +499,7 @@ def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice
     cell, centre = st('c'), st('cc', alignment=1)
     head = st('h', bold=True, alignment=1)
     boldc = st('bc', bold=True, alignment=1)
-    ttl = st('t', bold=True, alignment=1, fontSize=12, leading=16)
+    ttl = st('t', bold=True, alignment=1, fontSize=HEADING_FONT_SIZE, leading=HEADING_FONT_SIZE * 1.3)
     note = st('n', fontSize=8.5, leading=11, textColor=colors.HexColor('#333333'))
 
     def p(text, style=cell):
@@ -424,8 +508,8 @@ def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice
     logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
     dept = _department_text(rows)
     story = [Image(_PENDING_LOGO, width=48 * mm, height=48 * mm * logo_h / logo_w), Spacer(1, 2 * mm),
-             p(f'DEPARTMENT OF  {dept}' if dept else 'DEPARTMENT OF', ttl),
-             p(f'{title} (Feedback Summary Report)', ttl), Spacer(1, 2 * mm)]
+             p(f'DEPARTMENT OF  {dept}' if dept else 'DEPARTMENT OF', ttl),   # between logo and heading
+             p(report_heading(rows, title), ttl), Spacer(1, 2 * mm)]
     notice = (notice or '').strip()
     if notice:
         box = Table([[p('Notice to the teachers', head)], [p(notice)]], colWidths=[doc.width])
@@ -472,9 +556,8 @@ def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice
             ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3),
             ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 4)] + spans))
         story.append(table)
-    story.append(Spacer(1, 3 * mm))
-    for line in [str(x) for x in (filter_lines or [])] + ([f'Generated: {generated_at}'] if generated_at else []):
-        story.append(p(line, note))
+    # No "HOD scope ..." / "Generated ..." lines under the table any more (``filter_lines``
+    # and ``generated_at`` are still accepted so callers need not change).
 
     def decorate(canvas, _doc):
         canvas.saveState()

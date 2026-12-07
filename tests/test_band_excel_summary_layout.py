@@ -55,9 +55,9 @@ def _check_layout(app, world, role):
     book = _book(book)
     assert book.sheetnames[0] == 'All bands'
     ws = book['All bands']
-    assert 'Applicable for Students of Aditya Engineering College (A)' in ws['A1'].value
-    assert ws['A2'].value.startswith('DEPARTMENT OF  AAA, BBB\n')
-    assert 'Teachers by Score Band' in ws['A2'].value and 'Feedback Summary Report' in ws['A2'].value
+    assert ws['A1'].value == 'DEPARTMENT OF  AAA, BBB'       # first line; no 'Applicable for ...'
+    assert 'DEPARTMENT' not in ws['A2'].value and 'Applicable' not in ws['A2'].value
+    assert 'Feedback Summary Report' in ws['A2'].value and '  TLP ' in ws['A2'].value
     assert [c.value for c in ws[3]] == HEADINGS
     assert ws.freeze_panes == 'A4'
     text = '\n'.join(str(c.value) for row in ws.iter_rows() for c in row if c.value is not None)
@@ -110,7 +110,7 @@ def test_band_sheets_and_filters_stay_the_same(app, world):
     assert book.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']
     low = _data_rows(book['Below 75% (0 - 74.5%)'])
     assert low and all(r[8] <= 74.5 for r in low)
-    assert 'Below 75%' in book['Below 75% (0 - 74.5%)']['A2'].value
+    assert 'TLP below 75 %' in book['Below 75% (0 - 74.5%)']['A2'].value
     notes = [r[0] for r in book['All bands'].iter_rows(values_only=True)
              if isinstance(r[0], str) and r[0].startswith(('HOD scope', 'Score band', 'Generated'))]
     assert len(notes) == 3                                            # filters are kept under the table

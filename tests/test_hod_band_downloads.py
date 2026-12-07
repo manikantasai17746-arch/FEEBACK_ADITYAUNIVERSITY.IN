@@ -71,9 +71,9 @@ def test_unit_pdf_and_xlsx_builders():
     wb = load_workbook(BytesIO(reports.build_band_list_xlsx(BANDS, 'T')))
     assert wb.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']          # empty band gets no sheet
     ws = wb['All bands']
-    # Same layout as the Feedback Summary Report: logo banner, department line, headings.
-    assert 'Applicable for Students of Aditya Engineering College (A)' in ws['A1'].value
-    assert ws['A2'].value.startswith('DEPARTMENT OF')
+    # Logo banner, the department line first, the report heading on the next line, headings.
+    assert ws['A1'].value.startswith('DEPARTMENT OF') and 'Applicable' not in ws['A1'].value
+    assert 'Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
         'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
         'Total Eligible Students', 'Responded Students', 'Total Percentage',
