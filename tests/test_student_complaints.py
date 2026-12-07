@@ -187,6 +187,26 @@ def test_dashboard_email_code(complaint_app, monkeypatch):
         assert len(db.query('SELECT id FROM student_complaints')) == 1
 
 
+@pytest.mark.parametrize(('category', 'label'), [
+    ('hostel', 'Hostel'), ('bus', 'Bus transport'),
+    ('ragging_bus', 'Ragging on the bus'), ('ragging_campus', 'Ragging on campus'),
+])
+def test_student_category_reaches_dean_and_export(complaint_app, category, label):
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    student = _portal(complaint_app, 'student', 'STUDENT-A')
+    assert f'value="{category}">{label}</option>' in student.get('/student/').get_data(as_text=True)
+    payload = _report_payload(student, 'Synthetic report')
+    response = student.post('/student/complaints', data=dict(payload, category=category))
+    assert response.status_code == 302
+    dean = _portal(complaint_app, 'dean', 'DEAN-A')
+    path = '/dean/student-complaints'
+    assert label in dean.get(path).get_data(as_text=True)
+    workbook = load_workbook(BytesIO(dean.get(path + '/export.xlsx').data))
+    assert workbook.active['C5'].value == label
+
+
 def test_staff_filters_and_status_updates(complaint_app):
     app = complaint_app
     reports = [('STUDENT-A', 'Fan in Room A', 1), ('STUDENT-B', '<b>Room B</b>', 2),

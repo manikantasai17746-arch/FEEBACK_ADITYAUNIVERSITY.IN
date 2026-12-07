@@ -28,3 +28,5 @@ The dashboard shows the optional report below the feedback totals for enrolled s
 The isolated fixture runner executed tests/test_student_complaints.py and tests/test_student_email_code_login.py together on SQLite and PostgreSQL. All 36 selected tests passed on each. The final skip-and-submit test also passed independently on both databases.
 
 Dashboard verification regression run: tests/test_student_complaints.py and tests/test_student_email_code_login.py passed all 37 selected cases on each engine. The tests used synthetic enrolled authenticators and captured email locally.
+
+Each of the four new hostel, transport and ragging options was submitted through the student dashboard and checked on the Dean page and in the Excel export. All nine tests in tests/test_student_complaints.py passed on both SQLite and PostgreSQL. The existing text category column supports these options without a migration.

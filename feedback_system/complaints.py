@@ -15,6 +15,10 @@ CATEGORIES = {
     'lighting': 'Lighting',
     'lab': 'Lab facilities',
     'classroom': 'Classroom',
+    'hostel': 'Hostel',
+    'bus': 'Bus transport',
+    'ragging_bus': 'Ragging on the bus',
+    'ragging_campus': 'Ragging on campus',
     'other': 'Other college issue',
 }
 STATUSES = {'pending': 'Pending', 'in_progress': 'In Progress', 'resolved': 'Resolved'}
