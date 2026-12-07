@@ -23,6 +23,7 @@ CATEGORIES = {
     'other': 'Other college issue',
 }
 STATUSES = {'pending': 'Pending', 'in_progress': 'In Progress', 'resolved': 'Resolved'}
+STAFF_ROLES = ('dean', 'admin')
 MAX_DESCRIPTION = 2000
 MAX_LOCATION = 100
 REQUIRED_LOCATIONS = {'ragging_campus'}
@@ -148,6 +149,9 @@ def _filters():
         selection = request.args.get(key, type=int)
         if selection is not None and 0 < selection <= 2147483647:
             filters[key] = selection
+    status = request.args.get('status')
+    if status in STATUSES:
+        filters['status'] = status
     return filters
 
 
@@ -161,6 +165,9 @@ def _dean_rows():
     if 'semester' in filters:
         conditions.append('c.semester_id=?')
         params.append(filters['semester'])
+    if 'status' in filters:
+        conditions.append('c.status=?')
+        params.append(filters['status'])
     where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
     # An exact timetable allocation takes precedence over a legacy department scope.
     hod_name = """, COALESCE(
@@ -185,12 +192,24 @@ def _dean_rows():
     return filters, rows
 
 
-def staff_list(actor):
-    if actor['role'] != 'dean':
+def _check_staff(actor):
+    if actor['role'] not in STAFF_ROLES:
         abort(403)
+
+
+def _endpoints(actor):
+    """Dean and Admin share one page; each role's own routes are used for links and redirects."""
+    prefix = 'admin' if actor['role'] == 'admin' else 'dean'
+    return {'page': f'{prefix}.student_complaints', 'export': f'{prefix}.student_complaints_export',
+            'status': f'{prefix}.complaint_status'}
+
+
+def staff_list(actor):
+    _check_staff(actor)
     filters, rows = _dean_rows()
     return render_template(
         'staff_complaints.html', rows=rows, categories=CATEGORIES, statuses=STATUSES,
+        endpoints=_endpoints(actor), show_status_filter=actor['role'] == 'admin',
         export_columns=EXPORT_COLUMNS, export_preview=_preview_groups(rows),
         preview_limit=PREVIEW_LIMIT,
         category_counts={key: sum(1 for row in rows if row['category'] == key) for key in CATEGORIES},
@@ -371,8 +390,7 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
 
 
 def export_xlsx(actor):
-    if actor['role'] != 'dean':
-        abort(403)
+    _check_staff(actor)
     filters, rows = _dean_rows()
     selected = _category_keys(request.args.get('categories'))
     if selected is not None:
@@ -398,8 +416,7 @@ def export_xlsx(actor):
 
 
 def update_status(actor, complaint_id):
-    if actor['role'] != 'dean':
-        abort(403)
+    _check_staff(actor)
     complaint = db.query('SELECT status FROM student_complaints WHERE id=?',
                          (complaint_id,), one=True)
     if complaint is None:
@@ -409,6 +426,7 @@ def update_status(actor, complaint_id):
     if status not in STATUSES or prior_status not in STATUSES:
         abort(400)
     if status != complaint['status']:
+        who = 'The administration' if actor['role'] == 'admin' else 'The Dean'
         conn = db.get_db()
         try:
             updated = conn.execute("""
@@ -420,7 +438,7 @@ def update_status(actor, complaint_id):
                 conn.execute("""
                     INSERT INTO notifications(user_id, kind, title, body) VALUES (?, 'info', ?, ?)
                 """, (updated['student_user_id'], f'Complaint #{complaint_id} · {STATUSES[status]}',
-                      f'The Dean updated your {category} complaint from {STATUSES[prior_status]} '
+                      f'{who} updated your {category} complaint from {STATUSES[prior_status]} '
                       f'to {STATUSES[status]}.'))
             conn.commit()
         except Exception:
@@ -431,4 +449,4 @@ def update_status(actor, complaint_id):
             flash('Complaint status updated.', 'success')
         else:
             flash('This complaint changed since you opened the page. Review its current status.', 'warning')
-    return redirect(url_for('dean.student_complaints', **_filters()))
+    return redirect(url_for(_endpoints(actor)['page'], **_filters()))

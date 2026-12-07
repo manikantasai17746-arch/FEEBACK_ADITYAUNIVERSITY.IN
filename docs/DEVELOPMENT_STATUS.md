@@ -611,3 +611,17 @@ Student complaint categories now include Hostel, Bus transport, Ragging on the b
 Bus complaints now request the bus number, and campus ragging complaints request the campus name. Students can also select Ragging (general) without specifying a location.
 
 The bus number is optional for Bus transport and Ragging on the bus. Campus name remains required for Ragging on campus.
+
+## Admin Student Complaints page
+
+Admins now have a Student Complaints page at `/admin/student-complaints` with the same table, Excel download (category picker and one sheet per category) and status updates as the Dean's page. The page uses the existing complaint service, so both roles share one implementation; only the URLs and the notification wording differ. Admin status changes notify the student with "The administration updated your ... complaint". The Dean's wording is unchanged.
+
+The Admin page also has a Status filter. The Dean's page does not show it, so Dean behaviour is unchanged, although the complaint query now accepts a `status` parameter for both roles.
+
+Teachers and HODs cannot access the page. Teachers are not loaded as signed-in users by `current_user()`, so they are redirected to the admin login. Students and Deans receive 403.
+
+No database migration was needed.
+
+Verified with `python -m pytest -q tests/test_admin_student_complaints.py tests/test_student_complaints.py` (15 passed). Broader scope (admin, dean, student, auth test files, 26 files) produced the same set of failing and erroring tests as the original commit `d53b48b`; those failures pre-date this change and come from missing test data (for example, expected academic-import counts). The full suite was not completed in this run.
+
+Deployment: no migration or new configuration.

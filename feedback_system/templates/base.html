@@ -39,6 +39,7 @@
         <a href="{{ url_for('admin.teachers') }}">Teachers</a>
                 <a href="{{ url_for('photos.admin_list') }}">Photos</a>
         <a href="{{ url_for('admin.reports') }}">Reports</a>
+        <a{% if (request.endpoint or '').startswith('admin.student_complaints') or request.endpoint == 'admin.complaint_status' %} class="active" aria-current="page"{% endif %} href="{{ url_for('admin.student_complaints') }}">Student Complaints</a>
         <a href="{{ url_for('admin.import_excel') }}">Import</a>
       {% elif current_user and current_user.role == 'teacher' %}
         {% set ep = request.endpoint or '' %}
