@@ -456,10 +456,16 @@ def test_comments_pdf_with_nothing_to_download_goes_back_with_a_message(
     assert app.test_client().get(COMMENTS_URL).status_code != 200
 
 
-def test_comments_button_is_in_the_filter_form(app, data, monkeypatch):
-    page = _hod_client(app, data, monkeypatch).get('/hod/teacher-reports').get_data(as_text=True)
-    assert 'Download comments only (PDF)' in page and COMMENTS_URL in page
-    assert page.index('name="types" value="lab"') < page.index('all-comments.pdf')
+def test_hod_report_list_hides_management_suggestion_downloads(app, data, monkeypatch):
+    response = _hod_client(app, data, monkeypatch).get('/hod/teacher-reports')
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert 'Suggestions to Management' not in page
+    assert 'Download comments only (PDF)' not in page
+    assert COMMENTS_URL not in page
+    assert 'suggestions-preview' not in page
+    assert 'suggestions.xlsx' not in page
+    assert 'suggestions_excel_picker.js' not in page
 
 
 # --------------------------------------------------------------------------- #

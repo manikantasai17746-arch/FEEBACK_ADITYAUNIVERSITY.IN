@@ -2,6 +2,10 @@
 
 **Last updated:** 2026-12-07
 
+## 2026-12-07 — HOD Teacher Reports downloads
+
+Removed the Suggestions to Management PDF and Excel buttons from the HOD Teacher Reports page. See the [teacher report handoff](PHASE_HANDOFFS/TEACHER_REPORT_HANDOFF.md#hod-suggestions-download-buttons-2026-12-07).
+
 ## 2026-12-07 — College email fallback
 
 The student dialog offers Microsoft first and an independent six-digit email code as a fallback. The fallback uses the existing mail service and schema. It checks the current roster, preserves Microsoft bindings and requires a fresh code in the requesting browser. See the [sign-in handoff](PHASE_HANDOFFS/STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md#email-otp-fallback).
