@@ -71,9 +71,9 @@ def test_unit_pdf_and_xlsx_builders():
     wb = load_workbook(BytesIO(reports.build_band_list_xlsx(BANDS, 'T')))
     assert wb.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']          # empty band gets no sheet
     ws = wb['All bands']
-    # Same layout as the Feedback Summary Report: logo banner, department line, headings.
-    assert 'Applicable for Students of Aditya Engineering College (A)' in ws['A1'].value
-    assert ws['A2'].value.startswith('DEPARTMENT OF')
+    # Logo banner, the department line first, the report heading on the next line, headings.
+    assert ws['A1'].value.startswith('DEPARTMENT OF') and 'Applicable' not in ws['A1'].value
+    assert 'Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
         'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
         'Total Eligible Students', 'Responded Students', 'Total Percentage',
@@ -247,7 +247,7 @@ def test_pdf_with_chosen_columns_is_the_excel_table(app, client, monkeypatch):
     _seed_hod(app)
     monkeypatch.setattr(hod, '_band_data', lambda *a, **k: [dict(b) for b in BANDS])
     c = _hod(client)
-    r = c.get('/hod/performance/bands/download.pdf?band=all&cols=staff,emp,subject,total,overall'
+    r = c.get('/hod/performance/bands/download.pdf?band=all&cols=emp,staff,subject,total,overall'
               '&notice=Meet+the+HOD')
     assert r.status_code == 200 and r.data[:4] == b'%PDF'
     with pdfplumber.open(BytesIO(r.data)) as pdf:
@@ -255,6 +255,7 @@ def test_pdf_with_chosen_columns_is_the_excel_table(app, client, monkeypatch):
     for word in ('Staff', 'Employee', 'Overall', 'Percentage', 'A One', 'Data Structures',
                  'Meet the HOD', 'Notice to the teachers'):
         assert word in text, word
+    assert text.index('Employee') < text.index('Staff')
     assert 'Email' not in text.split('Generated')[0]                      # a column that was not ticked
     # no cols -> the original card list is unchanged
     assert c.get('/hod/performance/bands/download.pdf?band=all').status_code == 200

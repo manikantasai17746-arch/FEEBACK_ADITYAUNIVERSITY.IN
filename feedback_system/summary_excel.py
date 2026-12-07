@@ -250,18 +250,20 @@ _MIN_WIDTH = 70      # narrower sheets are widened so the logo and titles still 
 
 
 def pick_columns(keys, both=False):
-    """The chosen columns in sheet order; the standard ones if nothing valid was chosen.
+    """The chosen columns in request order; the standard ones if nothing valid was chosen.
 
     ``both`` is the Phase-I & II report: it offers Phase-I %, Phase-II % and Subject
     Overall as columns of their own instead of Total Percentage.  A request that still
     names ``percent`` (an older link) gets all three.  Outside that report the three
     have no data, so they are never picked."""
-    wanted = set(keys or ())
-    if not both:
-        return [c for c in _ALL_COLUMNS if c[0] in wanted] or list(_COLUMNS)
-    if 'percent' in wanted:
-        wanted |= set(_BOTH_KEYS)
-    return [c for c in _ALL_COLUMNS_BOTH if c[0] in wanted] or list(_COLUMNS_BOTH)
+    available = {c[0]: c for c in (_ALL_COLUMNS_BOTH if both else _ALL_COLUMNS)}
+    wanted = dict.fromkeys(
+        column
+        for key in (keys or ())
+        for column in (_BOTH_KEYS if both and key == 'percent' else (key,))
+    )
+    return [available[key] for key in wanted if key in available] or list(
+        _COLUMNS_BOTH if both else _COLUMNS)
 
 
 def _question_scores(form_id, session_ids):

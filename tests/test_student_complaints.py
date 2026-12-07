@@ -42,6 +42,7 @@ def complaint_app(tmp_path, monkeypatch):
             (31, 'hod', 'HOD-B', 'Department HOD', None, 'HOD-B', password),
             (32, 'hod', 'HOD-C', 'Scoped HOD', None, 'HOD-C', password),
             (40, 'dean', 'DEAN-A', 'Dean A', None, 'DEAN-A', password),
+            (50, 'admin', 'ADMIN-A', 'Admin A', None, None, password),
         ])
         conn.executemany("""
             INSERT INTO timetables(id, branch_id, semester_id, academic_year_id, code, name)
@@ -70,24 +71,28 @@ def complaint_app(tmp_path, monkeypatch):
 
 def _portal(app, role, username):
     client = app.test_client()
-    field = 'roll' if role == 'student' else 'emp_code'
-    response = login(client, f'/{role}/login', {field: username, 'password': 'Test-account-password'})
+    if role == 'student':
+        with app.app_context():
+            uid = db.query('SELECT id FROM users WHERE username=?', (username,), one=True)['id']
+        with client.session_transaction() as session:
+            session.update(uid=uid, role=role)
+        return client
+    response = login(client, f'/{role}/login', {'emp_code': username, 'password': 'Test-account-password'})
     assert response.status_code == 302
     return client
 
 
 def _publish(app, session_id):
     with app.app_context():
-        hod_id = 31 if session_id == 3 else 30
-        hod = db.query('SELECT * FROM users WHERE id=?', (hod_id,), one=True)
+        admin = db.query("SELECT * FROM users WHERE role='admin'", one=True)
         deadline = (datetime.now(timezone.utc) + timedelta(days=2)).replace(tzinfo=None).isoformat(timespec='seconds')
         form_id = category_forms.create_form(
-            hod, 'main', session_id, 'Test feedback',
+            admin, 'main', session_id, 'Test feedback',
             [{'text': 'Question', 'qtype': 'rating', 'is_required': True,
               'options': [{'label': 'Good', 'value': 5}, {'label': 'Poor', 'value': 1}]}],
             deadline_at=deadline, auth_required=False,
         )
-        category_forms.publish(hod, form_id)
+        category_forms.publish(admin, form_id)
     return form_id
 
 
@@ -159,13 +164,9 @@ def test_staff_filters_and_status_updates(complaint_app):
     dean = _portal(app, 'dean', 'DEAN-A')
     hod_url = '/hod/student-complaints'
     dean_url = '/dean/student-complaints'
-    assert b'class="btn btn-ghost" href="/hod/student-complaints"' in hod.get('/hod/').data
-    assert b'class="btn btn-ghost mt" href="/dean/student-complaints"' in dean.get('/dean/').data
-    page = hod.get(hod_url).get_data(as_text=True)
-    assert 'Fan in Room A' in page and '&lt;b&gt;Room B&lt;/b&gt;' in page
-    assert 'Broken projector' not in page
-    filtered = hod.get(hod_url, query_string={'semester': 2, 'department': 2}).data
-    assert b'Room B' in filtered and b'Fan in Room A' not in filtered and b'Broken projector' not in filtered
+    assert b'Student Complaints' not in hod.get('/hod/').data
+    assert b'href="/dean/student-complaints"' in dean.get('/dean/').data
+    assert hod.get(hod_url).status_code == 404
     page = dean.get(dean_url).get_data(as_text=True)
     assert all(value in page for value in ('Fan in Room A', 'Broken projector', 'Allocated HOD',
                                             'Department HOD', 'Scoped HOD', 'Computer Science', 'Electronics'))
@@ -175,20 +176,20 @@ def test_staff_filters_and_status_updates(complaint_app):
     assert b'No complaints match' in dean.get(dean_url, query_string={'department': 2, 'semester': 1}).data
     with app.app_context():
         ids = {row['student_user_id']: row['id'] for row in db.query('SELECT id, student_user_id FROM student_complaints')}
-    change = {'_csrf': get_csrf(hod.get(hod_url).get_data(as_text=True)),
-              'prior_status': 'pending', 'status': 'in_progress'}
-    assert hod.post(f'{hod_url}/{ids[12]}/status', data=change).status_code == 404
-    assert hod.post(f'{hod_url}/{ids[10]}/status', data={'status': 'in_progress'}).status_code == 400
-    assert hod.post(f'{hod_url}/{ids[10]}/status', data={**change, 'status': 'bad'}).status_code == 400
-    assert hod.post(f'{hod_url}/{ids[10]}/status', data=change).status_code == 302
-    assert b'value="in_progress" selected' in dean.get(dean_url).data
     dean_token = get_csrf(page)
+    change = {'_csrf': dean_token, 'prior_status': 'pending', 'status': 'in_progress'}
+    hod_token = get_csrf(hod.get('/hod/').get_data(as_text=True))
+    assert hod.post(f'{hod_url}/{ids[10]}/status', data={**change, '_csrf': hod_token}).status_code == 404
+    assert hod.post(f'{dean_url}/{ids[10]}/status', data={**change, '_csrf': hod_token}).status_code == 403
+    assert dean.post(f'{dean_url}/{ids[10]}/status', data={'status': 'in_progress'}).status_code == 400
+    assert dean.post(f'{dean_url}/{ids[10]}/status', data={**change, 'status': 'bad'}).status_code == 400
+    assert dean.post(f'{dean_url}/{ids[10]}/status', data=change).status_code == 302
+    assert b'value="in_progress" selected' in dean.get(dean_url).data
     resolved = {'_csrf': dean_token, 'prior_status': 'in_progress', 'status': 'resolved'}
     assert dean.post(f'{dean_url}/{ids[10]}/status', data=resolved).status_code == 302
-    assert b'value="resolved" selected' in hod.get(hod_url).data
-    stale = hod.post(f'{hod_url}/{ids[10]}/status', data=change, follow_redirects=True)
+    stale = dean.post(f'{dean_url}/{ids[10]}/status', data=change, follow_redirects=True)
     assert b'This complaint changed' in stale.data and b'value="resolved" selected' in stale.data
-    assert _portal(app, 'student', 'STUDENT-A').get(hod_url).status_code == 403
+    assert _portal(app, 'student', 'STUDENT-A').get(dean_url).status_code == 403
     assert hod.get(dean_url).status_code == 403
     assert dean.post('/student/complaints', data={'_csrf': dean_token}).status_code == 403
 
@@ -212,9 +213,8 @@ def test_complaint_status_notifies_only_reporting_student(complaint_app):
     inbox = '/student/notifications'
     title = f'Complaint #{complaint_id}'
     for role, staff_id, previous, status, expected in (
-        ('hod', 31, 'pending', 'resolved', 404),
-        ('hod', 30, 'pending', 'in_progress', 302),
-        ('hod', 30, 'pending', 'in_progress', 302),  # repeated save
+        ('dean', 40, 'pending', 'in_progress', 302),
+        ('dean', 40, 'pending', 'in_progress', 302),  # repeated save
         ('dean', 40, 'pending', 'resolved', 302),    # stale page
         ('dean', 40, 'in_progress', 'resolved', 302),
     ):
@@ -227,7 +227,7 @@ def test_complaint_status_notifies_only_reporting_student(complaint_app):
         assert response.status_code == expected
     html = reporter.get(inbox).get_data(as_text=True)
     assert title in html and '2 unread' in html
-    assert 'The HOD updated your Lighting complaint from Pending to In Progress.' in html
+    assert 'The Dean updated your Lighting complaint from Pending to In Progress.' in html
     assert 'The Dean updated your Lighting complaint from In Progress to Resolved.' in html
     assert 'Private complaint details' not in html
     assert title not in other.get(inbox).get_data(as_text=True)
@@ -254,39 +254,51 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     hod = _portal(app, 'hod', 'HOD-A')
     dean = _portal(app, 'dean', 'DEAN-A')
 
-    def sheet(response):
+    def workbook(response):
         assert response.status_code == 200
         assert response.mimetype == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         assert 'attachment' in response.headers['Content-Disposition']
-        ws = load_workbook(BytesIO(response.data)).active
-        rows = list(ws.iter_rows(values_only=True))
-        start = next(i for i, row in enumerate(rows) if row[0] == '#')
-        return rows[:start], rows[start], rows[start + 1:]
+        return load_workbook(BytesIO(response.data))
 
-    # HOD: only their own department, no Department / Assigned HOD columns.
-    _, header, body = sheet(hod.get('/hod/student-complaints/export.xlsx'))
-    assert header == ('#', 'Semester', 'Category', 'Description', 'Date', 'Status')
-    assert len(body) == 1 and body[0][3].startswith("'=HYPERLINK")  # formula neutralised
-    assert body[0][2] == 'Lighting' and body[0][5] == 'Pending'
-    assert 'Student A' not in str(body)
+    path = '/dean/student-complaints/export.xlsx'
+    wb = workbook(dean.get(path))
+    assert wb.sheetnames == ['III Semester', 'V Semester']
+    first = wb['III Semester']
+    assert first['A2'].value == 'Student Complaints (III Semester)'
+    assert first['A3'].value == 'COMPUTER SCIENCE'
+    assert first['A3'].fill.fgColor.rgb.endswith('FFFF00')
+    assert first.page_setup.orientation == 'portrait'
+    assert first.page_setup.paperSize == int(first.PAPERSIZE_A4)
+    assert 'A2:F2' in first.merged_cells and 'A3:F3' in first.merged_cells
+    assert [c.value for c in first[4]] == ['S.No', 'Description', 'Category', 'Assigned HOD', 'Date', 'Status']
+    assert first['B5'].value.startswith("'=HYPERLINK") and first['B5'].data_type == 's'
+    assert first['B5'].alignment.wrap_text and first['F5'].value == 'Pending'
+    assert 'Student A' not in str(list(first.values))
+    second = wb['V Semester']
+    assert [second['A3'].value, second['A7'].value] == ['COMPUTER SCIENCE', 'ELECTRONICS']
 
-    # Dean: all departments, with the same filters as the page.
-    _, header, body = sheet(dean.get('/dean/student-complaints/export.xlsx'))
-    assert header[:3] == ('#', 'Department', 'Semester') and 'Assigned HOD' in header
-    assert len(body) == 3
-    meta, _, body = sheet(dean.get('/dean/student-complaints/export.xlsx',
-                                   query_string={'department': 2, 'semester': 2}))
-    assert len(body) == 1
-    assert any('Electronics' in str(line) for line in meta)
-    assert 'Broken projector' in str(body) and 'Room B' not in str(body)
-    _, _, empty = sheet(dean.get('/dean/student-complaints/export.xlsx',
-                                 query_string={'department': 2, 'semester': 1}))
-    assert empty == []
+    wb = workbook(dean.get(path, query_string={'department': 2, 'semester': 2}))
+    assert wb.sheetnames == ['V Semester']
+    ws = wb.active
+    assert ws['A3'].value == 'ELECTRONICS' and ws['B5'].value == 'Broken projector'
+    assert 'Room B' not in str(list(ws.values))
+    empty = workbook(dean.get(path, query_string={'department': 2, 'semester': 1})).active
+    assert empty['A3'].value == 'ELECTRONICS'
+    assert empty['A4'].value == 'No complaints match these filters.'
 
-    # The page links to it, and the other roles cannot use it.
-    assert b'/hod/student-complaints/export.xlsx' in hod.get('/hod/student-complaints').data
+    chosen = workbook(dean.get(path, query_string={
+        'department': 2, 'semester': 2, 'cols': 'status,description,unknown,status'})).active
+    assert [c.value for c in chosen[4]] == ['Status', 'Description']
+    assert [c.value for c in chosen[5]] == ['Pending', 'Broken projector']
+    assert chosen['B5'].alignment.horizontal == 'left'
+
+    single = workbook(dean.get(path, query_string={'cols': 'status'})).active
+    assert single['A4'].value == 'Status'
+    assert single.max_column == 1 and not single.merged_cells.ranges
+    assert b'complaints_excel_picker.js' in dean.get('/dean/student-complaints').data
     assert b'/dean/student-complaints/export.xlsx' in dean.get('/dean/student-complaints').data
-    assert hod.get('/dean/student-complaints/export.xlsx').status_code == 403
-    assert _portal(app, 'student', 'STUDENT-A').get('/hod/student-complaints/export.xlsx').status_code == 403
+    assert hod.get('/hod/student-complaints/export.xlsx').status_code == 404
+    assert hod.get(path).status_code == 403
+    assert _portal(app, 'student', 'STUDENT-A').get(path).status_code == 403
     with app.app_context():
-        assert len(db.query("SELECT 1 FROM audit_log WHERE action='complaint.export'")) == 4
+        assert len(db.query("SELECT 1 FROM audit_log WHERE action='complaint.export'")) == 5

@@ -10,6 +10,7 @@
   var report = document.getElementById('sx-report');
   var boxes = dialog.querySelectorAll('input[name="cols"]');
   var confirmButton = dialog.querySelector('[data-sx-confirm]');
+  var selection = new window.ColumnSelection();
   var count = dialog.querySelector('[data-sx-count]');
 
   function isBoth() {
@@ -30,6 +31,7 @@
     return Array.prototype.filter.call(boxes, function (box) { return !box.disabled; });
   }
   function refresh() {
+    selection.read(boxes);
     var shown = active();
     var n = shown.filter(function (box) { return box.checked; }).length;
     count.textContent = n + ' of ' + shown.length + ' selected';
@@ -49,6 +51,13 @@
     } else {                         // confirmed: let the download start, then close
       setTimeout(function () { dialog.close(); }, 0);
     }
+  });
+  form.addEventListener('formdata', function (e) {
+    var enabled = active().map(function (box) { return box.value; });
+    e.formData.delete('cols');
+    selection.read(boxes).forEach(function (key) {
+      if (enabled.indexOf(key) !== -1) e.formData.append('cols', key);
+    });
   });
   dialog.addEventListener('change', refresh);
   dialog.querySelector('[data-sx-all]').addEventListener('click', function () { setAll(true); });

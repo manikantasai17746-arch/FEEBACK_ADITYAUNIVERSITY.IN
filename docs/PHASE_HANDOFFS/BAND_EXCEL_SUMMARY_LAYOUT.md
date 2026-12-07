@@ -48,3 +48,20 @@ so Not Responded / Response Rate are affected too.
 **2026-12-01 label change:** Second and Lab faculty subjects in the score-band Excel and preview now read
 "<subject> Lab" (not repeated if the name already ends in "Lab"), replacing "(Lab Faculty)" / "(Second Faculty)".
 The score-band PDF now uses the same "<subject> Lab" wording (2026-12-01).
+
+## Column selection order (2026-12-07)
+
+Score-band, Faculty Details, Excel Summary, and Suggestions to Management column
+pickers send columns in the order they are ticked. For example, clearing the
+score-band picker and selecting S.no, Phase, and Staff Name puts those columns
+in the same order in the preview, PDF, and Excel. Unchecking removes the column
+from the order. Rechecking appends it. Select all appends remaining columns in
+the listed order, and Standard columns restores the original sequence where
+available. The existing role and department filters still apply. No migration
+or dependency change is required.
+
+- Headless Chromium verified click order, rechecking and reopening the three
+  preview dialogs, and ordered form data for the Excel Summary combined report.
+- `python -m pytest -o addopts='-p no:cacheprovider' -q tests/test_band_excel_summary_layout.py tests/test_band_portrait_heading.py tests/test_hod_band_downloads.py tests/test_dean_band_downloads.py tests/test_faculty_directory.py tests/test_summary_excel.py tests/test_suggestions_excel.py` reported 88 passes and four failures (one HOD teacher-login CSRF test and three Excel Summary subject-name assertions). All four failures reproduced on baseline `a3c3c45`.
+- `python -m pytest -o addopts='-p no:cacheprovider' -q tests/test_faculty_directory.py::test_preview_and_cols_respect_scope` passed with the reordered workbook header assertion.
+- `python -m pytest -o addopts='-p no:cacheprovider' -q -x` stopped at the existing missing student fixture in `test_student_confirms_email_with_code` after one skip.

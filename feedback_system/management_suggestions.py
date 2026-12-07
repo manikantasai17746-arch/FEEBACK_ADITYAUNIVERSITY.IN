@@ -164,10 +164,11 @@ TITLE_EXCEL = 'Suggestions to Management'
 
 
 def pick_columns(raw):
-    """Comma separated keys -> list of (key, label) in sheet order; unknown keys ignored,
+    """Comma separated keys -> list of (key, label) in request order; unknown keys ignored,
     nothing valid -> the standard columns."""
-    want = {k.strip() for k in (raw or '').split(',')}
-    cols = [(k, l) for k, l, _ in COLUMNS if k in want]
+    labels = {key: label for key, label, _ in COLUMNS}
+    wanted = dict.fromkeys(key.strip() for key in (raw or '').split(','))
+    cols = [(key, labels[key]) for key in wanted if key in labels]
     return cols or [(k, l) for k, l, std in COLUMNS if std]
 
 

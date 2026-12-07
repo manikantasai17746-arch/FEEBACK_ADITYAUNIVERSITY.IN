@@ -150,12 +150,12 @@ def test_overall_is_a_dash_when_none_of_the_teachers_rows_has_responses():
     assert ws['I4'].value == '-' and ws['J4'].value == '-'
 
 
-def test_only_the_chosen_columns_are_downloaded_in_sheet_order(app, data, monkeypatch):
+def test_only_the_chosen_columns_are_downloaded_in_request_order(app, data, monkeypatch):
     client = _hod(app, data, monkeypatch)
     url = '/hod/summary-excel.xlsx?report=' + KEY
     ws = _book(client.get(url + '&cols=percent&cols=name&cols=subject&cols=bogus'))['AAA']
-    assert [c.value for c in ws[3]] == ['Staff Name', 'Subject Name', 'Total Percentage']
-    assert ws['A4'].value == 'Name E100' and 'A4:A6' in {str(m) for m in ws.merged_cells.ranges}
+    assert [c.value for c in ws[3]] == ['Total Percentage', 'Staff Name', 'Subject Name']
+    assert ws['B4'].value == 'Name E100' and 'B4:B6' in {str(m) for m in ws.merged_cells.ranges}
     assert ws.max_column == 3
 
     # Teacher-level columns only: one row per teacher.
@@ -297,9 +297,8 @@ def _headings(cols):
 
 
 def test_pick_columns_offers_the_phase_columns_only_for_the_combined_report():
-    both = [c[0] for c in summary_excel.pick_columns(['phase1', 'phase2', 'subject_overall',
-                                                      'percent', 'sno'], both=True)]
-    assert both == ['sno', 'phase1', 'phase2', 'subject_overall']     # percent is not offered
+    both = [c[0] for c in summary_excel.pick_columns(['percent', 'sno', 'phase1'], both=True)]
+    assert both == ['phase1', 'phase2', 'subject_overall', 'sno']     # percent is not offered
     plain = [c[0] for c in summary_excel.pick_columns(['phase1', 'subject_overall', 'percent'])]
     assert plain == ['percent']                                       # no data: never picked
     assert [c[0] for c in summary_excel.pick_columns(None, both=True)] == [

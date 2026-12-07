@@ -28,9 +28,10 @@
     return n;
   }
 
+  var selection = new window.ColumnSelection();
+
   function selected() {
-    return COLS.filter(function (c) { return boxes[c[0]].checked; })
-               .map(function (c) { return c[0]; });
+    return selection.read(COLS.map(function (c) { return boxes[c[0]]; }));
   }
 
   function urlFor(which) {
@@ -48,7 +49,7 @@
     var h = el('h3', 'margin:0 0 .25rem', 'Download Excel'); h.id = 'bxpTitle'; heading = h;
     dlg.appendChild(h);
     dlg.appendChild(el('p', 'margin:0 0 .6rem;font-size:.9rem;opacity:.75',
-      'Tick the columns you want. The preview below shows what the file will hold.'));
+      'Tick columns in the order you want them to appear. The preview below shows what the file will hold.'));
 
     var picks = el('div', 'display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin-bottom:.5rem');
     COLS.forEach(function (c) {
@@ -107,9 +108,10 @@
   }
 
   function setAll(on) { COLS.forEach(function (c) { boxes[c[0]].checked = on; }); changed(); }
-  function reset() { COLS.forEach(function (c) { boxes[c[0]].checked = !!c[2]; }); changed(); }
+  function reset() { selection.replace([]); COLS.forEach(function (c) { boxes[c[0]].checked = !!c[2]; }); changed(); }
 
   function changed() {
+    ticket++;
     okBtn.disabled = !selected().length;
     clearTimeout(timer);
     timer = setTimeout(load, 150);
@@ -120,7 +122,7 @@
   function load() {
     var cols = selected();
     if (!cols.length) { message('Tick at least one column.'); status.textContent = ''; return; }
-    var mine = ++ticket;
+    var mine = ticket;
     status.textContent = 'Loading preview…';
     fetch(urlFor('preview'), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -167,7 +169,7 @@
     table.appendChild(tb);
     body.textContent = '';
     if (d.department) body.appendChild(el('div', 'text-align:center;font-weight:700;margin:.2rem 0 .1rem', 'DEPARTMENT OF ' + d.department));
-    body.appendChild(el('div', 'text-align:center;font-weight:700;margin-bottom:.4rem', d.title + ' (Feedback Summary Report)'));
+    body.appendChild(el('div', 'text-align:center;font-weight:700;margin-bottom:.4rem', d.heading || (d.title + ' (Feedback Summary Report)')));
     if (d.groups.length) body.appendChild(table); else message('No teachers in this list.');
     status.textContent = d.total_teachers + ' teacher(s)';
     note.textContent = d.truncated
@@ -188,7 +190,10 @@
     heading.textContent = label; okBtn.textContent = label;
     noticeWrap.hidden = kind !== 'pdf';
     noticeBox.value = ''; noticeCount.textContent = '0 / ' + NOTICE_MAX;
-    if (chosen) COLS.forEach(function (c) { boxes[c[0]].checked = chosen.indexOf(c[0]) > -1; });
+    if (chosen) {
+      selection.replace(chosen);
+      COLS.forEach(function (c) { boxes[c[0]].checked = chosen.indexOf(c[0]) > -1; });
+    }
     else reset();
     dlg.showModal();
     changed();

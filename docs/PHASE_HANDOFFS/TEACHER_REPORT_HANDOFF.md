@@ -33,3 +33,17 @@ No migration and no new dependency (pdfplumber is used by tests only if installe
 - No migration, no new dependency.
 - Tests: 3 added in `tests/test_teacher_report.py`; whole file 26 passed (run with a minimal stand-in
   runner because pytest / pyotp were not installable offline). Not verified: PostgreSQL, deployed site, browser.
+
+## HOD suggestions download buttons (2026-12-07)
+
+The HOD Teacher Reports page no longer displays the Suggestions to Management PDF
+or Excel buttons. The template stops loading the Excel picker for this page, and
+the phase and feedback type filters still control the three bulk PDF buttons.
+The existing authorized export endpoints and the Dean page remain available.
+This change requires no migration or new dependency.
+
+Verification on SQLite, based on `main` at `beba715`:
+
+- `python -m pytest -rA tests/test_teacher_report.py -k 'hides_management_suggestion_downloads or filter_form_is_on_the_page'` passed both page checks.
+- `python -m pytest -o addopts='-p no:cacheprovider' -q -rfEs tests/test_teacher_report.py tests/test_dean_teacher_reports.py` had 42 passes and four PDF assertion failures. The baseline run excluded the replaced button test with `-k 'not test_comments_button_is_in_the_filter_form'` and had 41 passes with the same four failures.
+- `python -m pytest -o addopts='-p no:cacheprovider' -q -x` stopped at `tests/test_account_setup.py::test_student_confirms_email_with_code` after one skip. The fixture has no student row, and the same test also fails on the baseline.

@@ -254,6 +254,11 @@ a{color:var(--au-blue)} a:hover{color:var(--au-orange);text-decoration:none}
 .topnav a{color:var(--mute);font-weight:500;font-size:.88rem}
 .topnav a:hover{background:#EEF3FB;color:var(--au-blue)}
 .nav-user{background:#EEF3FB;color:var(--au-blue)!important}
+.logout-form{margin:0;min-width:0}
+.topnav .nav-user{border:1px solid var(--line);border-radius:999px;cursor:pointer;max-width:100%;
+  font:inherit;font-size:.88rem;font-weight:600;padding:7px 11px}
+.subnav-logout{background:none;border:0;color:var(--au-blue);cursor:pointer;font:inherit;padding:0}
+.subnav-logout:hover{text-decoration:underline}
 .nav-toggle{border:1px solid var(--line);color:var(--au-blue)}
 
 /* buttons */

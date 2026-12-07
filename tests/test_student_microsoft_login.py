@@ -94,7 +94,7 @@ def test_college_email_signs_the_existing_student_in(app, client, ms_env):
 def test_signing_in_again_after_logout_works(client, ms_env):
     state = _start(client)['state'][0]
     assert _callback(client, f'{ROLL.lower()}@{DOMAIN}', state).status_code == 302
-    client.post('/logout', data={'_csrf': token_from(client, '/logout')})
+    client.post('/logout', data={'_csrf': token_from(client, '/student/')})
     with client.session_transaction() as s:
         assert 'uid' not in s
     state = _start(client)['state'][0]
@@ -360,7 +360,11 @@ def test_logout_requires_csrf_and_revokes_one_session(app, client, ms_env):
     stale.set_cookie(name, saved)
     assert '/student/login' in stale.get('/student/').location
     saved = client.get_cookie(name).value
-    token = token_from(client, '/logout')
+    page = client.get('/student/').get_data(as_text=True)
+    assert '<form class="logout-form" method="post" action="/logout">' in page
+    assert 'type="submit" class="nav-user">Logout' in page
+    token = token_from(client, '/student/')
+    assert client.get('/logout').status_code == 405
     assert client.post('/logout').status_code == 400
     assert client.get('/student/').status_code == 200
     assert client.post('/logout', data={'_csrf': token}).status_code == 302

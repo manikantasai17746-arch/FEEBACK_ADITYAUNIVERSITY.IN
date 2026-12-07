@@ -1430,10 +1430,8 @@ def dean_login():
 # --------------------------------------------------------------------------- #
 # Logout / password change
 # --------------------------------------------------------------------------- #
-@bp.route('/logout', methods=['GET', 'POST'])
+@bp.post('/logout')
 def logout():
-    if request.method == 'GET':
-        return render_template('logout_confirm.html', user=current_user())
     logout_user()
     flash('You have been logged out.', 'success')
     return redirect(url_for('auth.landing'))

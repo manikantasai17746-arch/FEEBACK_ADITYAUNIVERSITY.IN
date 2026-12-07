@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_logout_form.html' import logout_form with context %}
 {% block title %}Historical Comparison — HOD{% endblock %}
 {% block body %}
 <div class="container page">
@@ -8,7 +9,7 @@
       <a href="{{ url_for('hod.performance') }}">Performance</a>
       <a href="{{ url_for('hod.performance_compare') }}" class="active">Compare</a>
       <a href="{{ url_for('hod.history') }}">History</a>
-      <a href="{{ url_for('auth.logout') }}">Logout</a>
+      {{ logout_form('Logout', 'subnav-logout') }}
     </nav>
   </div>
 

@@ -2,6 +2,20 @@
 
 **Last updated:** 2026-12-07
 
+## 2026-12-07 — One-click logout
+
+The navigation and error-page Logout buttons submit a CSRF-protected POST and return to the public landing page. Existing session revocation still applies. The confirmation page was removed, and GET /logout returns 405. No schema or deployment configuration changes.
+
+A seeded HOD smoke check verified the header form, redirect, and session clearing. `python -m pytest -o addopts='-p no:cacheprovider' -q tests/test_student_microsoft_login.py tests/test_student_email_code_login.py` passed all 83 tests.
+
+## 2026-12-07 — Report column selection order
+
+Report previews and downloads follow checkbox selection order across score bands, Faculty Details, Excel Summary, and Suggestions to Management. See the [layout handoff](PHASE_HANDOFFS/BAND_EXCEL_SUMMARY_LAYOUT.md#column-selection-order-2026-12-07).
+
+## 2026-12-07 — HOD Teacher Reports downloads
+
+Removed the Suggestions to Management PDF and Excel buttons from the HOD Teacher Reports page. See the [teacher report handoff](PHASE_HANDOFFS/TEACHER_REPORT_HANDOFF.md#hod-suggestions-download-buttons-2026-12-07).
+
 ## 2026-12-07 — College email fallback
 
 The student dialog offers Microsoft first and an independent six-digit email code as a fallback. The fallback uses the existing mail service and schema. It checks the current roster, preserves Microsoft bindings and requires a fresh code in the requesting browser. See the [sign-in handoff](PHASE_HANDOFFS/STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md#email-otp-fallback).
@@ -570,3 +584,20 @@ Enrolled students can choose **Email me a code instead** on the protected feedba
 Local verification passed 96 student authentication regression tests per engine on SQLite and PostgreSQL with simulated providers. End-to-end probes on both engines opened the requested form and recorded exactly one completion and one response group after two simultaneous submissions.
 
 Email feedback verification now plays the existing acceptance animation after successful verification and keeps the email entry screen available after an invalid code. The animation uses an independently generated display ID. An isolated Chrome check exercised a rejected code, retry, accepted animation, and navigation. The two targeted SQLite feedback email tests passed.
+
+## 2026-12-07 — Dean student complaints export
+
+The Dean handles student complaints and status updates. The HOD navigation and
+complaint routes were removed. Students continue to submit complaints through
+the existing form. The Dean's Excel download uses the reference workbook's
+logo, semester headings and yellow department bands. It keeps the selected
+filters and includes readable complaint details without listing student identities.
+
+`python -m pytest -o addopts='-p no:cacheprovider' -q tests/test_student_complaints.py`
+passed all four tests covering submission, status notifications, access, filters,
+and workbook layout. The change requires no migration.
+
+The Dean's Student Complaints download now offers a column picker with a preview
+of up to 50 complaints. The workbook contains all filtered rows with columns in
+selection order. The four complaint tests passed, and headless Chromium at 390px
+verified the dialog, filter preservation, and the downloaded workbook.
