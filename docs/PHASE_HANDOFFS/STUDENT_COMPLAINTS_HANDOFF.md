@@ -32,3 +32,5 @@ Dashboard verification regression run: tests/test_student_complaints.py and test
 Each of the four new hostel, transport and ragging options was submitted through the student dashboard and checked on the Dean page and in the Excel export. All nine tests in tests/test_student_complaints.py passed on both SQLite and PostgreSQL. The existing text category column supports these options without a migration.
 
 The bus number or campus name is included in the complaint description for Dean review and Excel export. Existing records need no migration. All 10 cases in tests/test_student_complaints.py passed on SQLite and PostgreSQL.
+
+Blank bus numbers are accepted and omitted from the report description. All 12 cases in tests/test_student_complaints.py passed on both SQLite and PostgreSQL.

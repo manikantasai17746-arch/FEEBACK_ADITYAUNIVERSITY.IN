@@ -1141,7 +1141,7 @@
     field.querySelector('label').textContent = label;
     field.hidden = !label;
     input.disabled = !label;
-    input.required = Boolean(label);
+    input.required = category.selectedOptions[0].hasAttribute('data-location-required');
   }
   category.addEventListener('change', updateLocation);
   window.addEventListener('pageshow', updateLocation);

@@ -201,8 +201,9 @@ def test_student_category_reaches_dean_and_export(complaint_app, category, label
     payload['category'] = category
     expected = 'Synthetic report'
     if category in ('bus', 'ragging_bus', 'ragging_campus'):
-        assert student.post('/student/complaints', data=payload).status_code == 422
         campus = category == 'ragging_campus'
+        if campus:
+            assert student.post('/student/complaints', data=payload).status_code == 422
         payload['location'] = 'North Campus' if campus else '12A'
         label_text = 'Campus name' if campus else 'Bus number'
         expected = f"{label_text}: {payload['location']}\n{expected}"
@@ -214,6 +215,18 @@ def test_student_category_reaches_dean_and_export(complaint_app, category, label
     workbook = load_workbook(BytesIO(dean.get(path + '/export.xlsx').data))
     assert workbook.active['C5'].value == label
     assert workbook.active['B5'].value == expected
+
+
+@pytest.mark.parametrize('category', ['bus', 'ragging_bus'])
+def test_bus_number_is_optional(complaint_app, category):
+    student = _portal(complaint_app, 'student', 'STUDENT-A')
+    assert b'Bus number (optional)' in student.get('/student/').data
+    payload = _report_payload(student, 'Bus report')
+    payload.update(category=category, location='  ')
+    assert student.post('/student/complaints', data=payload).status_code == 302
+    with complaint_app.app_context():
+        row = db.query('SELECT description FROM student_complaints', one=True)
+        assert row['description'] == 'Bus report'
 
 
 def test_staff_filters_and_status_updates(complaint_app):

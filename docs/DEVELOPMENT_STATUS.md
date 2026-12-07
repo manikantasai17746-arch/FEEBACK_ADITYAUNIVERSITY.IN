@@ -609,3 +609,5 @@ Students can submit or skip a college issue after completing their last pending 
 Student complaint categories now include Hostel, Bus transport, Ragging on the bus, and Ragging on campus.
 
 Bus complaints now request the bus number, and campus ragging complaints request the campus name. Students can also select Ragging (general) without specifying a location.
+
+The bus number is optional for Bus transport and Ragging on the bus. Campus name remains required for Ragging on campus.

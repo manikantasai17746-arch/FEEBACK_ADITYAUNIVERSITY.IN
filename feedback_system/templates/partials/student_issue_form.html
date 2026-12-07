@@ -10,15 +10,17 @@
       <label for="issue-category">Complaint category</label>
       <select name="category" id="issue-category" required>
         <option value="">Choose a category</option>
+        {% macro location_label(key) -%}
+          {{ report.location_labels[key] }}{% if key not in report.required_locations %} (optional){% endif %}
+        {%- endmacro %}
         {% for key, label in report.categories.items() %}
-        <option {% if key in report.location_labels %}data-location-label="{{ report.location_labels[key] }}" {% endif %}value="{{ key }}"{% if report.category == key %} selected{% endif %}>{{ label }}</option>
+        <option {% if key in report.location_labels %}data-location-label="{{ location_label(key) }}" {% if key in report.required_locations %}data-location-required{% endif %} {% endif %}value="{{ key }}"{% if report.category == key %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </div>
-    {% set location_label = report.location_labels.get(report.category) %}
-    <div id="issue-location-field"{% if not location_label %} hidden{% endif %}>
+    <div id="issue-location-field"{% if report.category not in report.location_labels %} hidden{% endif %}>
       <div class="field">
-        <label for="issue-location">{{ location_label or '' }}</label>
+        <label for="issue-location">{{ location_label(report.category) if report.category in report.location_labels else '' }}</label>
         <input type="text" id="issue-location" name="location" maxlength="{{ report.location_maximum }}" value="{{ report.location|default('') }}">
       </div>
     </div>

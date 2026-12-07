@@ -25,6 +25,7 @@ CATEGORIES = {
 STATUSES = {'pending': 'Pending', 'in_progress': 'In Progress', 'resolved': 'Resolved'}
 MAX_DESCRIPTION = 2000
 MAX_LOCATION = 100
+REQUIRED_LOCATIONS = {'ragging_campus'}
 LOCATION_LABELS = {'bus': 'Bus number', 'ragging_bus': 'Bus number', 'ragging_campus': 'Campus name'}
 
 
@@ -61,6 +62,7 @@ def report_form(context, category='', description='', submission_key=None):
         'email': email if user.get('email_verified') and email == (user['email'] or '').lower() else None,
         'context': context, 'categories': CATEGORIES, 'category': category,
         'description': description, 'maximum': MAX_DESCRIPTION,
+        'required_locations': REQUIRED_LOCATIONS,
         'location_labels': LOCATION_LABELS, 'location_maximum': MAX_LOCATION,
         'submission_key': submission_key or uuid4().hex,
     }
@@ -93,7 +95,9 @@ def submit(student_id):
 
     if category not in CATEGORIES or not description or len(description) > MAX_DESCRIPTION:
         return page(f'Choose a category and enter a description of up to {MAX_DESCRIPTION} characters.')
-    if location_label and (not location or len(location) > MAX_LOCATION or not location.isprintable()):
+    if category in REQUIRED_LOCATIONS and not location:
+        return page('Enter the campus name.')
+    if location and (len(location) > MAX_LOCATION or not location.isprintable()):
         return page(f'Enter the {location_label.lower()} using up to {MAX_LOCATION} characters.')
     if db.query('SELECT id FROM student_complaints WHERE student_user_id=? AND submission_key=?',
                 (student_id, key), one=True):
@@ -122,7 +126,7 @@ def submit(student_id):
                     return page('Authenticator verification is unavailable. Try your verified college email.')
         if not ok:
             return page('Enter a valid six-digit code for this complaint.')
-    if location_label:
+    if location:
         description = f'{location_label}: {location}\n{description}'
     db.execute("""
         INSERT INTO student_complaints
