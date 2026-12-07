@@ -422,7 +422,8 @@ def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS):
             'serial': g['serial'], 'staff': g['teacher'], 'emp': g['emp_code'],
             'email': g['email'], 'overall': g['overall'],
             'rows': [_row_values(r) for r in g['items']]})
-    return {'title': title, 'department': _department_text(rows),
+    return {'title': title, 'heading': report_heading(rows, title),
+            'department': _department_text(rows),
             'columns': [{'key': k, 'label': _label(k), 'teacher': k in TEACHER_COLUMN_KEYS}
                         for k in columns],
             'groups': groups, 'total_teachers': len(order), 'shown_teachers': len(groups),

@@ -167,7 +167,7 @@
     table.appendChild(tb);
     body.textContent = '';
     if (d.department) body.appendChild(el('div', 'text-align:center;font-weight:700;margin:.2rem 0 .1rem', 'DEPARTMENT OF ' + d.department));
-    body.appendChild(el('div', 'text-align:center;font-weight:700;margin-bottom:.4rem', d.title + ' (Feedback Summary Report)'));
+    body.appendChild(el('div', 'text-align:center;font-weight:700;margin-bottom:.4rem', d.heading || (d.title + ' (Feedback Summary Report)')));
     if (d.groups.length) body.appendChild(table); else message('No teachers in this list.');
     status.textContent = d.total_teachers + ' teacher(s)';
     note.textContent = d.truncated

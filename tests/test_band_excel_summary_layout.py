@@ -196,6 +196,8 @@ def test_preview_is_the_same_data_as_the_file(app, world):
         assert [x['key'] for x in pv['columns']] == ['staff', 'email']
         assert [g['email'] for g in pv['groups']] == ['e100@example.edu']
         assert 'Below 75%' in pv['title']
+        # the preview shows the same one-line heading as the PDF / Excel
+        assert pv['heading'].endswith('Feedback Summary Report  TLP below 75 %') or 'TLP below 75 %' in pv['heading']
 
 
 def test_preview_is_limited_and_guarded(app, world):
