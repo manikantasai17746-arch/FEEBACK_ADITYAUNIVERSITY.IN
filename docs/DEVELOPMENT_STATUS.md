@@ -1,6 +1,10 @@
 # Development Status
 
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-07
+
+## 2026-12-07 — Direct Microsoft sign-in
+
+Students can establish their directory binding on first sign-in using the college's exclusive roll-based sign-in name. Microsoft Graph provisioning is optional. Schema 37 stores the binding. See the [student sign-in handoff](PHASE_HANDOFFS/STUDENT_EMAIL_CODE_LOGIN_HANDOFF.md#directory-provisioning).
 
 ## 2026-12-06 — Microsoft-only student sign-in
 

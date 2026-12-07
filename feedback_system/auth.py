@@ -1177,9 +1177,57 @@ def student_sso_start():
     return _begin_student_sso(request.args.get('next'))
 
 
+def _student_by_identity(identity):
+    return db.query(
+        "SELECT id, role, username, name FROM users WHERE microsoft_identity=? "
+        "AND role='student' AND is_active=1 AND roll<>'' AND microsoft_provisioned_roll=roll",
+        (identity,), one=True)
+
+
+def _link_college_student(identity, claims):
+    """First login only. The college reserves roll-based sign-in names for students."""
+    upn = claims.get('upn', claims.get('preferred_username'))
+    if not isinstance(upn, str) or not upn.isascii():
+        return None
+    roll, _, domain = upn.lower().partition('@')
+    if (not re.fullmatch('[a-z0-9]+', roll) or domain != 'adityauniversity.in'
+            or student_college_email(roll) != upn.lower()
+            or str(claims.get('acct', '0')) != '0'
+            or claims.get('idp', claims['iss']) not in (
+                claims['iss'], f"https://sts.windows.net/{claims['tid']}/")):
+        return None
+    rows = db.query("SELECT id, roll FROM users WHERE role='student' AND UPPER(TRIM(roll))=?",
+                    (roll.upper(),))
+    if len(rows) != 1 or session.get('uid') not in (None, rows[0]['id']):
+        return None
+    student = rows[0]
+    email = upn.lower()
+    # A competing callback can win either the student row or the unique object ID.
+    # Never overwrite a different binding, including one on an inactive account.
+    try:
+        db.execute(
+            "UPDATE users SET microsoft_identity=?, microsoft_provisioned_roll=roll, "
+            "email=?, email_verified=1 WHERE id=? AND role='student' AND is_active=1 "
+            "AND roll=? AND (microsoft_identity IS NULL OR microsoft_identity=?) "
+            "AND microsoft_provisioned_roll IS NULL "
+            "AND (email IS NULL OR email='' OR LOWER(email)=?) "
+            "AND NOT EXISTS (SELECT 1 FROM users WHERE id<>? AND "
+            "(microsoft_identity=? OR LOWER(email)=? OR (role='student' AND UPPER(TRIM(roll))=?)))",
+            (identity, email, student['id'], student['roll'], identity, email,
+             student['id'], identity, email, roll.upper()))
+    except Exception as exc:
+        db.get_db().rollback()
+        if (getattr(exc, 'sqlstate', None) != '23505'
+                and getattr(exc, 'sqlite_errorname', None) != 'SQLITE_CONSTRAINT_UNIQUE'):
+            raise
+        return None
+    linked = _student_by_identity(identity)
+    return linked if linked and linked['id'] == student['id'] else None
+
+
 @bp.route('/student/sso/callback')
 def student_sso_callback():
-    """Resolve only an administrator-provisioned directory identity."""
+    """Verify Microsoft and resolve the bound identity or establish its first link."""
     pending = session.pop('student_sso', None) or {}
     if (pending.get('expires', 0) <= time.time() or not session.get('ms_browser')
             or not sso.student_microsoft_ready()
@@ -1217,10 +1265,9 @@ def student_sso_callback():
     remaining = login_locked(identity_key)
     if remaining:
         return locked(remaining)
-    student = db.query(
-        "SELECT id, role, username, name FROM users WHERE microsoft_identity=? "
-        "AND role='student' AND is_active=1 AND roll<>'' AND microsoft_provisioned_roll=roll",
-        (identity,), one=True)
+    student = _student_by_identity(identity)
+    if not student:
+        student = _link_college_student(identity, claims)
     if not student or session.get('uid') not in (None, student['id']):
         return fail('No active student record is linked to this Microsoft account. '
                     'Please contact your department.')

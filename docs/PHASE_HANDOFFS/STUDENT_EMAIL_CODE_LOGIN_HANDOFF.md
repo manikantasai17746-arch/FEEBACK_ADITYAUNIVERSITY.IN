@@ -2,9 +2,18 @@
 
 ## Directory provisioning
 
-The Microsoft-only flow supersedes the historical student sign-in instructions below. Student access requires the exact tenant/object pair and a provisioned roll matching the current active roster record. The college confirmed that each student's official UPN is their unique roll followed by `@adityauniversity.in`. Only the provisioning command uses that convention. Browser-supplied names, email claims and IP addresses do not select the student.
+As of 2026-12-07, students may link on first Microsoft sign-in without Graph provisioning or an email code. After token validation the app checks the signed `upn` or, when absent, `preferred_username` against the college's confirmed exclusive roll-based sign-in convention. First linking depends on college control of those mutable names. The token's email field alone cannot establish a link. Guest indicators, conflicting bindings, duplicate rolls and inactive records prevent linking. A successful link records the tenant/object pair, roll and official college contact address. Subsequent logins resolve the immutable pair against the active record and its linked roll.
 
-1. Apply the existing startup migrations through version 37 before switching student traffic. Version 36 stores the unique directory identity and session revocations. Version 37 adds a nullable roll to distinguish reviewed bindings. Old bindings need reconciliation. Unprovisioned students cannot sign in.
+Local verification on 2026-12-07 passed 82 tests per engine using synthetic SQLite and PostgreSQL databases. The shared-IP first-login harness also confirmed Authenticator and CSRF enforcement, ineligibility and closure checks, one completion and one answer group under duplicate submission, and deactivation. Microsoft was mocked. The live tenant and full suite were outside the run.
+
+Workspace commands for each BACKEND (`sqlite` and `pg`):
+
+    work/verified-env/Scripts/python.exe -B -u work/ms_select.py BACKEND suite tests/test_student_microsoft_login.py tests/test_microsoft_provisioning.py tests/test_student_email_code_login.py tests/test_student_mail_hint.py
+    work/verified-env/Scripts/python.exe -B -u work/direct_feedback.py BACKEND check
+
+The following Graph procedure is optional for advance provisioning.
+
+1. Apply the existing startup migrations through version 37. Version 36 stores the unique directory identity and session revocations. Version 37 stores the linked roll. Earlier bindings can complete linking on sign-in when both the object and college sign-in name match.
 2. On a restricted administrative host set the existing database target explicitly with `DATABASE_URL`, `SUPABASE_DB_URL` or `FEEDBACK_DB` in that precedence order. Configure `MICROSOFT_TENANT_ID` with the same college GUID as the web app. Use a separate tenant application with admin-consented Microsoft Graph application permission `User.Read.All`. Supply `MS_PROVISION_CLIENT_ID` and `MS_PROVISION_CLIENT_SECRET` only to the provisioning process. Keep them out of the login app, command arguments, logs and source control.
 3. Run `python -m feedback_system.provision_students` from the repository root. This reads the roster and queries Microsoft Graph for each exact UPN. Protect the preview as student data. Check the target, student IDs, rolls, object IDs, statuses and review fingerprint. Only enabled member accounts with matching UPNs qualify. Alphanumeric rolls preserve leading zeros. Invalid or duplicate rolls, guests, missing users, duplicate object IDs, and conflicting email or identity assignments require review.
 4. After approval run `python -m feedback_system.provision_students --apply REVIEWED_SHA256`, replacing the placeholder with the preview fingerprint. The command repeats the comparison, rejects a changed batch, rechecks the roster under a write lock and commits ready matches together. It records the official college address as verified for account contact and recovery. No network calls occur under the lock. Rerun the preview to confirm matches now show as verified.

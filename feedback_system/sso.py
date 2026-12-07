@@ -1,7 +1,7 @@
 """Google / Microsoft sign-in used to verify a user's e-mail address.
 
 Student Microsoft sign-in requires a college tenant and a linked directory object.
-The directory provisioning command verifies each roster roll before login.
+Students can link their college sign-in name on first login or be provisioned in advance.
 
 Configuration (environment variables; a provider is off unless both are set):
 

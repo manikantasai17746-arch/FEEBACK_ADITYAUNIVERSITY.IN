@@ -270,13 +270,60 @@ def test_an_old_session_without_proof_signs_in_again_instead_of_looping(client, 
 
 
 @pytest.mark.parametrize('assignment', ['microsoft_identity=NULL', 'microsoft_provisioned_roll=NULL'])
-def test_unprovisioned_student_cannot_self_link(app, client, ms_env, assignment):
+def test_email_alone_cannot_establish_a_binding(app, client, ms_env, assignment):
     with app.app_context():
         db.execute(f'UPDATE users SET {assignment} WHERE username=?', (ROLL,))
     page = _callback(client, f'{ROLL}@{DOMAIN}', _start(client)['state'][0])
     assert page.location.endswith('/student/login')
     with client.session_transaction() as sess:
         assert 'uid' not in sess and 'ms_link' not in sess
+
+
+def _first_callback(browser, email, **changes):
+    q = _start(browser)
+    claims = microsoft_claims(email, q['nonce'][0], MID, TENANT)
+    claims.update(preferred_username=email)
+    claims.update(changes)
+    with mock.patch.object(sso, 'fetch_claims', return_value=claims):
+        return browser.get('/student/sso/callback',
+                           query_string={'state': q['state'][0], 'code': 'synthetic'})
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_direct_first_login_and_return_without_graph_or_mail(app, client, ms_env, legacy):
+    from feedback_system import mailer
+    email = f'{ROLL}@{DOMAIN}'
+    identity = sso.student_identity(microsoft_claims(email, '', MID, TENANT))
+    with app.app_context():
+        db.execute('UPDATE users SET microsoft_identity=?, microsoft_provisioned_roll=NULL, '
+                   'email=NULL, email_verified=0 WHERE username=?', (identity if legacy else None, ROLL))
+    with mock.patch.object(mailer, 'send_email') as send:
+        response = _first_callback(client, email)
+        assert response.location.endswith('/student/')
+        assert client.get('/student/').status_code == 200
+        with app.app_context():
+            row = db.query('SELECT * FROM users WHERE username=?', (ROLL,), one=True)
+            assert row['microsoft_identity'] == identity
+            assert row['microsoft_provisioned_roll'] == ROLL
+            assert row['email'] == email.lower()
+        other = app.test_client()
+        assert _first_callback(other, email, preferred_username='new@' + DOMAIN).location.endswith('/student/')
+        assert _first_callback(app.test_client(), email, oid=TENANT).location.endswith('/student/login')
+        send.assert_not_called()
+
+
+@pytest.mark.parametrize('changes', [
+    {'acct': 1}, {'idp': 'live.com'}, {'preferred_username': None},
+    {'preferred_username': ROLL + '@example.invalid'}, {'upn': 'unknown@' + DOMAIN},
+])
+def test_unsafe_first_link_denied(app, client, ms_env, changes):
+    with app.app_context():
+        db.execute('UPDATE users SET microsoft_identity=NULL, microsoft_provisioned_roll=NULL '
+                   'WHERE username=?', (ROLL,))
+    assert _first_callback(client, f'{ROLL}@{DOMAIN}', **changes).location.endswith('/student/login')
+    with app.app_context():
+        assert db.query('SELECT microsoft_identity FROM users WHERE username=?',
+                        (ROLL,), one=True)[0] is None
 
 
 def test_different_object_with_same_email_refused(app, client, ms_env):
