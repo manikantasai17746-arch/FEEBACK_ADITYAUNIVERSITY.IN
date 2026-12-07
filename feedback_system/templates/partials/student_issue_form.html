@@ -1,6 +1,7 @@
 <section class="card mb" aria-labelledby="report-college-issue">
   <h2 class="stu-h2" id="report-college-issue">Report a College Issue</h2>
   <p class="sub">Optional · {{ report.context.department }} · Semester {{ report.context.semester }}</p>
+  <p class="sub">Your complaint is linked to your student account. Your feedback answers remain anonymous.</p>
   {% if complaint_error %}<div class="flash flash-error" role="alert">{{ complaint_error }}</div>{% endif %}
   <form method="post" action="{{ url_for('student.report_issue') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -19,14 +20,9 @@
       <textarea id="issue-description" name="description" rows="4" maxlength="{{ report.maximum }}" required
                 placeholder="For example, the lights in room 204 are out.">{{ report.description }}</textarea>
     </div>
-    <div class="field">
-      <label for="issue-code">Authenticator code</label>
-      <input type="text" id="issue-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
-             placeholder="123456" autocomplete="one-time-code" required>
-      <p class="sub">Enter the 6-digit code from your authenticator app to submit.</p>
-    </div>
     <div class="btn-row">
       <button class="btn" type="submit">Submit complaint</button>
+      <a class="btn btn-ghost" href="{{ url_for('student.progress') }}">Skip for now</a>
     </div>
   </form>
 </section>

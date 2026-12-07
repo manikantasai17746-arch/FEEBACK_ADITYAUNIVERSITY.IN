@@ -14,5 +14,6 @@
     <button class="btn btn-ghost btn-block" type="submit">Log out of anonymous ID</button>
   </form>
 </div>
+{% if report %}{% include 'partials/student_issue_form.html' %}{% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/anonymous_session.js') }}"></script>{% endblock %}

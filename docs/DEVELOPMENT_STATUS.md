@@ -601,3 +601,7 @@ The Dean's Student Complaints download now offers a column picker with a preview
 of up to 50 complaints. The workbook contains all filtered rows with columns in
 selection order. The four complaint tests passed, and headless Chromium at 390px
 verified the dialog, filter preservation, and the downloaded workbook.
+
+## Optional issue reporting after feedback
+
+Students can submit or skip a college issue after completing their last pending feedback form. Both the final protected feedback page and the dashboard use the same eligibility check as the complaint submission route. Complaint submission uses the signed-in account and requires no additional verification code. Existing feedback verification and complaint retry protection still apply.

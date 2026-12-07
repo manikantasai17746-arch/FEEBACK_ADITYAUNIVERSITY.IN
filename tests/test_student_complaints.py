@@ -5,17 +5,13 @@ from uuid import uuid4
 
 import pytest
 
-from feedback_system import authenticator, category_forms, create_app, db, services
+from feedback_system import category_forms, create_app, db, services
 from feedback_system.security import hash_password
 from helpers import get_csrf, login
 
 
 @pytest.fixture()
-def complaint_app(tmp_path, monkeypatch):
-    # Students submit complaints with an authenticator code; accept only 123456 here.
-    monkeypatch.setattr(authenticator, 'is_active', lambda user_id: True)
-    monkeypatch.setattr(authenticator, 'verify_second_factor',
-                        lambda user_id, code, now=None: (code == '123456', 'invalid'))
+def complaint_app(tmp_path):
     app = create_app({
         'TESTING': True, 'DATABASE': str(tmp_path / 'complaints.sqlite'),
         'DATABASE_URL': None, 'SECRET_KEY': 'complaint-test',
@@ -115,32 +111,36 @@ def _report_payload(client, description):
     assert 'Report a College Issue' in html
     return {
         '_csrf': get_csrf(html), 'category': 'lighting', 'description': description,
-        'code': '123456', 'submission_key': re.search(r'name="submission_key" value="([^"]+)"', html)[1],
+        'submission_key': re.search(r'name="submission_key" value="([^"]+)"', html)[1],
     }
 
 
-def test_complaint_box_is_always_there_and_needs_the_authenticator_code(complaint_app, monkeypatch):
+def test_complaint_requires_completed_feedback_and_no_extra_code(complaint_app):
     app = complaint_app
     student = _portal(app, 'student', 'STUDENT-A')
-    # Available straight away, even before any feedback has been given.
     html = student.get('/student/').get_data(as_text=True)
-    assert 'Report a College Issue' in html and 'name="code"' in html
-    payload = _report_payload(student, '  Lights flicker.  ')
-    # A missing or wrong code saves nothing and keeps what the student typed.
-    for bad in ('', '000000'):
-        refused = student.post('/student/complaints', data={**payload, 'code': bad})
-        assert refused.status_code == 422 and b'Lights flicker.' in refused.data
-        assert b'authenticator code is not correct' in refused.data
-    invalid = student.post('/student/complaints', data={**payload, 'category': 'invalid'})
-    assert invalid.status_code == 422 and b'Lights flicker.' in invalid.data
+    assert 'Report a College Issue' not in html
+    early = {'_csrf': get_csrf(html), 'category': 'lighting', 'description': 'Lights flicker.',
+             'submission_key': uuid4().hex}
+    assert student.post('/student/complaints', data=early).status_code == 403
+    first, last = _publish(app, 1), _publish(app, 4)
+    _complete(app, student, first)
+    assert b'Report a College Issue' not in student.get('/student/').data
+    assert student.post('/student/complaints', data=early).status_code == 403
+    with app.app_context():
+        db.execute('UPDATE feedback_forms SET auth_required=1 WHERE id=?', (last,))
+    with student.session_transaction() as state:
+        state['feedback_code_ok'] = True
+    response = _complete(app, student, last)
+    page = student.get(response.location)
+    assert b'Report a College Issue' in page.data and b'issue-code' not in page.data
+    assert b'Skip for now' in page.data
+    assert student.get('/student/progress').status_code == 200
     with app.app_context():
         assert not db.query('SELECT 1 FROM student_complaints')
-    # Without a linked authenticator app the student is sent to set one up first.
-    monkeypatch.setattr(authenticator, 'is_active', lambda user_id: False)
-    setup = student.post('/student/complaints', data=payload)
-    assert setup.status_code == 302 and 'authenticator' in setup.headers['Location']
-    monkeypatch.setattr(authenticator, 'is_active', lambda user_id: True)
-    # The right code saves it; a repeated submit is ignored. Client-sent ids are not trusted.
+    payload = _report_payload(student, '  Lights flicker.  ')
+    invalid = student.post('/student/complaints', data={**payload, 'category': 'invalid'})
+    assert invalid.status_code == 422 and b'Lights flicker.' in invalid.data
     payload.update(branch_id=2, semester_id=2, status='resolved', student_user_id=12)
     assert student.post('/student/complaints', data=payload).status_code == 302
     assert student.post('/student/complaints', data=payload).status_code == 302
@@ -148,8 +148,10 @@ def test_complaint_box_is_always_there_and_needs_the_authenticator_code(complain
         complaint, = db.query('SELECT * FROM student_complaints')
         assert (complaint['student_user_id'], complaint['branch_id'], complaint['semester_id']) == (10, 1, 1)
         assert complaint['status'] == 'pending' and complaint['description'] == 'Lights flicker.'
-        assert not db.query('SELECT 1 FROM submissions')
-        assert not db.query('SELECT 1 FROM anonymous_answers')
+        assert len(db.query('SELECT id FROM submissions')) == 2
+        db.execute("UPDATE feedback_forms SET status='closed' WHERE id=?", (first,))
+    _publish(app, 1)
+    assert student.post('/student/complaints', data=payload).status_code == 403
 
 
 def test_staff_filters_and_status_updates(complaint_app):

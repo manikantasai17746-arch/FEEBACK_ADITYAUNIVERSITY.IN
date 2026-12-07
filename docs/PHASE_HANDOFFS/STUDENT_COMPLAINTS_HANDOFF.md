@@ -20,3 +20,9 @@ Both staff portals use the existing complaint status handler. When its condition
 
 - `uv run --offline --no-project --with-requirements requirements-dev.txt python -X utf8 -m pytest -q tests/test_student_complaints.py tests/test_student_portal_theme.py::test_mark_as_read_removes_only_the_selected_notification --tb=short -o addopts=` passed all four tests on SQLite after correcting the new test's missing timetable ID. Coverage includes HOD and Dean changes, student-only delivery, duplicate and stale saves, HOD scope, a forged recipient and marking an update as read.
 - `uv run --offline --no-project --with-requirements requirements-dev.txt python -X utf8 -m pytest -q tests --maxfail=5 --tb=line -o addopts=` stopped after five account-setup failures and one skip. Four tests could not retrieve their fixture user and one received the teacher login redirect instead of photo setup. PostgreSQL was not exercised for this change.
+
+## Current student reporting flow
+
+Reporting requires an active enrollment, at least one submitted feedback form and zero open assigned forms awaiting submission. This includes locked open forms. Closed and archived forms that the student can no longer answer do not prevent reporting. The last protected feedback receipt shows the optional form directly. The dashboard shows it at the end, and Skip for now opens feedback progress. Students submit under their signed-in account using CSRF and a retry key. No database migration is required.
+
+The isolated fixture runner executed tests/test_student_complaints.py and tests/test_student_email_code_login.py together on SQLite and PostgreSQL. All 36 selected tests passed on each. The final skip-and-submit test also passed independently on both databases.

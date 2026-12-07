@@ -43,7 +43,6 @@
   <div class="tile warn"><div class="num">{{ closed|length }}</div><div class="lbl">Closed</div></div>
 </div>
 
-{% if report %}{% include 'partials/student_issue_form.html' %}{% endif %}
 
 {% if not sections %}
 <div class="card">
@@ -157,5 +156,6 @@
   {% endif %}
 </div>
 {% endfor %}
+{% if report %}{% include 'partials/student_issue_form.html' %}{% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/anonymous_session.js') }}"></script>{% endblock %}

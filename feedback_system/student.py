@@ -59,7 +59,7 @@ def dashboard():
                 'closed': [f for f in in_cat if f in closed]})
     chosen = request.args.get('cat')
     active_cat = next((h for h in history if h['key'] == chosen), history[0] if history else None)
-    report_context = complaints.report_context(user['id'])
+    report_context = complaints.report_context(user['id'], forms)
     return render_template('student_dashboard.html', user=user, ctx=ctx,
                            history=history, active_cat=active_cat,
                            pending=pending, submitted=submitted, closed=closed,
@@ -237,7 +237,7 @@ def submit(form_id):
         if pending:
             flash('Opening your next pending form…', 'info')
             return redirect(url_for('student.view_form', form_id=pending[0]['id'], from_feedback=1))
-        return redirect(url_for('student.dashboard'))
+        return redirect(url_for('student.dashboard', _anchor='report-college-issue'))
     flash(message, 'error')
     # Re-render preserving the student's answers so nothing is lost.
     form = services.student_form(user['id'], form_id)
@@ -257,7 +257,8 @@ def anonymous_submitted():
     """Shown after an anonymous submission. Holds no student, form or answer details."""
     if not session.get(FEEDBACK_CODE_KEY):
         return redirect(url_for('student.progress'))
-    return render_template('anonymous_submitted.html')
+    context = complaints.report_context(current_user()['id'])
+    return render_template('anonymous_submitted.html', report=complaints.report_form(context) if context else None)
 
 
 @bp.post('/anonymous/logout')
