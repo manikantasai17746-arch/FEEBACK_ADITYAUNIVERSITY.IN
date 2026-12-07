@@ -25,7 +25,7 @@
       </div>
       <button class="btn" type="submit">Filter</button>
       {% if filters %}<a class="btn btn-ghost" href="{{ url_for('dean.student_complaints') }}">Clear filters</a>{% endif %}
-      <a class="btn btn-ghost" href="{{ url_for('dean.student_complaints_export', **filters) }}" download>Download Excel</a>
+      <a class="btn btn-ghost" href="{{ url_for('dean.student_complaints_export', **filters) }}" id="complaint-excel-link" download>Download Excel</a>
     </form>
     {% if rows %}
     <div class="table-wrap">
@@ -72,4 +72,31 @@
     {% endif %}
   </section>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<dialog id="complaint-excel-dialog" aria-labelledby="complaint-excel-title"
+        class="card" style="width:min(980px, 94vw);max-height:90vh;overflow:auto">
+  <h2 id="complaint-excel-title">Download Excel</h2>
+  <p class="sub">Tick columns in the order you want them to appear.</p>
+  <div class="btn-row" style="flex-wrap:wrap">
+    {% for key, column in export_columns.items() %}
+      <label><input type="checkbox" value="{{ key }}" checked> {{ column[0] }}</label>
+    {% endfor %}
+  </div>
+  <div class="btn-row" style="flex-wrap:wrap;margin:.75rem 0">
+    <button class="btn btn-ghost" id="complaint-select-all" type="button">Select all</button>
+    <button class="btn btn-ghost" id="complaint-clear" type="button">Clear</button>
+    <button class="btn btn-ghost" id="complaint-standard" type="button">Standard columns</button>
+  </div>
+  <p id="complaint-preview-status" class="sub" role="status" data-total="{{ rows|length }}"
+     data-limit="{{ preview_limit }}"></p>
+  <div id="complaint-preview" class="table-wrap" style="max-height:50vh;overflow:auto"></div>
+  <div class="btn-row" style="justify-content:flex-end;flex-wrap:wrap;margin-top:1rem">
+    <button class="btn btn-ghost" id="complaint-excel-cancel" type="button">Cancel</button>
+    <a class="btn btn-accent" id="complaint-excel-download" download>Download Excel</a>
+  </div>
+</dialog>
+<script id="complaint-preview-data" type="application/json">{{ export_preview|tojson }}</script>
+<script src="{{ url_for('static', filename='js/complaints_excel_picker.js') }}"></script>
 {% endblock %}

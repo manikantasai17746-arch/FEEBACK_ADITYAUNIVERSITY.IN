@@ -594,3 +594,8 @@ filters and includes readable complaint details without listing student identiti
 `python -m pytest -o addopts='-p no:cacheprovider' -q tests/test_student_complaints.py`
 passed all four tests covering submission, status notifications, access, filters,
 and workbook layout. The change requires no migration.
+
+The Dean's Student Complaints download now offers a column picker with a preview
+of up to 50 complaints. The workbook contains all filtered rows with columns in
+selection order. The four complaint tests passed, and headless Chromium at 390px
+verified the dialog, filter preservation, and the downloaded workbook.

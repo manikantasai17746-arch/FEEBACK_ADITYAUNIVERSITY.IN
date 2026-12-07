@@ -286,9 +286,19 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     assert empty['A3'].value == 'ELECTRONICS'
     assert empty['A4'].value == 'No complaints match these filters.'
 
+    chosen = workbook(dean.get(path, query_string={
+        'department': 2, 'semester': 2, 'cols': 'status,description,unknown,status'})).active
+    assert [c.value for c in chosen[4]] == ['Status', 'Description']
+    assert [c.value for c in chosen[5]] == ['Pending', 'Broken projector']
+    assert chosen['B5'].alignment.horizontal == 'left'
+
+    single = workbook(dean.get(path, query_string={'cols': 'status'})).active
+    assert single['A4'].value == 'Status'
+    assert single.max_column == 1 and not single.merged_cells.ranges
+    assert b'complaints_excel_picker.js' in dean.get('/dean/student-complaints').data
     assert b'/dean/student-complaints/export.xlsx' in dean.get('/dean/student-complaints').data
     assert hod.get('/hod/student-complaints/export.xlsx').status_code == 404
     assert hod.get(path).status_code == 403
     assert _portal(app, 'student', 'STUDENT-A').get(path).status_code == 403
     with app.app_context():
-        assert len(db.query("SELECT 1 FROM audit_log WHERE action='complaint.export'")) == 3
+        assert len(db.query("SELECT 1 FROM audit_log WHERE action='complaint.export'")) == 5

@@ -21,6 +21,14 @@ STATUSES = {'pending': 'Pending', 'in_progress': 'In Progress', 'resolved': 'Res
 MAX_DESCRIPTION = 2000
 
 
+EXPORT_COLUMNS = {
+    'serial': ('S.No', 7), 'description': ('Description', 57),
+    'category': ('Category', 17), 'hod': ('Assigned HOD', 21),
+    'date': ('Date', 24), 'status': ('Status', 15),
+}
+PREVIEW_LIMIT = 50
+
+
 def report_context(student_id, forms=None):
     """The student's latest active enrollment. The complaint box is always available.
 
@@ -145,6 +153,8 @@ def staff_list(actor):
     filters, rows = _dean_rows()
     return render_template(
         'staff_complaints.html', rows=rows, categories=CATEGORIES, statuses=STATUSES,
+        export_columns=EXPORT_COLUMNS, export_preview=_preview_groups(rows),
+        preview_limit=PREVIEW_LIMIT,
         departments=db.query('SELECT id, name FROM branches ORDER BY name'),
         semesters=db.query('SELECT id, number FROM semesters ORDER BY number'), filters=filters,
     )
@@ -156,7 +166,43 @@ def _excel_text(value):
     return "'" + text if text[:1] in ('=', '+', '-', '@', '\t', '\r') else text
 
 
-def build_xlsx(rows, semester=None, department=None):
+def _export_order(rows):
+    return sorted(rows, key=lambda row: (row['semester'], row['department'].casefold(),
+                                         row['department_id']))
+
+
+def _export_values(index, complaint):
+    return {
+        'serial': index,
+        'description': complaint['description'],
+        'category': CATEGORIES.get(complaint['category'], complaint['category']),
+        'hod': complaint['hod_name'] or 'Unassigned',
+        'date': services.format_deadline(complaint['created_at']),
+        'status': STATUSES.get(complaint['status'], complaint['status']),
+    }
+
+
+def _preview_groups(rows):
+    from .summary_excel import _roman
+
+    groups = []
+    sample = _export_order(rows)[:PREVIEW_LIMIT]
+    for (_, semester, department), complaints in groupby(
+            sample, key=lambda row: (row['department_id'], row['semester'], row['department'])):
+        groups.append({
+            'title': f'Student Complaints ({_roman(semester)} Semester)',
+            'department': department.upper(),
+            'rows': [_export_values(index, row) for index, row in enumerate(complaints, 1)],
+        })
+    return groups
+
+
+def _column_keys(raw):
+    requested = dict.fromkeys(key.strip() for key in (raw or '').split(','))
+    return tuple(key for key in requested if key in EXPORT_COLUMNS) or tuple(EXPORT_COLUMNS)
+
+
+def build_xlsx(rows, semester=None, department=None, columns=None):
     """Portrait workbook with the reference's logo, semester title and department bands."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -165,7 +211,8 @@ def build_xlsx(rows, semester=None, department=None):
     from .summary_excel import _add_logo, _lines, _roman
 
     def text_band(ws, row, value, size, fill=None, bold=False):
-        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=len(headers))
+        if len(columns) > 1:
+            ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=len(columns))
         cell = ws.cell(row, 1, value)
         cell.data_type = 's'
         cell.font = Font(name='Times New Roman', size=size, bold=bold)
@@ -173,14 +220,15 @@ def build_xlsx(rows, semester=None, department=None):
         if fill:
             cell.fill = fill
 
-    headers = ('S.No', 'Description', 'Category', 'Assigned HOD', 'Date', 'Status')
-    widths = (7, 57, 17, 21, 24, 15)
-    last = get_column_letter(len(headers))
+    columns = columns or tuple(EXPORT_COLUMNS)
+    headers, widths = zip(*(EXPORT_COLUMNS[key] for key in columns))
+    if sum(widths) < 48:
+        widths = tuple(round(width * 48 / sum(widths)) for width in widths)
+    last = get_column_letter(len(columns))
     yellow = PatternFill('solid', fgColor='FFFF00')
     header_fill = PatternFill('solid', fgColor='E8EDF6')
     border = Border(bottom=Side(style='thin', color='D9DDE5'))
-    ordered = sorted(rows, key=lambda r: (r['semester'], r['department'].casefold(),
-                                          r['department_id']))
+    ordered = _export_order(rows)
     semesters = {number: list(group) for number, group in
                  groupby(ordered, key=lambda r: r['semester'])} or {semester: []}
     wb = Workbook()
@@ -190,7 +238,8 @@ def build_xlsx(rows, semester=None, department=None):
         ws = wb.create_sheet(f'{_roman(number)} Semester' if number else 'Student Complaints')
         for index, width in enumerate(widths, 1):
             ws.column_dimensions[get_column_letter(index)].width = width
-        ws.merge_cells(f'A1:{last}1')
+        if len(columns) > 1:
+            ws.merge_cells(f'A1:{last}1')
         logo_height = _add_logo(ws, widths)
         ws.row_dimensions[1].height = max(55, (logo_height + 12) * .75)
         text_band(ws, 2, 'Student Complaints' + suffix, 14, bold=True)
@@ -217,20 +266,15 @@ def build_xlsx(rows, semester=None, department=None):
             ws.row_dimensions[row_number].height = 22
             row_number += 1
             for index, complaint in enumerate(group, 1):
-                values = (
-                    index, _excel_text(complaint['description']),
-                    CATEGORIES.get(complaint['category'], complaint['category']),
-                    _excel_text(complaint['hod_name'] or 'Unassigned'),
-                    services.format_deadline(complaint['created_at']),
-                    STATUSES.get(complaint['status'], complaint['status']),
-                )
-                for column, value in enumerate(values, 1):
+                data = _export_values(index, complaint)
+                values = [data[key] if key == 'serial' else _excel_text(data[key]) for key in columns]
+                for column, (key, value) in enumerate(zip(columns, values), 1):
                     cell = ws.cell(row_number, column, value)
                     if isinstance(value, str):
                         cell.data_type = 's'
                     cell.font = Font(name='Times New Roman', size=12)
                     cell.border = border
-                    cell.alignment = Alignment(horizontal='left' if column == 2 else 'center',
+                    cell.alignment = Alignment(horizontal='left' if key == 'description' else 'center',
                                                vertical='top', wrap_text=True)
                 lines = max(sum(_lines(line, width) for line in str(value or '').split('\n'))
                             for value, width in zip(values, widths))
@@ -256,7 +300,8 @@ def export_xlsx(actor):
     branch = db.query('SELECT name FROM branches WHERE id=?', (filters['department'],), one=True) \
         if 'department' in filters and not rows else None
     data = build_xlsx(rows, semester=sem['number'] if sem else None,
-                      department=branch['name'] if branch else None)
+                      department=branch['name'] if branch else None,
+                      columns=_column_keys(request.args.get('cols')))
     audit('complaint.export', 'student_complaints', 0, f'xlsx, {len(rows)} row(s)', actor=actor)
     return Response(
         data, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
