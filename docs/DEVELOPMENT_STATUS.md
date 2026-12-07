@@ -625,3 +625,13 @@ No database migration was needed.
 Verified with `python -m pytest -q tests/test_admin_student_complaints.py tests/test_student_complaints.py` (15 passed). Broader scope (admin, dean, student, auth test files, 26 files) produced the same set of failing and erroring tests as the original commit `d53b48b`; those failures pre-date this change and come from missing test data (for example, expected academic-import counts). The full suite was not completed in this run.
 
 Deployment: no migration or new configuration.
+
+## Bulk complaint status changes (Dean and Admin)
+
+Both Student Complaints pages now have checkboxes on each row, a select-all box, and a "Mark as" control. "Update selected" changes only the ticked complaints that are visible under the current filters. "Update all matching filters" changes every complaint matching the filters, after a confirmation prompt. Each changed complaint notifies its student, using the same wording as single updates ("The Dean…" or "The administration…"). Unknown or hidden ids are ignored, and the whole change runs in one transaction.
+
+Routes: `POST /dean/student-complaints/bulk-status` and `POST /admin/student-complaints/bulk-status`, both calling `complaints.bulk_update_status`. Client script: `static/js/complaints_bulk.js`. No migration is needed.
+
+Not included yet: pagination for very large lists. Each filtered request still returns all matching rows on one page.
+
+Verified with `python -m pytest -q tests/test_bulk_complaint_status.py tests/test_student_complaints.py tests/test_admin_student_complaints.py` (20 passed). The wider admin, dean, student, auth, and bulk test files (`tests/test_admin*`, `tests/test_dean*`, `tests/test_student*`, `tests/test_auth*`, `tests/test_bulk*`) produce the same failing and erroring tests as the original commit `d53b48b`, so no new failures were introduced.

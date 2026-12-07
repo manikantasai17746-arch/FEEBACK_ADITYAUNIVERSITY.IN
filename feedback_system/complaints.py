@@ -201,7 +201,7 @@ def _endpoints(actor):
     """Dean and Admin share one page; each role's own routes are used for links and redirects."""
     prefix = 'admin' if actor['role'] == 'admin' else 'dean'
     return {'page': f'{prefix}.student_complaints', 'export': f'{prefix}.student_complaints_export',
-            'status': f'{prefix}.complaint_status'}
+            'status': f'{prefix}.complaint_status', 'bulk': f'{prefix}.complaint_bulk_status'}
 
 
 def staff_list(actor):
@@ -450,3 +450,54 @@ def update_status(actor, complaint_id):
         else:
             flash('This complaint changed since you opened the page. Review its current status.', 'warning')
     return redirect(url_for(_endpoints(actor)['page'], **_filters()))
+
+
+def bulk_update_status(actor):
+    """Change many complaints at once: the ticked rows, or every row matching the current filters."""
+    _check_staff(actor)
+    status = request.form.get('status')
+    scope = request.form.get('scope')
+    if status not in STATUSES or scope not in ('selected', 'filtered'):
+        abort(400)
+    filters, rows = _dean_rows()
+    endpoints = _endpoints(actor)
+    if scope == 'selected':
+        ticked = {int(value) for value in request.form.getlist('complaint_ids') if value.isdigit()}
+        if not ticked:
+            flash('Select at least one complaint first.', 'warning')
+            return redirect(url_for(endpoints['page'], **filters))
+        ids = [row['id'] for row in rows if row['id'] in ticked]
+    else:
+        ids = [row['id'] for row in rows]
+    if not ids:
+        flash('No complaints match these filters.', 'info')
+        return redirect(url_for(endpoints['page'], **filters))
+
+    who = 'The administration' if actor['role'] == 'admin' else 'The Dean'
+    conn = db.get_db()
+    try:
+        placeholders = ','.join('?' * len(ids))
+        changed = conn.execute(f"""
+            SELECT id, student_user_id, category, status FROM student_complaints
+            WHERE id IN ({placeholders}) AND status<>?
+        """, (*ids, status)).fetchall()
+        for item in changed:
+            conn.execute('UPDATE student_complaints SET status=? WHERE id=?', (status, item['id']))
+            if item['student_user_id'] is not None:
+                category = CATEGORIES.get(item['category'], 'college issue')
+                conn.execute("""
+                    INSERT INTO notifications(user_id, kind, title, body) VALUES (?, 'info', ?, ?)
+                """, (item['student_user_id'], f"Complaint #{item['id']} \u00b7 {STATUSES[status]}",
+                      f'{who} updated your {category} complaint from {STATUSES[item["status"]]} '
+                      f'to {STATUSES[status]}.'))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    count = len(changed)
+    if count:
+        audit('complaint.bulk_status', 'student_complaints', 0, f'{count} set to {status}', actor=actor)
+        flash(f'{count} complaint(s) updated.', 'success')
+    else:
+        flash('Those complaints already have this status.', 'info')
+    return redirect(url_for(endpoints['page'], **filters))

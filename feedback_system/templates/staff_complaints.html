@@ -39,10 +39,24 @@
       <a class="btn btn-ghost" href="{{ url_for(endpoints.export, **filters) }}" id="complaint-excel-link" download>Download Excel</a>
     </form>
     {% if rows %}
+    <form id="complaint-bulk" method="post" action="{{ url_for(endpoints.bulk, **filters) }}"
+          class="btn-row" style="flex-wrap:wrap;margin-bottom:.75rem;align-items:center">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label for="complaint-bulk-status">Mark as</label>
+      <select id="complaint-bulk-status" name="status">
+        {% for key, label in statuses.items() %}
+        <option value="{{ key }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-ghost btn-sm" type="submit" name="scope" value="selected">Update selected</button>
+      <button class="btn btn-ghost btn-sm" type="submit" name="scope" value="filtered">Update all matching filters</button>
+      <span class="sub" id="complaint-bulk-count" role="status"></span>
+    </form>
     <div class="table-wrap">
       <table class="data">
         <thead>
           <tr>
+            <th scope="col"><input type="checkbox" id="complaint-select-all" aria-label="Select all shown complaints" form="complaint-bulk"></th>
             <th scope="col">Department</th>
             <th scope="col">Semester</th>
             <th scope="col">Assigned HOD</th>
@@ -55,6 +69,7 @@
         <tbody>
           {% for complaint in rows %}
           <tr>
+            <td><input type="checkbox" name="complaint_ids" value="{{ complaint.id }}" form="complaint-bulk" aria-label="Select complaint {{ complaint.id }}"></td>
             <td>{{ complaint.department }}</td>
             <td>{{ complaint.semester }}</td>
             <td>{{ complaint.hod_name or 'Unassigned' }}</td>
@@ -124,4 +139,5 @@
 <script id="complaint-preview-data" type="application/json">{{ export_preview|tojson }}</script>
 <script src="{{ url_for('static', filename='js/multiselect.js') }}"></script>
 <script src="{{ url_for('static', filename='js/complaints_excel_picker.js') }}"></script>
+<script src="{{ url_for('static', filename='js/complaints_bulk.js') }}"></script>
 {% endblock %}

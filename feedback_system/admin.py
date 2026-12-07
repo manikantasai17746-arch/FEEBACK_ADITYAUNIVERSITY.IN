@@ -40,6 +40,12 @@ def complaint_status(complaint_id):
     return complaints.update_status(current_user(), complaint_id)
 
 
+@bp.post('/student-complaints/bulk-status')
+@admin_only
+def complaint_bulk_status():
+    return complaints.bulk_update_status(current_user())
+
+
 # --------------------------------------------------------------------------- #
 # Dashboard
 # --------------------------------------------------------------------------- #

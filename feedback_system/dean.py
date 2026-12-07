@@ -27,6 +27,12 @@ def complaint_status(complaint_id):
     return complaints.update_status(current_user(), complaint_id)
 
 
+@bp.post('/student-complaints/bulk-status')
+@role_required('dean')
+def complaint_bulk_status():
+    return complaints.bulk_update_status(current_user())
+
+
 def _dean_branches(user):
     # One query (was: scope-ids query + branches query).
     return scoped_branches(user)
