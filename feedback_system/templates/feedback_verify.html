@@ -6,12 +6,13 @@
   <div class="auth-card fv-card" id="fvCard">
     <div class="fv-form-part">
       <div class="eyebrow">Feedback · Confirm it is you</div>
-      <h2>Enter your authenticator code</h2>
-      <p class="sub" style="margin-bottom:1.2rem">Enter the 6-digit code shown in your authenticator app
+      <h2>{{ 'Enter your email code' if email_mode else 'Enter your authenticator code' }}</h2>
+      <p class="sub" style="margin-bottom:1.2rem">Enter the 6-digit code {{ 'sent to your college email' if email_mode else 'shown in your authenticator app' }}
         to open this feedback form. You will not be asked again until you log out.</p>
-      <form method="post" autocomplete="off" class="card" data-fv-form>
+      <form method="post" autocomplete="off" class="card" {% if not email_mode %}data-fv-form{% endif %}>
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="{{ next }}">
+        <input type="hidden" name="action" value="{{ 'verify_email' if email_mode else 'authenticator' }}">
         <div class="field">
           <label for="code">6-digit code</label>
           <input type="text" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
@@ -20,6 +21,16 @@
         </div>
         <button class="btn btn-block" type="submit">Continue</button>
       </form>
+      {% if can_email %}
+      <form method="post">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="btn btn-outline btn-block" type="submit" name="action" value="send_email">
+          {{ 'Resend email code' if email_mode else 'Email me a code instead' }}
+        </button>
+      </form>
+      {% if email_mode %}<a href="{{ url_for('student.verify_code', next=next) }}">Use authenticator instead</a>{% endif %}
+      {% endif %}
     </div>
 
     <div class="fv-stage" id="fvStage" data-uid="{{ user.id }}" role="status" aria-live="polite" hidden>

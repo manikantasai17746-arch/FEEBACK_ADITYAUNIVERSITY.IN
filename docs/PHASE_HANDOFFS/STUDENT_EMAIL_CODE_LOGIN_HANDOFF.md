@@ -158,3 +158,15 @@ The startup migration runner applies v36. Existing students begin with a null di
 Microsoft login checks the signature, tenant, issuer, audience, authorized party, subject, nonce and validity times. Student Microsoft setup and recovery also check the bound object. Browser and verified-identity throttles isolate normal Microsoft login failures on shared networks. Mailbox and recovery IP limits continue to apply. GET logout displays confirmation and a CSRF-protected POST revokes the session. Reauthentication revokes its predecessor.
 
 Synthetic checks on SQLite and PostgreSQL each passed 43 Microsoft login cases, followed by three passing logout and renewal checks after the session rotation change. The broader login and OTP selections passed 108 cases on SQLite and 113 on PostgreSQL as cases were added during verification. Counts overlap. Both engines upgraded a populated v35 fixture twice and preserved the original student. Real Microsoft login, tenant policy, mail delivery, deployment cookies, the full repository suite and production capacity remain unverified.
+
+## Protected feedback email fallback
+
+The signed-in student can request a separate feedback code at /student/verify-code. The authenticator remains the default. This option requires existing authenticator enrollment and a verified college mailbox. A successful code grants the existing feedback-session permission. Eligibility, closure and duplicate checks still run during submission.
+
+Verification used the local synthetic fixture runner with the following commands for each backend (sqlite and postgres).
+
+    python work/ms_select.py BACKEND suite tests/test_student_email_code_login.py tests/test_student_microsoft_login.py tests/test_microsoft_provisioning.py tests/test_student_mail_hint.py
+    python work/email_feedback_probe.py BACKEND check
+    python work/otp_feedback.py BACKEND check
+
+The regression suite passed 96 tests on each engine. Delivery used a mock inbox. Live mail delivery requires the existing SMTP configuration.

@@ -539,3 +539,54 @@ def test_microsoft_is_primary_and_otp_is_secondary(client, sent):
     assert 'Continue with Microsoft' in html
     assert html.index('Continue with Microsoft') < html.index('Login with Email OTP')
     assert '/student/login/code' in html
+
+def test_feedback_email_is_bound_to_session_and_verified_recipient(app, client, sent):
+    _enroll_student_for_security(app, client, sent)
+    path = '/student/verify-code'
+    csrf = token_from(client, path)
+    target = '/student/form/69'
+    data = {'action': 'send_email', 'email': OTHER_EMAIL, 'next': target, '_csrf': csrf}
+    assert client.post(path, data=dict(data, _csrf='bad')).status_code in (400, 403)
+    assert not sent
+    response = client.post(path, data=data)
+    assert b'Enter your email code' in response.data
+    assert [m['to'] for m in sent] == [EMAIL]
+    code = _code_in(sent[0])
+    client.post(path, data=data)
+    assert len(sent) == 1
+    with client.session_transaction() as state:
+        assert not state.get('feedback_code_ok')
+    peer = app.test_client()
+    login_student(peer, ROLL)
+    data.update(action='verify_email', code=code)
+    peer.post(path, data=dict(data, _csrf=token_from(peer, path)))
+    with peer.session_transaction() as state:
+        assert not state.get('feedback_code_ok')
+    assert client.post(path, data=data).location == target
+    with client.session_transaction() as state:
+        assert state['feedback_code_ok']
+    with app.app_context():
+        assert verification.pending(_uid(ROLL), verification.STUDENT_FEEDBACK) is None
+    logout(client)
+    with client.session_transaction() as state:
+        assert not state.get('feedback_code_ok')
+
+
+def test_feedback_email_rechecks_address_and_expires(app, client, sent):
+    uid, _, _ = _enroll_student_for_security(app, client, sent)
+    path = '/student/verify-code'
+    data = {'action': 'send_email', '_csrf': token_from(client, path)}
+    client.post(path, data=data)
+    data.update(action='verify_email', code=_code_in(sent[0]))
+    with app.app_context():
+        db.execute('UPDATE users SET email_verified=0 WHERE id=?', (uid,))
+    client.post(path, data=data)
+    with client.session_transaction() as state:
+        assert not state.get('feedback_code_ok')
+    with app.app_context():
+        db.execute('UPDATE users SET email_verified=1 WHERE id=?', (uid,))
+        db.execute('UPDATE email_codes SET expires_ts=0 WHERE user_id=? AND purpose=?',
+                   (uid, verification.STUDENT_FEEDBACK))
+    client.post(path, data=data)
+    with client.session_transaction() as state:
+        assert not state.get('feedback_code_ok')

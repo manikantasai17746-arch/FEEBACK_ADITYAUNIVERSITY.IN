@@ -1,9 +1,12 @@
 """Student dashboard and feedback submission."""
+import os
+import secrets
+
 from flask import (Blueprint, current_app, flash, redirect, render_template, request,
                    session, url_for)
 
-from . import authenticator, complaints, db, photos, services
-from .security import audit, current_user, is_safe_next, role_required
+from . import authenticator, complaints, db, mailer, photos, services, verification
+from .security import audit, current_user, is_safe_next, reserve_login_attempt, role_required, student_college_email
 
 bp = Blueprint('student', __name__, url_prefix='/student')
 
@@ -94,6 +97,31 @@ def _feedback_gate(user, form_id):
     return redirect(url_for('student.verify_code', next=url_for('student.view_form', form_id=form_id)))
 
 
+def _send_feedback_code(user, email):
+    if not current_app.testing and not (os.getenv('MAIL_USER', '').strip()
+                                        and os.getenv('MAIL_APP_PASSWORD', '').strip()):
+        return 'Email delivery is unavailable. Use your authenticator or try again later.'
+    uid = user['id']
+    if not reserve_login_attempt(f'feedback-email-send:{uid}', 5, 900):
+        return 'Too many email requests. Try again in 15 minutes.'
+    challenge = session.setdefault('feedback_email_challenge', secrets.token_urlsafe(24))
+    issued = verification.feedback_email_code(uid, email, challenge)
+    if not issued:
+        return 'A new code could not be issued. Wait at least 60 seconds before resending.'
+    digits, digest = issued
+    message = mailer.code_email(digits, verification.STUDENT_FEEDBACK,
+                                verification.CODE_TTL_SECONDS // 60)
+    try:
+        delivered = mailer.send_email(email, *message)
+    except Exception:
+        delivered = False
+    if not delivered:
+        db.execute('DELETE FROM email_codes WHERE user_id=? AND purpose=? AND code_hash=?',
+                   (uid, verification.STUDENT_FEEDBACK, digest))
+        return 'Email delivery failed. Try again or use your authenticator.'
+    return None
+
+
 @bp.route('/verify-code', methods=['GET', 'POST'])
 @role_required('student')
 def verify_code():
@@ -104,28 +132,55 @@ def verify_code():
         nxt = url_for('student.dashboard')
     if not authenticator.is_active(user['id']):
         return redirect(url_for('auth.setup_authenticator'))
+    email = student_college_email(user['roll'])
+    can_email = bool(email and user.get('email_verified') and email == (user['email'] or '').lower())
+    action = request.form.get('action', 'authenticator')
+    email_mode = action in ('send_email', 'verify_email') and can_email
+
+    def page():
+        return render_template('feedback_verify.html', user=user, next=nxt,
+                               can_email=can_email, email_mode=email_mode)
+
     if request.method == 'POST':
-        try:
-            ok, reason = authenticator.verify_second_factor(user['id'], request.form.get('code'))
-        except authenticator.AuthenticatorConfigError:
-            # TOTP_ENCRYPTION_KEY is missing, malformed, or not the key this student's
-            # secret was saved with. Show a message instead of a 500 page.
-            current_app.logger.exception('Authenticator secret could not be read for user %s',
-                                         user['id'])
-            flash('Authenticator verification is not available right now. '
-                  'Please contact the administrator.', 'error')
-            return render_template('feedback_verify.html', user=user, next=nxt)
+        if action in ('send_email', 'verify_email'):
+            if not can_email:
+                flash('A verified college email is required for this option.', 'error')
+                return page()
+            if action == 'send_email':
+                error = _send_feedback_code(user, email)
+                flash(error or 'Check your college inbox. The code expires in 10 minutes.',
+                      'error' if error else 'info')
+                return page()
+            challenge = session.get('feedback_email_challenge')
+            code = request.form.get('code', '').strip()
+            ok = (challenge and code.isascii() and code.isdigit() and len(code) == 6
+                  and verification.feedback_email_code(user['id'], email, challenge, code))
+            if not ok:
+                flash('That email code is invalid or expired. Enter the latest code from this browser.', 'error')
+                return page()
+        else:
+            try:
+                ok, reason = authenticator.verify_second_factor(user['id'], request.form.get('code'))
+            except authenticator.AuthenticatorConfigError:
+                # TOTP_ENCRYPTION_KEY is missing, malformed, or not the key this student's
+                # secret was saved with. Show a message instead of a 500 page.
+                current_app.logger.exception('Authenticator secret could not be read for user %s',
+                                             user['id'])
+                flash('Authenticator verification is not available right now. '
+                      'Please contact the administrator.', 'error')
+                return page()
         if ok:
+            session.pop('feedback_email_challenge', None)
             session[FEEDBACK_CODE_KEY] = True
             # Recorded without any form, so the audit trail does not link a student to feedback.
             audit('user.feedback_code_verified', 'users', user['id'],
-                  'Authenticator code accepted for feedback')
+                  'Email code accepted for feedback' if email_mode else 'Authenticator code accepted for feedback')
             return redirect(nxt)
         if reason == 'locked':
             flash('Too many incorrect codes. Please wait a few minutes and try again.', 'error')
         else:
             flash('That code is not correct. Check your authenticator app and try again.', 'error')
-    return render_template('feedback_verify.html', user=user, next=nxt)
+    return page()
 
 
 @bp.route('/form/<int:form_id>')

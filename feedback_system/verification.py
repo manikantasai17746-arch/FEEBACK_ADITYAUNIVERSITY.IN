@@ -12,6 +12,7 @@ CODE_TTL_SECONDS = 10 * 60
 RESEND_COOLDOWN_SECONDS = 60
 MAX_ATTEMPTS = 5
 STUDENT_LOGIN = 'student_login'
+STUDENT_FEEDBACK = 'student_feedback'
 
 
 class Cooldown(Exception):
@@ -27,13 +28,22 @@ def _hash(user_id, purpose, code):
 
 def student_login_code(email, challenge, code=None):
     """Issue or consume a browser-bound login code under the same roster row lock."""
+    return _student_code(email, challenge, code, STUDENT_LOGIN)
+
+
+def feedback_email_code(user_id, email, challenge, code=None):
+    """Bind the feedback proof to the active student, verified address and browser."""
+    return _student_code(email, challenge, code, STUDENT_FEEDBACK, expected_uid=user_id)
+
+
+def _student_code(email, challenge, code, purpose, expected_uid=None):
     conn = db.get_db()
     try:
         lock = ' FOR UPDATE' if db.using_postgres() else ''
         if not lock:
             conn.execute('BEGIN IMMEDIATE')
         roll = email.split('@')[0].upper()
-        rows = db.query("SELECT id, name, username, role, roll, email, is_active, "
+        rows = db.query("SELECT id, name, username, role, roll, email, email_verified, is_active, "
                         "microsoft_provisioned_roll FROM users WHERE role='student' "
                         "AND UPPER(TRIM(roll))=?" + lock, (roll,))
         if len(rows) != 1:
@@ -45,28 +55,32 @@ def student_login_code(email, challenge, code=None):
                 or db.query('SELECT id FROM users WHERE LOWER(email)=? AND id<>?',
                             (email, uid), one=True)):
             return None
+        if purpose == STUDENT_FEEDBACK and (uid != expected_uid or not student['email_verified']
+                                            or (student['email'] or '').lower() != email):
+            return None
         now = int(time.time())
         row = db.query('SELECT * FROM email_codes WHERE user_id=? AND purpose=? '
-                       'ORDER BY id DESC LIMIT 1', (uid, STUDENT_LOGIN), one=True)
+                       'ORDER BY id DESC LIMIT 1', (uid, purpose), one=True)
         if code is None:
             if row and now - row['created_ts'] < RESEND_COOLDOWN_SECONDS:
                 return None
             digits = f'{secrets.randbelow(1_000_000):06d}'
-            digest = _hash(uid, STUDENT_LOGIN, challenge + ':' + digits)
-            conn.execute('DELETE FROM email_codes WHERE user_id=? AND purpose=?', (uid, STUDENT_LOGIN))
+            digest = _hash(uid, purpose, challenge + ':' + digits)
+            conn.execute('DELETE FROM email_codes WHERE user_id=? AND purpose=?', (uid, purpose))
             conn.execute('INSERT INTO email_codes(user_id,purpose,email,code_hash,created_ts,expires_ts) '
-                         'VALUES(?,?,?,?,?,?)', (uid, STUDENT_LOGIN, email, digest, now, now + CODE_TTL_SECONDS))
+                         'VALUES(?,?,?,?,?,?)', (uid, purpose, email, digest, now, now + CODE_TTL_SECONDS))
             conn.commit()
             return digits, digest
         if not row or row['email'] != email or row['expires_ts'] <= now or row['attempts'] >= MAX_ATTEMPTS:
             return None
-        digest = _hash(uid, STUDENT_LOGIN, challenge + ':' + code)
+        digest = _hash(uid, purpose, challenge + ':' + code)
         if not hmac.compare_digest(row['code_hash'], digest):
             conn.execute('UPDATE email_codes SET attempts=attempts+1 WHERE id=?', (row['id'],))
             conn.commit()
             return None
-        conn.execute('DELETE FROM email_codes WHERE user_id=? AND purpose=?', (uid, STUDENT_LOGIN))
-        conn.execute('UPDATE users SET email=?, email_verified=1 WHERE id=?', (email, uid))
+        conn.execute('DELETE FROM email_codes WHERE user_id=? AND purpose=?', (uid, purpose))
+        if purpose == STUDENT_LOGIN:
+            conn.execute('UPDATE users SET email=?, email_verified=1 WHERE id=?', (email, uid))
         conn.commit()
         return student
     finally:
