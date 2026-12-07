@@ -102,13 +102,15 @@
       {% if current_user and current_user.role == 'dean' %}
         <a href="{{ url_for('photos.profile') }}">Profile</a>
         <a href="{{ url_for('account_security.index') }}">Security</a>
-        <a class="nav-user" href="{{ url_for('auth.logout') }}">Logout ({{ current_user.name }})</a>
       {% elif current_user %}
         {% if current_user.role == 'admin' %}<a href="{{ url_for('auth.admin_setup_emails') }}">Recovery emails</a>{% endif %}
         {% set ep2 = request.endpoint or '' %}
         {% if current_user.role not in ('teacher', 'hod', 'student') %}<a href="{{ url_for('auth.change_password') }}">Password</a>{% endif %}
         <a{% if current_user.role == 'student' and ep2.startswith('account_security.') %} class="active" aria-current="page"{% endif %} href="{{ url_for('account_security.index') }}">Security</a>
-        <a class="nav-user" href="{{ url_for('auth.logout') }}">Logout ({{ current_user.name }})</a>
+      {% endif %}
+      {% if current_user %}
+        {% from '_logout_form.html' import logout_form with context %}
+        {{ logout_form('Logout (' ~ current_user.name ~ ')', 'nav-user') }}
       {% endif %}
     </nav>
   </div>

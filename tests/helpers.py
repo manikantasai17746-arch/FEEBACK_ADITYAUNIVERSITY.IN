@@ -21,7 +21,9 @@ def login(client, path, data, token_path=None):
 
 
 def logout(client):
-    return client.post('/logout', data={'_csrf': token_from(client, '/logout')})
+    with client.session_transaction() as session:
+        token = session['token']
+    return client.post('/logout', data={'_csrf': token})
 
 
 def login_teacher(client, emp_code='6817', password='teacher@123', app=None):

@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_logout_form.html' import logout_form with context %}
 {% block title %}Improvement Actions — Dean{% endblock %}
 {% block body %}
 <div class="container page">
@@ -11,7 +12,7 @@
       <a href="{{ url_for('dean.performance') }}">Performance</a>
       <a href="{{ url_for('dean.actions') }}" class="active">Actions</a>
       <a href="{{ url_for('dean.historical') }}">Historical</a>
-      <a href="{{ url_for('auth.logout') }}">Logout</a>
+      {{ logout_form('Logout', 'subnav-logout') }}
     </nav>
   </div>
   <div class="btn-row" style="margin-bottom:1rem">

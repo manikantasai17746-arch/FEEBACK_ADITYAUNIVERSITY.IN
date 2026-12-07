@@ -2,6 +2,12 @@
 
 **Last updated:** 2026-12-07
 
+## 2026-12-07 — One-click logout
+
+The navigation and error-page Logout buttons submit a CSRF-protected POST and return to the public landing page. Existing session revocation still applies. The confirmation page was removed, and GET /logout returns 405. No schema or deployment configuration changes.
+
+A seeded HOD smoke check verified the header form, redirect, and session clearing. `python -m pytest -o addopts='-p no:cacheprovider' -q tests/test_student_microsoft_login.py tests/test_student_email_code_login.py` passed all 83 tests.
+
 ## 2026-12-07 — Report column selection order
 
 Report previews and downloads follow checkbox selection order across score bands, Faculty Details, Excel Summary, and Suggestions to Management. See the [layout handoff](PHASE_HANDOFFS/BAND_EXCEL_SUMMARY_LAYOUT.md#column-selection-order-2026-12-07).
