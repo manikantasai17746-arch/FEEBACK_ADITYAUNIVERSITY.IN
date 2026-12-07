@@ -11,7 +11,7 @@ from flask import (Blueprint, current_app, flash, jsonify, make_response, redire
 from . import authenticator, db, mailer, sso, trusted_devices, verification
 from .security import (audit, clear_login_failures, current_user, hash_password,
                        is_safe_next, login_locked, login_user, logout_user,
-                       register_login_failure, role_required,
+                       register_login_failure, reserve_login_attempt, role_required,
                        verify_password,
                        is_default_student_hash, is_default_student_password,
                        student_college_email, is_college_email)
@@ -1117,6 +1117,73 @@ def student_login():
     if request.method == 'POST':
         return redirect(url_for('auth.student_login'))
     return _render_landing_login('student')
+
+
+def _email_login_allowed(action, email):
+    browser = session.setdefault('otp_browser', secrets.token_urlsafe(24))
+    per_address, per_browser = (5, 20) if action == 'send' else (10, 40)
+    prefix = 'student-otp-' + action
+    return (reserve_login_attempt(f'{prefix}-browser:{browser}', per_browser, 900, 900)
+            and reserve_login_attempt(f'{prefix}-address:{email}', per_address, 900, 900))
+
+
+@bp.route('/student/login/code', methods=['POST'])
+def student_login_code_send():
+    if session.get('uid'):
+        return redirect(url_for('auth.student_login'))
+    if not current_app.testing and not (os.getenv('MAIL_USER', '').strip()
+                                        and os.getenv('MAIL_APP_PASSWORD', '').strip()):
+        return _student_login_failed('Email sign-in is unavailable. Please continue with Microsoft.')
+    email = _clean_student_email(request.form.get('student_email'))
+    if (not email or not re.fullmatch('[a-z0-9]+@adityauniversity[.]in', email)
+            or student_college_email(email.split('@')[0]) != email):
+        _flash_bad_college_mail()
+        return _render_landing_login('student', otp_step='email')
+    pending = session.get('student_code') or {}
+    if pending.get('email') != email or pending.get('until', 0) <= time.time():
+        pending = {'email': email, 'challenge': secrets.token_urlsafe(24)}
+    target = request.form.get('next')
+    session['student_code'] = dict(pending, until=time.time() + verification.CODE_TTL_SECONDS,
+                                   next=target if is_safe_next(target) else None)
+    if _email_login_allowed('send', email):
+        issued = verification.student_login_code(email, pending['challenge'])
+        if issued:
+            digits, digest = issued
+            message = mailer.code_email(digits, verification.STUDENT_LOGIN,
+                                        verification.CODE_TTL_SECONDS // 60)
+            try:
+                delivered = mailer.send_email(email, *message)
+            except Exception:
+                delivered = False
+            if not delivered:
+                db.execute('DELETE FROM email_codes WHERE purpose=? AND code_hash=?',
+                           (verification.STUDENT_LOGIN, digest))
+                logger.warning('Student login code delivery failed')
+    flash('If your college email is eligible, check your inbox for a six-digit code. '
+          'Use it in this browser within 10 minutes. Wait 60 seconds before resending.', 'info')
+    return _render_landing_login('student', otp_step='verify', student_email=email)
+
+
+@bp.route('/student/login/code/verify', methods=['POST'])
+def student_login_code_verify():
+    pending = session.get('student_code') or {}
+    if (session.get('uid') or pending.get('until', 0) <= time.time()
+            or not pending.get('challenge') or not pending.get('email')):
+        return _student_login_failed('Start a new email sign-in to request a code.')
+    email = pending['email']
+    code = (request.form.get('code') or '').strip()
+    student = None
+    if _email_login_allowed('verify', email):
+        digits = code if re.fullmatch('[0-9]{6}', code) else ''
+        student = verification.student_login_code(email, pending['challenge'], digits)
+    if not student:
+        flash('The code is incorrect, expired or temporarily unavailable. Check the latest email.', 'error')
+        return _render_landing_login('student', otp_step='verify', student_email=email)
+    login_user(student)
+    _grant_enrollment_proofs()
+    audit('user.email_code_login', 'users', student['id'], 'Student signed in with a college email code')
+    target = pending.get('next')
+    return redirect(target if is_safe_next(target) else url_for('student.dashboard'))
 
 
 @bp.route('/student/login/microsoft', methods=['POST'])

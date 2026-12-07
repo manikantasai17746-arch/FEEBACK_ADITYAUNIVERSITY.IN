@@ -254,7 +254,7 @@
   <div class="block-inner portals">
     <div class="portals-head">
       <h2 class="block-title">Choose how you’re signing in</h2>
-      <p class="block-sub">Students sign in with their college Microsoft account. HODs and Deans use an employee code. Admins use an email address.</p>
+      <p class="block-sub">Students use Microsoft or a college email code. HODs and Deans use an employee code. Admins use an email address.</p>
       <!-- Role picture: shows the character for the row you hover. To use a photo later, replace each
            <svg class="role-art"> with <img class="role-art" src="..." alt=""> (keep the .role-art class). -->
       <div class="role-stage" id="roleStage" aria-hidden="true">
@@ -470,8 +470,39 @@
     <div class="lp-login-panel{% if active_login_role == 'student' %} active{% endif %}" data-role="student">
       <p class="lp-login-eyebrow">STUDENT LOGIN</p>
       <h2 id="lpLoginTitle-student">Welcome back</h2>
-      <p class="lp-login-sub">Sign in with your college Microsoft account to give feedback. Your responses are <strong>anonymous</strong> — teachers never see your name or roll number.</p>
+      <p class="lp-login-sub">Sign in with your college account to give feedback. Your responses are <strong>anonymous</strong> — teachers never see your name or roll number.</p>
       <a class="lp-btn lp-btn-primary lp-btn-block" id="lpStudentMicrosoft" href="{{ url_for('auth.student_sso_start', next=login_next) if login_next else url_for('auth.student_sso_start') }}">Continue with Microsoft</a>
+      <div class="lp-otp-divider">or</div>
+      {% if otp_step == 'verify' %}
+      <form method="post" action="{{ url_for('auth.student_login_code_verify') }}" class="lp-login-form">
+        {{ login_fields('student') }}
+        <div class="field">
+          <label for="student-otp">Login code for {{ student_email }}</label>
+          <input id="student-otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+                 required pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code">
+        </div>
+        <button type="submit" class="lp-btn lp-btn-outline lp-btn-block">Verify and sign in</button>
+      </form>
+      <form method="post" action="{{ url_for('auth.student_login_code_send') }}" class="lp-login-form">
+        {{ login_fields('student') }}
+        <input type="hidden" name="student_email" value="{{ student_email }}">
+        <button class="lp-mail-toggle" type="submit" data-busy="Sending…">Resend code</button>
+        <a class="lp-mail-toggle" href="{{ url_for('auth.student_login', next=login_next) }}">Change email</a>
+      </form>
+      {% else %}
+      <details{% if otp_step == 'email' %} open{% endif %}>
+        <summary class="lp-btn lp-btn-outline lp-btn-block">Login with Email OTP</summary>
+        <form method="post" action="{{ url_for('auth.student_login_code_send') }}" class="lp-login-form lp-mail-form">
+          {{ login_fields('student') }}
+          <div class="field">
+            <label for="student-otp-email">College email address</label>
+            <input type="email" id="student-otp-email" name="student_email" autocomplete="email"
+                   required maxlength="254" placeholder="rollnumber@adityauniversity.in">
+          </div>
+          <button type="submit" class="lp-btn lp-btn-outline lp-btn-block" data-busy="Sending…">Send login code</button>
+        </form>
+      </details>
+      {% endif %}
     </div>
 
     <!-- HOD -->

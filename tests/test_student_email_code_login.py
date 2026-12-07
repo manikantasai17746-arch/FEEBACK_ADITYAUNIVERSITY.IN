@@ -1,4 +1,6 @@
-"""Retired student login shortcuts and ongoing account recovery coverage."""
+"""Independent college email login and ongoing account recovery coverage."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import re
 import sqlite3
 import time
@@ -82,7 +84,7 @@ def _code_in(mail):
     return m.group(1)
 
 
-def test_email_code_and_trusted_cookie_cannot_start_sessions(app, client, sent):
+def test_old_email_code_and_trusted_cookie_cannot_start_sessions(app, client, sent):
     with app.app_context():
         uid = _uid(ROLL)
         cookie = trusted_devices.issue(uid)
@@ -90,12 +92,153 @@ def test_email_code_and_trusted_cookie_cannot_start_sessions(app, client, sent):
     client.set_cookie(trusted_devices.COOKIE_NAME, cookie)
     csrf = token_from(client, '/student/login')
     client.post('/student/login', data={'student_email': EMAIL, '_csrf': csrf})
-    for path in ('/student/login/code', '/student/login/code/verify'):
-        result = client.post(path, data={'student_email': EMAIL, 'code': code, '_csrf': csrf})
-        assert result.status_code in (404, 405, 410)
+    result = client.post('/student/login/code/verify', data={'code': code, '_csrf': csrf})
+    assert result.status_code == 302
     assert not sent
     with client.session_transaction() as session:
         assert 'uid' not in session
+
+
+def _send(client, email=EMAIL):
+    return client.post('/student/login/code', data={'student_email': email,
+                       '_csrf': token_from(client, '/student/login')})
+
+
+def _verify(client, code):
+    with client.session_transaction() as state:
+        csrf = state['token']
+    return client.post('/student/login/code/verify', data={'code': code, '_csrf': csrf})
+
+
+def test_email_login_preserves_microsoft_binding_and_rotates_session(app, client, sent):
+    with app.app_context():
+        db.execute('UPDATE users SET microsoft_identity=?, microsoft_provisioned_roll=roll WHERE username=?',
+                   ('test-tenant/test-object', ROLL))
+    _send(client)
+    _send(client)
+    assert len(sent) == 1 and sent[0]['to'] == EMAIL
+    with client.session_transaction() as state:
+        token = state['token']
+    assert _verify(client, _code_in(sent[0])).location.endswith('/student/')
+    with client.session_transaction() as state:
+        assert state['role'] == 'student' and state['token'] != token
+        assert 'student_code' not in state and 'feedback_code_ok' not in state
+    with app.app_context():
+        row = db.query('SELECT * FROM users WHERE username=?', (ROLL,), one=True)
+        assert row['email'] == EMAIL and row['email_verified'] == 1
+        assert row['microsoft_identity'] == 'test-tenant/test-object'
+
+
+@pytest.mark.parametrize('email', [UNKNOWN_EMAIL, 'wrong@gmail.com', 'admin@college.edu'])
+def test_invalid_addresses_receive_no_mail(client, sent, email):
+    assert _send(client, email).status_code == 200
+    assert not sent
+
+
+def test_otp_checks_current_roster_and_address(app, client, sent):
+    _send(client)
+    with app.app_context():
+        db.execute('UPDATE users SET is_active=0 WHERE username=?', (ROLL,))
+    assert _verify(client, _code_in(sent[0])).status_code == 200
+    _send(client)
+    with app.app_context():
+        db.execute('UPDATE users SET email=? WHERE username=?', (EMAIL, OTHER))
+        db.execute('UPDATE users SET is_active=1 WHERE username=?', (ROLL,))
+    assert _verify(client, _code_in(sent[0])).status_code == 200
+    assert len(sent) == 1
+    with client.session_transaction() as state:
+        assert 'uid' not in state
+
+
+def test_five_wrong_attempts_and_expiry(app, client, sent):
+    _send(client)
+    code = _code_in(sent[0])
+    wrong = f'{(int(code) + 1) % 1000000:06d}'
+    for _ in range(5):
+        assert _verify(client, wrong).status_code == 200
+    assert _verify(client, code).status_code == 200
+    _send(client, OTHER_EMAIL)
+    with app.app_context():
+        db.execute('UPDATE email_codes SET expires_ts=0 WHERE user_id=?', (_uid(OTHER),))
+    assert _verify(client, _code_in(sent[-1])).status_code == 200
+    with client.session_transaction() as state:
+        assert 'uid' not in state
+
+
+def test_shared_wifi_students_sign_in_concurrently(app, sent):
+    gate = Barrier(2)
+    def login(email):
+        browser = app.test_client()
+        browser.environ_base['REMOTE_ADDR'] = '192.0.2.12'
+        _send(browser, email)
+        gate.wait(timeout=15)
+        code = _code_in(next(m for m in sent if m['to'] == email))
+        assert _verify(browser, code).location.endswith('/student/')
+        with browser.session_transaction() as state:
+            return state['uid']
+    with ThreadPoolExecutor(2) as pool:
+        ids = list(pool.map(login, [EMAIL, OTHER_EMAIL]))
+    with app.app_context():
+        assert ids == [_uid(ROLL), _uid(OTHER)]
+
+
+def test_simultaneous_verification_consumes_code_once(app, client, sent):
+    _send(client)
+    name = app.config['SESSION_COOKIE_NAME']
+    cookie = client.get_cookie(name).value
+    gate = Barrier(2)
+    def attempt(_):
+        browser = app.test_client()
+        browser.set_cookie(name, cookie)
+        gate.wait(timeout=15)
+        _verify(browser, _code_in(sent[0]))
+        with browser.session_transaction() as state:
+            return 'uid' in state
+    with ThreadPoolExecutor(2) as pool:
+        assert sum(pool.map(attempt, range(2))) == 1
+
+
+def test_otp_requires_csrf_and_matching_browser(app, client, sent):
+    assert client.post('/student/login/code', data={'student_email': EMAIL}).status_code == 400
+    _send(client)
+    code = _code_in(sent[0])
+    assert client.post('/student/login/code/verify', data={'code': code}).status_code == 400
+    other = app.test_client()
+    _send(other)
+    assert _verify(other, code).status_code == 200
+    assert _verify(client, code).status_code == 302
+
+
+def test_concurrent_code_requests_send_only_once(app, sent):
+    gate = Barrier(2)
+
+    def start(_):
+        browser = app.test_client()
+        gate.wait(timeout=15)
+        return _send(browser).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(start, range(2))) == [200, 200]
+    assert len(sent) == 1
+
+
+def test_delivery_failure_discards_only_the_failed_code(app, client, sent, monkeypatch):
+    monkeypatch.setattr(mailer, 'send_email', lambda *args: False)
+    assert _send(client).status_code == 200
+    with app.app_context():
+        assert verification.pending(_uid(ROLL), 'student_login') is None
+
+
+def test_address_throttle_does_not_block_wifi_peer(app, client, sent):
+    from feedback_system.security import login_locked
+    for _ in range(6):
+        _send(client)
+    with app.app_context():
+        assert login_locked('student-otp-send-address:' + EMAIL) > 0
+    peer = app.test_client()
+    _send(peer, OTHER_EMAIL)
+    assert sent[-1]['to'] == OTHER_EMAIL
+    assert _verify(peer, _code_in(sent[-1])).location.endswith('/student/')
 
 
 def _enroll_student_for_security(app, client, sent):
@@ -391,7 +534,8 @@ def test_staff_password_change_remains_available(app, client):
 
 
 # --------------------------------------------------------------------- unchanged behaviour
-def test_microsoft_is_the_only_student_login(client, sent):
+def test_microsoft_is_primary_and_otp_is_secondary(client, sent):
     html = client.get('/student/login').get_data(as_text=True)
     assert 'Continue with Microsoft' in html
-    assert 'lpMailToggle' not in html and '/student/login/code' not in html
+    assert html.index('Continue with Microsoft') < html.index('Login with Email OTP')
+    assert '/student/login/code' in html

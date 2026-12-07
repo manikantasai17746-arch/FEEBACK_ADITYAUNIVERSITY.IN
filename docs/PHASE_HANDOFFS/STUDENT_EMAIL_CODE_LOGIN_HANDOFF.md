@@ -1,5 +1,20 @@
 # Student sign-in by e-mailed code and "Trust this device"
 
+## Email OTP fallback
+
+As of 2026-12-07 the student dialog offers direct Microsoft login and a separate college email option. Only a unique active student with an exact alphanumeric roll at adityauniversity.in and no conflicting address or linked roll qualifies. A successful OTP login confirms the contact address and grants the existing time-limited enrollment proof. It never creates or replaces a Microsoft binding. Previously trusted cookies cannot start a session. The feedback Authenticator requirement still applies.
+
+Configure MAIL_USER and MAIL_APP_PASSWORD in the server environment for delivery. Missing mail credentials disable email sign-in outside tests. Test mail delivery with a controlled college mailbox before rollout. The fallback requires access to that mailbox and can remain unavailable to a student locked out of their college mail.
+
+The send and verify routes require CSRF. Requests are limited separately by browser and address over 15 minutes. The send limits are 20 per browser and five per address. Verification limits are 40 per browser and ten per address. Each code lasts ten minutes, allows five wrong guesses and has a 60-second resend cooldown. A new code replaces the previous code. The browser challenge participates in the stored HMAC. A PostgreSQL user-row lock or SQLite immediate transaction serializes issuance and consumption. Mail delivery occurs after the transaction releases its lock.
+
+Synthetic verification passed 94 cases on each of SQLite and PostgreSQL with zero failures or skips. Two simultaneous verification attempts produced one authenticated session. The feedback harness confirmed shared-IP login, Authenticator and CSRF gates, deactivation, closure, eligibility and one completion with one anonymous response group under concurrent submission. Mail and Microsoft were mocked. Live delivery, the deployed UI and the full repository suite remain unverified.
+
+Workspace commands with BACKEND set to sqlite or pg:
+
+    work/verified-env/Scripts/python.exe -B -u work/ms_select.py BACKEND suite tests/test_student_email_code_login.py tests/test_student_microsoft_login.py tests/test_microsoft_provisioning.py tests/test_student_mail_hint.py
+    work/verified-env/Scripts/python.exe -B -u work/otp_feedback.py BACKEND check
+
 ## Directory provisioning
 
 As of 2026-12-07, students may link on first Microsoft sign-in without Graph provisioning or an email code. After token validation the app checks the signed `upn` or, when absent, `preferred_username` against the college's confirmed exclusive roll-based sign-in convention. First linking depends on college control of those mutable names. The token's email field alone cannot establish a link. Guest indicators, conflicting bindings, duplicate rolls and inactive records prevent linking. A successful link records the tenant/object pair, roll and official college contact address. Subsequent logins resolve the immutable pair against the active record and its linked roll.

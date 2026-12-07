@@ -11,6 +11,7 @@ from . import db
 CODE_TTL_SECONDS = 10 * 60
 RESEND_COOLDOWN_SECONDS = 60
 MAX_ATTEMPTS = 5
+STUDENT_LOGIN = 'student_login'
 
 
 class Cooldown(Exception):
@@ -22,6 +23,55 @@ class Cooldown(Exception):
 def _hash(user_id, purpose, code):
     key = str(current_app.config['SECRET_KEY']).encode()
     return hmac.new(key, f'{user_id}:{purpose}:{code}'.encode(), hashlib.sha256).hexdigest()
+
+
+def student_login_code(email, challenge, code=None):
+    """Issue or consume a browser-bound login code under the same roster row lock."""
+    conn = db.get_db()
+    try:
+        lock = ' FOR UPDATE' if db.using_postgres() else ''
+        if not lock:
+            conn.execute('BEGIN IMMEDIATE')
+        roll = email.split('@')[0].upper()
+        rows = db.query("SELECT id, name, username, role, roll, email, is_active, "
+                        "microsoft_provisioned_roll FROM users WHERE role='student' "
+                        "AND UPPER(TRIM(roll))=?" + lock, (roll,))
+        if len(rows) != 1:
+            return None
+        student = rows[0]
+        uid = student['id']
+        if (not student['is_active'] or (student['email'] or '').lower() not in ('', email)
+                or student['microsoft_provisioned_roll'] not in (None, student['roll'])
+                or db.query('SELECT id FROM users WHERE LOWER(email)=? AND id<>?',
+                            (email, uid), one=True)):
+            return None
+        now = int(time.time())
+        row = db.query('SELECT * FROM email_codes WHERE user_id=? AND purpose=? '
+                       'ORDER BY id DESC LIMIT 1', (uid, STUDENT_LOGIN), one=True)
+        if code is None:
+            if row and now - row['created_ts'] < RESEND_COOLDOWN_SECONDS:
+                return None
+            digits = f'{secrets.randbelow(1_000_000):06d}'
+            digest = _hash(uid, STUDENT_LOGIN, challenge + ':' + digits)
+            conn.execute('DELETE FROM email_codes WHERE user_id=? AND purpose=?', (uid, STUDENT_LOGIN))
+            conn.execute('INSERT INTO email_codes(user_id,purpose,email,code_hash,created_ts,expires_ts) '
+                         'VALUES(?,?,?,?,?,?)', (uid, STUDENT_LOGIN, email, digest, now, now + CODE_TTL_SECONDS))
+            conn.commit()
+            return digits, digest
+        if not row or row['email'] != email or row['expires_ts'] <= now or row['attempts'] >= MAX_ATTEMPTS:
+            return None
+        digest = _hash(uid, STUDENT_LOGIN, challenge + ':' + code)
+        if not hmac.compare_digest(row['code_hash'], digest):
+            conn.execute('UPDATE email_codes SET attempts=attempts+1 WHERE id=?', (row['id'],))
+            conn.commit()
+            return None
+        conn.execute('DELETE FROM email_codes WHERE user_id=? AND purpose=?', (uid, STUDENT_LOGIN))
+        conn.execute('UPDATE users SET email=?, email_verified=1 WHERE id=?', (email, uid))
+        conn.commit()
+        return student
+    finally:
+        # Release the lock on refusals and roll back partial updates on errors.
+        conn.rollback()
 
 
 def issue(user_id, purpose, email):
