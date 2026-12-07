@@ -238,15 +238,15 @@ def test_excel_shows_codes_terms_and_timetables(app, data):
 
 
 def test_column_picker_ignores_unknown_keys_and_falls_back_to_standard():
-    assert [k for k, _ in faculty_directory.pick_columns('email,bogus,name')] == ['name', 'email']
+    assert [k for k, _ in faculty_directory.pick_columns('email,bogus,name,email')] == ['email', 'name']
     assert len(faculty_directory.pick_columns('')) == len(faculty_directory.COLUMNS)
     assert len(faculty_directory.pick_columns('bogus')) == len(faculty_directory.COLUMNS)
 
 
 def test_preview_matches_the_chosen_columns_and_blanks_merged_cells(app, data):
     client = _client(app, data['hod'], 'hod')
-    got = client.get('/hod/faculty-directory-preview?cols=name,course').get_json()
-    assert [c['key'] for c in got['columns']] == ['name', 'course']
+    got = client.get('/hod/faculty-directory-preview?cols=course,name').get_json()
+    assert [c['key'] for c in got['columns']] == ['course', 'name']
     assert [b['name'] for b in got['branches']] == ['Computer Science and Engineering']
     rows = got['branches'][0]['rows']
     assert rows[2]['name'] == 'ASST PERSON' and rows[3]['name'] == ''     # 2nd subject row
@@ -254,12 +254,16 @@ def test_preview_matches_the_chosen_columns_and_blanks_merged_cells(app, data):
 
 
 def test_preview_and_cols_respect_scope(app, data):
+    from openpyxl import load_workbook
+
     hod = _client(app, data['hod'], 'hod')
     assert hod.get(f"/hod/faculty-directory-preview?branch_id={data['ece']}").status_code == 403
     assert hod.get('/dean/faculty-directory-preview').status_code == 403
     assert app.test_client().get('/hod/faculty-directory-preview').status_code == 302
-    xlsx = hod.get('/hod/faculty-directory.xlsx?cols=name,email')
+    xlsx = hod.get('/hod/faculty-directory.xlsx?cols=email,name')
     assert xlsx.status_code == 200
+    ws = load_workbook(io.BytesIO(xlsx.data)).active
+    assert [cell.value for cell in ws[5]] == ['Email', 'Name of the Faculty']
 
 
 def test_pdf_with_chosen_columns_has_them(app, data):

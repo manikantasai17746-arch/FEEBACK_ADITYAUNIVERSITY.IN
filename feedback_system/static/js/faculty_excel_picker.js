@@ -22,8 +22,10 @@
     return n;
   }
   function std(c) { return kind === 'pdf' ? !!c[3] : !!c[2]; }
+  var selection = new window.ColumnSelection();
+
   function selected() {
-    return COLS.filter(function (c) { return boxes[c[0]].checked; }).map(function (c) { return c[0]; });
+    return selection.read(COLS.map(function (c) { return boxes[c[0]]; }));
   }
   function urlFor(which) {
     var u = new URL(link.getAttribute(which === 'preview' ? 'data-preview' : 'data-download'),
@@ -39,7 +41,7 @@
     var h = el('h3', 'margin:0 0 .25rem', 'Download Excel'); h.id = 'fxpTitle'; heading = h;
     dlg.appendChild(h);
     dlg.appendChild(el('p', 'margin:0 0 .6rem;font-size:.9rem;opacity:.75',
-      'Tick the columns you want. The preview below shows what the file will hold: one sheet (Excel) or one section (PDF) per department. The PDF turns landscape when you tick more than six columns.'));
+      'Tick columns in the order you want them to appear. The preview below shows what the file will hold: one sheet (Excel) or one section (PDF) per department. The PDF turns landscape when you tick more than six columns.'));
     var picks = el('div', 'display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin-bottom:.5rem');
     COLS.forEach(function (c) {
       var lab = el('label', 'display:inline-flex;align-items:center;gap:.35rem;font-size:.9rem;cursor:pointer');
@@ -77,8 +79,9 @@
     document.body.appendChild(dlg);
   }
   function setAll(on) { COLS.forEach(function (c) { boxes[c[0]].checked = on; }); changed(); }
-  function reset() { COLS.forEach(function (c) { boxes[c[0]].checked = std(c); }); changed(); }
+  function reset() { selection.replace([]); COLS.forEach(function (c) { boxes[c[0]].checked = std(c); }); changed(); }
   function changed() {
+    ticket++;
     okBtn.disabled = !selected().length;
     clearTimeout(timer);
     timer = setTimeout(load, 150);
@@ -86,7 +89,7 @@
   function message(text) { body.textContent = ''; body.appendChild(el('p', 'margin:.5rem;font-size:.9rem', text)); }
   function load() {
     if (!selected().length) { message('Tick at least one column.'); status.textContent = ''; return; }
-    var mine = ++ticket;
+    var mine = ticket;
     status.textContent = 'Loading preview…';
     fetch(urlFor('preview'), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -136,7 +139,10 @@
     if (!dlg) build();
     var label = kind === 'pdf' ? 'Download PDF' : 'Download Excel';
     heading.textContent = label; okBtn.textContent = label;
-    if (chosen[kind]) COLS.forEach(function (c) { boxes[c[0]].checked = chosen[kind].indexOf(c[0]) > -1; });
+    if (chosen[kind]) {
+      selection.replace(chosen[kind]);
+      COLS.forEach(function (c) { boxes[c[0]].checked = chosen[kind].indexOf(c[0]) > -1; });
+    }
     else reset();
     dlg.showModal();
     changed();

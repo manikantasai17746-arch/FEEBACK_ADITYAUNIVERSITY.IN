@@ -247,7 +247,7 @@ def test_pdf_with_chosen_columns_is_the_excel_table(app, client, monkeypatch):
     _seed_hod(app)
     monkeypatch.setattr(hod, '_band_data', lambda *a, **k: [dict(b) for b in BANDS])
     c = _hod(client)
-    r = c.get('/hod/performance/bands/download.pdf?band=all&cols=staff,emp,subject,total,overall'
+    r = c.get('/hod/performance/bands/download.pdf?band=all&cols=emp,staff,subject,total,overall'
               '&notice=Meet+the+HOD')
     assert r.status_code == 200 and r.data[:4] == b'%PDF'
     with pdfplumber.open(BytesIO(r.data)) as pdf:
@@ -255,6 +255,7 @@ def test_pdf_with_chosen_columns_is_the_excel_table(app, client, monkeypatch):
     for word in ('Staff', 'Employee', 'Overall', 'Percentage', 'A One', 'Data Structures',
                  'Meet the HOD', 'Notice to the teachers'):
         assert word in text, word
+    assert text.index('Employee') < text.index('Staff')
     assert 'Email' not in text.split('Generated')[0]                      # a column that was not ticked
     # no cols -> the original card list is unchanged
     assert c.get('/hod/performance/bands/download.pdf?band=all').status_code == 200

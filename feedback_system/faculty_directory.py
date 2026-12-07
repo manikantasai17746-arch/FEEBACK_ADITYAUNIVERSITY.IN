@@ -407,10 +407,11 @@ _LEFT = {'name', 'email', 'subject', 'course', 'subject_code', 'term', 'timetabl
 
 
 def pick_columns(raw):
-    """Comma separated keys -> [(key, label)] in sheet order; unknown keys are ignored
+    """Comma separated keys -> [(key, label)] in request order; unknown keys are ignored
     and nothing valid gives the standard columns."""
-    want = {k.strip() for k in (raw or '').split(',')}
-    cols = [(k, label) for k, label, _std in COLUMNS if k in want]
+    labels = {key: label for key, label, _std in COLUMNS}
+    wanted = dict.fromkeys(key.strip() for key in (raw or '').split(','))
+    cols = [(key, labels[key]) for key in wanted if key in labels]
     return cols or [(k, label) for k, label, std in COLUMNS if std]
 
 

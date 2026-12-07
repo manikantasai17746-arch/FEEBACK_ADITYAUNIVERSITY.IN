@@ -89,14 +89,16 @@ def column_options():
 
 
 def pick_columns(requested=None):
-    """Valid column keys in the sheet's own order.
+    """Valid column keys in the order requested.
 
     ``requested`` is a list of keys or of comma-separated keys (a query string's
     ``cols``).  Unknown names are ignored; nothing valid (or nothing asked) gives the
     default ten columns, so a bad request can never produce an empty sheet.
     """
-    wanted = {k.strip().lower() for item in (requested or []) for k in str(item).split(',')}
-    picked = tuple(k for k in ALL_COLUMN_KEYS if k in wanted)
+    if isinstance(requested, str):
+        requested = [requested]
+    wanted = dict.fromkeys(k.strip().lower() for item in (requested or []) for k in str(item).split(','))
+    picked = tuple(k for k in wanted if k in ALL_COLUMN_KEYS)
     return picked or DEFAULT_COLUMN_KEYS
 
 

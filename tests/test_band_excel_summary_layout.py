@@ -130,27 +130,25 @@ def test_enrich_does_not_change_the_input_and_adds_summary_fields(app, world):
 
 
 # ----------------------------------------------------------------- column picker + preview
-def test_pick_columns_is_safe_and_keeps_sheet_order():
+def test_pick_columns_is_safe_and_keeps_request_order():
     default = band_excel.DEFAULT_COLUMN_KEYS
     assert band_excel.pick_columns() == default
     assert band_excel.pick_columns([]) == default
     assert band_excel.pick_columns(['nope', '']) == default            # nothing valid -> standard
-    assert band_excel.pick_columns(['overall,staff']) == ('staff', 'overall')   # sheet order
-    assert band_excel.pick_columns(['email', 'sno', 'STAFF']) == ('sno', 'staff', 'email')
+    assert band_excel.pick_columns(['overall,staff,overall']) == ('overall', 'staff')
+    assert band_excel.pick_columns(['email', 'sno', 'STAFF']) == ('email', 'sno', 'staff')
     assert 'email' not in default and 'email' in band_excel.ALL_COLUMN_KEYS
 
 
 def test_excel_holds_only_the_ticked_columns(app, world):
     for role, uid in (('hod', world['hod']), ('dean', world['dean'])):
         c = _client(app, uid, role)
-        ws = _book(c.get(f'/{role}/performance/bands/download.xlsx?cols=staff,overall,email')
+        ws = _book(c.get(f'/{role}/performance/bands/download.xlsx?cols=email,overall,staff')
                    )['All bands']
-        assert [x.value for x in ws[3]] == ['Staff Name', 'Overall Percentage', 'Email']
+        assert [x.value for x in ws[3]] == ['Email', 'Overall Percentage', 'Staff Name']
         assert 'A1:C1' in {str(m) for m in ws.merged_cells.ranges}        # banner spans 3 columns
         rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[0]]
-        assert 'Name E100' in [r[0] for r in rows]
-        assert ('Name E100', rows[[r[0] for r in rows].index('Name E100')][1], 'e100@example.edu') \
-            in [(r[0], r[1], r[2]) for r in rows]
+        assert any(r[0] == 'e100@example.edu' and r[2] == 'Name E100' for r in rows)
         # no stray values outside the chosen columns
         assert all(ws.cell(r, 4).value is None for r in range(3, ws.max_row + 1))
         # the standard request is unchanged, and so are bad / empty ones
@@ -192,8 +190,8 @@ def test_preview_is_the_same_data_as_the_file(app, world):
         assert [g['staff'] for g in pv['groups']] == [r[1] for r in firsts]
         assert [g['overall'] for g in pv['groups']] == [r[9] for r in firsts]
         # columns, band and filters are honoured exactly like the download
-        pv = c.get(f'/{role}/performance/bands/preview?band=low&category=lab&cols=staff,email').get_json()
-        assert [x['key'] for x in pv['columns']] == ['staff', 'email']
+        pv = c.get(f'/{role}/performance/bands/preview?band=low&category=lab&cols=sno,phase,staff,email').get_json()
+        assert [x['key'] for x in pv['columns']] == ['sno', 'phase', 'staff', 'email']
         assert [g['email'] for g in pv['groups']] == ['e100@example.edu']
         assert 'Below 75%' in pv['title']
         # the preview shows the same one-line heading as the PDF / Excel

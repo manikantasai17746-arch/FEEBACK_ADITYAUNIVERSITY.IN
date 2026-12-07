@@ -2,6 +2,10 @@
 
 **Last updated:** 2026-12-07
 
+## 2026-12-07 — Report column selection order
+
+Report previews and downloads follow checkbox selection order across score bands, Faculty Details, Excel Summary, and Suggestions to Management. See the [layout handoff](PHASE_HANDOFFS/BAND_EXCEL_SUMMARY_LAYOUT.md#column-selection-order-2026-12-07).
+
 ## 2026-12-07 — HOD Teacher Reports downloads
 
 Removed the Suggestions to Management PDF and Excel buttons from the HOD Teacher Reports page. See the [teacher report handoff](PHASE_HANDOFFS/TEACHER_REPORT_HANDOFF.md#hod-suggestions-download-buttons-2026-12-07).

@@ -10,7 +10,7 @@ BRANCHES = [('BCA', ['Good', 'good.', 'Excellent', 'Good', 'we want more labs'])
 
 def test_pick_columns_defaults_and_order():
     assert [k for k, _ in ms.pick_columns(None)] == ms.STANDARD_KEYS
-    assert [k for k, _ in ms.pick_columns('count,bogus,sno')] == ['sno', 'count']
+    assert [k for k, _ in ms.pick_columns('count,bogus,sno,count')] == ['count', 'sno']
 
 
 def test_sheet_rows_collapse_and_restart_numbering():
@@ -20,11 +20,11 @@ def test_sheet_rows_collapse_and_restart_numbering():
 
 
 def test_workbook_has_one_sheet_per_branch_and_only_ticked_columns():
-    wb = load_workbook(BytesIO(ms.build_xlsx(BRANCHES, ms.pick_columns('sno,comment'))))
+    wb = load_workbook(BytesIO(ms.build_xlsx(BRANCHES, ms.pick_columns('comment,sno'))))
     assert wb.sheetnames == ['BCA', 'MCA']
     ws = wb['BCA']
-    assert [c.value for c in ws[5]] == ['S.No', 'Comment']
-    assert ws['B6'].value == 'Good' and ws.max_row == 8
+    assert [c.value for c in ws[5]] == ['Comment', 'S.No']
+    assert ws['A6'].value == 'Good' and ws.max_row == 8
 
 
 def test_empty_gives_placeholder_sheet():
