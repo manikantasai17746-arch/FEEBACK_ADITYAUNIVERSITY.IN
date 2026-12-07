@@ -607,3 +607,5 @@ verified the dialog, filter preservation, and the downloaded workbook.
 Students can submit or skip a college issue after completing their last pending feedback form. The dashboard also offers the complaint form below the feedback totals at any time for enrolled students. Dashboard complaints require a fresh authenticator code or an email code sent to the verified college address. The optional report offered immediately after the final feedback submission can be submitted without another code. Existing feedback verification and complaint retry protection still apply.
 
 Student complaint categories now include Hostel, Bus transport, Ragging on the bus, and Ragging on campus.
+
+Bus complaints now request the bus number, and campus ragging complaints request the campus name. Students can also select Ragging (general) without specifying a location.

@@ -1129,3 +1129,21 @@
   applyScope();
   if (document.getElementById('branch_id').value) { loadTimetables(); }
 })();
+
+(function () {
+  var category = document.getElementById('issue-category');
+  if (!category) return;
+  var field = document.getElementById('issue-location-field');
+  var input = document.getElementById('issue-location');
+  function updateLocation() {
+    var label = category.selectedOptions[0].dataset.locationLabel || '';
+    if (field.querySelector('label').textContent !== label) input.value = '';
+    field.querySelector('label').textContent = label;
+    field.hidden = !label;
+    input.disabled = !label;
+    input.required = Boolean(label);
+  }
+  category.addEventListener('change', updateLocation);
+  window.addEventListener('pageshow', updateLocation);
+  updateLocation();
+})();

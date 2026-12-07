@@ -188,7 +188,7 @@ def test_dashboard_email_code(complaint_app, monkeypatch):
 
 
 @pytest.mark.parametrize(('category', 'label'), [
-    ('hostel', 'Hostel'), ('bus', 'Bus transport'),
+    ('hostel', 'Hostel'), ('bus', 'Bus transport'), ('ragging', 'Ragging (general)'),
     ('ragging_bus', 'Ragging on the bus'), ('ragging_campus', 'Ragging on campus'),
 ])
 def test_student_category_reaches_dean_and_export(complaint_app, category, label):
@@ -198,13 +198,22 @@ def test_student_category_reaches_dean_and_export(complaint_app, category, label
     student = _portal(complaint_app, 'student', 'STUDENT-A')
     assert f'value="{category}">{label}</option>' in student.get('/student/').get_data(as_text=True)
     payload = _report_payload(student, 'Synthetic report')
-    response = student.post('/student/complaints', data=dict(payload, category=category))
+    payload['category'] = category
+    expected = 'Synthetic report'
+    if category in ('bus', 'ragging_bus', 'ragging_campus'):
+        assert student.post('/student/complaints', data=payload).status_code == 422
+        campus = category == 'ragging_campus'
+        payload['location'] = 'North Campus' if campus else '12A'
+        label_text = 'Campus name' if campus else 'Bus number'
+        expected = f"{label_text}: {payload['location']}\n{expected}"
+    response = student.post('/student/complaints', data=payload)
     assert response.status_code == 302
     dean = _portal(complaint_app, 'dean', 'DEAN-A')
     path = '/dean/student-complaints'
     assert label in dean.get(path).get_data(as_text=True)
     workbook = load_workbook(BytesIO(dean.get(path + '/export.xlsx').data))
     assert workbook.active['C5'].value == label
+    assert workbook.active['B5'].value == expected
 
 
 def test_staff_filters_and_status_updates(complaint_app):
