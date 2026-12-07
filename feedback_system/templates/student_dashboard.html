@@ -44,6 +44,8 @@
 </div>
 
 
+{% if report %}{% include 'partials/student_issue_form.html' %}{% endif %}
+
 {% if not sections %}
 <div class="card">
   {{ m.empty('No feedback forms yet.', 'New forms will appear here when your administrator publishes them.') }}
@@ -156,6 +158,5 @@
   {% endif %}
 </div>
 {% endfor %}
-{% if report %}{% include 'partials/student_issue_form.html' %}{% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/anonymous_session.js') }}"></script>{% endblock %}

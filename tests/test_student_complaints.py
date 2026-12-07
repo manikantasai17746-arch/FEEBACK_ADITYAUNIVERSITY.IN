@@ -115,18 +115,15 @@ def _report_payload(client, description):
     }
 
 
-def test_complaint_requires_completed_feedback_and_no_extra_code(complaint_app):
+def test_complaint_available_on_dashboard_and_after_final_feedback(complaint_app):
     app = complaint_app
     student = _portal(app, 'student', 'STUDENT-A')
     html = student.get('/student/').get_data(as_text=True)
-    assert 'Report a College Issue' not in html
-    early = {'_csrf': get_csrf(html), 'category': 'lighting', 'description': 'Lights flicker.',
-             'submission_key': uuid4().hex}
-    assert student.post('/student/complaints', data=early).status_code == 403
+    assert html.index('Report a College Issue') < html.index('No feedback forms yet')
     first, last = _publish(app, 1), _publish(app, 4)
     _complete(app, student, first)
-    assert b'Report a College Issue' not in student.get('/student/').data
-    assert student.post('/student/complaints', data=early).status_code == 403
+    early = _report_payload(student, 'Dashboard report')
+    assert student.post('/student/complaints', data=early).status_code == 302
     with app.app_context():
         db.execute('UPDATE feedback_forms SET auth_required=1 WHERE id=?', (last,))
     with student.session_transaction() as state:
@@ -137,7 +134,7 @@ def test_complaint_requires_completed_feedback_and_no_extra_code(complaint_app):
     assert b'Skip for now' in page.data
     assert student.get('/student/progress').status_code == 200
     with app.app_context():
-        assert not db.query('SELECT 1 FROM student_complaints')
+        assert len(db.query('SELECT id FROM student_complaints')) == 1
     payload = _report_payload(student, '  Lights flicker.  ')
     invalid = student.post('/student/complaints', data={**payload, 'category': 'invalid'})
     assert invalid.status_code == 422 and b'Lights flicker.' in invalid.data
@@ -145,13 +142,11 @@ def test_complaint_requires_completed_feedback_and_no_extra_code(complaint_app):
     assert student.post('/student/complaints', data=payload).status_code == 302
     assert student.post('/student/complaints', data=payload).status_code == 302
     with app.app_context():
-        complaint, = db.query('SELECT * FROM student_complaints')
+        assert len(db.query('SELECT id FROM student_complaints')) == 2
+        complaint = db.query('SELECT * FROM student_complaints WHERE description=?', ('Lights flicker.',), one=True)
         assert (complaint['student_user_id'], complaint['branch_id'], complaint['semester_id']) == (10, 1, 1)
         assert complaint['status'] == 'pending' and complaint['description'] == 'Lights flicker.'
         assert len(db.query('SELECT id FROM submissions')) == 2
-        db.execute("UPDATE feedback_forms SET status='closed' WHERE id=?", (first,))
-    _publish(app, 1)
-    assert student.post('/student/complaints', data=payload).status_code == 403
 
 
 def test_staff_filters_and_status_updates(complaint_app):

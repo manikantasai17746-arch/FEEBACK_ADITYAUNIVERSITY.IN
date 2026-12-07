@@ -29,14 +29,8 @@ EXPORT_COLUMNS = {
 PREVIEW_LIMIT = 50
 
 
-def report_context(student_id, forms=None):
-    """Offer reporting after a submission when no assigned open feedback remains."""
-    if forms is None:
-        forms = services.student_forms(student_id)
-    if not any(f['submission_id'] for f in forms):
-        return None
-    if any(f['status'] == 'open' and not f['submission_id'] for f in forms):
-        return None
+def report_context(student_id):
+    """Resolve the reporting student's enrollment independently of feedback progress."""
     return db.query("""
         SELECT t.branch_id, e.semester_id, e.timetable_id,
                COALESCE(e.academic_year_id, t.academic_year_id) AS academic_year_id,

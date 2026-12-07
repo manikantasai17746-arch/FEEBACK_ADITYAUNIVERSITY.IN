@@ -59,7 +59,7 @@ def dashboard():
                 'closed': [f for f in in_cat if f in closed]})
     chosen = request.args.get('cat')
     active_cat = next((h for h in history if h['key'] == chosen), history[0] if history else None)
-    report_context = complaints.report_context(user['id'], forms)
+    report_context = complaints.report_context(user['id'])
     return render_template('student_dashboard.html', user=user, ctx=ctx,
                            history=history, active_cat=active_cat,
                            pending=pending, submitted=submitted, closed=closed,
@@ -257,7 +257,11 @@ def anonymous_submitted():
     """Shown after an anonymous submission. Holds no student, form or answer details."""
     if not session.get(FEEDBACK_CODE_KEY):
         return redirect(url_for('student.progress'))
-    context = complaints.report_context(current_user()['id'])
+    uid = current_user()['id']
+    forms = services.student_forms(uid)
+    finished = any(f['submission_id'] for f in forms) and not any(
+        f['status'] == 'open' and not f['submission_id'] for f in forms)
+    context = complaints.report_context(uid) if finished else None
     return render_template('anonymous_submitted.html', report=complaints.report_form(context) if context else None)
 
 
