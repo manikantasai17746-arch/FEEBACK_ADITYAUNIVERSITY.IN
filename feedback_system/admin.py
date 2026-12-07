@@ -7,7 +7,7 @@ from datetime import datetime
 from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
                    render_template, request, session, url_for, Response)
 
-from . import authenticator, category_forms, db, mailer, services, verification
+from . import authenticator, category_forms, complaints, db, mailer, services, verification
 from . import semester_lifecycle as lifecycle
 from .feedback_categories import ScopeError
 from .security import current_user, hash_password, role_required, audit
@@ -17,6 +17,27 @@ bp = Blueprint('admin', __name__, url_prefix='/admin')
 
 def admin_only(view):
     return role_required('admin')(view)
+
+
+# --------------------------------------------------------------------------- #
+# Student complaints (same page, export and status updates as the Dean)
+# --------------------------------------------------------------------------- #
+@bp.get('/student-complaints')
+@admin_only
+def student_complaints():
+    return complaints.staff_list(current_user())
+
+
+@bp.get('/student-complaints/export.xlsx')
+@admin_only
+def student_complaints_export():
+    return complaints.export_xlsx(current_user())
+
+
+@bp.post('/student-complaints/<int:complaint_id>/status')
+@admin_only
+def complaint_status(complaint_id):
+    return complaints.update_status(current_user(), complaint_id)
 
 
 # --------------------------------------------------------------------------- #
