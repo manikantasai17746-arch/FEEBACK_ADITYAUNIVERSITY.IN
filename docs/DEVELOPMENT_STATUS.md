@@ -1,6 +1,10 @@
 # Development Status
 
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-08
+
+## 2026-12-08 — Dean dashboard duplicate button
+
+Removed the Suggestions to Management button from the Dean dashboard. The top navigation link remains. Template-only change.
 
 ## 2026-12-07 — One-click logout
 
