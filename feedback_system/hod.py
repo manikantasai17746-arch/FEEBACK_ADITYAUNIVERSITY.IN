@@ -4315,7 +4315,79 @@ def _imported_terms(user, branches):
         term['students'] += r['students']
         term['subjects'] = max(term['subjects'], r['subjects'])
         term['teachers'] += r['teachers']
+    # One archive control per department of each semester (archiving is per department).
+    by_term = {}
+    for lt in lifecycle.list_terms(db.get_db(), branch_ids=ids):
+        by_term.setdefault((lt['academic_year'], lt['semester']), []).append(lt)
+    for term in terms:
+        term['branches'] = [_term_archive_state(user, lt)
+                            for lt in by_term.get((term['academic_year'], term['semester']), [])]
     return terms
+
+
+def _term_archive_state(user, term):
+    """Can this HOD archive ``term`` (one department's semester) right now, and if not why?
+
+    Archiving unlocks only when Phase 1 AND Phase 2 are completed (each has a closed form)
+    and nothing is still open or in draft.  The page shows the button blurred until then.
+    The same check runs again on the server when the button is pressed.
+    """
+    closed = term.get('phases_closed') or {}
+    p1, p2 = bool(closed.get('phase1')), bool(closed.get('phase2'))
+    state = {'token': term['token'], 'branch_code': term['branch_code'],
+             'label': term['label'], 'phase1': p1, 'phase2': p2,
+             'archived': term['status'] == lifecycle.ARCHIVED, 'can': False, 'reasons': []}
+    if state['archived']:
+        return state
+    reasons = state['reasons']
+    if not p1:
+        reasons.append('Phase 1 is not completed yet (no closed Phase 1 form).')
+    if not p2:
+        reasons.append('Phase 2 is not completed yet (no closed Phase 2 form).')
+    reasons.extend(term['blockers'])
+    allowed = scoped_timetable_ids(user)
+    if allowed is not None:
+        mine = set(allowed)
+        others = [r['id'] for r in db.query(
+            'SELECT id FROM timetables WHERE academic_year_id=? AND semester_id=? '
+            'AND branch_id=? AND is_deleted=0', term['key']) if r['id'] not in mine]
+        if others:
+            reasons.append('Some timetables of this semester belong to another HOD, so '
+                           'only the Administrator can archive it.')
+    state['can'] = not reasons
+    return state
+
+
+@bp.route('/import/archive', methods=['POST'])
+@role_required('hod')
+def archive_semester():
+    """Archive one of the HOD's own semesters once Phase 1 and Phase 2 are completed."""
+    user = current_user()
+    ids = [b['id'] for b in _hod_branches(user)]
+    token = request.form.get('term', '')
+    try:
+        key = lifecycle.parse_term(token)
+        conn = db.get_db()
+        term = next((t for t in lifecycle.list_terms(
+            conn, branch_ids=ids, academic_year_id=key[0], semester_id=key[1])
+            if t['key'] == key), None)
+        if term is None:
+            raise lifecycle.LifecycleError(
+                'You can only archive semesters of your own department.')
+        state = _term_archive_state(user, term)
+        if not state['can']:
+            raise lifecycle.LifecycleError(
+                f"{term['label']} cannot be archived yet.", state['reasons'])
+        done = lifecycle.archive_terms(
+            conn, [term['token']], user, note='Archived by the HOD from the Import page')
+    except lifecycle.LifecycleError as exc:
+        flash(str(exc), 'error')
+        for problem in exc.problems:
+            flash(problem, 'error')
+        return redirect(url_for('hod.import_semester'))
+    flash('Archived: ' + '; '.join(d['label'] for d in done) + '. All feedback, reports and '
+          'history were kept; new feedback can no longer be opened for it.', 'success')
+    return redirect(url_for('hod.import_semester'))
 
 
 @bp.route('/import', methods=['GET', 'POST'])

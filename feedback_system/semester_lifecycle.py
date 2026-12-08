@@ -359,6 +359,7 @@ def list_terms(conn, branch_ids=None, academic_year_id=None, semester_id=None):
             'status': status, 'timetables': n_tt,
             'sessions': sessions.get(key, 0), 'students': students.get(key, 0),
             'forms': counts, 'form_total': len(forms),
+            'phases_closed': dict(phases_closed),
             'submissions': sum(subs.get(fid, 0) for fid in forms),
             'archived_at': m[4] if m and status == ARCHIVED else None,
             'archived_by': m[5] if m and status == ARCHIVED else None,

@@ -20,3 +20,15 @@
 }
 .hod-import .imp-active { background: #dff3e4; color: #17612c; }
 .hod-import .imp-archived { background: #e6e9f0; color: #3b4660; }
+
+/* Archive control: blurred and unclickable until Phase 1 and Phase 2 are completed. */
+.hod-import .imp-archive { margin: .75rem 0 0; padding-top: .6rem; border-top: 1px dashed #c9d3e6; }
+.hod-import .imp-phases { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.hod-import .imp-chip { padding: .1rem .6rem; border-radius: 999px; font-size: .78rem; font-weight: 600; }
+.hod-import .imp-ok { background: #dff3e4; color: #17612c; }
+.hod-import .imp-todo { background: #fdeccb; color: #7a4a00; }
+.hod-import .imp-archive-form { margin: .6rem 0 0; }
+.hod-import .imp-archive-btn[disabled] {
+  filter: blur(1.5px) grayscale(.4); opacity: .55; cursor: not-allowed; pointer-events: none;
+}
+.hod-import .imp-reasons { margin: .4rem 0 0 1.1rem; }

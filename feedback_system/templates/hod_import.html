@@ -102,6 +102,30 @@
       <tfoot><tr><th colspan="2">Total</th><th>{{ term.subjects }}</th>
         <th>{{ term.teachers }}</th><th>{{ term.students }}</th><th></th></tr></tfoot>
     </table></div>
+    {% for b in term.branches %}
+    <div class="imp-archive">
+      <div class="imp-phases">
+        <strong>{{ b.branch_code }}</strong>
+        <span class="imp-chip {{ 'imp-ok' if b.phase1 else 'imp-todo' }}">Phase 1 {{ 'completed' if b.phase1 else 'pending' }}</span>
+        <span class="imp-chip {{ 'imp-ok' if b.phase2 else 'imp-todo' }}">Phase 2 {{ 'completed' if b.phase2 else 'pending' }}</span>
+      </div>
+      {% if b.archived %}
+      <p class="sub">Archived — read-only. Its feedback and saved reports are kept.</p>
+      {% else %}
+      <form method="post" action="{{ url_for('hod.archive_semester') }}" class="imp-archive-form"
+            data-label="{{ b.label }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="term" value="{{ b.token }}">
+        <span title="{{ 'Archive this semester' if b.can else 'Available after Phase 1 and Phase 2 are completed' }}">
+          <button class="btn btn-primary imp-archive-btn" type="submit" {{ '' if b.can else 'disabled aria-disabled=true' }}>
+            Archive semester</button></span>
+      </form>
+      {% if not b.can %}
+      <ul class="sub imp-reasons">{% for r in b.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
   </div>
   {% endfor %}
   {% endif %}
@@ -109,6 +133,18 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  document.querySelectorAll('.imp-archive-form').forEach(function (f) {
+    f.addEventListener('submit', function (event) {
+      var msg = 'Archive ' + f.dataset.label + '?\n\nIt becomes read-only: its feedback can no ' +
+                'longer be opened or answered. Reports and history are kept. Only the ' +
+                'Administrator can restore it.';
+      if (!window.confirm(msg)) event.preventDefault();
+    });
+  });
+}());
+</script>
 <script nonce="{{ csp_nonce }}">
 (function () {
   var form = document.getElementById('import-form');
