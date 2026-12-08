@@ -89,7 +89,7 @@
         <label class="sx-chip"><input type="checkbox" name="types" value="{{ key }}" {{ 'checked' if key in types }}> {{ label.replace(' Faculty Feedback', '') }}</label>
         {% endfor %}
       </fieldset>
-      <div><button class="btn btn-primary" type="submit">⬇ Download Excel summary</button></div>
+      <div><button class="btn btn-primary" type="submit">⬇ Download summary</button></div>
       <p class="sub">“Total eligible students” are the active students enrolled in that teacher’s class;
         “Responded students” are those who submitted the form. “Overall percentage” is the teacher’s average over the rows listed for them (rows without responses are
         left out). A teacher’s name, ID and overall percentage are merged over all of their subjects and sections.</p>
@@ -115,11 +115,8 @@
         <div class="sx-preview" data-sx-preview data-url="{{ preview_url }}"></div>
         <div class="sx-actions">
           <button class="btn btn-ghost" type="button" data-sx-cancel>Cancel</button>
-          <details class="dl-menu">
-            <summary class="btn btn-primary">⬇ Download</summary>
-            <button class="btn btn-primary" type="submit" data-sx-confirm>Excel</button>
-            <button class="btn btn-primary" type="submit" formaction="{{ pdf_url }}" data-sx-pdf>PDF</button>
-          </details>
+          <button class="btn btn-primary" type="submit" data-sx-confirm>⬇ Download Excel</button>
+          <button class="btn btn-primary" type="submit" formaction="{{ pdf_url }}" data-sx-pdf>⬇ Download PDF</button>
         </div>
       </dialog>
     </form>

@@ -19,7 +19,7 @@
     ['questions', 'Question-wise Scores', 0]
   ];
   var dlg, boxes = {}, body, note, okBtn, status, href, ticket = 0, timer, chosen = null;
-  var kind = 'xlsx', heading, noticeWrap, noticeBox, noticeCount, NOTICE_MAX = 1000;
+  var noticeWrap, noticeBox, noticeCount, NOTICE_MAX = 1000;
 
   function el(tag, css, text) {
     var n = document.createElement(tag);
@@ -46,7 +46,7 @@
     dlg.setAttribute('aria-labelledby', 'bxpTitle');
     dlg.style.cssText = 'border:0;border-radius:14px;padding:1.1rem 1.3rem;width:min(1040px,96vw);' +
       'box-shadow:0 20px 60px rgba(0,0,0,.35);color:inherit;background:var(--card,#fff)';
-    var h = el('h3', 'margin:0 0 .25rem', 'Download Excel'); h.id = 'bxpTitle'; heading = h;
+    var h = el('h3', 'margin:0 0 .25rem', 'Download'); h.id = 'bxpTitle';
     dlg.appendChild(h);
     dlg.appendChild(el('p', 'margin:0 0 .6rem;font-size:.9rem;opacity:.75',
       'Tick columns in the order you want them to appear. The preview below shows what the file will hold.'));
@@ -93,16 +93,20 @@
     var foot = el('div', 'display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem');
     var cancel = el('button', null, 'Cancel'); cancel.type = 'button'; cancel.className = 'btn btn-ghost';
     cancel.addEventListener('click', function () { dlg.close(); });
-    okBtn = el('button', null, 'Download Excel'); okBtn.type = 'button'; okBtn.className = 'btn btn-accent';
-    okBtn.addEventListener('click', function () {
-      if (!selected().length) return;
-      var target = urlFor('download');
-      var text = (kind === 'pdf' ? noticeBox.value : '').trim();
-      if (text) target += '&notice=' + encodeURIComponent(text);
-      dlg.close();
-      window.location.href = target;       // attachment: the page stays put
-    });
-    foot.appendChild(cancel); foot.appendChild(okBtn);
+    function option(label, fmt) {
+      var btn = el('button', null, label); btn.type = 'button'; btn.className = 'btn btn-accent';
+      btn.addEventListener('click', function () {
+        if (!selected().length) return;
+        var target = urlFor('download').replace(/download\.(xlsx|pdf)/, 'download.' + fmt);
+        var text = fmt === 'pdf' ? noticeBox.value.trim() : '';
+        if (text) target += '&notice=' + encodeURIComponent(text);
+        dlg.close();
+        window.location.href = target;       // attachment: the page stays put
+      });
+      return btn;
+    }
+    okBtn = [option('Download Excel', 'xlsx'), option('Download PDF', 'pdf')];
+    foot.appendChild(cancel); okBtn.forEach(function (btn) { foot.appendChild(btn); });
     dlg.appendChild(foot);
     document.body.appendChild(dlg);
   }
@@ -112,7 +116,7 @@
 
   function changed() {
     ticket++;
-    okBtn.disabled = !selected().length;
+    okBtn.forEach(function (btn) { btn.disabled = !selected().length; });
     clearTimeout(timer);
     timer = setTimeout(load, 150);
   }
@@ -185,10 +189,6 @@
     e.stopImmediatePropagation();           // the old notice-only PDF box must not open as well
     if (!dlg) build();
     href = a.getAttribute('href');
-    kind = a.classList.contains('js-band-pdf') ? 'pdf' : 'xlsx';
-    var label = kind === 'pdf' ? 'Download PDF' : 'Download Excel';
-    heading.textContent = label; okBtn.textContent = label;
-    noticeWrap.hidden = kind !== 'pdf';
     noticeBox.value = ''; noticeCount.textContent = '0 / ' + NOTICE_MAX;
     if (chosen) {
       selection.replace(chosen);

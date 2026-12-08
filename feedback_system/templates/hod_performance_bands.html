@@ -110,16 +110,8 @@
     <h2>{{ active.label }} <span class="muted">· {{ active.count }}</span></h2>
     <div class="band-download" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:0 0 .8rem">
       <span class="muted" style="font-size:.85rem">Download:</span>
-      <details class="dl-menu">
-        <summary class="btn btn-sm btn-ghost">⬇ Download this band</summary>
-        <a class="btn btn-sm btn-ghost js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band=active.key, **fargs) }}">Excel</a>
-        <a class="btn btn-sm btn-ghost js-band-pdf" href="{{ url_for('hod.performance_bands_download', fmt='pdf', band=active.key, **fargs) }}">PDF</a>
-      </details>
-      <details class="dl-menu">
-        <summary class="btn btn-sm btn-ghost">⬇ Download all bands</summary>
-        <a class="btn btn-sm btn-ghost js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band='all', **fargs) }}">Excel</a>
-        <a class="btn btn-sm btn-ghost js-band-pdf" href="{{ url_for('hod.performance_bands_download', fmt='pdf', band='all', **fargs) }}">PDF</a>
-      </details>
+      <a class="btn btn-sm btn-ghost js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band=active.key, **fargs) }}">⬇ Download this band</a>
+      <a class="btn btn-sm btn-ghost js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band='all', **fargs) }}">⬇ Download all bands</a>
     </div>
     {% if active.rows %}
     <form method="post" action="{{ url_for('hod.performance_bands_send') }}" id="band-mail-form"

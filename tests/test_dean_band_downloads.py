@@ -28,17 +28,17 @@ def test_page_has_download_buttons_like_the_hod_page(app, world):
     html = c.get('/dean/performance').get_data(as_text=True)
     assert 'Download all bands (current filters):' in html
     assert f'href="{BASE}.xlsx?band=all"' in html
-    assert re.search(rf'class="[^"]*js-band-pdf[^"]*"[^>]*href="{BASE}\.pdf\?band=all"', html)
+    assert 'js-band-pdf' not in html and f'href="{BASE}.pdf' not in html   # PDF is chosen in the popup
     assert 'js/band_pdf_notice.js' in html
     assert 'Download this list:' not in html                       # no band opened yet
     # an opened band also offers its own list; filters travel with every link
     html = c.get(f"/dean/performance?band={BAND}&category=main&hod_id={world['hodA']}").get_data(as_text=True)
     assert 'Download this list:' in html
     links = re.findall(rf'href="({BASE}\.(?:xlsx|pdf)\?[^"]+)"', html)
-    assert len(links) == 4                                          # all-bands + this band, Excel + PDF each
+    assert len(links) == 2                                          # one Download per list
     for link in links:
         assert 'category=main' in link and f"hod_id={world['hodA']}" in link
-    assert sum(f'band={BAND}&' in link for link in links) == 2 and sum('band=all&' in link for link in links) == 2
+    assert sum(f'band={BAND}&' in link for link in links) == 1 and sum('band=all&' in link for link in links) == 1
 
 
 def test_excel_lists_only_this_deans_teachers(app, world):

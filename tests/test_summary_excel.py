@@ -110,7 +110,7 @@ def test_bad_choices_and_other_roles_are_turned_away(app, data, monkeypatch):
 
 def test_pages_render_and_are_linked(app, data, monkeypatch):
     page = _hod(app, data, monkeypatch).get('/hod/summary-excel').get_data(as_text=True)
-    assert 'I Sem · Phase-I' in page and 'Download Excel summary' in page
+    assert 'I Sem · Phase-I' in page and 'Download summary' in page
     assert 'summary-excel.xlsx' in page
     dean_page = _dean(app, data, monkeypatch).get('/dean/summary-excel').get_data(as_text=True)
     assert 'All departments' in dean_page and 'AAA' in dean_page and 'BBB' in dean_page
