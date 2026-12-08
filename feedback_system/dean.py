@@ -423,6 +423,14 @@ def dashboard():
         filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id})
 
 
+def _release_back():
+    """Return to the Performance page when the button was used there."""
+    back = request.form.get('back', '')
+    if back.startswith(url_for('dean.performance') + '?'):
+        return back
+    return url_for('dean.publication')
+
+
 @bp.route('/publication/<int:branch_id>/release', methods=['POST'])
 @role_required('dean')
 def release_to_hod(branch_id):
@@ -433,7 +441,7 @@ def release_to_hod(branch_id):
         db.execute('INSERT INTO dean_hod_releases(branch_id, published_by, published_at) '
                    'VALUES(?,?,?)', (branch_id, user['id'], datetime.now(timezone.utc).isoformat()))
     flash('Results published to the HOD.', 'success')
-    return redirect(url_for('dean.publication'))
+    return redirect(_release_back())
 
 
 @bp.route('/publication/<int:branch_id>/unrelease', methods=['POST'])
@@ -443,7 +451,7 @@ def unrelease_from_hod(branch_id):
         abort(403)
     db.execute('DELETE FROM dean_hod_releases WHERE branch_id=?', (branch_id,))
     flash('Results unpublished. The HOD can no longer see them.', 'success')
-    return redirect(url_for('dean.publication'))
+    return redirect(_release_back())
 
 
 @bp.route('/publication')
@@ -1391,7 +1399,7 @@ def performance():
     if active:
         _annotate_card_owners(user, active['rows'], hods)
     return render_template(
-        'dean_performance.html', user=user, branches=branches, rows=rows,
+        'dean_performance.html', released=branch_id in hod_release.released_ids(), user=user, branches=branches, rows=rows,
         years=years, semesters=semesters, summary=summary, dept=dept,
         hods=hods, hod_pick=hod_pick, bands=bands, active=active, band_key=band_key,
         default_subject=DEFAULT_BAND_SUBJECT,

@@ -44,7 +44,25 @@
         </select></label>
       {% if band_key %}<input type="hidden" name="band" value="{{ band_key }}">{% endif %}
       <a class="dz-btn" href="{{ url_for('dean.publication') }}">← Publication</a>
+      {% if dept %}
+      {% if released %}<span class="dz-chip dz-g">Published to HOD</span>{% endif %}
+      <button type="button" class="dz-btn" data-release="releaseDept">{{ 'Unpublish' if released else 'Publish to HOD' }}</button>
+      {% endif %}
     </form>
+    {% if dept %}
+    <dialog id="releaseDept" class="rel-dialog">
+      <form method="post" action="{{ url_for('dean.unrelease_from_hod' if released else 'dean.release_to_hod', branch_id=dept.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="back" value="{{ request.full_path }}">
+        <p>{% if released %}Unpublish {{ dept.code }} results? The HOD will no longer see them.{% else %}Publish all {{ dept.code }} results to the HOD?{% endif %}</p>
+        <div class="rel-actions">
+          <button class="dz-btn {{ 'rel-danger' if released else 'rel-yes' }}" type="submit">Yes, {{ 'unpublish' if released else 'publish' }}</button>
+          <button class="dz-btn" type="button" data-close autofocus>No, cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="{{ url_for('static', filename='js/dean_release.js') }}" defer></script>
+    {% endif %}
   </div>
 
   {% if filters.branch_id or filters.hod_id %}
