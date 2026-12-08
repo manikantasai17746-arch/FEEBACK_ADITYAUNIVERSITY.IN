@@ -636,8 +636,11 @@ def timetable_scope_sql(user, column='t.id'):
     return f' AND {column} IN ({ph})', tuple(ids)
 
 
-def scoped_branches(user):
+def scoped_branches(user, all_departments=False):
     """Branch rows (id, code, name) the HOD/Dean may see, in ONE query.
+
+    A Dean who picked a working department gets only that one, unless
+    ``all_departments=True`` asks for the Dean's full list (used by the picker).
 
     Same rules as :func:`scoped_branch_ids_or_none` (allocations first, then the
     explicit department scopes) but it returns the branch rows directly, so a
@@ -650,10 +653,53 @@ def scoped_branches(user):
     role = user['role']
     cache = g.setdefault('_scoped_branches', {})
     if uid in cache:
-        return cache[uid]
-    rows = _load_scoped_branches(uid, role)
-    cache[uid] = rows
+        rows = cache[uid]
+    else:
+        rows = _load_scoped_branches(uid, role)
+        cache[uid] = rows
+    if role == 'dean' and not all_departments:
+        # The Dean picked one working department on the dashboard: every Dean page
+        # (and every scope helper built on this function) now sees only that one.
+        picked = _dean_working_department_id(user, rows)
+        if picked:
+            return [b for b in rows if b['id'] == picked]
     return rows
+
+
+DEAN_DEPT_SESSION_KEY = 'dean_dept'
+
+
+def _dean_working_department_id(user, scoped_rows):
+    """The Dean's saved working department, or None for "all departments".
+
+    The choice lives in the signed session as [dean user id, branch id].  It is
+    re-checked against the Dean's own departments on every request, so a stale or
+    hand-edited value can never widen (or leave) the Dean's scope.
+    """
+    raw = session.get(DEAN_DEPT_SESSION_KEY)
+    if (not isinstance(raw, (list, tuple)) or len(raw) != 2
+            or raw[0] != user['id'] or isinstance(raw[1], bool)):
+        return None
+    return raw[1] if raw[1] in {b['id'] for b in scoped_rows} else None
+
+
+def dean_working_department(user):
+    """Branch row (id, code, name) of the Dean's working department, else None."""
+    if not user or user['role'] != 'dean':
+        return None
+    everything = scoped_branches(user, all_departments=True)
+    picked = _dean_working_department_id(user, everything)
+    return next((b for b in everything if b['id'] == picked), None) if picked else None
+
+
+def set_dean_working_department(user, branch_id):
+    """Save the Dean's working department (None = all). Returns the branch id kept."""
+    allowed = {b['id'] for b in scoped_branches(user, all_departments=True)}
+    if branch_id in allowed:
+        session[DEAN_DEPT_SESSION_KEY] = [user['id'], branch_id]
+        return branch_id
+    session.pop(DEAN_DEPT_SESSION_KEY, None)
+    return None
 
 
 def pick_department(branches, raw):

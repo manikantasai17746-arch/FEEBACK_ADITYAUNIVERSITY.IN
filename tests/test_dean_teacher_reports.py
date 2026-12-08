@@ -11,7 +11,7 @@ def _dean_client(app, data, monkeypatch, which=('a',)):
     with app.app_context():
         dean_id = _user('dean', 'D1')
     rows = [{'id': data[k], 'code': BRANCHES[k][0], 'name': BRANCHES[k][1]} for k in which]
-    monkeypatch.setattr(dean, '_dean_branches', lambda user: rows)
+    monkeypatch.setattr(dean, '_dean_branches', lambda user, all_departments=False: rows)
     client = app.test_client()
     with client.session_transaction() as session:
         session['uid'] = dean_id
@@ -130,7 +130,7 @@ def test_department_dropdown_only_when_dean_has_several_departments(app, data, m
     one = _dean_client(app, data, monkeypatch, which=('a',))
     assert 'name="branch_id"' not in one.get('/dean/teacher-reports').get_data(as_text=True)
     rows = [{'id': data[k], 'code': BRANCHES[k][0], 'name': BRANCHES[k][1]} for k in ('a', 'b')]
-    monkeypatch.setattr(dean, '_dean_branches', lambda user: rows)
+    monkeypatch.setattr(dean, '_dean_branches', lambda user, all_departments=False: rows)
     page = one.get('/dean/teacher-reports').get_data(as_text=True)
     assert 'name="branch_id"' in page and 'All my departments' in page
     assert 'AAA — A' in page and 'BBB — B' in page
@@ -155,41 +155,108 @@ def test_department_download_cannot_reach_another_deans_department(app, data, mo
         assert r.status_code == 302 and r.headers['Location'].endswith('/dean/teacher-reports')
 
 
-def _dashboard(client, app, query=''):
-    """(page html, template context) of the Dean dashboard."""
+
+# --- Working department: picked once on the Dean dashboard, followed everywhere ---
+def _real_dean(app, data, which=('a', 'b')):
+    """A Dean whose departments come from the real scope table (no monkeypatching)."""
+    with app.app_context():
+        dean_id = _user('dean', 'D9')
+        for k in which:
+            db.execute('INSERT INTO user_department_scopes(user_id, branch_id) VALUES(?,?)',
+                       (dean_id, data[k]))
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = dean_id
+        session['role'] = 'dean'
+    return client, dean_id
+
+
+def _pick(client, branch_id, next_url=''):
+    from helpers import get_csrf
+    token = get_csrf(client.get('/dean/').get_data(as_text=True))
+    return client.post('/dean/department', data={'_csrf': token, 'branch_id': branch_id,
+                                                 'next': next_url})
+
+
+def _dashboard(client, app):
     from flask import template_rendered
     seen = []
+
     def grab(sender, template, context, **extra):
         if template.name == 'dean_dashboard.html':
             seen.append(context)
     template_rendered.connect(grab, app)
     try:
-        html = client.get('/dean/' + query).get_data(as_text=True)
+        html = client.get('/dean/').get_data(as_text=True)
     finally:
         template_rendered.disconnect(grab, app)
     return html, seen[-1]
 
 
-def test_dashboard_department_filter(app, data, monkeypatch):
-    client = _dean_client(app, data, monkeypatch, which=('a', 'b'))
+def test_dashboard_shows_the_department_picker(app, data):
+    client, _ = _real_dean(app, data)
     page, ctx = _dashboard(client, app)
-    assert 'name="branch_id"' in page and 'All departments (overall)' in page
-    assert {r['code'] for r in ctx['dash']['rows']} == {'AAA', 'BBB'}   # overall: both
+    assert 'All departments (overall)' in page and 'action="/dean/department"' in page
+    assert {r['code'] for r in ctx['dash']['rows']} == {'AAA', 'BBB'}
 
-    page, ctx = _dashboard(client, app, f"?branch_id={data['a']}")
+
+def test_picked_department_is_followed_by_every_dean_page(app, data):
+    client, _ = _real_dean(app, data)
+    r = _pick(client, data['a'])
+    assert r.status_code == 302 and r.headers['Location'].endswith('/dean/')
+    page, ctx = _dashboard(client, app)
     assert {r['code'] for r in ctx['dash']['rows']} == {'AAA'}
-    assert ctx['dash']['branch_count'] == 1
     assert 'Department shown' in page and 'of 2 authorised' in page
-    assert f'value="{data["a"]}" selected' in page      # the choice stays selected
-
-    _page, ctx = _dashboard(client, app, f"?branch_id={data['b']}")
+    assert f'value="{data["a"]}" selected' in page
+    # Teacher Reports follow it: banner shown, and a download holds only A's forms
+    reports = client.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'Showing only' in reports and 'Show all departments' in reports
+    assert 'Name E100' in reports and 'Name E200' in reports      # both teach in A
+    pdf = _text(client.get('/dean/teacher-reports/all.pdf').data)
+    assert 'Maths' in pdf and 'OtherDeptSubject' not in pdf
+    # the other department takes over when picked (only E100 teaches in B)
+    _pick(client, data['b'])
+    _page, ctx = _dashboard(client, app)
     assert {r['code'] for r in ctx['dash']['rows']} == {'BBB'}
+    reports = client.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'Name E100' in reports and 'Name E200' not in reports
+    pdf = _text(client.get('/dean/teacher-reports/all.pdf').data)
+    assert 'OtherDeptSubject' in pdf and 'Maths' not in pdf
 
 
-def test_dashboard_department_filter_cannot_widen_scope(app, data, monkeypatch):
-    client = _dean_client(app, data, monkeypatch, which=('a',))      # Dean owns A only
-    for bad in (data['b'], 'abc', 99999):
-        page, ctx = _dashboard(client, app, f'?branch_id={bad}')
+def test_show_all_departments_clears_the_choice(app, data):
+    client, _ = _real_dean(app, data)
+    _pick(client, data['b'])
+    assert 'Name E200' not in client.get('/dean/teacher-reports').get_data(as_text=True)
+    r = _pick(client, '', '/dean/teacher-reports')
+    assert r.headers['Location'].endswith('/dean/teacher-reports')
+    reports = client.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'Name E100' in reports and 'Name E200' in reports and 'Showing only' not in reports
+
+
+def test_working_department_cannot_widen_or_leak(app, data):
+    client, _ = _real_dean(app, data, which=('a',))            # this Dean owns A only
+    for bad in (data['b'], 'abc', '99999', '-1'):
+        _pick(client, bad)
+        _page, ctx = _dashboard(client, app)
         assert {r['code'] for r in ctx['dash']['rows']} == {'AAA'}
-        assert 'BBB' not in page
-    assert 'name="branch_id"' not in page                            # one department: no dropdown
+    # a saved choice that belongs to another user id is ignored
+    with client.session_transaction() as session:
+        session['dean_dept'] = [999999, data['b']]
+    _page, ctx = _dashboard(client, app)
+    assert {r['code'] for r in ctx['dash']['rows']} == {'AAA'}
+    # redirects only go to Dean pages of this site
+    r = _pick(client, '', 'https://evil.example/')
+    assert r.headers['Location'].endswith('/dean/')
+    r = _pick(client, '', '//evil.example/dean/')
+    assert r.headers['Location'].endswith('/dean/')
+
+
+def test_only_deans_can_set_a_department(app, data):
+    anon = app.test_client()
+    assert anon.post('/dean/department', data={'branch_id': '1'}).status_code in (302, 400, 401, 403)
+    hod_client = app.test_client()
+    with hod_client.session_transaction() as session:
+        session['uid'] = data['hod']
+        session['role'] = 'hod'
+    assert hod_client.post('/dean/department', data={'branch_id': str(data['a'])}).status_code != 200

@@ -6,8 +6,9 @@ import re
 from datetime import datetime, timezone
 from . import hod_release
 from . import complaints, db
-from .security import (audit, current_user, role_required, scoped_branch_ids_or_none,
-                       scoped_branches)
+from .security import (audit, current_user, dean_working_department, role_required,
+                       scoped_branch_ids_or_none, scoped_branches,
+                       set_dean_working_department)
 
 bp = Blueprint('dean', __name__, url_prefix='/dean')
 
@@ -36,9 +37,23 @@ def complaint_bulk_status():
     return complaints.bulk_update_status(current_user())
 
 
-def _dean_branches(user):
-    # One query (was: scope-ids query + branches query).
-    return scoped_branches(user)
+def _dean_branches(user, all_departments=False):
+    # One query (was: scope-ids query + branches query).  When the Dean picked a
+    # working department on the dashboard this is just that department; pass
+    # all_departments=True for the Dean's full list (the picker, HOD imports).
+    return scoped_branches(user, all_departments=all_departments)
+
+
+def _limit_hods_to_working_dept(user, rows, key='id'):
+    """Keep only the HODs linked to the Dean's working department (all, if none picked)."""
+    dept = dean_working_department(user)
+    if not dept or not rows:
+        return rows
+    linked = {r['hod'] for r in db.query(
+        """SELECT hod_user_id AS hod FROM hod_allocations WHERE branch_id=?
+           UNION SELECT user_id AS hod FROM user_department_scopes WHERE branch_id=?""",
+        (dept['id'], dept['id']))}
+    return [r for r in rows if r[key] in linked]
 
 
 def _in_clause(ids):
@@ -71,7 +86,9 @@ def _dean_hods(user, branch_ids):
            JOIN users u ON u.id = dha.hod_user_id
            WHERE dha.dean_user_id=? AND u.role='hod' AND u.is_active=1
            ORDER BY u.name""", (user['id'],))
-    if rows or not branch_ids:
+    if rows:
+        return _limit_hods_to_working_dept(user, rows)
+    if not branch_ids:
         return rows
     ph = _in_clause(branch_ids)
     return db.query(
@@ -393,17 +410,30 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
     return data
 
 
+@bp.route('/department', methods=['POST'])
+@role_required('dean')
+def set_department():
+    """Choose the Dean's working department (blank = all). Every Dean page follows it."""
+    user = current_user()
+    raw = (request.form.get('branch_id') or '').strip()
+    picked = set_dean_working_department(user, int(raw)) if raw.isdigit() else \
+        set_dean_working_department(user, None)
+    code = next((b['code'] for b in _dean_branches(user, all_departments=True)
+                 if b['id'] == picked), None)
+    audit('dean.working_department', 'branches', picked,
+          f'Dean working department: {code or "all departments"}')
+    back = request.form.get('next') or ''
+    # Only come back to a Dean page of this site (never an outside address).
+    if not (back.startswith('/dean/') or back == '/dean') or back.startswith('//'):
+        back = url_for('dean.dashboard')
+    return redirect(back)
+
+
 @bp.route('/')
 @role_required('dean')
 def dashboard():
     user = current_user()
-    all_branches = _dean_branches(user)
-    # Department filter: blank = every department of the Dean (overall); an id
-    # outside the Dean's scope is ignored, so it can never widen what is shown.
-    dept_id = request.args.get('branch_id', type=int)
-    branches = [b for b in all_branches if b['id'] == dept_id] if dept_id else all_branches
-    if not branches:
-        branches, dept_id = all_branches, None
+    branches = _dean_branches(user)          # just the working department, if one is picked
     branch_ids = [b['id'] for b in branches]
 
     years = db.query('SELECT id, name, is_active FROM academic_years ORDER BY name DESC')
@@ -427,9 +457,7 @@ def dashboard():
     return render_template(
         'dean_dashboard.html', user=user, branches=branches, dash=dash,
         years=years, semesters=semesters, new_hod_count=len(_available_hods(user)),
-        dept_options=all_branches,
-        filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id,
-                 'branch_id': dept_id})
+        filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id})
 
 
 def _release_back():
@@ -709,7 +737,7 @@ def _assigned_hods(user):
            JOIN users u ON u.id = dha.hod_user_id
            WHERE dha.dean_user_id=? AND u.role='hod' AND u.is_active=1
            ORDER BY u.name""", (user['id'],))
-    rows = [dict(r) for r in rows]
+    rows = _limit_hods_to_working_dept(user, [dict(r) for r in rows])
     for r in rows:
         r['departments'] = _hod_departments(r['id'])
     return rows
@@ -733,7 +761,7 @@ def _available_hods(user, with_departments=False):
 
 def _importable_branches(user):
     """{code: id} of the departments this Dean may create or remove HODs in."""
-    rows = list(_dean_branches(user)) + db.query(
+    rows = list(_dean_branches(user, all_departments=True)) + db.query(
         'SELECT b.id, b.code FROM user_department_scopes s '
         'JOIN branches b ON b.id = s.branch_id WHERE s.user_id=?', (user['id'],))
     return {r['code'].upper(): r['id'] for r in rows}
@@ -1633,6 +1661,9 @@ def _band_hods(user):
                               (h['id'],)):
                 h['branch_ids'].add(b['branch_id'])
             h['whole_dept'] = True
+    dept = dean_working_department(user)
+    if dept:
+        return [h for h in hods.values() if dept['id'] in h['branch_ids']]
     return list(hods.values())
 
 

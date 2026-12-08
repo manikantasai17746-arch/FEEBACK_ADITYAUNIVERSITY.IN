@@ -119,6 +119,18 @@
 {% endblock %}
 
 <main class="container">
+  {% if dean_scope and dean_scope.current and request.endpoint != 'dean.dashboard' %}
+  <div class="flash flash-info" role="status" style="display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem">
+    <span>🏫 Showing only <strong>{{ dean_scope.current.code }} — {{ dean_scope.current.name }}</strong>.</span>
+    <form method="post" action="{{ url_for('dean.set_department') }}" style="margin:0;display:inline">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="branch_id" value="">
+      <input type="hidden" name="next" value="{{ request.path }}">
+      <button class="btn btn-ghost btn-sm" type="submit">Show all departments</button>
+    </form>
+    <a href="{{ url_for('dean.dashboard') }}">Change department</a>
+  </div>
+  {% endif %}
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       <div class="flashes">

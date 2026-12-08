@@ -306,9 +306,19 @@ def _register_jinja(app):
     @app.context_processor
     def inject_globals():
         from .auth import current_user
+        user = current_user()
+        dean_scope = None
+        if user and user['role'] == 'dean':
+            try:
+                from .security import dean_working_department, scoped_branches
+                dean_scope = {'options': scoped_branches(user, all_departments=True),
+                              'current': dean_working_department(user)}
+            except Exception:       # never let the picker break a page (or an error page)
+                dean_scope = None
         return {
             'csrf_token': csrf_token,
-            'current_user': current_user(),
+            'current_user': user,
+            'dean_scope': dean_scope,
             'status_labels': {
                 'draft': 'Draft',
                 'open': 'Published / Open',
