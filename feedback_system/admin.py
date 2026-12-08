@@ -88,7 +88,10 @@ def dashboard():
         LEFT JOIN result_publications rp ON rp.form_id=f.id AND rp.session_id=f.session_id
         WHERE f.is_deleted=0 AND f.status<>'draft' AND COALESCE(rp.is_published,0)=0{scope_sql}
         ORDER BY f.id DESC LIMIT 6""", scope_args)
+    # Quick Actions open their pages already narrowed to the chosen department.
+    scope_args = {'branch_id': department['id']} if department else {}
     return render_template('admin_dashboard.html', user=current_user(), stats=stats,
+                           scope_args=scope_args,
                            recent=recent, to_publish=to_publish,
                            years=services.academic_years(), semesters=services.semesters(),
                            branches=all_branches, deans=deans, dean=dean,
@@ -148,20 +151,31 @@ def timetable_detail(tid):
                            sessions=sessions, students=students, eligible=eligible)
 
 
+def _branch_row(branch_id):
+    """The branch picked on the dashboard (None when unset or unknown)."""
+    if not branch_id:
+        return None
+    return db.query('SELECT id, code FROM branches WHERE id=?', (branch_id,), one=True)
+
+
 @bp.route('/subjects')
 @admin_only
 def subjects():
     q = (request.args.get('q') or '').strip()
-    rows = services.subjects_list(search=q or None)
-    return render_template('admin_subjects.html', user=current_user(), rows=rows, q=q)
+    branch_id = request.args.get('branch_id', type=int)
+    rows = services.subjects_list(search=q or None, branch_id=branch_id)
+    return render_template('admin_subjects.html', user=current_user(), rows=rows, q=q,
+                           branch_id=branch_id, branch=_branch_row(branch_id))
 
 
 @bp.route('/teachers')
 @admin_only
 def teachers():
     q = (request.args.get('q') or '').strip()
-    rows = services.teachers_list(search=q or None)
-    return render_template('admin_teachers.html', user=current_user(), rows=rows, q=q)
+    branch_id = request.args.get('branch_id', type=int)
+    rows = services.teachers_list(search=q or None, branch_id=branch_id)
+    return render_template('admin_teachers.html', user=current_user(), rows=rows, q=q,
+                           branch_id=branch_id, branch=_branch_row(branch_id))
 
 
 @bp.route('/teachers/<int:uid>')
@@ -508,6 +522,7 @@ def forms():
 
 
 def _builder_context(form=None):
+    default_branch = request.args.get('branch_id', type=int) if not form else None
     import json
     qjson = '[]'
     if form:
@@ -522,7 +537,7 @@ def _builder_context(form=None):
     return {
         'user': current_user(), 'form': form, 'form_questions_json': qjson,
         'years': services.academic_years(), 'semesters': services.semesters(),
-        'branches': services.branches(),
+        'branches': services.branches(), 'default_branch_id': default_branch,
     }
 
 
@@ -804,6 +819,7 @@ def bulk_forms():
         'admin_bulk_forms.html', user=current_user(),
         years=services.academic_years(), semesters=services.semesters(),
         branches=services.branches(), timetables=services.timetables(),
+        default_branch_id=request.args.get('branch_id', type=int),
         teachers=services.teachers_list(limit=1000), subjects=services.subjects_list(),
         default_questions_json=json.dumps(services.default_question_template()))
 

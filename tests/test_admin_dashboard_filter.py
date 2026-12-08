@@ -25,3 +25,31 @@ def test_dean_and_department_narrow_the_dashboard(app):
     page = client.get(f'/admin/?dean_id={dean}&branch_id={a}').get_data(as_text=True)
     assert 'Showing: Filter Dean · FILTA' in page
     assert client.get('/admin/').status_code == 200
+
+
+def test_quick_actions_follow_department_and_reset_clears_it(app):
+    with app.app_context():
+        for code in ('QAA', 'QAB'):
+            db.execute('INSERT INTO branches(code, name) VALUES(?,?)', (code, code))
+        a = db.query("SELECT id FROM branches WHERE code='QAA'", one=True)['id']
+    client = app.test_client()
+    login(client, '/admin/login', {'email': 'admin@college.edu', 'password': 'admin123'})
+    page = client.get(f'/admin/?branch_id={a}').get_data(as_text=True)
+    for path in ('/admin/students', '/admin/forms', '/admin/tracking', '/admin/results',
+                 '/admin/reports', '/admin/subjects', '/admin/teachers',
+                 '/admin/forms/new', '/admin/forms/bulk'):
+        assert f'href="{path}?branch_id={a}"' in page, path
+    # Reset (no params): links are plain again.
+    plain = client.get('/admin/').get_data(as_text=True)
+    assert 'branch_id=' not in plain.split('Quick Actions')[1].split('Recent forms')[0]
+
+
+def test_subjects_and_teachers_narrow_by_branch(app):
+    with app.app_context():
+        rows = services.teachers_list(branch_id=-1)
+        assert rows == []
+        assert services.subjects_list(branch_id=-1) == []
+    client = app.test_client()
+    login(client, '/admin/login', {'email': 'admin@college.edu', 'password': 'admin123'})
+    assert client.get('/admin/subjects?branch_id=-1').status_code == 200
+    assert client.get('/admin/teachers?branch_id=-1').status_code == 200

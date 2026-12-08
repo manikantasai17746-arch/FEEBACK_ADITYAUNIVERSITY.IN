@@ -2,6 +2,10 @@
 
 **Last updated:** 2026-12-08
 
+## 2026-12-08 — Quick Actions follow the dashboard department
+
+With a department chosen and Apply clicked, Quick Actions open Subjects, Teachers, Students, Create form, Bulk create, Manage forms, Tracking, Results and Reports already narrowed to that department (`?branch_id=`). Subjects and Teachers gained a `branch_id` filter; Create form and Bulk create preselect the branch. Reset clears it. A Dean chosen without a department still narrows only the dashboard tiles and lists. Read-only, no schema change. Tests: `tests/test_admin_dashboard_filter.py` passes; the full suite already had failures and errors in this sandbox before the change.
+
 ## 2026-12-08 — Admin dashboard Dean and department filter
 
 The Admin dashboard can be narrowed by Dean and department. Tiles, Recent forms and Awaiting publication follow the choice; Quick Actions and other pages do not. Read-only, no schema change.

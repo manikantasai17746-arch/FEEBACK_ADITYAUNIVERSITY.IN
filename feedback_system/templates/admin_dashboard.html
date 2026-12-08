@@ -33,33 +33,33 @@
 </div>
 
 <div class="card">
-  <h2>Quick Actions</h2>
+  <h2>Quick Actions{% if department %} <span class="sub">· {{ department.code }} only</span>{% endif %}</h2>
   <div class="quick-actions">
-    <a class="qa" href="{{ url_for('admin.subjects') }}">
+    <a class="qa" href="{{ url_for('admin.subjects', **scope_args) }}">
       <span class="qa-title">Subjects</span>
       <span class="qa-sub">Course catalogue and teachers</span></a>
-    <a class="qa" href="{{ url_for('admin.teachers') }}">
+    <a class="qa" href="{{ url_for('admin.teachers', **scope_args) }}">
       <span class="qa-title">Teachers</span>
       <span class="qa-sub">Faculty and assignments</span></a>
-    <a class="qa" href="{{ url_for('admin.students') }}">
+    <a class="qa" href="{{ url_for('admin.students', **scope_args) }}">
       <span class="qa-title">Students</span>
       <span class="qa-sub">Records and timetables</span></a>
-    <a class="qa" href="{{ url_for('admin.form_new') }}">
+    <a class="qa" href="{{ url_for('admin.form_new', **scope_args) }}">
       <span class="qa-title">Create feedback form</span>
       <span class="qa-sub">Question builder</span></a>
-    <a class="qa" href="{{ url_for('admin.bulk_forms') }}">
+    <a class="qa" href="{{ url_for('admin.bulk_forms', **scope_args) }}">
       <span class="qa-title">Bulk create forms</span>
       <span class="qa-sub">One form per teacher &amp; period</span></a>
-    <a class="qa" href="{{ url_for('admin.forms') }}">
+    <a class="qa" href="{{ url_for('admin.forms', **scope_args) }}">
       <span class="qa-title">Manage forms</span>
       <span class="qa-sub">Draft · open · closed · archived</span></a>
-    <a class="qa" href="{{ url_for('admin.tracking') }}">
+    <a class="qa" href="{{ url_for('admin.tracking', **scope_args) }}">
       <span class="qa-title">Submission tracking</span>
       <span class="qa-sub">Submitted / not submitted</span></a>
-    <a class="qa" href="{{ url_for('admin.results') }}">
+    <a class="qa" href="{{ url_for('admin.results', **scope_args) }}">
       <span class="qa-title">Preview &amp; publish results</span>
       <span class="qa-sub">Publish to teachers</span></a>
-    <a class="qa" href="{{ url_for('admin.reports') }}">
+    <a class="qa" href="{{ url_for('admin.reports', **scope_args) }}">
       <span class="qa-title">Reports &amp; exports</span>
       <span class="qa-sub">CSV of filtered results</span></a>
     <a class="qa" href="{{ url_for('admin.import_excel') }}">

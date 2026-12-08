@@ -29,7 +29,7 @@
           {% for s in semesters %}<option value="{{ s.id }}">{{ s.label }}</option>{% endfor %}</select></div>
       <div class="field"><label for="f_branch_id">Branch</label>
         <select id="f_branch_id"><option value="">All</option>
-          {% for b in branches %}<option value="{{ b.id }}">{{ b.code }}</option>{% endfor %}</select></div>
+          {% for b in branches %}<option value="{{ b.id }}"{{ " selected" if default_branch_id == b.id }}>{{ b.code }}</option>{% endfor %}</select></div>
       <div class="field"><label for="f_timetable_id">Timetable / section</label>
         <select id="f_timetable_id"><option value="">All</option>
           {% for t in timetables %}<option value="{{ t.id }}">{{ t.branch }} · {{ t.code }}</option>{% endfor %}</select></div>

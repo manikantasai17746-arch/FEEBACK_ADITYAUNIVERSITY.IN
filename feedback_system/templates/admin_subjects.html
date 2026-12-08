@@ -4,7 +4,9 @@
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
 <h1>Subjects</h1>
+{% if branch %}<p class="sub">Showing: {{ branch.code }} only · <a href="{{ url_for(request.endpoint) }}">show all departments</a></p>{% endif %}
 <form method="get" class="filter-bar">
+  {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
   <div class="field"><label for="q">Search</label>
     <input type="search" id="q" name="q" value="{{ q }}" placeholder="Code or name…"></div>
   <button class="btn" type="submit">Search</button>

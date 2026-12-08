@@ -40,22 +40,31 @@ def timetables(include_deleted=False):
     return db.query(sql + ' ORDER BY b.code, t.code')
 
 
-def subjects_list(search=None):
+def subjects_list(search=None, branch_id=None):
     sql = """SELECT course_code, course_name, COUNT(DISTINCT emp_code) AS teachers,
                     COUNT(DISTINCT dept) AS branches
              FROM assignments {where}
              GROUP BY course_code, course_name ORDER BY course_code"""
-    args = ()
-    where = ''
+    args = []
+    conds = []
     if search:
-        where = 'WHERE course_code LIKE ? OR course_name LIKE ?'
-        args = (f'%{search}%', f'%{search}%')
-    return db.query(sql.format(where=where), args)
+        conds.append('(course_code LIKE ? OR course_name LIKE ?)')
+        args += [f'%{search}%', f'%{search}%']
+    if branch_id:       # assignments.dept holds the branch code
+        conds.append('dept IN (SELECT code FROM branches WHERE id=?)')
+        args.append(branch_id)
+    where = ('WHERE ' + ' AND '.join(conds)) if conds else ''
+    return db.query(sql.format(where=where), tuple(args))
 
 
-def teachers_list(search=None, limit=None, offset=0):
+def teachers_list(search=None, limit=None, offset=0, branch_id=None):
     where = "WHERE u.role='teacher'"
     args = []
+    join_extra = ''
+    if branch_id:       # only teachers teaching in the department, counting its sessions only
+        join_extra = ' AND cs.timetable_id IN (SELECT id FROM timetables WHERE branch_id=?)'
+        args.append(branch_id)
+        where += ' AND cs.id IS NOT NULL'
     if search:
         where += ' AND (u.name LIKE ? OR u.emp_code LIKE ?)'
         args += [f'%{search}%', f'%{search}%']
@@ -63,7 +72,7 @@ def teachers_list(search=None, limit=None, offset=0):
                      COUNT(DISTINCT cs.id) AS sessions,
                      COUNT(DISTINCT cs.subject_code) AS subjects
               FROM users u LEFT JOIN class_sessions cs ON cs.teacher_user_id=u.id
-                   AND cs.is_deleted=0
+                   AND cs.is_deleted=0{join_extra}
               {where} GROUP BY u.id ORDER BY u.name"""
     if limit:
         sql += f' LIMIT {int(limit)} OFFSET {int(offset)}'
