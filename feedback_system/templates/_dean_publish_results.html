@@ -1,6 +1,0 @@
-{% macro publish_results(fid) -%}
-<form method="post" action="{{ url_for('dean.pending_results_publish', fid=fid) }}" data-publish-results>
-  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <button class="btn btn-accent" type="submit">Publish Results</button>
-</form>
-{%- endmacro %}

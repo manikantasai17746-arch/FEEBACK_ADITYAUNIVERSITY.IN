@@ -384,7 +384,6 @@ def faculty_scores_for_branches(
     min_responses: int = MIN_RESPONSE_THRESHOLD,
     category: Optional[str] = None,
     phase: Optional[str] = None,
-    dean_published_only: bool = False,
 ) -> List[dict]:
     """Marks-sheet rows for faculty in the given branches.
 
@@ -395,7 +394,7 @@ def faculty_scores_for_branches(
 
     ph = ','.join('?' * len(branch_ids))
     sql = f"""
-        SELECT ff.id AS form_id, ff.title, ff.status, ff.published_at, ff.results_published_at,
+        SELECT ff.id AS form_id, ff.title, ff.status, ff.published_at,
                ff.snapshot_subject_code AS subject_code,
                ff.snapshot_subject_name AS subject_name,
                ff.snapshot_branch AS branch_code,
@@ -416,8 +415,6 @@ def faculty_scores_for_branches(
           AND ff.status IN ('open', 'closed', 'archived')
     """
     params: list = list(branch_ids)
-    if dean_published_only:
-        sql += " AND ff.results_published_at IS NOT NULL AND ff.status IN ('closed','archived')"
     if academic_year_id:
         sql += ' AND ff.academic_year_id = ?'
         params.append(academic_year_id)

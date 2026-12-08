@@ -53,7 +53,7 @@
   <div class="trp-head">
     <div>
       <h1>Teacher Reports</h1>
-      <p class="sub">One PDF per teacher with Main, Second and Lab feedback from Dean-published forms in your department.
+      <p class="sub">One PDF per teacher with Main, Second and Lab feedback from closed forms in your department.
          Print it and hand it to the teacher.</p>
     </div>
     <div class="trp-actions">
@@ -156,7 +156,7 @@
     <p class="sub" id="trp-none" hidden>No teacher matches your search.</p>
   </div>
   {% else %}
-  <div class="card"><p>Results are awaiting Dean approval</p></div>
+  <div class="card"><p>No closed feedback forms yet. Close a form to include it in a report.</p></div>
   {% endif %}
 </div>
 <script src="{{ url_for('static', filename='js/faculty_excel_picker.js') }}"></script>

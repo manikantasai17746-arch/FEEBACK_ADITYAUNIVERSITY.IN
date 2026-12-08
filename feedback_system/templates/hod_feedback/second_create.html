@@ -1,11 +1,11 @@
 {% extends 'base.html' %}
-{% block title %}Create Second Faculty Feedback — Dean{% endblock %}
+{% block title %}Create Second Faculty Feedback — HOD{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
 {% block body %}
 {% set wiz_kind = 'second' %}
-{% set wiz_eyebrow = 'Dean · Second Faculty' %}
+{% set wiz_eyebrow = 'HOD · Second Faculty' %}
 {% set wiz_title = 'Create Second Faculty Feedback' %}
 {% set wiz_list_url = url_for('hod_feedback.second_list') %}
 {% set wiz_select_heading = 'Select Second Faculty assignments' %}

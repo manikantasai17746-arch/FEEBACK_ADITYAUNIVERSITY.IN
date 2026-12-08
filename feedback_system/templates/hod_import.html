@@ -39,7 +39,7 @@
   {% for w in data.warnings %}<p class="sub">⚠ {{ w }}</p>{% endfor %}
   {% if done %}
     {% if data.claimed %}<p class="sub">Added to your allocations: {{ data.claimed|join(', ') }}.</p>{% endif %}
-    <p class="sub">The Dean creates the feedback forms for these sections.</p>
+    <p><a class="btn btn-primary btn-sm" href="{{ url_for('hod.form_new') }}">Create feedback forms</a></p>
   {% else %}
     <p class="sub">Looks right? Choose the file again below and press <strong>Import</strong>.</p>
   {% endif %}

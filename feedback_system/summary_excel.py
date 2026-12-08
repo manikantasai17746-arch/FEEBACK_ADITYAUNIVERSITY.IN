@@ -73,18 +73,17 @@ def report_label(ay, semester, phase):
 # --------------------------------------------------------------------------- #
 # Data
 # --------------------------------------------------------------------------- #
-def available_reports(branch_ids, *, dean_published_only=False):
+def available_reports(branch_ids):
     """[{key, label, ay, semester, phase}]: academic year / semester / phase
     combinations that have at least one closed form in these departments."""
     ids = [int(b) for b in branch_ids]
     if not ids:
         return []
-    approved = 'AND f.results_published_at IS NOT NULL' if dean_published_only else ''
     rows = db.query(
         f"""SELECT DISTINCT {_AY_SQL} AS ay, {_SEM_SQL} AS semester,
                    COALESCE(f.phase, '') AS phase
               FROM feedback_forms f {_JOIN_SQL}
-             WHERE {_CLOSED} {approved} AND f.branch_id IN ({','.join('?' * len(ids))})""",
+             WHERE {_CLOSED} AND f.branch_id IN ({','.join('?' * len(ids))})""",
         tuple(ids))
     out = []
     for r in rows:
@@ -109,8 +108,7 @@ def _clean(text):
     return re.sub(r'\s+', ' ', str(text or '')).strip()
 
 
-def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=False, *,
-                 dean_published_only=False):
+def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=False):
     """{branch_id: [row, ...]} for one report (an item of :func:`available_reports`).
 
     A row is one teacher + subject + section: {teacher_id, teacher, emp_code,
@@ -124,9 +122,8 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
     if not ids:
         return {}
     if report['phase'] == _BOTH:
-        return _combined_rows(ids, report, categories, dean_published_only)
+        return _combined_rows(ids, report, categories)
     wanted = set(categories)
-    approved = 'AND f.results_published_at IS NOT NULL' if dean_published_only else ''
     pairs = db.query(
         f"""SELECT DISTINCT u.id AS teacher_id, u.name AS teacher, u.emp_code,
                    f.id AS form_id, f.branch_id, f.category, f.subject_name,
@@ -137,7 +134,7 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
               {services.SFA_JOIN_SQL}
               {_JOIN_SQL}
               JOIN users u ON u.id={services.FACULTY_OF_FORM_SQL}
-             WHERE u.role='teacher' AND {_CLOSED} {approved}
+             WHERE u.role='teacher' AND {_CLOSED}
                AND f.branch_id IN ({','.join('?' * len(ids))})
                AND {_AY_SQL}=? AND COALESCE({_SEM_SQL}, 0)=?
                AND COALESCE(f.phase, '')=?""",
@@ -156,7 +153,7 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
             responded = services.response_count(p['form_id'], session_ids=sec['session_ids'])
             # A student who answered and was deactivated later still counts, so the
             # responded number can never be larger than the eligible one.
-            eligible = max(services.eligible_count_for_sessions(sec['session_ids'], p['form_id']),
+            eligible = max(services.eligible_count_for_sessions(sec['session_ids']),
                            responded)
             percent = None
             if responded:
@@ -186,7 +183,7 @@ def _mean2(values):
     return float((sum(nums) / len(nums)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
 
 
-def _combined_rows(ids, report, categories, dean_published_only):
+def _combined_rows(ids, report, categories):
     """Rows of the Phase-I & II report: the Phase-I and Phase-II rows of the same teacher,
     feedback type, subject and section side by side.  ``p1`` / ``p2`` are the phase
     scores (None = no responses or no form in that phase) and ``percent`` the Subject
@@ -195,8 +192,7 @@ def _combined_rows(ids, report, categories, dean_published_only):
     only that phase has the row)."""
     slots = {}
     for phase in ('phase1', 'phase2'):
-        found = summary_rows(ids, dict(report, phase=phase), categories,
-                             dean_published_only=dean_published_only)
+        found = summary_rows(ids, dict(report, phase=phase), categories)
         for branch_id, rows in found.items():
             for r in rows:
                 key = (r['teacher_id'], r['type'], r['subject'].lower(), r['section'])
@@ -484,7 +480,7 @@ def _context(role):
     branches = [dict(b) for b in scoped_branches(user)]
     picked = pick_department(branches, request.args.get('branch_id'))
     scope = [b for b in branches if picked is None or b['id'] == picked]
-    reports = available_reports([b['id'] for b in scope], dean_published_only=role == 'hod')
+    reports = available_reports([b['id'] for b in scope])
     return branches, picked, scope, reports
 
 
@@ -516,7 +512,7 @@ def _download(role):
     types = [t for t in request.args.getlist('types') if t in CATEGORY_KEYS] or list(CATEGORY_KEYS)
     cols = request.args.getlist('cols')
     rows = summary_rows([b['id'] for b in scope], report, types,
-                        with_questions='questions' in cols, dean_published_only=role == 'hod')
+                        with_questions='questions' in cols)
     sheets = [(b['code'], b['name'], rows[b['id']]) for b in scope if rows.get(b['id'])]
     if not sheets:
         flash('No feedback data to export for this choice.', 'error')

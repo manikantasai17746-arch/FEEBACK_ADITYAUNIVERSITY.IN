@@ -2,10 +2,6 @@
 
 **Last updated:** 2026-12-07
 
-## 2026-12-07 — Dean form management and result publication
-
-Deans manage feedback collection and publish completed results. HOD analysis and exports require Dean publication in the HOD’s department. Migration 40 and verification are documented in the [workflow handoff](PHASE_HANDOFFS/DEAN_HOD_WORKFLOW.md).
-
 ## 2026-12-07 — One-click logout
 
 The navigation and error-page Logout buttons submit a CSRF-protected POST and return to the public landing page. Existing session revocation still applies. The confirmation page was removed, and GET /logout returns 405. No schema or deployment configuration changes.

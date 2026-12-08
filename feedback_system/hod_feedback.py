@@ -1,4 +1,4 @@
-"""Dean feedback form modules (Main + Lab) and shared helpers.
+"""HOD Feedback modules (Main + Lab) and shared helpers.
 
 Main (Module A): category=main, keyed by class_sessions.id.
 Lab (Module C): category=lab, keyed by class_sessions.id, only sessions with
@@ -19,12 +19,12 @@ from .security import (audit, current_user, pick_department, role_required,
                        scoped_branch_ids_or_none, scoped_branches,
                        scoped_timetable_ids, timetable_scope_sql)
 
-bp = Blueprint('hod_feedback', __name__, url_prefix='/dean/feedback')
+bp = Blueprint('hod_feedback', __name__, url_prefix='/hod/feedback')
 
 
-def _dean_or_abort():
+def _hod_or_abort():
     user = current_user()
-    if not user or user['role'] != 'dean':
+    if not user or user['role'] != 'hod':
         abort(403)
     branches = scoped_branches(user)
     if not branches:
@@ -41,7 +41,7 @@ def _dept_scope(raw=None):
     the check runs again on every request.  ``scope_ids`` is what every list/query must
     use: just the picked department, else all of the HOD's departments.
     """
-    user, branches, branch_ids = _dean_or_abort()
+    user, branches, branch_ids = _hod_or_abort()
     if raw is None:
         raw = request.args.get('branch_id')
     # A department whose semesters are all archived is not offered, so a stale
@@ -265,10 +265,10 @@ def _wizard_context(user, **extra):
         question_sets_json=json.dumps(_question_sets_payload(user['id'])),
         presets_json=json.dumps(services.SCALE_PRESETS),
         default_instructions=services.DEFAULT_INSTRUCTIONS,
-        api_qsets=url_for('dean_forms.api_question_set_create'),
+        api_qsets=url_for('hod.api_question_set_create'),
         api_qsets_list=url_for('hod_feedback.api_question_sets'),
-        overview_url=url_for('dean.dashboard'),
-        forms_url=url_for('dean_forms.forms'),
+        overview_url=url_for('hod.dashboard'),
+        forms_url=url_for('hod.forms'),
     )
     ctx.update(extra)
     return ctx
@@ -288,18 +288,7 @@ def _students_with_names(sc):
                 f"SELECT id, name FROM users WHERE id IN ({','.join('?' * len(chunk))})",
                 tuple(chunk)):
             names[r['id']] = r['name'] or ''
-    return [{'id': x['id'], 'roll': x.get('roll') or '', 'name': names.get(x['id'], '')}
-            for x in elig]
-
-
-def _selected_students(data, target_ids):
-    selected = data.get('students_by_target')
-    if selected is not None and (
-            not isinstance(selected, dict)
-            or set(selected) != {str(target) for target in target_ids}
-            or any(not isinstance(ids, list) or not ids for ids in selected.values())):
-        raise ScopeError('invalid_students', 'Select at least one student per section.', 422)
-    return selected or {}
+    return [{'roll': x.get('roll') or '', 'name': names.get(x.get('id'), '')} for x in elig]
 
 
 def _parse_deadline(raw):
@@ -313,12 +302,12 @@ def _parse_deadline(raw):
 
 
 @bp.route('/main')
-@role_required('dean')
+@role_required('hod')
 def main_list():
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
-        return redirect(url_for('dean.dashboard'))
+        return redirect(url_for('hod.dashboard'))
     subject_q = (request.args.get('subject') or '').strip()
     section_q = (request.args.get('section') or '').strip()
     faculty_q = (request.args.get('faculty') or '').strip()
@@ -335,12 +324,12 @@ def main_list():
 
 
 @bp.route('/main/create')
-@role_required('dean')
+@role_required('hod')
 def main_create():
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
-        return redirect(url_for('dean.dashboard'))
+        return redirect(url_for('hod.dashboard'))
     sets = _question_sets_payload(user['id'])
     preselect = None
     pre_raw = request.args.get('session_id', type=int)
@@ -362,23 +351,23 @@ def main_create():
         api_sessions=url_for('hod_feedback.api_sessions'),
         api_preview=url_for('hod_feedback.api_preview'),
         api_create=url_for('hod_feedback.api_create'),
-        api_qsets=url_for('dean_forms.api_question_set_create'),
+        api_qsets=url_for('hod.api_question_set_create'),
         api_qsets_list=url_for('hod_feedback.api_question_sets'),
-        overview_url=url_for('dean.dashboard'),
-        forms_url=url_for('dean_forms.forms'),
+        overview_url=url_for('hod.dashboard'),
+        forms_url=url_for('hod.forms'),
     )
 
 
 @bp.route('/main/api/question-sets')
-@role_required('dean')
+@role_required('hod')
 def api_question_sets():
     """Fresh list of the HOD's selectable question sets (used by the create page)."""
-    user, _b, _ids = _dean_or_abort()
+    user, _b, _ids = _hod_or_abort()
     return jsonify(ok=True, sets=_question_sets_payload(user['id']))
 
 
 @bp.route('/main/api/sessions')
-@role_required('dean')
+@role_required('hod')
 def api_sessions():
     user, _branches, _selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -393,7 +382,7 @@ def api_sessions():
 
 
 @bp.route('/main/api/preview')
-@role_required('dean')
+@role_required('hod')
 def api_preview():
     user, branches, selected, _scope = _dept_scope()
     raw = request.args.getlist('session_id') or request.args.get('session_ids', '').split(',')
@@ -436,7 +425,7 @@ def api_preview():
 
 
 @bp.route('/main/api/create', methods=['POST'])
-@role_required('dean')
+@role_required('hod')
 def api_create():
     data = request.get_json(silent=True) or {}
     user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
@@ -490,10 +479,6 @@ def api_create():
     if do_publish and not deadline_at:
         return jsonify(ok=False, error='A future deadline is required to publish.'), 400
 
-    try:
-        selected_students = _selected_students(data, session_ids)
-    except ScopeError as exc:
-        return jsonify(ok=False, error=exc.message), exc.status
     created, errors = [], []
     for sid in session_ids:
         sess = _session_in_scope(user, sid)
@@ -503,17 +488,15 @@ def api_create():
         try:
             sc = resolve_scope(MAIN, sid)
             title = title_in or category_forms.default_title(sc)
-            student_ids = selected_students.get(str(sid))
             form_id = category_forms.create_form(
                 user, MAIN, sid, title, questions,
                 instructions=instructions or '',
                 deadline_at=deadline_at,
                 auth_required=auth_required,
                 phase=phase,
-                student_ids=student_ids,
             )
             published = False
-            eligible = len(set(student_ids)) if student_ids is not None else eligible_count(sc)
+            eligible = 0
             if do_publish:
                 eligible = category_forms.publish(user, form_id)
                 published = True
@@ -521,10 +504,10 @@ def api_create():
                 'session_id': sid,
                 'form_id': form_id,
                 'published': published,
-                'eligible_count': eligible,
+                'eligible_count': eligible if published else eligible_count(sc),
                 'title': title,
             })
-            audit('dean_feedback.main.create', 'feedback_forms', form_id,
+            audit('hod_feedback.main.create', 'feedback_forms', form_id,
                   f'Main form session={sid} published={published}', actor=user)
         except ScopeError as exc:
             errors.append({'session_id': sid, 'error': exc.message, 'code': exc.code})
@@ -646,13 +629,13 @@ def _group_lab_rows(rows):
 
 
 @bp.route('/lab')
-@role_required('dean')
+@role_required('hod')
 def lab_list():
     """Lab Faculty Feedback — only Lab Available sessions."""
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
-        return redirect(url_for('dean.dashboard'))
+        return redirect(url_for('hod.dashboard'))
     subject_q = (request.args.get('subject') or '').strip()
     section_q = (request.args.get('section') or '').strip()
     faculty_q = (request.args.get('faculty') or '').strip()
@@ -668,12 +651,12 @@ def lab_list():
 
 
 @bp.route('/lab/create')
-@role_required('dean')
+@role_required('hod')
 def lab_create():
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
-        return redirect(url_for('dean.dashboard'))
+        return redirect(url_for('hod.dashboard'))
     preselect = None
     pre_raw = request.args.get('session_id', type=int)
     pre_row = _session_in_scope(user, pre_raw) if pre_raw else None
@@ -694,7 +677,7 @@ def lab_create():
 
 
 @bp.route('/lab/api/sessions')
-@role_required('dean')
+@role_required('hod')
 def api_lab_sessions():
     user, _b, _selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -709,7 +692,7 @@ def api_lab_sessions():
 
 
 @bp.route('/lab/api/preview')
-@role_required('dean')
+@role_required('hod')
 def api_lab_preview():
     user, branches, selected, _scope = _dept_scope()
     raw = request.args.getlist('session_id') or request.args.get('session_ids', '').split(',')
@@ -751,7 +734,7 @@ def api_lab_preview():
 
 
 @bp.route('/lab/api/create', methods=['POST'])
-@role_required('dean')
+@role_required('hod')
 def api_lab_create():
     """Create/publish Lab forms (category=lab, assignment_id=session_id)."""
     data = request.get_json(silent=True) or {}
@@ -791,10 +774,6 @@ def api_lab_create():
     if do_publish and not deadline_at:
         return jsonify(ok=False, error='A future deadline is required to publish.'), 400
 
-    try:
-        selected_students = _selected_students(data, session_ids)
-    except ScopeError as exc:
-        return jsonify(ok=False, error=exc.message), exc.status
     created, errors = [], []
     for sid in session_ids:
         sess = _session_in_scope(user, sid)
@@ -804,17 +783,15 @@ def api_lab_create():
         try:
             sc = resolve_scope(LAB, sid)  # enforces lab_status=available
             title = title_in or category_forms.default_title(sc)
-            student_ids = selected_students.get(str(sid))
             form_id = category_forms.create_form(
                 user, LAB, sid, title, questions,
                 instructions=instructions or '',
                 deadline_at=deadline_at,
                 auth_required=auth_required,
                 phase=phase,
-                student_ids=student_ids,
             )
             published = False
-            eligible = len(set(student_ids)) if student_ids is not None else eligible_count(sc)
+            eligible = 0
             if do_publish:
                 eligible = category_forms.publish(user, form_id)
                 published = True
@@ -822,10 +799,10 @@ def api_lab_create():
                 'session_id': sid,
                 'form_id': form_id,
                 'published': published,
-                'eligible_count': eligible,
+                'eligible_count': eligible if published else eligible_count(sc),
                 'title': title,
             })
-            audit('dean_feedback.lab.create', 'feedback_forms', form_id,
+            audit('hod_feedback.lab.create', 'feedback_forms', form_id,
                   f'Lab form session={sid} published={published}', actor=user)
         except ScopeError as exc:
             errors.append({'session_id': sid, 'error': exc.message, 'code': exc.code})
@@ -933,13 +910,13 @@ def _group_second_by_subject(rows):
 
 
 @bp.route('/second')
-@role_required('dean')
+@role_required('hod')
 def second_list():
     """Second Faculty Feedback — confirmed assignments only, by assignment id."""
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
-        return redirect(url_for('dean.dashboard'))
+        return redirect(url_for('hod.dashboard'))
     filters = {
         'subject': (request.args.get('subject') or '').strip(),
         'section': (request.args.get('section') or '').strip(),
@@ -960,12 +937,12 @@ def second_list():
 
 
 @bp.route('/second/create')
-@role_required('dean')
+@role_required('hod')
 def second_create():
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
-        return redirect(url_for('dean.dashboard'))
+        return redirect(url_for('hod.dashboard'))
     preselect = None
     pre_raw = request.args.get('assignment_id', type=int)
     if pre_raw:
@@ -990,7 +967,7 @@ def second_create():
 
 
 @bp.route('/second/api/list')
-@role_required('dean')
+@role_required('hod')
 def api_second_list():
     user, _b, _selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -1006,7 +983,7 @@ def api_second_list():
 
 
 @bp.route('/second/api/preview')
-@role_required('dean')
+@role_required('hod')
 def api_second_preview():
     user, branches, selected, _scope = _dept_scope()
     own_ids = [b['id'] for b in branches]
@@ -1053,7 +1030,7 @@ def api_second_preview():
 
 
 @bp.route('/second/api/create', methods=['POST'])
-@role_required('dean')
+@role_required('hod')
 def api_second_create():
     """Create/publish Second Faculty forms (category=second, assignment_id=SFA id)."""
     data = request.get_json(silent=True) or {}
@@ -1101,10 +1078,6 @@ def api_second_create():
     if do_publish and not deadline_at:
         return jsonify(ok=False, error='A future deadline is required to publish.'), 400
 
-    try:
-        selected_students = _selected_students(data, assignment_ids)
-    except ScopeError as exc:
-        return jsonify(ok=False, error=exc.message), exc.status
     created, errors = [], []
     for aid in assignment_ids:
         try:
@@ -1113,17 +1086,15 @@ def api_second_create():
                 errors.append({'assignment_id': aid, 'error': 'Outside your department scope.'})
                 continue
             title = title_in or category_forms.default_title(sc)
-            student_ids = selected_students.get(str(aid))
             form_id = category_forms.create_form(
                 user, SECOND, aid, title, questions,
                 instructions=instructions or '',
                 deadline_at=deadline_at,
                 auth_required=auth_required,
                 phase=phase,
-                student_ids=student_ids,
             )
             published = False
-            eligible = len(set(student_ids)) if student_ids is not None else eligible_count(sc)
+            eligible = 0
             if do_publish:
                 eligible = category_forms.publish(user, form_id)
                 published = True
@@ -1131,10 +1102,10 @@ def api_second_create():
                 'assignment_id': aid,
                 'form_id': form_id,
                 'published': published,
-                'eligible_count': eligible,
+                'eligible_count': eligible if published else eligible_count(sc),
                 'title': title,
             })
-            audit('dean_feedback.second.create', 'feedback_forms', form_id,
+            audit('hod_feedback.second.create', 'feedback_forms', form_id,
                   f'Second form assignment={aid} published={published}', actor=user)
         except ScopeError as exc:
             errors.append({'assignment_id': aid, 'error': exc.message, 'code': exc.code})

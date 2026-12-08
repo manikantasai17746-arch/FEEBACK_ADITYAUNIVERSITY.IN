@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Second Faculty Feedback — Dean{% endblock %}
+{% block title %}Second Faculty Feedback — HOD{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
@@ -7,11 +7,11 @@
 <div class="hf">
   <div class="hf-head">
     <div>
-      <div class="eyebrow">Dean · Second Faculty</div>
+      <div class="eyebrow">HOD · Second Faculty</div>
       <h1>Second Faculty Feedback</h1>
       <p class="sub">Module B is not implemented yet. Use Form Management for legacy second-faculty forms, or wait for the dedicated Second Faculty module.</p>
     </div>
-    <a class="btn" href="{{ url_for('dean_forms.forms') }}">Form Management</a>
+    <a class="btn" href="{{ url_for('hod.forms') }}">Form Management</a>
   </div>
   <div class="card hf-empty">
     <h2>Coming next</h2>

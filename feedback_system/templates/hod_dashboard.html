@@ -38,11 +38,11 @@
       <hr>
       <div class="nb-foot">
         {% if c.key == 'main' %}
-          <a class="btn btn-sm" href="{{ url_for('hod.results', tab='main', branch_id=branch_id) }}">Open Main</a>
+          <a class="btn btn-sm" href="{{ url_for('hod_feedback.main_list', branch_id=branch_id) }}">Open Main</a>
         {% elif c.key == 'second' %}
-          <a class="btn btn-sm" href="{{ url_for('hod.results', tab='second', branch_id=branch_id) }}">Open Second</a>
+          <a class="btn btn-sm" href="{{ url_for('hod_feedback.second_list', branch_id=branch_id) }}">Open Second</a>
         {% else %}
-          <a class="btn btn-sm" href="{{ url_for('hod.results', tab='lab', branch_id=branch_id) }}">Open Lab</a>
+          <a class="btn btn-sm" href="{{ url_for('hod_feedback.lab_list', branch_id=branch_id) }}">Open Lab</a>
         {% endif %}
         <div class="nb-stamp" aria-hidden="true">
           <svg viewBox="0 0 200 200" focusable="false">
@@ -110,8 +110,7 @@
   <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
 </form>
 
-{% if not published_category %}<p class="card sub">Results are awaiting Dean approval</p>{% endif %}
-<div class="sec-tabs" role="tablist" aria-label="Overview sections" data-default-section="{{ 'results' if published_category else 'recent' }}">
+<div class="sec-tabs" role="tablist" aria-label="Overview sections">
   <button type="button" class="sec-tab" role="tab" id="tab-recent" aria-controls="sec-recent" aria-selected="true" data-sec="recent">
     <span class="sec-t">📋 Recent Forms</span><span class="sec-s">Latest forms in your department</span></button>
   <button type="button" class="sec-tab" role="tab" id="tab-pending" aria-controls="sec-pending" aria-selected="false" data-sec="pending">
@@ -123,7 +122,7 @@
 </div>
 
 <div class="sec-panel" id="sec-recent" role="tabpanel" aria-labelledby="tab-recent">
-{{ hod_recent_forms(stats.recent_forms, url_for('hod.dashboard'), read_only=true) }}
+{{ hod_recent_forms(stats.recent_forms, url_for('hod.dashboard')) }}
 </div>
 
 <div class="sec-panel" id="sec-pending" role="tabpanel" aria-labelledby="tab-pending" hidden>
@@ -182,7 +181,7 @@
 </div>
 
 <div class="sec-panel" id="sec-results" role="tabpanel" aria-labelledby="tab-results" hidden>
-  <div id="rsMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.results', tab=published_category or 'main', branch_id=branch_id or None) }}">
+  <div id="rsMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.results', branch_id=branch_id or None) }}">
     <p class="sub">Loading feedback results…</p></div>
 </div>
 

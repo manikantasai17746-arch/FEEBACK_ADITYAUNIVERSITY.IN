@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Create Main Faculty Feedback — Dean{% endblock %}
+{% block title %}Create Main Faculty Feedback — HOD{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
@@ -20,7 +20,7 @@
      data-presets="{{ presets_json }}">
   <div class="hf-head">
     <div>
-      <div class="eyebrow">Dean · Main Faculty</div>
+      <div class="eyebrow">HOD · Main Faculty</div>
       <h1>Create Main Faculty Feedback</h1>
       <p class="sub">Select sections, preview eligible students, choose a question set, then publish.</p>
     </div>
@@ -74,7 +74,7 @@
 
   <section class="hf-panel hfc-card" data-panel="2" hidden>
     <div class="hfc-previewhead">
-      <h2 class="hfc-h" style="margin:0">Select eligible students</h2>
+      <h2 class="hfc-h" style="margin:0">Eligible students (authorized preview)</h2>
       <button type="button" class="btn btn-sm hfc-goto" id="hfGoBottom">Go to bottom ↓</button>
     </div>
     <p class="sub">Names and roll numbers are shown only here for eligibility checks. They are never stored with answers.</p>

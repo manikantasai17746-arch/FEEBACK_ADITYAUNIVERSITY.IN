@@ -8,7 +8,7 @@
   var tabs = $$('.sec-tab');
   function lazy(k) {
     var m = document.getElementById(k === 'pending' ? 'pdMount' : k === 'results' ? 'rsMount' : '');
-    if (!m || (k !== 'results' && m.getAttribute('data-loaded'))) return;
+    if (!m || m.getAttribute('data-loaded')) return;
     m.setAttribute('data-loaded', '1');
     fetch(m.getAttribute('data-src'), { credentials: 'same-origin' })
       .then(function (r) { return r.text(); })
@@ -41,7 +41,7 @@
     });
   });
   if (tabs.length) {
-    var q = location.search + location.hash, k = tabs[0].parentElement.dataset.defaultSection || 'recent';
+    var q = location.search + location.hash, k = 'recent';
     if (/pending/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands'; else if (/results/.test(q)) k = 'results';
     else { try { k = sessionStorage.getItem('ov_sec') || k; } catch (e) {} }
     show(k, true);
@@ -128,54 +128,50 @@
     }
     lateSweep(); setInterval(lateSweep, 30000);
 
-    var ov = $('#rfOv');
-    if (ov) {
-      var pend = null;
-      /* Like the deadline dialog: the page container sits below the sticky header, so a dialog left
-         inside it is partly hidden behind the header. Attach it to <body> instead. */
-      document.body.appendChild(ov);
-      var scopeBox = $('#rfScope'), scopeHint = $('#rfScopeH'), scopeMsg = null;
-      function scopeVal() { var r = ov.querySelector('input[name=rfscope]:checked'); return r ? r.value : 'current'; }
-      function scopeSync() {                    /* message follows the chosen option */
-        if (!scopeMsg) return;
-        var all = scopeVal() === 'phase';
-        $('#rfMs').textContent = all ? scopeMsg.all : scopeMsg.one;
-        scopeHint.hidden = !all;
-        scopeHint.textContent = scopeMsg.hint;
-      }
-      function ask(title, msg, go, scope) {
-        $('#rfMt').textContent = title; $('#rfMs').textContent = msg; pend = go; scopeMsg = null;
-        if (scopeBox) {
-          scopeBox.hidden = !scope; scopeHint.hidden = true;
-          var first = ov.querySelector('input[name=rfscope][value=current]'); if (first) first.checked = true;
-          if (scope) { $('#rfScopePh').textContent = scope.label; scopeMsg = { one: msg, hint: scope.hint, all: title + ' \u2014 all ' + scope.label + ' forms in my department?' }; }
-        }
-        ov.classList.add('on'); $('#rfYes').focus();
-      }
-      $$('input[name=rfscope]', ov).forEach(function (r) { r.addEventListener('change', scopeSync); });
-      function close() { ov.classList.remove('on'); pend = null; }
-      $('#rfNo').addEventListener('click', close);
-      ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-      $('#rfYes').addEventListener('click', function () { var g = pend; close(); if (g) g(); });
-
-      $$('[data-act]', rf).forEach(function (b) {
-        b.addEventListener('click', function () {
-          var st = b.getAttribute('data-act'), fid = b.getAttribute('data-fid');
-          var label = b.textContent.trim(), ph = b.getAttribute('data-phase') || '';
-          var reopen = b.hasAttribute('data-reopen');
-          var scope = ((st === 'closed' || reopen) && ph) ? { label: b.getAttribute('data-phase-label') || ph,
-            hint: reopen ? 'Only closed forms that are still before their deadline are reopened. Forms past their deadline need a new deadline first (Change deadline).'
-                         : 'Only published forms before their deadline are closed. Drafts and closed forms are not changed.' } : null;
-          ask(label, label + ' \u2014 ' + b.getAttribute('data-title') + '?', function () {
-            var f = $('#rfStatusForm'), all = scope && scopeVal() === 'phase';
-            f.action = all ? f.getAttribute(reopen ? 'data-reopen-url' : 'data-phase-url') : f.getAttribute('data-status-url').replace(/\/0\/status$/, '/' + fid + '/status');
-            $('#rfStatusVal').value = st; $('#rfStatusPhase').value = all ? ph : ''; f.submit();
-          }, scope);
-        });
-      });
+    var ov = $('#rfOv'), pend = null;
+    /* Like the deadline dialog: the page container sits below the sticky header, so a dialog left
+       inside it is partly hidden behind the header. Attach it to <body> instead. */
+    if (ov) document.body.appendChild(ov);
+    var scopeBox = $('#rfScope'), scopeHint = $('#rfScopeH'), scopeMsg = null;
+    function scopeVal() { var r = ov.querySelector('input[name=rfscope]:checked'); return r ? r.value : 'current'; }
+    function scopeSync() {                    /* message follows the chosen option */
+      if (!scopeMsg) return;
+      var all = scopeVal() === 'phase';
+      $('#rfMs').textContent = all ? scopeMsg.all : scopeMsg.one;
+      scopeHint.hidden = !all;
+      scopeHint.textContent = scopeMsg.hint;
     }
+    function ask(title, msg, go, scope) {
+      $('#rfMt').textContent = title; $('#rfMs').textContent = msg; pend = go; scopeMsg = null;
+      if (scopeBox) {
+        scopeBox.hidden = !scope; scopeHint.hidden = true;
+        var first = ov.querySelector('input[name=rfscope][value=current]'); if (first) first.checked = true;
+        if (scope) { $('#rfScopePh').textContent = scope.label; scopeMsg = { one: msg, hint: scope.hint, all: title + ' \u2014 all ' + scope.label + ' forms in my department?' }; }
+      }
+      ov.classList.add('on'); $('#rfYes').focus();
+    }
+    $$('input[name=rfscope]', ov).forEach(function (r) { r.addEventListener('change', scopeSync); });
+    function close() { ov.classList.remove('on'); pend = null; }
+    $('#rfNo').addEventListener('click', close);
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    $('#rfYes').addEventListener('click', function () { var g = pend; close(); if (g) g(); });
 
+    $$('[data-act]', rf).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var st = b.getAttribute('data-act'), fid = b.getAttribute('data-fid');
+        var label = b.textContent.trim(), ph = b.getAttribute('data-phase') || '';
+        var reopen = b.hasAttribute('data-reopen');
+        var scope = ((st === 'closed' || reopen) && ph) ? { label: b.getAttribute('data-phase-label') || ph,
+          hint: reopen ? 'Only closed forms that are still before their deadline are reopened. Forms past their deadline need a new deadline first (Change deadline).'
+                       : 'Only published forms before their deadline are closed. Drafts and closed forms are not changed.' } : null;
+        ask(label, label + ' \u2014 ' + b.getAttribute('data-title') + '?', function () {
+          var f = $('#rfStatusForm'), all = scope && scopeVal() === 'phase';
+          f.action = all ? f.getAttribute(reopen ? 'data-reopen-url' : 'data-phase-url') : '/hod/forms/' + fid + '/status';
+          $('#rfStatusVal').value = st; $('#rfStatusPhase').value = all ? ph : ''; f.submit();
+        }, scope);
+      });
+    });
     /* Change deadline: a small dialog. "This form only" posts to the form's own deadline route;
        "All Phase N forms" posts to the phase route. HOD department scope is checked on the server. */
     var dlOv = $('#rfDl'), dlForm = $('#rfDlForm'), dlIn = $('#rfDlIn');
