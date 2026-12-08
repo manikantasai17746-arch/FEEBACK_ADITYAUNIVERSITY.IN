@@ -20,8 +20,14 @@ _GATED = ('result', 'teacher_report', 'performance', 'comparison')
 def _require_dean_release():
     name = (request.endpoint or '').split('.')[-1]
     user = current_user()
-    if (user and user['role'] == 'hod' and name.startswith(_GATED)
-            and not hod_release.hod_released(user)):
+    if not (user and user['role'] == 'hod' and name.startswith(_GATED)):
+        return
+    mine = {str(b['id']) for b in scoped_branches(user)}
+    published = {str(b['id']) for b in hod_release.limit_scope(user)}
+    body = request.get_json(silent=True)
+    asked = [request.args.get('branch_id'), request.form.get('branch_id'),
+             body.get('branch_id') if isinstance(body, dict) else None]
+    if (mine and not published) or any(str(a) in mine - published for a in asked if a):
         abort(403, 'The Dean has not published these results yet.')
 
 
@@ -143,7 +149,11 @@ def dashboard():
         # Overview counts per feedback category (main / second / lab).
         stats['category_overview'] = _category_overview(branch_ids, scoped_timetable_ids(user))
 
-    released = hod_release.hod_released(user)
+    # Score bands and results cover only the departments the Dean has published.
+    done = hod_release.released_ids()
+    result_ids = [i for i in branch_ids if i in done]
+    released = bool(result_ids)
+    unpublished = [b['code'] for b in branches if b['id'] not in done]
     # "Teachers by Score Band" panel (same data as /hod/performance/bands).
     from . import mailer
     category = (request.args.get('category') or '').strip().lower()
@@ -151,23 +161,23 @@ def dashboard():
         category = ''
     semester_id = request.args.get('semester_id', type=int)
     # Time Table filter (Time Table-1, 2, 3 ... exactly as imported from the Excel sheet).
-    timetable_codes = _timetable_code_options(branch_ids, semester_id)
+    timetable_codes = _timetable_code_options(result_ids, semester_id)
     timetable = (request.args.get('timetable') or '').strip()
     if timetable not in timetable_codes:
         timetable = ''
     # Form name filter (Phase 1, Phase 2 ...): the name the feedback form was created with.
-    form_names = _form_name_options(branch_ids, semester_id, category or None)
+    form_names = _form_name_options(result_ids, semester_id, category or None)
     form_name = (request.args.get('form_name') or '').strip()
     if form_name not in form_names:
         form_name = ''
-    bands = _band_data(branch_ids, None, None, semester_id, None, category=category or None,
+    bands = _band_data(result_ids, None, None, semester_id, None, category=category or None,
                        timetable_code=timetable or None,
-                       form_name=form_name or None) if branch_ids else []
-    semesters = _semesters_with_data(branch_ids)
+                       form_name=form_name or None) if result_ids else []
+    semesters = _semesters_with_data(result_ids)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
-        'hod_dashboard.html', released=released, stats=stats, user=user, bands=bands, category=category,
+        'hod_dashboard.html', released=released, unpublished=unpublished, stats=stats, user=user, bands=bands, category=category,
         all_branches=all_branches, branch_id=branch_id,
         semester_id=semester_id, semesters=semesters,
         timetable=timetable, timetable_codes=timetable_codes,

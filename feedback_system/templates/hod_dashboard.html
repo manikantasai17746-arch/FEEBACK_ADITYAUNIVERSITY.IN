@@ -123,7 +123,7 @@
   {% endif %}
 </div>
 
-{% if not released %}<p class="card">Feedback results are not published yet. Score bands and results will appear here after the Dean publishes them.</p>{% endif %}
+{% if unpublished %}<p class="card">Results not published yet for: <b>{{ unpublished|join(', ') }}</b>. Their score bands and results will appear after the Dean publishes them.</p>{% endif %}
 
 <div class="sec-panel" id="sec-recent" role="tabpanel" aria-labelledby="tab-recent">
 {{ hod_recent_forms(stats.recent_forms, url_for('hod.dashboard')) }}
