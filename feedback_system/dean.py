@@ -2414,8 +2414,13 @@ def teacher_stats(uid):
     teacher = db.query("SELECT * FROM users WHERE id=? AND role='teacher'", (uid,), one=True)
     if not teacher:
         abort(404)
+    # Opened from the Multi-round Comparison cards: go back there instead of Performance.
+    if request.args.get('back') == 'comparison':
+        back_url, back_label = url_for('dean.comparison'), 'Multi-round comparison'
+    else:
+        back_url, back_label = url_for('dean.performance'), 'Performance'
     return _teacher_stats_page(teacher, is_admin=False, branch_ids=branch_ids,
-                               back_url=url_for('dean.performance'), back_label='Performance')
+                               back_url=back_url, back_label=back_label)
 
 
 @bp.route('/comparison')

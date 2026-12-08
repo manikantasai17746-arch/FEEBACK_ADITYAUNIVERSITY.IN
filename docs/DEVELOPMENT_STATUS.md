@@ -680,3 +680,9 @@ Tests: `tests/test_student_complaints.py` (18 tests) was updated and extended. `
 ## Summary report preview and PDF (2026-12-08)
 - HOD and Dean column box: live preview, column position numbers, PDF download (built from the Excel workbook).
 - tests/test_summary_excel.py: 3 failures also present before this change (not fixed here). Not checked in a browser or on Vercel.
+
+## Dean: Stats button on every Multi-round Comparison card
+
+Each teacher card in the Dean's "Teachers by Score Band" (Multi-round Comparison page, `_dean_comparison_bands.html`) now has a **Stats** button below **Compare performance**. It opens the existing Dean stats page (`/dean/teachers/<id>/stats`, the same page layout the Admin sees), with `?back=comparison` so its back link returns to the comparison page; without it the back link still goes to Performance. Access rules are unchanged: only teachers with scores in the Dean's own departments (404 otherwise). HOD pages were not changed.
+
+Tests: `tests/test_comparison.py` checks the button is on every card, below Compare performance, and that the stats page opens with the right back link.
