@@ -436,7 +436,7 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     wb = workbook(dean.get(path))
     assert wb.sheetnames == ['III Semester', 'V Semester']
     first = wb['III Semester']
-    assert first['A2'].value == 'Student Complaints (III Semester)'
+    assert first['A2'].value == 'Suggestions to Management (III Semester)'
     assert first['A3'].value == 'COMPUTER SCIENCE'
     assert first['A3'].fill.fgColor.rgb.endswith('FFFF00')
     assert first.page_setup.orientation == 'portrait'
@@ -512,7 +512,7 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
     wb = book(split='category')
     assert wb.sheetnames == ['Fans', 'Lighting', 'Hostel']
     fans = wb['Fans']
-    assert fans['A2'].value == 'Student Complaints \u00b7 Fans'
+    assert fans['A2'].value == 'Suggestions to Management \u00b7 Fans'
     assert fans['A3'].value == 'COMPUTER SCIENCE \u00b7 III SEMESTER' and fans['B5'].value == 'Fan A'
     assert fans['A7'].value == 'ELECTRONICS \u00b7 V SEMESTER' and fans['B9'].value == 'Fan C'
     assert 'Light B' not in text(fans) and 'Hostel B' not in text(wb['Lighting'])

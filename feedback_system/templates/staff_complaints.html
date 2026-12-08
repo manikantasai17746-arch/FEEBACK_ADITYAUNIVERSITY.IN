@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
-{% block title %}Student Complaints — Faculty Feedback{% endblock %}
+{% block title %}Suggestions to Management — Faculty Feedback{% endblock %}
 {% block body %}
 <div class="page">
-  <div class="page-header"><h1>Student Complaints</h1></div>
+  <div class="page-header"><h1>Suggestions to Management</h1></div>
   <section class="card">
     <nav class="btn-row" aria-label="Complaint views" style="margin-bottom:.75rem">
       {% for tab in view_tabs %}
@@ -100,7 +100,7 @@
       </table>
     </div>
     {% else %}
-    <p class="sub">{{ 'No complaints match these filters.' if filters else 'No student complaints yet.' }}</p>
+    <p class="sub">{{ 'No complaints match these filters.' if filters else 'No suggestions to management yet.' }}</p>
     {% endif %}
   </section>
 </div>

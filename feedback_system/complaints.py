@@ -335,7 +335,7 @@ def _preview_groups(rows):
                 sample, key=lambda row: (row['department_id'], row['semester'], row['department'])):
             groups.append({
                 'category': key,
-                'title': f'{_category_label(key)} \u2014 Student Complaints ({_roman(semester)} Semester)',
+                'title': f'{_category_label(key)} \u2014 Suggestions to Management ({_roman(semester)} Semester)',
                 'department': department.upper(),
                 'rows': [_export_values(index, row) for index, row in enumerate(complaints, 1)],
             })
@@ -394,7 +394,7 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
         split = False
         semesters = {number: list(group) for number, group in
                      groupby(ordered, key=lambda r: r['semester'])} or {semester: []}
-        sheets = [(f'{_roman(number)} Semester' if number else 'Student Complaints',
+        sheets = [(f'{_roman(number)} Semester' if number else 'Suggestions to Management',
                    f' ({_roman(number)} Semester)' if number else '', complaints)
                   for number, complaints in semesters.items()]
     wb = Workbook()
@@ -407,7 +407,7 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
             ws.merge_cells(f'A1:{last}1')
         logo_height = _add_logo(ws, widths)
         ws.row_dimensions[1].height = max(55, (logo_height + 12) * .75)
-        text_band(ws, 2, 'Student Complaints' + suffix, 14, bold=True)
+        text_band(ws, 2, 'Suggestions to Management' + suffix, 14, bold=True)
         ws.row_dimensions[2].height = 24
         ws.freeze_panes = 'A3'
         ws.sheet_view.showGridLines = False

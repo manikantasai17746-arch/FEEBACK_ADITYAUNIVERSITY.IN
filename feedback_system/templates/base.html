@@ -39,7 +39,7 @@
         <a href="{{ url_for('admin.teachers') }}">Teachers</a>
                 <a href="{{ url_for('photos.admin_list') }}">Photos</a>
         <a href="{{ url_for('admin.reports') }}">Reports</a>
-        <a{% if (request.endpoint or '').startswith('admin.student_complaints') or request.endpoint == 'admin.complaint_status' %} class="active" aria-current="page"{% endif %} href="{{ url_for('admin.student_complaints') }}">Student Complaints</a>
+        <a{% if (request.endpoint or '').startswith('admin.student_complaints') or request.endpoint == 'admin.complaint_status' %} class="active" aria-current="page"{% endif %} href="{{ url_for('admin.student_complaints') }}">Suggestions to Management</a>
         <a href="{{ url_for('admin.import_excel') }}">Import</a>
       {% elif current_user and current_user.role == 'teacher' %}
         {% set ep = request.endpoint or '' %}
@@ -72,7 +72,7 @@
         <a class="{{ 'active' if ep.startswith('dean.teacher_report') }}"{% if ep.startswith('dean.teacher_report') %} aria-current="page"{% endif %} href="{{ url_for('dean.teacher_reports') }}">Teacher Reports</a>
         <a class="{{ 'active' if ep.startswith('dean.action') }}"{% if ep.startswith('dean.action') %} aria-current="page"{% endif %} href="{{ url_for('dean.actions') }}">Actions</a>
         <a class="{{ 'active' if ep == 'dean.publication' }}"{% if ep == 'dean.publication' %} aria-current="page"{% endif %} href="{{ url_for('dean.publication') }}">Publication</a>
-        <a class="{{ 'active' if ep in ('dean.student_complaints', 'dean.complaint_status') }}"{% if ep in ('dean.student_complaints', 'dean.complaint_status') %} aria-current="page"{% endif %} href="{{ url_for('dean.student_complaints') }}">Student Complaints</a>
+        <a class="{{ 'active' if ep in ('dean.student_complaints', 'dean.complaint_status') }}"{% if ep in ('dean.student_complaints', 'dean.complaint_status') %} aria-current="page"{% endif %} href="{{ url_for('dean.student_complaints') }}">Suggestions to Management</a>
         <a class="{{ 'active' if ep == 'dean.my_hods' }}"{% if ep == 'dean.my_hods' %} aria-current="page"{% endif %} href="{{ url_for('dean.my_hods') }}">My HODs</a>
       {% else %}
         <a href="{{ url_for('auth.student_login') }}">Student</a>
