@@ -123,6 +123,16 @@
       {% if not b.can %}
       <ul class="sub imp-reasons">{% for r in b.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
       {% endif %}
+      {% if b.delete.can_delete %}
+      <form method="post" action="{{ url_for('hod.delete_import_term') }}" class="imp-delete-form"
+            data-label="{{ b.label }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="term" value="{{ b.token }}">
+        <button class="btn btn-ghost imp-delete-btn" type="submit">Delete imported data</button>
+      </form>
+      {% elif b.delete.phase1_created %}
+      <p class="sub">Imported data can be deleted only before Phase 1 is created.</p>
+      {% endif %}
       {% endif %}
     </div>
     {% endfor %}
@@ -140,6 +150,14 @@
       var msg = 'Archive ' + f.dataset.label + '?\n\nIt becomes read-only: its feedback can no ' +
                 'longer be opened or answered. Reports and history are kept. Only the ' +
                 'Administrator can restore it.';
+      if (!window.confirm(msg)) event.preventDefault();
+    });
+  });
+  document.querySelectorAll('.imp-delete-form').forEach(function (f) {
+    f.addEventListener('submit', function (event) {
+      var msg = 'Delete the imported timetable data for ' + f.dataset.label + '?\n\n' +
+                'This removes its timetables, class sessions, enrollments and accounts ' +
+                'that only the import created. It cannot be undone.';
       if (!window.confirm(msg)) event.preventDefault();
     });
   });
