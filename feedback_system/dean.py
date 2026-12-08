@@ -436,6 +436,16 @@ def release_to_hod(branch_id):
     return redirect(url_for('dean.publication'))
 
 
+@bp.route('/publication/<int:branch_id>/unrelease', methods=['POST'])
+@role_required('dean')
+def unrelease_from_hod(branch_id):
+    if branch_id not in {b['id'] for b in _dean_branches(current_user())}:
+        abort(403)
+    db.execute('DELETE FROM dean_hod_releases WHERE branch_id=?', (branch_id,))
+    flash('Results unpublished. The HOD can no longer see them.', 'success')
+    return redirect(url_for('dean.publication'))
+
+
 @bp.route('/publication')
 @role_required('dean')
 def publication():

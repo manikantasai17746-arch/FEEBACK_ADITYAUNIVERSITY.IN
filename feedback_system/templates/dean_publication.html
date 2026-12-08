@@ -9,7 +9,8 @@
     <div class="dz-card-h"><h2>Publish results to HOD</h2></div>
     {% for b in branches %}
     <div class="dz-card-h"><span><b>{{ b.code }}</b> — {{ b.name }}</span>
-      {% if b.id in released %}<span class="dz-chip dz-g">Published to HOD</span>
+      {% if b.id in released %}<span><span class="dz-chip dz-g">Published to HOD</span>
+        <button type="button" class="dz-btn" data-release="unrel{{ b.id }}">Unpublish</button></span>
       {% else %}<button type="button" class="dz-btn" data-release="rel{{ b.id }}">Publish to HOD</button>{% endif %}
     </div>
     <dialog id="rel{{ b.id }}">
@@ -17,6 +18,14 @@
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <p>Publish all {{ b.code }} results to the HOD?</p>
         <button class="dz-btn" type="submit">Yes, publish</button>
+        <button class="dz-btn" type="submit" formmethod="dialog">No, cancel</button>
+      </form>
+    </dialog>
+    <dialog id="unrel{{ b.id }}">
+      <form method="post" action="{{ url_for('dean.unrelease_from_hod', branch_id=b.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <p>Unpublish {{ b.code }} results? The HOD will no longer see them.</p>
+        <button class="dz-btn" type="submit">Yes, unpublish</button>
         <button class="dz-btn" type="submit" formmethod="dialog">No, cancel</button>
       </form>
     </dialog>
