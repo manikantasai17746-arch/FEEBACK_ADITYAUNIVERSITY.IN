@@ -1171,7 +1171,7 @@ CATEGORY_LABELS = {
     'lab': 'Lab Feedback',
 }
 CATEGORY_HINTS = {
-    'main': "Regular subject teaching by the Main Faculty",
+    'main': "Regular course teaching by the Main Faculty",
     'second': "Lab assistance by the Second Faculty: observing, checking practical work, "
               "coding help and clearing doubts",
     'lab': "Lab / practical teaching by the Main Faculty",
@@ -1441,7 +1441,7 @@ def submit_feedback(student_user_id, form_id, form_payload):
     if not ok:
         return False, message
     if form.get('locked'):
-        return False, 'Please finish your earlier feedback for this subject first.'
+        return False, 'Please finish your earlier feedback for this course first.'
 
     questions = form_questions(form_id)
     prepared, error = _parse_answers(questions, form_payload)

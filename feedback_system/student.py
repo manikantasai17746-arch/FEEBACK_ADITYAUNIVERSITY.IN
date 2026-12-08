@@ -180,7 +180,7 @@ def view_form(form_id):
         flash('That feedback form is not available to you.', 'error')
         return redirect(url_for('student.dashboard'))
     if form.get('locked'):
-        flash('Please finish your earlier feedback for this subject first.', 'warning')
+        flash('Please finish your earlier feedback for this course first.', 'warning')
         return redirect(url_for('student.dashboard'))
     already = db.query('SELECT * FROM submissions WHERE form_id=? AND student_user_id=?',
                        (form_id, user['id']), one=True)
