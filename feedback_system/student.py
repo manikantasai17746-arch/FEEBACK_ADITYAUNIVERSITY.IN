@@ -58,12 +58,10 @@ def dashboard():
                 'closed': [f for f in in_cat if f in closed]})
     chosen = request.args.get('cat')
     active_cat = next((h for h in history if h['key'] == chosen), history[0] if history else None)
-    report_context = complaints.report_context(user['id'])
     return render_template('student_dashboard.html', user=user, ctx=ctx,
                            history=history, active_cat=active_cat,
                            pending=pending, submitted=submitted, closed=closed,
                            sections=sections, pending_by_title=pending_by_title,
-                           report=complaints.report_form(report_context) if report_context else None,
                            total=len(forms), year=_year_from_semester(ctx['semester'] if ctx else None))
 
 
@@ -201,7 +199,10 @@ def submit(form_id):
         pending = [f for f in forms
                    if f['status'] == 'open' and not f['submission_id']
                    and f['id'] != form_id and not f.get('locked')]
-        if not any(f['status'] == 'open' and not f['submission_id'] for f in forms):
+        # The complaint form is offered only once the student has finished a feedback phase
+        # and has not yet used that phase's single complaint.
+        if (not any(f['status'] == 'open' and not f['submission_id'] for f in forms)
+                and complaints.eligible_phase(user['id'], forms=forms)):
             session['final_complaint_key'] = uuid4().hex
         else:
             session.pop('final_complaint_key', None)
@@ -237,11 +238,7 @@ def anonymous_submitted():
     """Shown after an anonymous submission. Holds no student, form or answer details."""
     if not session.get(FEEDBACK_CODE_KEY):
         return redirect(url_for('student.progress'))
-    uid = current_user()['id']
-    forms = services.student_forms(uid)
-    finished = any(f['submission_id'] for f in forms) and not any(
-        f['status'] == 'open' and not f['submission_id'] for f in forms)
-    report = complaints.final_report(uid) if finished else None
+    report = complaints.final_report(current_user()['id'])
     return render_template('anonymous_submitted.html', report=report)
 
 

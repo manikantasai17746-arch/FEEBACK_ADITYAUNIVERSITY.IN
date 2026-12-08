@@ -88,7 +88,7 @@ def _portal(app, role, username):
     return client
 
 
-def _publish(app, session_id):
+def _publish(app, session_id, phase='phase1'):
     with app.app_context():
         admin = db.query("SELECT * FROM users WHERE role='admin'", one=True)
         deadline = (datetime.now(timezone.utc) + timedelta(days=2)).replace(tzinfo=None).isoformat(timespec='seconds')
@@ -96,7 +96,7 @@ def _publish(app, session_id):
             admin, 'main', session_id, 'Test feedback',
             [{'text': 'Question', 'qtype': 'rating', 'is_required': True,
               'options': [{'label': 'Good', 'value': 5}, {'label': 'Poor', 'value': 1}]}],
-            deadline_at=deadline, auth_required=False,
+            deadline_at=deadline, auth_required=False, phase=phase,
         )
         category_forms.publish(admin, form_id)
     return form_id
@@ -116,8 +116,22 @@ def _complete(app, client, form_id):
     return response
 
 
+def _blind_post(client, description='x'):
+    """A hand-made complaint POST (valid CSRF, no form shown), as a crafted request would send."""
+    token = get_csrf(client.get('/student/').get_data(as_text=True))
+    return client.post('/student/complaints', data={
+        '_csrf': token, 'category': 'lighting', 'description': description, 'submission_key': uuid4().hex})
+
+
+def _ready(app, username, session_id, phase='phase1'):
+    """A signed-in student who has just finished every open form of the given phase."""
+    student = _portal(app, 'student', username)
+    _complete(app, student, _publish(app, session_id, phase))
+    return student
+
+
 def _report_payload(client, description):
-    html = client.get('/student/').get_data(as_text=True)
+    html = client.get('/student/completed/complaint').get_data(as_text=True)
     assert 'Report a College Issue' in html
     with client.session_transaction() as state:
         seed = client.application.config['TEST_STUDENT_SEEDS'][state['uid']]
@@ -127,17 +141,19 @@ def _report_payload(client, description):
     }
 
 
-def test_complaint_available_on_dashboard_and_after_final_feedback(complaint_app):
+def test_complaint_only_after_finishing_a_phase_and_once_per_phase(complaint_app):
     app = complaint_app
     student = _portal(app, 'student', 'STUDENT-A')
-    html = student.get('/student/').get_data(as_text=True)
-    assert html.index('Report a College Issue') < html.index('No feedback forms yet')
+    # Never on the dashboard, with or without feedback forms.
+    assert b'Report a College Issue' not in student.get('/student/').data
     first, last = _publish(app, 1), _publish(app, 4)
+    assert b'Report a College Issue' not in student.get('/student/').data
+    # Not allowed before any phase is complete (direct POST is refused server-side).
+    assert _blind_post(student, 'x').status_code == 302
     _complete(app, student, first)
-    early = _report_payload(student, 'Dashboard report')
-    for invalid in ('', 'not-a-code'):
-        assert student.post('/student/complaints', data=dict(early, code=invalid)).status_code == 422
-    assert student.post('/student/complaints', data=early).status_code == 302
+    # One form is still pending, so the phase is not finished and no form is offered.
+    assert student.get('/student/completed/complaint').status_code == 302
+    assert b'Report a College Issue' not in student.get('/student/').data
     with app.app_context():
         db.execute('UPDATE feedback_forms SET auth_required=1 WHERE id=?', (last,))
     with student.session_transaction() as state:
@@ -145,25 +161,54 @@ def test_complaint_available_on_dashboard_and_after_final_feedback(complaint_app
     response = _complete(app, student, last)
     page = student.get(response.location)
     assert b'Report a College Issue' in page.data and b'issue-code' not in page.data
-    assert b'Skip for now' in page.data
-    assert student.get('/student/progress').status_code == 200
+    assert b'Phase 1' in page.data and b'Skip for now' in page.data
     with app.app_context():
-        assert len(db.query('SELECT id FROM student_complaints')) == 1
+        assert db.query('SELECT id FROM student_complaints') == []
     payload = _report_payload(student, '  Lights flicker.  ')
     payload.pop('code')
-    assert student.post('/student/complaints', data=payload).status_code == 422
     payload['submission_key'] = re.search(rb'name="submission_key" value="([^"]+)"', page.data)[1].decode()
     invalid = student.post('/student/complaints', data={**payload, 'category': 'invalid'})
     assert invalid.status_code == 422 and b'Lights flicker.' in invalid.data
     payload.update(branch_id=2, semester_id=2, status='resolved', student_user_id=12)
     assert student.post('/student/complaints', data=payload).status_code == 302
-    assert student.post('/student/complaints', data=payload).status_code == 302
     with app.app_context():
-        assert len(db.query('SELECT id FROM student_complaints')) == 2
-        complaint = db.query('SELECT * FROM student_complaints WHERE description=?', ('Lights flicker.',), one=True)
+        complaint, = db.query('SELECT * FROM student_complaints')
         assert (complaint['student_user_id'], complaint['branch_id'], complaint['semester_id']) == (10, 1, 1)
         assert complaint['status'] == 'pending' and complaint['description'] == 'Lights flicker.'
-        assert len(db.query('SELECT id FROM submissions')) == 2
+        assert complaint['phase'] == 'phase1'
+    # Phase 1's single complaint is used: no second form, and a second POST is refused.
+    assert student.get('/student/completed/complaint').status_code == 302
+    again = _blind_post(student, 'again')
+    assert again.status_code == 302
+    with app.app_context():
+        assert len(db.query('SELECT id FROM student_complaints')) == 1
+
+
+def test_phase_two_allows_one_more_complaint(complaint_app):
+    app = complaint_app
+    student = _ready(app, 'STUDENT-A', 1, 'phase1')
+    assert student.post('/student/complaints', data=_report_payload(student, 'Phase one')).status_code == 302
+    with app.app_context():
+        db.execute("UPDATE feedback_forms SET status='closed' WHERE phase='phase1'")
+    # A new open Phase 2 form: the student has unfinished feedback, so nothing can be sent yet.
+    phase2 = _publish(app, 4, 'phase2')
+    assert _blind_post(student, 'early').status_code == 302
+    with app.app_context():
+        assert len(db.query('SELECT id FROM student_complaints')) == 1
+    _complete(app, student, phase2)
+    second = student.post('/student/complaints', data=_report_payload(student, 'Phase two'))
+    assert second.status_code == 302
+    third = _blind_post(student, 'again')
+    assert third.status_code == 302
+    with app.app_context():
+        rows = db.query('SELECT description, phase FROM student_complaints ORDER BY id')
+        assert [(r['description'], r['phase']) for r in rows] == [('Phase one', 'phase1'),
+                                                                   ('Phase two', 'phase2')]
+        # The database itself refuses a second complaint for the same student, semester and phase.
+        db.execute("""INSERT INTO student_complaints(student_user_id, branch_id, semester_id,
+            timetable_id, academic_year_id, submission_key, category, description, phase)
+            VALUES (10, 1, 1, 1, 1, 'dup', 'fans', 'dup', 'phase2') ON CONFLICT DO NOTHING""")
+        assert len(db.query('SELECT id FROM student_complaints')) == 2
 
 
 def test_dashboard_email_code(complaint_app, monkeypatch):
@@ -173,9 +218,11 @@ def test_dashboard_email_code(complaint_app, monkeypatch):
                         mailbox.append((address, text)) or True)
     with app.app_context():
         db.execute("UPDATE users SET roll='STUDENTA', email='studenta@adityauniversity.in', email_verified=1 WHERE id=10")
-    student = _portal(app, 'student', 'STUDENT-A')
+    student = _ready(app, 'STUDENT-A', 1)
     payload = _report_payload(student, 'Lights flicker.')
     payload.pop('code')
+    # A key that is not the just-finished one asks for a verification code.
+    payload['submission_key'] = uuid4().hex
     path = '/student/complaints'
     assert student.post(path, data=dict(payload, action='send_email')).status_code == 200
     assert mailbox[0][0] == 'studenta@adityauniversity.in'
@@ -195,8 +242,8 @@ def test_student_category_reaches_dean_and_export(complaint_app, category, label
     from io import BytesIO
     from openpyxl import load_workbook
 
-    student = _portal(complaint_app, 'student', 'STUDENT-A')
-    assert f'value="{category}">{label}</option>' in student.get('/student/').get_data(as_text=True)
+    student = _ready(complaint_app, 'STUDENT-A', 1)
+    assert f'value="{category}">{label}</option>' in student.get('/student/completed/complaint').get_data(as_text=True)
     payload = _report_payload(student, 'Synthetic report')
     payload['category'] = category
     expected = 'Synthetic report'
@@ -219,8 +266,8 @@ def test_student_category_reaches_dean_and_export(complaint_app, category, label
 
 @pytest.mark.parametrize('category', ['bus', 'ragging_bus'])
 def test_bus_number_is_optional(complaint_app, category):
-    student = _portal(complaint_app, 'student', 'STUDENT-A')
-    assert b'Bus number (optional)' in student.get('/student/').data
+    student = _ready(complaint_app, 'STUDENT-A', 1)
+    assert b'Bus number (optional)' in student.get('/student/completed/complaint').data
     payload = _report_payload(student, 'Bus report')
     payload.update(category=category, location='  ')
     assert student.post('/student/complaints', data=payload).status_code == 302
@@ -390,7 +437,7 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
     app = complaint_app
     for username, category, text in [('STUDENT-A', 'fans', 'Fan A'), ('STUDENT-B', 'lighting', 'Light B'),
                                      ('STUDENT-C', 'fans', 'Fan C')]:
-        student = _portal(app, 'student', username)
+        student = _ready(app, username, {'STUDENT-A': 1, 'STUDENT-B': 2, 'STUDENT-C': 3}[username])
         payload = _report_payload(student, text)
         payload['category'] = category
         assert student.post('/student/complaints', data=payload).status_code == 302

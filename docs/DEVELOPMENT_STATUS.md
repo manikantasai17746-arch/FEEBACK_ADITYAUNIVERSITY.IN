@@ -647,3 +647,15 @@ Existing tests were updated where they assumed resolved complaints stayed on the
 Verified with `python -m pytest -q tests/test_archive_complaints.py tests/test_admin_student_complaints.py tests/test_bulk_complaint_status.py tests/test_student_complaints.py` (24 passed). The wider admin, dean, student, auth, bulk, and archive test files show the same failing set as the original commit `d53b48b`, so no new failures were introduced.
 
 Deployment: run the app against the database so migration 38 applies. PostgreSQL SQL was reviewed through `pg.to_postgres`, but it has not been run against a live PostgreSQL database.
+
+## Student complaints: only after finishing a phase, once per phase
+
+The "Report a College Issue" form is no longer on the student dashboard. It is offered only on the page shown right after the student submits their last open feedback form (`/student/completed/complaint`, or the anonymous "submitted" page), and only if the student has not already used that phase's complaint.
+
+Rules (`complaints.eligible_phase`): the phase is the latest of Phase 2 / Phase 1 with at least one submitted form for the student's current semester, and no open unsubmitted form is left. One complaint is allowed per student, semester and phase: one after Phase 1, then one after Phase 2. Forms with no phase (custom titles) do not unlock a complaint. `POST /student/complaints` re-checks eligibility on the server, so a hand-made request is redirected to the dashboard with a warning.
+
+Migration 39 adds a nullable `student_complaints.phase` column and a partial unique index on `(student_user_id, semester_id, COALESCE(academic_year_id, 0), phase) WHERE phase IS NOT NULL`. Complaints filed before this change keep `phase` NULL and are untouched. The insert uses `ON CONFLICT DO NOTHING`, so a duplicate is ignored.
+
+Tests: `tests/test_student_complaints.py` was updated; two new tests cover "only after the phase is finished, once" and "Phase 2 allows one more". Verified with `python -m pytest -q tests/test_student_complaints.py` (14 passed). Other test files fail in this sandbox identically with and without this change (the shared test DB has no imported students or sessions); the failure set was compared and is unchanged. Migration 39 SQL parses as PostgreSQL via pglast but has not been run on a live PostgreSQL database.
+
+Deployment: run the app so migration 39 applies.

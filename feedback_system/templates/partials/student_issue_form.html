@@ -1,6 +1,7 @@
 <section class="card mb" aria-labelledby="report-college-issue">
   <h2 class="stu-h2" id="report-college-issue">Report a College Issue</h2>
-  <p class="sub">Optional · {{ report.context.department }} · Semester {{ report.context.semester }}</p>
+  <p class="sub">Optional · {{ report.context.department }} · Semester {{ report.context.semester }}{% if report.phase_label %} · {{ report.phase_label }}{% endif %}</p>
+  <p class="sub">You can submit one complaint after finishing Phase 1 feedback and one after Phase 2. It cannot be sent at any other time.</p>
   <p class="sub">The Dean sees what you write. We leave your name and roll number off the report and link the complaint to your account so you can receive updates. Your feedback answers remain anonymous.</p>
   {% if complaint_error %}<div class="flash flash-error" role="alert">{{ complaint_error }}</div>{% endif %}
   <form method="post" action="{{ url_for('student.report_issue') }}">
