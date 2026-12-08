@@ -59,7 +59,9 @@ def test_hod_downloads_a_sheet_laid_out_like_the_college_summary(app, data, monk
     book = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY))
     assert book.sheetnames == ['AAA']
     ws = book['AAA']
-    assert 'Applicable for Students of Aditya Engineering College (A)' in ws['A1'].value
+    assert ws['A1'].value is None                    # logo row only: no 'Applicable for ...' line
+    assert 'Applicable' not in ws['A2'].value
+    assert ws.page_setup.orientation == 'portrait' and ws.page_setup.paperSize == ws.PAPERSIZE_A4
     assert ws['A2'].value.startswith('DEPARTMENT OF  AAA\n')
     assert 'I Sem Phase-I Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [

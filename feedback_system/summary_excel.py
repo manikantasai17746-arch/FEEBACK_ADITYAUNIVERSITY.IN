@@ -302,7 +302,7 @@ def _sheet_title(code, used):
 
 
 def _add_logo(ws, widths):
-    """Logo centred above the 'Applicable for ...' line (skipped if it cannot load)."""
+    """Logo centred at the top of the sheet (skipped if it cannot load)."""
     try:
         from openpyxl.drawing.image import Image as XlImage
         from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
@@ -377,14 +377,11 @@ def build_workbook(sheets, report, columns=None):
         width_of = dict(zip(keys, widths))
         for i, width in enumerate(widths, 1):
             ws.column_dimensions[get_column_letter(i)].width = width
-        # Row 1: logo + college line.
+        # Row 1: the logo only (the "Applicable for Students ..." line is gone).
         if last > 1:      # Excel rejects a one-cell merge
             ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last)
         logo_h = _add_logo(ws, widths)
-        top = ws.cell(1, 1, 'Applicable for Students of Aditya Engineering College (A)')
-        top.font = Font(name='Times New Roman', bold=True, size=12)
-        top.alignment = Alignment(horizontal='center', vertical='bottom')
-        ws.row_dimensions[1].height = (logo_h + 34) * 0.75 if logo_h else 24
+        ws.row_dimensions[1].height = (logo_h + 12) * 0.75 if logo_h else 6
         # Row 2: department + report title.
         if last > 1:
             ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=last)
@@ -458,7 +455,9 @@ def build_workbook(sheets, report, columns=None):
                         ws.merge_cells(start_row=start, start_column=i,
                                        end_row=row_no - 1, end_column=i)
         ws.freeze_panes = 'A4'
-        ws.page_setup.orientation = 'landscape'
+        ws.page_setup.orientation = 'portrait'
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_margins.left = ws.page_margins.right = 0.4
         ws.page_setup.fitToWidth = 1
         ws.page_setup.fitToHeight = 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
@@ -490,29 +489,45 @@ def _sheet_table(ws):
 
 
 def build_pdf(xlsx):
-    """The workbook as a landscape PDF, one department per page group."""
+    """The workbook as an A4 portrait PDF, one department per page group.  The table text
+    is the largest size (9 pt down to 5 pt) at which the columns fit the page width."""
     from openpyxl import load_workbook
+    from openpyxl.utils import get_column_letter
     from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A3, A4, landscape
+    from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.platypus import (Image, PageBreak, Paragraph, SimpleDocTemplate,
                                     Spacer, Table, TableStyle)
-    from reportlab.lib.utils import ImageReader
-
-    from openpyxl.utils import get_column_letter
 
     wb = load_workbook(BytesIO(xlsx))
-    columns = max(ws.max_column for ws in wb.worksheets)
-    size = landscape(A3 if columns > 12 else A4)
     buffer = BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=size, leftMargin=24, rightMargin=24,
-                            topMargin=24, bottomMargin=24, title='Feedback Summary Report')
-    base = ParagraphStyle('c', fontName='Times-Roman', fontSize=8, leading=10, alignment=1)
-    head = ParagraphStyle('h', parent=base, fontName='Times-Bold')
-    title = ParagraphStyle('t', parent=head, fontSize=12, leading=15)
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=10 * mm, rightMargin=10 * mm,
+                            topMargin=10 * mm, bottomMargin=12 * mm,
+                            title='Feedback Summary Report')
+    title = ParagraphStyle('t', fontName='Times-Bold', fontSize=12, leading=15, alignment=1)
 
     def para(text, style):
         return Paragraph(escape(text).replace('\n', '<br/>'), style)
+
+    def column_widths(table, excel_widths, size):
+        """Points per column: never narrower than the longest word (so nothing breaks
+        mid-word); the rest of the page width is shared like the Excel column widths."""
+        floor = []
+        for i in range(len(excel_widths)):
+            longest = 0
+            for r, row in enumerate(table):
+                font = 'Times-Bold' if r == 0 else 'Times-Roman'
+                for word in row[i].split():
+                    longest = max(longest, stringWidth(word, font, size))
+            floor.append(min(longest, 110) + 6)
+        spare = doc.width - sum(floor)
+        if spare < 0:
+            return None
+        total = sum(excel_widths)
+        return [f + spare * w / total for f, w in zip(floor, excel_widths)]
 
     story = []
     for ws in wb.worksheets:
@@ -521,11 +536,20 @@ def build_pdf(xlsx):
         if os.path.exists(_LOGO):
             w, h = ImageReader(_LOGO).getSize()
             story.append(Image(_LOGO, width=150, height=150 * h / w))
-        story += [para(_text(ws['A1']), title), para(_text(ws['A2']), title), Spacer(1, 8)]
+        story += [para(_text(ws['A2']), title), Spacer(1, 8)]
         table = _sheet_table(ws)
-        widths = [ws.column_dimensions[get_column_letter(i)].width or 12
-                  for i in range(1, ws.max_column + 1)]
-        scale = doc.width / sum(widths)
+        excel_widths = [ws.column_dimensions[get_column_letter(i)].width or 12
+                        for i in range(1, ws.max_column + 1)]
+        size = 9
+        widths = column_widths(table, excel_widths, size)
+        while widths is None and size > 5:        # many columns: shrink until they fit
+            size -= 0.5
+            widths = column_widths(table, excel_widths, size)
+        if widths is None:
+            widths = [doc.width * w / sum(excel_widths) for w in excel_widths]
+        base = ParagraphStyle('c', fontName='Times-Roman', fontSize=size,
+                              leading=size * 1.25, alignment=1)
+        head = ParagraphStyle('h', parent=base, fontName='Times-Bold')
         style = [('GRID', (0, 0), (-1, -1), .5, colors.black),
                  ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#D9E1F2')),
                  ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
@@ -536,7 +560,7 @@ def build_pdf(xlsx):
                               (m.max_col - 1, m.max_row - 3)))
         story.append(Table(
             [[para(v, head if i == 0 else base) for v in row] for i, row in enumerate(table)],
-            colWidths=[w * scale for w in widths], repeatRows=1, style=TableStyle(style)))
+            colWidths=widths, repeatRows=1, style=TableStyle(style)))
     doc.build(story)
     return buffer.getvalue()
 
