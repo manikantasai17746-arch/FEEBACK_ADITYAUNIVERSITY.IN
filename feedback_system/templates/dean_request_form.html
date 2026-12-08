@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Request feedback form — Dean{% endblock %}
+{% block head %}
+<style>
+  .rf label{display:inline-flex;align-items:center;gap:.4rem;margin:0}
+  .rf p{margin:0 0 1rem}.rf p.rf-hod{margin:0 0 .5rem}
+  .rf br + label,.rf textarea,.rf input[type=date]{margin-top:.35rem}
+  .rf br + input,.rf br + textarea{margin-top:.35rem}
+</style>
+{% endblock %}
+{% block body %}
+<div class="container page" style="max-width:720px">
+  <div class="page-header"><h1>Request a feedback form</h1>
+    <a class="btn btn-ghost" href="{{ url_for('dean.actions') }}">← Back</a></div>
+  <div class="card">
+    {% if not hods %}<p class="muted">No HODs are in your list yet.</p>{% else %}
+    <p class="sub">Each selected HOD gets an email asking them to create the feedback form.</p>
+    <form class="rf" method="post" onsubmit="this.querySelector('[type=submit]').disabled=true">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <p><strong>Phase</strong><br>
+        <label><input type="radio" name="phase" value="phase1" required> Phase-I</label>&nbsp;&nbsp;
+        <label><input type="radio" name="phase" value="phase2"> Phase-II</label></p>
+      <p><label for="rf-date"><strong>HOD creates the form by</strong> (optional)</label><br>
+        <input type="date" id="rf-date" name="due_date"></p>
+      <p><label for="rf-student-date"><strong>Students give feedback by</strong> (optional)</label><br>
+        <input type="date" id="rf-student-date" name="student_due_date"></p>
+      <p><label for="rf-note"><strong>Message to HODs</strong> (optional)</label><br>
+        <textarea id="rf-note" name="note" rows="3" maxlength="1000" style="width:100%"></textarea></p>
+      <p><strong>HODs</strong></p>
+      <p class="rf-hod"><label><input type="checkbox" id="rf-all" checked> <strong>Select all HODs</strong></label></p>
+      {% for h in hods %}
+      <p class="rf-hod"><label><input type="checkbox" class="rf-cb" name="hod_id" value="{{ h.id }}" checked> {{ h.name }} ({{ h.emp_code }})</label></p>
+      {% endfor %}
+      <button class="btn btn-ok" style="margin-top:.5rem" type="submit">✉ Send request</button>
+    </form>
+    <script>
+    (function(){
+      var all=document.getElementById('rf-all'),cbs=document.querySelectorAll('.rf-cb');
+      if(!all)return;
+      function sync(){var n=0;cbs.forEach(function(c){if(c.checked)n++;});
+        all.checked=n===cbs.length;all.indeterminate=n>0&&n<cbs.length;}
+      all.addEventListener('change',function(){cbs.forEach(function(c){c.checked=all.checked;});});
+      cbs.forEach(function(c){c.addEventListener('change',sync);});
+      sync();
+    })();
+    </script>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

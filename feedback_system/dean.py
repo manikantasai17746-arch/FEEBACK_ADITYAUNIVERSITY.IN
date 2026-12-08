@@ -2028,6 +2028,66 @@ DEFAULT_HOD_MESSAGE = (
     "Regards,\n{dean}\nDean")
 
 
+@bp.route('/actions/request-form', methods=['GET', 'POST'])
+@role_required('dean')
+def request_feedback_form():
+    """E-mail the chosen HODs asking them to create a Phase-I or Phase-II feedback form."""
+    from datetime import date
+    from html import escape
+    from . import mailer
+    user = current_user()
+    hods = _dean_hods(user, [b['id'] for b in _dean_branches(user)])
+    if request.method == 'GET':
+        return render_template('dean_request_form.html', hods=hods)
+
+    phase = {'phase1': 'Phase-I', 'phase2': 'Phase-II'}.get(request.form.get('phase'))
+    picked = set(request.form.getlist('hod_id', type=int))
+    chosen = [h for h in hods if h['id'] in picked]        # only this Dean's HODs
+    if not phase or not chosen:
+        flash('Choose a phase and at least one HOD.', 'error')
+        return redirect(url_for('dean.request_feedback_form'))
+    def _pretty(field):
+        try:
+            return date.fromisoformat(request.form.get(field) or '').strftime('%d %b %Y')
+        except ValueError:
+            return ''
+    due = _pretty('due_date')                    # when the HOD must create the form
+    student_due = _pretty('student_due_date')    # when students must give feedback
+    note = (request.form.get('note') or '').strip()[:1000]
+    dean_name = dict(user).get('name') or 'Dean'
+    link = url_for('hod.forms', _external=True)
+    subject = f'Request: create the {phase} feedback form'
+    sent, missed = 0, []
+    for h in chosen:
+        row = db.query('SELECT email FROM users WHERE id=?', (h['id'],), one=True)
+        to = (row['email'] or '').strip() if row else ''
+        body = '\n\n'.join(part for part in (
+            f"Dear {h['name']},",
+            f'Please create the {phase} faculty feedback form for your department'
+            + (f' by {due}.' if due else '.'),
+            (f'Students must submit their feedback by {student_due}.' if student_due else ''),
+            note, f'Regards,\n{dean_name}') if part)
+        ok = False
+        if mailer.is_valid_email(to):
+            html = (f'<div style="white-space:pre-wrap;font-family:Arial,sans-serif">{escape(body)}</div>'
+                    f'<p><a href="{escape(link)}">Open Form Management</a></p>')
+            try:
+                ok = mailer.send_email(to, subject, f'{body}\n\n{link}', html)
+            except Exception:
+                ok = False
+        if ok:
+            sent += 1
+        else:
+            missed.append(h['name'])
+    audit('dean.request_feedback_form', 'users', None,
+          f'Requested the {phase} form from {sent} HOD(s)')
+    if sent:
+        flash(f'{phase} form request emailed to {sent} HOD(s).', 'success')
+    if missed:
+        flash('Not sent (missing email or mail error): ' + ', '.join(missed), 'warning')
+    return redirect(url_for('dean.actions'))
+
+
 @bp.route('/performance/bands/email-hod', methods=['POST'])
 @role_required('dean')
 def performance_bands_email_hod():
