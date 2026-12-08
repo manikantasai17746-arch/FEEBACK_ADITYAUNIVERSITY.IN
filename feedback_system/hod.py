@@ -28,7 +28,7 @@ def _require_dean_release():
     asked = [request.args.get('branch_id'), request.form.get('branch_id'),
              body.get('branch_id') if isinstance(body, dict) else None]
     if (mine and not published) or any(str(a) in mine - published for a in asked if a):
-        abort(403, 'The Dean has not published these results yet.')
+        return render_template('hod_not_published.html'), 403
 
 
 def _hod_branches(user):

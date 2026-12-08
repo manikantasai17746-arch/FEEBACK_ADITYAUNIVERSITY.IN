@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}Results not published yet{% endblock %}
+{% block body %}
+<div class="container page" style="max-width:640px">
+  <div class="card" style="text-align:center">
+    <h1>Results not published yet</h1>
+    <p class="sub">The Dean has not published these results yet. This page opens once the Dean publishes your department.</p>
+    <a class="btn btn-primary" href="{{ url_for('hod.dashboard') }}">Back to Overview</a>
+  </div>
+</div>
+{% endblock %}
