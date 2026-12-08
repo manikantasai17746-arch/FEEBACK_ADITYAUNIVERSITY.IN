@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% block title %}Import semester data — HOD{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod_import.css') }}">
+{% endblock %}
+{% block body %}
+{% set codes = branches|map(attribute='code')|join(', ') %}
+<div class="hod-import">
+<h1>Import semester data</h1>
+<p class="sub">Your department(s):
+  {% for b in branches %}<strong>{{ b.code }} — {{ b.name }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}.
+  A file containing any other department is rejected and nothing is saved.
+  Existing records, forms and feedback are kept.</p>
+
+{% if problems %}
+<div class="flash flash-error" role="alert"><strong>Cannot import this file:</strong>
+  <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% for data, done in ((preview, false), (result, true)) if data %}
+<div class="card">
+  <h2>{{ 'Import complete' if done else 'File check — nothing saved yet' }}</h2>
+  {% if done %}<p>{{ data.filename }} → <strong>Semester {{ data.semester }}</strong>, {{ data.academic_year }}</p>{% endif %}
+  <div class="table-wrap"><table class="data"><tbody>
+    <tr><td>Rows</td><td>{{ data.rows }}</td></tr>
+    <tr><td>Departments (sheets)</td><td>{{ data.branches }}</td></tr>
+    <tr><td>Timetables</td><td>{{ data.timetables }}</td></tr>
+    <tr><td>Subjects</td><td>{{ data.subjects }}</td></tr>
+    <tr><td>Teachers</td><td>{{ data.teachers }}</td></tr>
+    <tr><td>Students</td><td>{{ data.students }}</td></tr>
+    {% if data.has_extras %}
+    <tr><td>Sections with a lab</td><td>{{ data.lab_sessions }}</td></tr>
+    <tr><td>Sections without a lab</td><td>{{ data.no_lab_sessions }}</td></tr>
+    <tr><td>Second Faculty (lab sections)</td><td>{{ data.second_faculty }}</td></tr>
+    <tr><td>Sections with a room</td><td>{{ data.rooms }}</td></tr>
+    {% endif %}
+  </tbody></table></div>
+  <p class="sub">Sheets: {% for name, n in data.sheets %}{{ name }} ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% for w in data.warnings %}<p class="sub">⚠ {{ w }}</p>{% endfor %}
+  {% if done %}
+    {% if data.claimed %}<p class="sub">Added to your allocations: {{ data.claimed|join(', ') }}.</p>{% endif %}
+    <p><a class="btn btn-primary btn-sm" href="{{ url_for('hod.form_new') }}">Create feedback forms</a></p>
+  {% else %}
+    <p class="sub">Looks right? Choose the file again below and press <strong>Import</strong>.</p>
+  {% endif %}
+</div>
+{% endfor %}
+
+<div class="card">
+  <form method="post" enctype="multipart/form-data" id="import-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="grid grid-3">
+      <label>Semester
+        <select name="semester" required>
+          <option value="">Select…</option>
+          {% for n in range(1, 9) %}
+          <option value="{{ n }}" {{ 'selected' if form.semester|string == n|string }}>Semester {{ n }}</option>
+          {% endfor %}
+        </select></label>
+      <label>Academic year
+        <input type="text" name="academic_year" value="{{ form.academic_year }}"
+               pattern="\d{4}-\d{2}" placeholder="2026-27" required></label>
+      <label>Excel file (.xlsx)
+        <input type="file" name="workbook" accept=".xlsx" required></label>
+    </div>
+    <p class="sub">Each sheet name must be your department code ({{ codes }}). Required columns:
+      <em>Time Table, Course Code, Course Name, Emp.Code, Emp.Name, Roll.No</em>.
+      Optional: <em>Lab</em> (YES/NO), <em>Second Emp.Code</em>, <em>Second Emp.Name</em>,
+      <em>Room No</em>.</p>
+    <p>
+      <button class="btn btn-ghost" type="submit" name="action" value="check">Check file</button>
+      <button class="btn btn-primary" type="submit" name="action" value="import"
+              id="import-submit">Import</button>
+    </p>
+    <p id="import-progress" class="sub" role="status" aria-live="polite" hidden>
+      <strong>Import in progress.</strong> Keep this page open and do not submit again.</p>
+  </form>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  var form = document.getElementById('import-form');
+  var button = document.getElementById('import-submit');
+  var sent = false;
+  form.addEventListener('submit', function (event) {
+    if (event.submitter !== button) return;
+    if (sent || !window.confirm('Import this timetable into the selected semester?')) {
+      event.preventDefault();
+      return;
+    }
+    sent = true;
+    var action = document.createElement('input');
+    action.type = 'hidden';
+    action.name = 'action';
+    action.value = 'import';
+    form.appendChild(action);
+    form.querySelectorAll('button[type="submit"]').forEach(function (b) { b.disabled = true; });
+    button.textContent = 'Importing…';
+    document.getElementById('import-progress').hidden = false;
+  });
+}());
+</script>
+{% endblock %}

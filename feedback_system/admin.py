@@ -1195,13 +1195,8 @@ def _current_academic_year():
 @admin_only
 def import_excel():
     """Upload a semester timetable workbook (.xlsx) and load it into the system."""
-    from io import BytesIO
-
-    from .import_data import (ImportErrorReport, claim_timetable_import,
-                              complete_timetable_import, import_timetable,
-                              list_timetable_imports, read_workbook,
-                              release_timetable_import, summarize,
-                              validate_semester_year)
+    from .import_data import (ImportErrorReport, list_timetable_imports, read_upload,
+                              run_upload_import, summarize, validate_semester_year)
 
     form = {'semester': request.form.get('semester', ''),
             'academic_year': request.form.get('academic_year') or _current_academic_year()}
@@ -1214,15 +1209,7 @@ def import_excel():
     upload = request.files.get('workbook')
     try:
         semester, year = validate_semester_year(form['semester'], form['academic_year'])
-        if not upload or not upload.filename:
-            raise ImportErrorReport(['Choose an Excel (.xlsx) file first.'])
-        if not upload.filename.lower().endswith('.xlsx'):
-            raise ImportErrorReport(['Only .xlsx files are accepted. In Excel use '
-                                     'File → Save As → Excel Workbook (.xlsx).'])
-        data = upload.read()
-        if not data.startswith(b'PK\x03\x04'):      # real .xlsx files are zip archives
-            raise ImportErrorReport(['The file is not a valid .xlsx workbook.'])
-        raw, branch_names, report = read_workbook(BytesIO(data))
+        raw, branch_names, report = read_upload(upload)
     except ImportErrorReport as exc:
         ctx['problems'] = exc.problems
         return render_template('admin_import.html', **ctx), 400
@@ -1231,46 +1218,12 @@ def import_excel():
         ctx['preview'] = summarize(raw, report)
         return render_template('admin_import.html', **ctx)
 
-    extras = report.get('extras') or {}
-    payload = [branch_names, raw]
-    if extras:       # old workbooks keep their old fingerprint; lab/room/second changes count
-        payload.append(sorted([list(k), v] for k, v in extras.items()))
-    fingerprint_data = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
-    fingerprint = hashlib.sha256(fingerprint_data.encode('utf-8')).hexdigest()
-    conn = db.get_db()
-    import_id = None
-    try:
-        state, import_id = claim_timetable_import(
-            conn, fingerprint, semester, year, upload.filename)
-        if state == 'completed':
-            ctx['problems'] = [
-                f'This workbook has already been imported for semester {semester}, {year}. '
-                'No changes were made.']
-            return render_template('admin_import.html', **ctx), 409
-        if state == 'importing':
-            ctx['problems'] = [
-                'This workbook is already being imported for the selected semester and '
-                'academic year. Please wait for the current import to finish.']
-            return render_template('admin_import.html', **ctx), 409
-        def note(message):
-            if message.startswith('Warning:'):
-                report['warnings'].append(message)
-        stats = import_timetable(current_app, semester, year, progress=note,
-                                 raw_data=(raw, branch_names, extras))
-        complete_timetable_import(conn, import_id)
-    except ImportErrorReport as exc:           # refused by validation: nothing was written
-        conn.rollback()
-        if import_id is not None:
-            release_timetable_import(conn, import_id)
-        ctx['problems'] = list(exc.problems) + ['Nothing was imported.']
-        return render_template('admin_import.html', **ctx), 422
-    except Exception as exc:
-        current_app.logger.exception('Excel import failed')
-        conn.rollback()
-        if import_id is not None:
-            release_timetable_import(conn, import_id)
-        ctx['problems'] = [f'Import failed and nothing was saved: {exc}']
-        return render_template('admin_import.html', **ctx), 500
+    status, problems, stats = run_upload_import(
+        current_app._get_current_object(), raw, branch_names, report, semester, year,
+        upload.filename)
+    if problems:
+        ctx['problems'] = problems
+        return render_template('admin_import.html', **ctx), status
     audit('import_timetable', 'timetable', None,
           f"{upload.filename} -> semester {semester}, {year}: {stats['rows']} rows, "
           f"{stats['students']} students, {stats['sessions']} sessions")

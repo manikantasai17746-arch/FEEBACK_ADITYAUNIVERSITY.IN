@@ -1,7 +1,7 @@
 """HOD portal — department-scoped form management and results."""
 import json
-from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
-                   request, url_for)
+from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
+                   render_template, request, url_for)
 
 from . import category_forms, db, services
 from . import semester_lifecycle as lifecycle
@@ -4158,3 +4158,153 @@ def comparison_pdf(kind):
         generated_at=datetime.now().strftime('%d %b %Y %H:%M'))
     return Response(pdf, mimetype='application/pdf', headers={
         'Content-Disposition': f'inline; filename={fname}'})
+
+
+# --------------------------------------------------------------------------- #
+# Semester data import (own departments only)
+# --------------------------------------------------------------------------- #
+_OTHER_HOD = ('Timetable {} belongs to another HOD, so you cannot import into it. '
+              'Remove it from the file or ask the Administrator.')
+
+
+def _import_scope_problems(user, branches, sheets, raw, semester, year):
+    """Why this HOD may not import these rows (empty list = allowed). Writes nothing."""
+    codes = {b['code'] for b in branches}
+    # Every sheet with a header row counts, even an empty one: the importer creates a
+    # department for each of them.
+    other = sorted(set(sheets) - codes)
+    if other:
+        return [f'Sheet(s) not in your department: {", ".join(other)}. Each sheet name '
+                f'must be one of your department codes: {", ".join(sorted(codes))}.']
+    rolls = sorted({r[6] for r in raw})
+    outside = set()
+    for i in range(0, len(rolls), 500):
+        chunk = rolls[i:i + 500]
+        outside.update(row['roll'] for row in db.query(
+            f"""SELECT u.roll AS roll FROM enrollments e
+                JOIN users u ON u.id = e.student_user_id
+                JOIN timetables t ON t.id = e.timetable_id
+                JOIN branches b ON b.id = t.branch_id
+                WHERE e.is_deleted=0 AND t.is_deleted=0
+                  AND u.roll IN ({','.join('?' * len(chunk))})
+                  AND b.code NOT IN ({','.join('?' * len(codes))})""",
+            (*chunk, *sorted(codes))))
+    if outside:
+        return [f'{len(outside)} student(s) belong to another department '
+                f'(e.g. {", ".join(sorted(outside)[:5])}). Ask the Administrator to '
+                'import department transfers.']
+    pairs = {(r[0], r[1]) for r in raw}
+    taken = db.query(
+        """SELECT b.code AS branch_code, t.code AS timetable_code
+           FROM hod_allocations ha
+           JOIN timetables t ON t.id = ha.timetable_id
+           JOIN branches b ON b.id = t.branch_id
+           JOIN semesters s ON s.id = t.semester_id
+           JOIN academic_years ay ON ay.id = t.academic_year_id
+           WHERE s.number=? AND ay.name=? AND ha.hod_user_id<>?""",
+        (semester, year, user['id']))
+    return [_OTHER_HOD.format(f'{r["branch_code"]} / {r["timetable_code"]}')
+            for r in taken if (r['branch_code'], r['timetable_code']) in pairs]
+
+
+def _claim_imported_timetables(user, claimed):
+    """Hook run inside the import transaction.
+
+    Re-checks ownership, then gives the imported timetables to an HOD who works from
+    claimed allocations (otherwise they would be invisible to that HOD). An HOD with no
+    allocations already sees the whole department, so none are created for them.
+    """
+    from .import_data import ImportErrorReport
+
+    def hook(conn, timetable_ids, ay_id, sem_id, branch_ids):
+        uses_allocations = conn.execute(
+            'SELECT 1 FROM hod_allocations WHERE hod_user_id=? LIMIT 1',
+            (user['id'],)).fetchone() is not None
+        for (dept, code), tid in sorted(timetable_ids.items()):
+            owner = conn.execute(
+                'SELECT hod_user_id FROM hod_allocations WHERE timetable_id=?',
+                (tid,)).fetchone()
+            if owner:
+                if owner[0] != user['id']:
+                    raise ImportErrorReport([_OTHER_HOD.format(f'{dept} / {code}')])
+                continue
+            if not uses_allocations:
+                continue
+            br = branch_ids[dept]
+            conn.execute(
+                """INSERT INTO hod_allocations(
+                       hod_user_id, academic_year_id, branch_id, semester_id,
+                       timetable_id, created_by)
+                   VALUES(?,?,?,?,?,?)""",
+                (user['id'], ay_id, br, sem_id, tid, user['id']))
+            conn.execute(
+                """INSERT INTO allocation_history(
+                       allocation_key, academic_year_id, branch_id, semester_id,
+                       timetable_id, new_hod_user_id, action, actor_user_id, reason)
+                   VALUES(?,?,?,?,?,?,'claim',?,'semester_import')""",
+                (f'{ay_id}:{br}:{sem_id}:{tid}', ay_id, br, sem_id, tid,
+                 user['id'], user['id']))
+            claimed.append(f'{dept} / {code}')
+    return hook
+
+
+@bp.route('/import', methods=['GET', 'POST'])
+@role_required('hod')
+def import_semester():
+    """Check or import a semester timetable workbook for the HOD's own department(s)."""
+    from .admin import _current_academic_year
+    from .import_data import (ImportErrorReport, read_upload, run_upload_import,
+                              summarize, validate_semester_year)
+
+    user = current_user()
+    branches = _hod_branches(user)
+    if not branches:
+        flash('No department scope assigned. Contact Admin.', 'warning')
+        return redirect(url_for('hod.dashboard'))
+    form = {'semester': request.form.get('semester', ''),
+            'academic_year': request.form.get('academic_year') or _current_academic_year()}
+    ctx = {'branches': branches, 'form': form, 'preview': None, 'result': None,
+           'problems': []}
+
+    def page(status=200):
+        return render_template('hod_import.html', **ctx), status
+
+    if request.method == 'GET':
+        return page()
+    upload = request.files.get('workbook')
+    try:
+        semester, year = validate_semester_year(form['semester'], form['academic_year'])
+        raw, branch_names, report = read_upload(upload)
+    except ImportErrorReport as exc:
+        ctx['problems'] = exc.problems
+        return page(400)
+
+    problems = _import_scope_problems(user, branches, branch_names, raw, semester, year)
+    if problems:
+        audit('hod.import_refused', 'timetable', None,
+              f'{upload.filename} -> semester {semester}, {year}')
+        ctx['problems'] = problems + ['Nothing was imported.']
+        return page(403)
+    counts = summarize(raw, report)
+    if request.form.get('action') != 'import':
+        ctx['preview'] = counts
+        return page()
+
+    claimed = []
+    status, problems, _stats = run_upload_import(
+        current_app._get_current_object(), raw, branch_names, report, semester, year,
+        upload.filename, before_commit=_claim_imported_timetables(user, claimed))
+    if problems:
+        # The Admin sees the raw error; an HOD gets no database details (it is logged).
+        ctx['problems'] = (['Import failed and nothing was saved. Contact the Administrator.']
+                           if status == 500 else problems)
+        return page(status)
+    audit('hod.import_timetable', 'timetable', None,
+          f"{upload.filename} -> semester {semester}, {year}, "
+          f"{', '.join(sorted(branch_names))}: {counts['rows']} rows, "
+          f"{counts['students']} students")
+    # summarize() holds this file's own counts, not the system-wide totals.
+    ctx['result'] = dict(counts, semester=semester, academic_year=year,
+                         filename=upload.filename, warnings=report['warnings'],
+                         claimed=claimed)
+    return page()

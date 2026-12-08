@@ -1,0 +1,211 @@
+"""HOD can check and import semester data, but only for their own department."""
+import io
+import os
+import tempfile
+
+import openpyxl
+import pytest
+
+from feedback_system import create_app, db
+from feedback_system.import_data import (delete_timetable_import, ensure_admin,
+                                         timetable_import_blockers)
+from feedback_system.security import hash_password, scoped_timetable_ids
+from helpers import login, token_from
+
+PW = 'hodpass123'
+YEAR = '2026-27'
+
+
+@pytest.fixture()
+def app():
+    application = create_app({
+        'TESTING': True,
+        'DATABASE': os.path.join(tempfile.mkdtemp(prefix='ffs-hod-import-'), 't.db'),
+        'DATABASE_URL': None, 'SECRET_KEY': 'k', 'AUTO_IMPORT': False,
+        'ADMIN_EMAIL': 'admin@college.edu', 'ADMIN_PASSWORD': 'admin123',
+        'DEFAULT_TEACHER_PASSWORD': 'teacher@123', 'DEFAULT_STUDENT_PASSWORD': 'student@123',
+        'LOGIN_MAX_ATTEMPTS': 50, 'REQUIRE_ACCOUNT_SETUP': False,
+        'TOTP_ENCRYPTION_KEY': 'slFqyvDkoDYXvVZAqiTyPsKcY1ekJ684A0nVc5i4JME=',
+    })
+    with application.app_context():
+        ensure_admin(db.get_db(), 'admin@college.edu', 'admin123')
+        for code in ('CSE', 'ECE'):
+            db.get_db().execute('INSERT INTO branches(code, name) VALUES(?,?)', (code, code))
+        db.get_db().commit()
+    return application
+
+
+def _hod(app, code='HOD1', dept='CSE'):
+    with app.app_context():
+        uid = db.insert_id(
+            """INSERT INTO users(role, username, emp_code, name, email, password_hash,
+                                 is_active, onboarding_complete)
+               VALUES('hod',?,?,?,?,?,1,1)""",
+            (code, code, code, f'{code}@test.edu', hash_password(PW)))
+        branch = db.query('SELECT id FROM branches WHERE code=?', (dept,), one=True)['id']
+        db.execute('INSERT INTO user_department_scopes(user_id, branch_id) VALUES(?,?)',
+                   (uid, branch))
+        db.get_db().commit()
+    client = app.test_client()
+    assert login(client, '/hod/login', {'emp_code': code, 'password': PW}).status_code == 302
+    return uid, client
+
+
+def _book(sheets):
+    """{sheet name: [(timetable, emp_code, roll), ...]}"""
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        ws.append(['Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name', 'Roll.No'])
+        for tt, emp, roll in rows:
+            ws.append([tt, 'C1', 'Course', emp, 'Teacher', roll])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _send(client, data, action='import', semester='4', name='sem.xlsx'):
+    return client.post('/hod/import', data={
+        '_csrf': token_from(client, '/hod/import'), 'action': action,
+        'semester': semester, 'academic_year': YEAR, 'workbook': (io.BytesIO(data), name)})
+
+
+def _count(app, table):
+    with app.app_context():
+        return db.query(f'SELECT COUNT(*) AS c FROM {table}', one=True)['c']
+
+
+CSE = {'CSE': [('T1', '9001', '26A001'), ('T1', '9001', '26A002')]}
+
+
+def test_check_saves_nothing_and_import_saves(app):
+    _uid, client = _hod(app)
+    r = _send(client, _book(CSE), action='check')
+    assert r.status_code == 200 and b'nothing saved yet' in r.data
+    assert _count(app, 'timetables') == 0 and _count(app, 'timetable_imports') == 0
+
+    r = _send(client, _book(CSE))
+    assert r.status_code == 200 and b'Import complete' in r.data
+    assert _count(app, 'timetables') == 1 and _count(app, 'enrollments') == 2
+    # A department-scope HOD already sees everything, so no allocation is created.
+    assert _count(app, 'hod_allocations') == 0
+    with app.app_context():
+        assert db.query("SELECT 1 FROM audit_log WHERE action='hod.import_timetable'")
+    assert _send(client, _book(CSE)).status_code == 409
+
+
+@pytest.mark.parametrize('sheets', [
+    {'ECE': [('T1', '9001', '26E001')]},
+    dict(CSE, ECE=[('T1', '9002', '26E001')]),          # one bad sheet rejects the file
+    {'NEWDEPT': [('T1', '9001', '26N001')]},
+])
+@pytest.mark.parametrize('action', ['check', 'import'])
+def test_other_departments_are_refused(app, sheets, action):
+    _uid, client = _hod(app)
+    r = _send(client, _book(sheets), action=action)
+    assert r.status_code == 403 and b'not in your department' in r.data
+    for table in ('timetables', 'enrollments', 'assignments', 'timetable_imports'):
+        assert _count(app, table) == 0
+    assert _count(app, 'branches') == 2
+
+
+def test_allocated_hod_gets_new_timetables_and_admin_can_still_delete(app):
+    uid, client = _hod(app)
+    assert _send(client, _book(CSE), semester='3').status_code == 200
+    with app.app_context():
+        t = db.query('SELECT * FROM timetables', one=True)
+        db.execute(
+            """INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id,
+                   semester_id, timetable_id) VALUES(?,?,?,?,?)""",
+            (uid, t['academic_year_id'], t['branch_id'], t['semester_id'], t['id']))
+        db.get_db().commit()
+
+    r = _send(client, _book({'CSE': [('T1', '9001', '26A001')]}))
+    assert r.status_code == 200 and b'Added to your allocations: CSE / T1' in r.data
+    with app.test_request_context():
+        assert len(scoped_timetable_ids({'id': uid, 'role': 'hod'})) == 2
+    with app.app_context():
+        conn = db.get_db()
+        assert timetable_import_blockers(conn, 4, YEAR) == []
+        assert dict(timetable_import_blockers(conn, 3, YEAR)) == {'HOD allocation(s)': 1}
+        delete_timetable_import(conn, 4, YEAR)
+        conn.commit()
+    assert _count(app, 'hod_allocations') == 1 and _count(app, 'timetables') == 1
+
+
+def test_timetable_owned_by_another_hod_is_refused(app):
+    first, first_client = _hod(app)
+    assert _send(first_client, _book(CSE)).status_code == 200
+    with app.app_context():
+        t = db.query('SELECT * FROM timetables', one=True)
+        db.execute(
+            """INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id,
+                   semester_id, timetable_id) VALUES(?,?,?,?,?)""",
+            (first, t['academic_year_id'], t['branch_id'], t['semester_id'], t['id']))
+        db.get_db().commit()
+    _uid, other = _hod(app, 'HOD2')
+    book = _book({'CSE': [('T1', '9005', '26A009'), ('T2', '9005', '26A010')]})
+    for action in ('check', 'import'):
+        r = _send(other, book, action=action)
+        assert r.status_code == 403 and b'belongs to another HOD' in r.data
+    assert _count(app, 'enrollments') == 2 and _count(app, 'timetables') == 1
+
+
+def test_ownership_is_rechecked_inside_the_import_transaction(app, monkeypatch):
+    from feedback_system import hod
+    first, first_client = _hod(app)
+    assert _send(first_client, _book(CSE)).status_code == 200
+    with app.app_context():
+        t = db.query('SELECT * FROM timetables', one=True)
+        db.execute(
+            """INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id,
+                   semester_id, timetable_id) VALUES(?,?,?,?,?)""",
+            (first, t['academic_year_id'], t['branch_id'], t['semester_id'], t['id']))
+        db.get_db().commit()
+    _uid, other = _hod(app, 'HOD2')
+    monkeypatch.setattr(hod, '_import_scope_problems', lambda *a: [])   # simulate a race
+    r = _send(other, _book({'CSE': [('T1', '9005', '26A009')]}))
+    assert r.status_code == 422 and b'belongs to another HOD' in r.data
+    assert _count(app, 'enrollments') == 2 and _count(app, 'timetable_imports') == 1
+
+
+def test_only_hods_and_csrf_is_required(app):
+    assert app.test_client().get('/hod/import').status_code == 302
+    admin = app.test_client()
+    login(admin, '/admin/login', {'email': 'admin@college.edu', 'password': 'admin123'})
+    assert admin.get('/hod/import').status_code == 403
+    _uid, client = _hod(app)
+    r = client.post('/hod/import', data={'action': 'import', 'semester': '4',
+                                         'academic_year': YEAR,
+                                         'workbook': (io.BytesIO(_book(CSE)), 's.xlsx')})
+    assert r.status_code in (400, 403)
+    assert _count(app, 'timetables') == 0
+
+
+def test_empty_extra_sheet_cannot_create_a_department(app):
+    _uid, client = _hod(app)
+    r = _send(client, _book(dict(CSE, ZZZ=[])))
+    assert r.status_code == 403
+    assert _count(app, 'branches') == 2 and _count(app, 'timetables') == 0
+
+
+def test_students_of_another_department_are_refused(app):
+    _e, ece = _hod(app, 'HODE', 'ECE')
+    assert _send(ece, _book({'ECE': [('T1', '9002', '26E001')]}), semester='3').status_code == 200
+    _uid, client = _hod(app)
+    r = _send(client, _book({'CSE': [('T1', '9001', '26E001')]}))
+    assert r.status_code == 403 and b'belong to another department' in r.data
+    assert _count(app, 'enrollments') == 1
+
+
+def test_unexpected_errors_do_not_leak_details(app, monkeypatch):
+    from feedback_system import import_data
+    _uid, client = _hod(app)
+
+    def boom(*_a, **_k):
+        raise RuntimeError('secret_table constraint')
+    monkeypatch.setattr(import_data, 'import_timetable', boom)
+    r = _send(client, _book(CSE))
+    assert r.status_code == 500 and b'secret_table' not in r.data
+    assert _count(app, 'timetable_imports') == 0

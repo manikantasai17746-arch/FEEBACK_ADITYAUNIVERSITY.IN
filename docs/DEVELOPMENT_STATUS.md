@@ -647,3 +647,7 @@ Existing tests were updated where they assumed resolved complaints stayed on the
 Verified with `python -m pytest -q tests/test_archive_complaints.py tests/test_admin_student_complaints.py tests/test_bulk_complaint_status.py tests/test_student_complaints.py` (24 passed). The wider admin, dean, student, auth, bulk, and archive test files show the same failing set as the original commit `d53b48b`, so no new failures were introduced.
 
 Deployment: run the app against the database so migration 38 applies. PostgreSQL SQL was reviewed through `pg.to_postgres`, but it has not been run against a live PostgreSQL database.
+
+## HOD semester import
+
+HODs can check and import semester timetable workbooks for their own departments at `/hod/import`; delete stays Admin only. No migration. Details: `PHASE_HANDOFFS/HOD_SEMESTER_IMPORT_HANDOFF.md`.

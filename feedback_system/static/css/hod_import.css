@@ -1,0 +1,11 @@
+/* HOD "Import semester data" page only. */
+.hod-import { padding-top: 1.5rem; }
+.hod-import .flash ul { margin: .4rem 0 0 1.1rem; }
+.hod-import label { display: flex; flex-direction: column; gap: .35rem; }
+.hod-import select,
+.hod-import input[type="text"],
+.hod-import input[type="file"] {
+  box-sizing: border-box; width: 100%; min-height: 2.9rem; padding: .55rem .8rem;
+  border: 1px solid #b9c6dd; border-radius: .6rem; font: inherit;
+  background: transparent; color: inherit;
+}

@@ -54,3 +54,7 @@ Keep old reports as historical evidence. Add a dated follow-up rather than silen
 ## Dean UI
 
 - Dean pages redesign, HOD timetable scoping, tests and open items: `DEAN_UI_HANDOFF.md`
+
+## HOD semester import
+
+- HOD check/import page, department restriction and tests: `HOD_SEMESTER_IMPORT_HANDOFF.md`

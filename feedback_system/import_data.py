@@ -8,10 +8,13 @@ Builds, from the real source data:
 
 Everything is idempotent: re-running only inserts what is missing.
 """
+import hashlib
+import json
 import os
 import re
 import time
 from collections import defaultdict
+from io import BytesIO
 
 import openpyxl
 from werkzeug.security import generate_password_hash
@@ -163,6 +166,60 @@ class ImportErrorReport(ValueError):
         super().__init__('; '.join(self.problems[:5]))
 
 
+def read_upload(upload):
+    """Validate an uploaded .xlsx and parse it: ``(raw, branch_names, report)``."""
+    if not upload or not upload.filename:
+        raise ImportErrorReport(['Choose an Excel (.xlsx) file first.'])
+    if not upload.filename.lower().endswith('.xlsx'):
+        raise ImportErrorReport(['Only .xlsx files are accepted. In Excel use '
+                                 'File → Save As → Excel Workbook (.xlsx).'])
+    data = upload.read()
+    if not data.startswith(b'PK\x03\x04'):      # real .xlsx files are zip archives
+        raise ImportErrorReport(['The file is not a valid .xlsx workbook.'])
+    return read_workbook(BytesIO(data))
+
+
+def run_upload_import(app, raw, branch_names, report, semester, year, filename,
+                      before_commit=None):
+    """Import a parsed upload once. Returns ``(http_status, problems, stats)``."""
+    extras = report.get('extras') or {}
+    payload = [branch_names, raw]
+    if extras:       # old workbooks keep their old fingerprint; lab/room/second changes count
+        payload.append(sorted([list(k), v] for k, v in extras.items()))
+    fingerprint_data = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+    fingerprint = hashlib.sha256(fingerprint_data.encode('utf-8')).hexdigest()
+    conn = db.get_db()
+    import_id = None
+    try:
+        state, import_id = claim_timetable_import(conn, fingerprint, semester, year, filename)
+        if state == 'completed':
+            return 409, [f'This workbook has already been imported for semester {semester}, '
+                         f'{year}. No changes were made.'], None
+        if state == 'importing':
+            return 409, ['This workbook is already being imported for the selected semester '
+                         'and academic year. Please wait for the current import to finish.'], None
+
+        def note(message):
+            if message.startswith('Warning:'):
+                report['warnings'].append(message)
+        stats = import_timetable(app, semester, year, progress=note,
+                                 raw_data=(raw, branch_names, extras),
+                                 before_commit=before_commit)
+        complete_timetable_import(conn, import_id)
+    except ImportErrorReport as exc:           # refused by validation: nothing was written
+        conn.rollback()
+        if import_id is not None:
+            release_timetable_import(conn, import_id)
+        return 422, list(exc.problems) + ['Nothing was imported.'], None
+    except Exception as exc:
+        app.logger.exception('Excel import failed')
+        conn.rollback()
+        if import_id is not None:
+            release_timetable_import(conn, import_id)
+        return 500, [f'Import failed and nothing was saved: {exc}'], None
+    return 200, [], stats
+
+
 def claim_timetable_import(conn, fingerprint, semester, academic_year, filename,
                            now=None, stale_after=3600):
     """Atomically claim an import, returning (state, import_id)."""
@@ -229,6 +286,13 @@ _SCOPE_SESSIONS = (
 # Data that other features build on top of an import.  If any of it exists for the
 # scope the import is locked: deleting it would orphan feedback, results or HOD work.
 # (label, SQL counting the dependent rows; each takes (semester, year) twice or once)
+# HOD allocations that an HOD's own semester import created (see hod.import_semester).
+# They are part of the import, so they neither lock it nor survive its deletion.
+_IMPORT_ALLOCATION = (
+    "EXISTS (SELECT 1 FROM allocation_history h WHERE h.reason = 'semester_import' "
+    "AND h.timetable_id = hod_allocations.timetable_id "
+    "AND h.new_hod_user_id = hod_allocations.hod_user_id)")
+
 _BLOCKERS = (
     ('feedback form(s), including archived ones',
      f"SELECT COUNT(*) FROM feedback_forms WHERE timetable_id IN ({_SCOPE_TIMETABLES}) "
@@ -249,7 +313,8 @@ _BLOCKERS = (
     ('teacher room/lab setting(s)',
      f"SELECT COUNT(*) FROM teacher_subject_settings WHERE session_id IN ({_SCOPE_SESSIONS})", 2),
     ('HOD allocation(s)',
-     f"SELECT COUNT(*) FROM hod_allocations WHERE timetable_id IN ({_SCOPE_TIMETABLES})", 2),
+     f"SELECT COUNT(*) FROM hod_allocations WHERE timetable_id IN ({_SCOPE_TIMETABLES}) "
+     f"AND NOT {_IMPORT_ALLOCATION}", 2),
     ('teacher replacement record(s)',
      f"SELECT COUNT(*) FROM class_replacements WHERE old_session_id IN ({_SCOPE_SESSIONS})", 2),
     ('student complaint(s)',
@@ -389,6 +454,8 @@ def delete_timetable_import(conn, semester, academic_year):
         cur = conn.execute(sql, params)
         removed[name] = cur.rowcount if cur.rowcount is not None else 0
 
+    run('allocations', f"DELETE FROM hod_allocations WHERE timetable_id IN "
+        f"({_SCOPE_TIMETABLES}) AND {_IMPORT_ALLOCATION}", p)
     run('eligibility', f"DELETE FROM session_students WHERE session_id IN ({_SCOPE_SESSIONS})",
         p)
     run('enrollments', f"DELETE FROM enrollments WHERE timetable_id IN ({_SCOPE_TIMETABLES})", p)
@@ -674,12 +741,12 @@ def validate_import_lifecycle(conn, raw, semester_number, academic_year,
 # Main import
 # --------------------------------------------------------------------------- #
 def import_timetable(app, semester_number=3, academic_year=None, progress=print,
-                     source=None, raw_data=None):
+                     source=None, raw_data=None, before_commit=None):
     """Import a timetable workbook as ONE transaction: it is committed only when every
     step succeeds, and any failure rolls the whole import back before re-raising."""
     try:
         return _import_timetable(app, semester_number, academic_year, progress,
-                                 source, raw_data)
+                                 source, raw_data, before_commit)
     except BaseException:
         try:
             db.get_db().rollback()
@@ -689,7 +756,7 @@ def import_timetable(app, semester_number=3, academic_year=None, progress=print,
 
 
 def _import_timetable(app, semester_number, academic_year, progress,
-                      source, raw_data):
+                      source, raw_data, before_commit=None):
     """Import a timetable workbook for one semester / academic year.
 
     ``source`` is a path or file-like object (defaults to the configured
@@ -941,6 +1008,8 @@ def _import_timetable(app, semester_number, academic_year, progress,
                     n_second += 1
         progress(f'Lab/room settings: {n_lab}; Second Faculty assignments: {n_second}')
 
+    if before_commit:
+        before_commit(conn, timetable_id, ay_id, sem_id, branch_id)
     conn.commit()
     return {
         'rows': len(raw), 'branches': len(branch_id), 'timetables': len(timetable_id),
