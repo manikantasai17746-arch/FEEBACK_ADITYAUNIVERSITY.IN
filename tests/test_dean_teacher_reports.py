@@ -124,3 +124,32 @@ def test_dean_teacher_reports_has_excel_summary_button(app, data, monkeypatch):
         href = url_for('summary_excel.dean_page')
     assert 'Excel summary' in page and f'href="{href}"' in page
     assert client.get(href).status_code == 200
+
+
+def test_department_dropdown_only_when_dean_has_several_departments(app, data, monkeypatch):
+    one = _dean_client(app, data, monkeypatch, which=('a',))
+    assert 'name="branch_id"' not in one.get('/dean/teacher-reports').get_data(as_text=True)
+    rows = [{'id': data[k], 'code': BRANCHES[k][0], 'name': BRANCHES[k][1]} for k in ('a', 'b')]
+    monkeypatch.setattr(dean, '_dean_branches', lambda user: rows)
+    page = one.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'name="branch_id"' in page and 'All my departments' in page
+    assert 'AAA — A' in page and 'BBB — B' in page
+
+
+@pytest.mark.parametrize('route', ('all.pdf', 'all-averages.pdf', 'all-with-average.pdf'))
+def test_bulk_download_for_one_department(app, data, monkeypatch, route):
+    client = _dean_client(app, data, monkeypatch, which=('a', 'b'))
+    everything = _text(client.get(f'/dean/teacher-reports/{route}').data)
+    only_a = client.get(f"/dean/teacher-reports/{route}?branch_id={data['a']}")
+    assert only_a.status_code == 200
+    assert '_AAA.pdf' in only_a.headers['Content-Disposition']
+    assert 'OtherDeptSubject' not in _text(only_a.data)
+    if route != 'all-averages.pdf':
+        assert 'OtherDeptSubject' in everything
+
+
+def test_department_download_cannot_reach_another_deans_department(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch, which=('a',))
+    for bad in (data['b'], 'abc', 99999):
+        r = client.get(f'/dean/teacher-reports/all.pdf?branch_id={bad}')
+        assert r.status_code == 302 and r.headers['Location'].endswith('/dean/teacher-reports')

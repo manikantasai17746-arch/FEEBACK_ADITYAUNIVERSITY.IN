@@ -8,6 +8,8 @@
   .trp-filter{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:1rem;display:flex;flex-direction:column;gap:.7rem}
   .trp-filter fieldset{border:0;margin:0;padding:0;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
   .trp-filter legend{float:left;margin:0 .4rem 0 0;padding:0;font-weight:700;color:var(--navy-dark)}
+  .trp-filter legend label{display:inline;margin:0;font:inherit;color:inherit}
+  .trp-filter select{width:auto;min-width:16rem;max-width:100%;margin:0}
   .trp-chip{display:inline-flex;align-items:center;gap:.4rem;padding:6px 14px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600;background:var(--bg)}
   .trp-chip:has(input:checked){background:var(--navy-soft);border-color:var(--navy)}
   .trp-chip input{accent-color:var(--navy);width:16px;height:16px}
@@ -84,6 +86,15 @@
       <label class="trp-chip"><input type="checkbox" name="types" value="second" checked> Second</label>
       <label class="trp-chip"><input type="checkbox" name="types" value="lab" checked> Lab</label>
     </fieldset>
+    {% if branches|length > 1 %}
+    <fieldset>
+      <legend><label for="trp-dept">Department</label></legend>
+      <select id="trp-dept" name="branch_id" aria-label="Download reports of one department">
+        <option value="">All my departments</option>
+        {% for b in branches %}<option value="{{ b.id }}">{{ b.code }} — {{ b.name }}</option>{% endfor %}
+      </select>
+    </fieldset>
+    {% endif %}
     <div class="trp-actions">
       <button class="btn btn-primary" type="submit" formaction="{{ url_for('dean.teacher_reports_all') }}">⬇ Download all teachers (PDF)</button>
       <button class="btn btn-primary" type="submit" formaction="{{ url_for('dean.teacher_report_averages_all') }}">⬇ Download all averages (PDF)</button>

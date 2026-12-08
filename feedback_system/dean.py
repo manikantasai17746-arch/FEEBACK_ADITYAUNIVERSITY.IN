@@ -2,6 +2,7 @@
 from flask import (Blueprint, abort, flash, jsonify, redirect, render_template, request,
                    session, url_for, Response)
 
+import re
 from datetime import datetime, timezone
 from . import hod_release
 from . import complaints, db
@@ -2579,10 +2580,30 @@ def _report_types():
     return (types or list(teacher_report.CATEGORY_KEYS)), None
 
 
+def _picked_branch():
+    """(branch, error) for the Department dropdown of the download filter.
+    Blank means every department in the Dean's scope (branch None); an id outside
+    that scope is an error, never a way to read another department."""
+    raw = (request.args.get('branch_id') or '').strip()
+    if not raw:
+        return None, None
+    try:
+        wanted = int(raw)
+    except ValueError:
+        return None, 'Choose a department from the list.'
+    branch = next((b for b in _dean_branches(current_user()) if b['id'] == wanted), None)
+    if not branch:
+        return None, 'Choose a department from the list.'
+    return branch, None
+
+
 def _types_label(types):
     from . import teacher_report
     phases, _err = teacher_report.request_phases(request.args)
-    return ('all' if len(types) == 3 else '_'.join(types)) + teacher_report.phases_label(phases)
+    branch, _berr = _picked_branch()
+    dept = ('_' + re.sub(r'[^A-Za-z0-9]+', '', str(branch['code']))) if branch else ''
+    return (('all' if len(types) == 3 else '_'.join(types))
+            + teacher_report.phases_label(phases) + dept)
 
 
 def _report_for(teacher, categories=None, phases=None):
@@ -2611,6 +2632,7 @@ def teacher_reports():
     mine = {b['id'] for b in _dean_branches(user)}
     response = make_response(render_template(
         'dean_teacher_reports.html', teachers=_report_teachers(user),
+        branches=_dean_branches(user),
         public_url=url_for('teacher_report.download', _external=True),
         download_open=bool(mine & teacher_report.enabled_branch_ids())))
     response.headers['Cache-Control'] = 'no-store'
@@ -2669,16 +2691,22 @@ def _filtered_reports():
     from . import teacher_report
     types, error = _report_types()
     phases, phase_error = teacher_report.request_phases(request.args)
-    if error or phase_error:
-        flash(error or phase_error, 'error')
+    branch, branch_error = _picked_branch()
+    if error or phase_error or branch_error:
+        flash(error or phase_error or branch_error, 'error')
         return None, None, redirect(url_for('dean.teacher_reports'))
-    reports = [r for r in (_report_for(t, types, phases)
-                           for t in _report_teachers(current_user()))
+    teachers = _report_teachers(current_user())
+    if branch:      # one department: its teachers, and only the forms of that department
+        teachers = [dict(t, branch_ids=[branch['id']]) for t in teachers
+                    if branch['id'] in t['branches']]
+    reports = [r for r in (_report_for(t, types, phases) for t in teachers)
                if r['entries']]
     if not reports:
         names = ', '.join(t.title() for t in types)
         where = (' for ' + ' / '.join(teacher_report.PHASE_NAMES[k] for k in phases)
                  if phases else '')
+        if branch:
+            where += f" in {branch['code']}"
         flash(f'No closed {names} feedback forms{where} to download.', 'error')
         return None, None, redirect(url_for('dean.teacher_reports'))
     return reports, types, None
