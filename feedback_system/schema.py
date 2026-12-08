@@ -982,7 +982,7 @@ MIGRATIONS = [
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_complaints_student_phase ON student_complaints"
         "(student_user_id, semester_id, COALESCE(academic_year_id, 0), phase) WHERE phase IS NOT NULL",
     ]),
-    (40, "Dean releases department results to the HOD", [
+    (41, "Dean releases department results to the HOD", [
         """CREATE TABLE IF NOT EXISTS dean_hod_releases(
             branch_id INTEGER PRIMARY KEY, published_by INTEGER, published_at TEXT NOT NULL)""",
     ]),
