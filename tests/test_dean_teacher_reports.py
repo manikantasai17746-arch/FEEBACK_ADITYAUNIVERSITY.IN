@@ -114,3 +114,13 @@ def test_nav_has_the_teacher_reports_link(app, data, monkeypatch):
     client = _dean_client(app, data, monkeypatch)
     page = client.get('/dean/teacher-reports').get_data(as_text=True)
     assert 'href="/dean/teacher-reports"' in page
+
+
+def test_dean_teacher_reports_has_excel_summary_button(app, data, monkeypatch):
+    from flask import url_for
+    client = _dean_client(app, data, monkeypatch)
+    page = client.get('/dean/teacher-reports').get_data(as_text=True)
+    with app.test_request_context():
+        href = url_for('summary_excel.dean_page')
+    assert 'Excel summary' in page and f'href="{href}"' in page
+    assert client.get(href).status_code == 200

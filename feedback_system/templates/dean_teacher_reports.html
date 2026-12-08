@@ -57,6 +57,7 @@
          Print it and hand it to the teacher.</p>
     </div>
     <div class="trp-actions">
+      <a class="btn btn-primary" href="{{ url_for('summary_excel.dean_page') }}">📊 Excel summary</a>
       <a class="btn btn-ghost js-faculty-pdf" href="{{ url_for('faculty_directory.dean_download', fmt='pdf') }}"
          data-download="{{ url_for('faculty_directory.dean_download', fmt='pdf') }}"
          data-preview="{{ url_for('faculty_directory.dean_preview') }}" data-no-loader>Faculty list (PDF)</a>
