@@ -1115,6 +1115,10 @@ def list_forms(filters=None, limit=None, offset=0):
         if filters.get(key):
             where.append(f'{col}=?')
             args.append(filters[key])
+    if filters.get('branch_ids') is not None:
+        ids = list(filters['branch_ids']) or [-1]
+        where.append(f"f.branch_id IN ({','.join('?' * len(ids))})")
+        args += ids
     if filters.get('teacher_id'):
         where.append('cs.teacher_user_id=?')
         args.append(filters['teacher_id'])
@@ -1941,7 +1945,28 @@ def rolls_csv(form_id, which='submitted'):
     return out.getvalue()
 
 
-def dashboard_stats():
+def dashboard_stats(branch_ids=None):
+    """Admin counters; ``branch_ids`` limits them to those departments."""
+    if branch_ids is not None:
+        ids = tuple(branch_ids) or (-1,)      # no departments means zero, not all
+        ph = ','.join('?' * len(ids))
+        tt = f'SELECT id FROM timetables WHERE is_deleted=0 AND branch_id IN ({ph})'
+        forms = f'SELECT COUNT(*) FROM feedback_forms WHERE is_deleted=0 AND branch_id IN ({ph})'
+        r = db.query(f"""SELECT
+            (SELECT COUNT(DISTINCT student_user_id) FROM enrollments
+              WHERE is_deleted=0 AND timetable_id IN ({tt})) AS students,
+            (SELECT COUNT(DISTINCT teacher_user_id) FROM class_sessions
+              WHERE is_deleted=0 AND timetable_id IN ({tt})) AS teachers,
+            (SELECT COUNT(*) FROM branches WHERE id IN ({ph})) AS branches,
+            (SELECT COUNT(*) FROM timetables WHERE is_deleted=0 AND branch_id IN ({ph})) AS timetables,
+            (SELECT COUNT(*) FROM class_sessions
+              WHERE is_deleted=0 AND timetable_id IN ({tt})) AS sessions,
+            ({forms}) AS forms,
+            ({forms} AND status='open') AS forms_open,
+            (SELECT COUNT(*) FROM submissions WHERE form_id IN
+              (SELECT id FROM feedback_forms WHERE branch_id IN ({ph}))) AS submissions""",
+            ids * 8, one=True)
+        return dict(r)
     # All ten counters in a single round trip (was ten separate queries).
     r = db.query("""SELECT
         (SELECT COUNT(*) FROM users WHERE role='student') AS students,

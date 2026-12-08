@@ -10,7 +10,8 @@ from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
 from . import authenticator, category_forms, complaints, db, mailer, services, verification
 from . import semester_lifecycle as lifecycle
 from .feedback_categories import ScopeError
-from .security import current_user, hash_password, role_required, audit
+from .security import (current_user, hash_password, role_required, audit,
+                       scoped_branches)
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -52,18 +53,47 @@ def complaint_bulk_status():
 @bp.route('/')
 @admin_only
 def dashboard():
-    stats = services.dashboard_stats()
-    report_forms = services.list_forms(limit=500)
+    # Dean / department view filter. It only narrows what this page shows.
+    all_branches = services.branches()
+    deans = db.query("""SELECT id, name, role FROM users
+        WHERE role='dean' AND is_active=1 ORDER BY name""")
+    dean_id = request.args.get('dean_id', type=int)
+    dean = next((d for d in deans if d['id'] == dean_id), None)
+    departments = scoped_branches(dean, all_departments=True) if dean else all_branches
+    branch_id = request.args.get('branch_id', type=int)
+    department = next((b for b in departments if b['id'] == branch_id), None)
+    branch_ids = None
+    if department:
+        branch_ids = [department['id']]
+    elif dean:
+        branch_ids = [b['id'] for b in departments]
+
+    hod_names = {}
+    for r in db.query("""SELECT x.branch_id, u.name FROM (
+            SELECT hod_user_id AS uid, branch_id FROM hod_allocations
+            UNION SELECT user_id AS uid, branch_id FROM user_department_scopes) x
+            JOIN users u ON u.id=x.uid
+            WHERE u.role='hod' AND u.is_active=1 ORDER BY u.name"""):
+        hod_names.setdefault(r['branch_id'], []).append(r['name'])
+
+    stats = services.dashboard_stats(branch_ids)
+    report_forms = services.list_forms({'branch_ids': branch_ids}, limit=500)
     recent = report_forms[:8]            # same ordering: avoids a second identical query
-    to_publish = db.query("""SELECT f.*, cs.subject_name FROM feedback_forms f
+    scope_sql, scope_args = '', ()
+    if branch_ids is not None:
+        scope_args = tuple(branch_ids) or (-1,)
+        scope_sql = f" AND f.branch_id IN ({','.join('?' * len(scope_args))})"
+    to_publish = db.query(f"""SELECT f.*, cs.subject_name FROM feedback_forms f
         LEFT JOIN class_sessions cs ON cs.id=f.session_id
         LEFT JOIN result_publications rp ON rp.form_id=f.id AND rp.session_id=f.session_id
-        WHERE f.is_deleted=0 AND f.status<>'draft' AND COALESCE(rp.is_published,0)=0
-        ORDER BY f.id DESC LIMIT 6""")
+        WHERE f.is_deleted=0 AND f.status<>'draft' AND COALESCE(rp.is_published,0)=0{scope_sql}
+        ORDER BY f.id DESC LIMIT 6""", scope_args)
     return render_template('admin_dashboard.html', user=current_user(), stats=stats,
                            recent=recent, to_publish=to_publish,
                            years=services.academic_years(), semesters=services.semesters(),
-                           branches=services.branches(),
+                           branches=all_branches, deans=deans, dean=dean,
+                           departments=departments, department=department,
+                           hod_names=hod_names,
                            timetables=services.timetables(),
                            report_forms=report_forms)
 

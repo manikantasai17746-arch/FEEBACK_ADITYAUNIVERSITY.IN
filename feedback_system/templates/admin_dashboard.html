@@ -5,6 +5,22 @@
 <h1>Admin Dashboard</h1>
 <p class="sub">Faculty Feedback System — administration console.</p>
 
+<form method="get" action="{{ url_for('admin.dashboard') }}" class="card filter-bar mb">
+  <div class="field"><label for="d_dean">Dean</label>
+    <select id="d_dean" name="dean_id"><option value="">All deans</option>
+      {% for d in deans %}<option value="{{ d.id }}"{% if dean and d.id == dean.id %} selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="d_dept">Department (HOD)</label>
+    <select id="d_dept" name="branch_id"><option value="">All departments</option>
+      {% for b in departments %}<option value="{{ b.id }}"{% if department and b.id == department.id %} selected{% endif %}>{{ b.code }}{% if hod_names.get(b.id) %} — {{ hod_names[b.id]|join(', ') }}{% endif %}</option>{% endfor %}</select></div>
+  <div class="btn-row">
+    <button class="btn" type="submit">Apply</button>
+    <a class="btn btn-ghost" href="{{ url_for('admin.dashboard') }}">Reset</a>
+  </div>
+</form>
+{% if dean or department %}
+<p class="sub">Showing: {{ dean.name if dean else 'All deans' }} · {{ department.code if department else 'all departments' }}</p>
+{% endif %}
+
 <div class="tiles mb">
   <div class="tile"><div class="num">{{ stats.students }}</div><div class="lbl">Students</div></div>
   <div class="tile"><div class="num">{{ stats.teachers }}</div><div class="lbl">Teachers</div></div>
