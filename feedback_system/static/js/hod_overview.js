@@ -44,6 +44,7 @@
     var q = location.search + location.hash, k = 'recent';
     if (/pending/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands'; else if (/results/.test(q)) k = 'results';
     else { try { k = sessionStorage.getItem('ov_sec') || k; } catch (e) {} }
+    if (!document.getElementById('sec-' + k)) k = 'recent';
     show(k, true);
   }
 
