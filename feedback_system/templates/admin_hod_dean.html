@@ -125,9 +125,9 @@
   {% endif %}
 
   <div class="acc-card">
-    <h2>Import accounts from CSV</h2>
-    <p class="acc-sub">Columns: <code>role, employee_id, full_name, official_email, designation, department_codes, active</code>.
-      Separate multiple departments with <code>|</code>. No passwords in the file.</p>
+    <h2>Import Dean accounts from CSV</h2>
+    <p class="acc-sub">Columns: <code>employee_id, full_name, official_email, designation, department_codes, active</code>.
+      Separate multiple departments with <code>|</code>. No passwords in the file. HODs are imported by their Dean.</p>
     <form method="post" action="{{ url_for('admin.hod_dean_import') }}" enctype="multipart/form-data" class="acc-import">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="file" name="csv_file" accept=".csv" required>
@@ -196,7 +196,7 @@
       </table>
     </div>
     {% else %}
-    <p class="empty">No HOD accounts yet. Import via CSV.</p>
+    <p class="empty">No HOD accounts yet. Deans import them from My HODs.</p>
     {% endif %}
   </div>
 

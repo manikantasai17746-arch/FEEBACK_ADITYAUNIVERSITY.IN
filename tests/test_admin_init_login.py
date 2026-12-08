@@ -124,10 +124,6 @@ def test_hod_login_after_csv_import_full(app_factory, monkeypatch):
                         lambda to, subject, text, html=None: mailed.append(text) or True)
     app = app_factory(AUTO_IMPORT=True)
     client = app.test_client()
-    # Admin login
-    assert login(client, '/admin/login',
-                 {'email': 'admin@college.edu', 'password': 'admin123'}).status_code == 302
-
     with app.app_context():
         branch = db_module.query("SELECT code FROM branches LIMIT 1", one=True)
         if not branch:
@@ -145,9 +141,19 @@ def test_hod_login_after_csv_import_full(app_factory, monkeypatch):
     w.writerow(['hod', emp, 'HOD Admin Test', 'hodadm@college.edu', 'HOD', code, '1'])
     data = buf.getvalue().encode('utf-8')
 
-    page = client.get('/admin/accounts/hod-dean')
-    csrf = get_csrf(page.get_data(as_text=True))
-    r = client.post('/admin/accounts/hod-dean/import', data={
+    # HODs are imported by their Dean, from My HODs.
+    with app.app_context():
+        bid = db_module.query('SELECT id FROM branches WHERE code=?', (code,), one=True)['id']
+        dean = db_module.execute(
+            "INSERT INTO users(role,username,emp_code,name,password_hash,is_active,"
+            "onboarding_complete,email_verified,must_change_password) "
+            "VALUES('dean','DZ1','DZ1','Dean','x',1,1,1,0)").lastrowid
+        db_module.execute('INSERT INTO user_department_scopes(user_id,branch_id,is_primary) '
+                          'VALUES(?,?,1)', (dean, bid))
+    with client.session_transaction() as sess:
+        sess.update(uid=dean, role='dean')
+    csrf = get_csrf(client.get('/dean/hods').get_data(as_text=True))
+    r = client.post('/dean/hods/import', data={
         '_csrf': csrf,
         'csv_file': (io.BytesIO(data), 'h.csv'),
     }, content_type='multipart/form-data', follow_redirects=True)

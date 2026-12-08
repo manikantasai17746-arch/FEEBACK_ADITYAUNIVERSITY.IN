@@ -1617,18 +1617,24 @@ def hod_dean_template():
     """Downloadable CSV template — no passwords, no invented accounts."""
     csv_body = (
         'role,employee_id,full_name,official_email,designation,department_codes,active\n'
-        'hod,EMP001,Example HOD Name,hod.example@college.edu,Head of Department,CSE,1\n'
         'dean,EMP002,Example Dean Name,dean.example@college.edu,Dean,CSE|ECE|IT,1\n'
     )
     return Response(csv_body, mimetype='text/csv',
                     headers={'Content-Disposition':
-                             'attachment; filename=hod_dean_import_template.csv'})
+                             'attachment; filename=dean_import_template.csv'})
 
 
 @bp.route('/accounts/hod-dean/import', methods=['POST'])
 @role_required('admin')
 def hod_dean_import():
-    """Secure CSV import for HOD/Dean accounts.
+    """Admin imports Dean accounts only; each Dean imports their own HODs."""
+    branches = {r['code'].upper(): r['id'] for r in db.query('SELECT id, code FROM branches')}
+    return run_account_import('dean', branches, url_for('admin.hod_dean_accounts'),
+                              'hod_dean_import_creds', preview_page=_hod_dean_page)
+
+
+def run_account_import(want_role, branches, back, creds_key, preview_page=None, after_create=None):
+    """Secure CSV import for accounts of one role, limited to ``branches``.
 
     Validate all rows first, then write accounts + department scopes in one
     transaction. Temporary passwords are generated per account, stored only as
@@ -1639,7 +1645,7 @@ def hod_dean_import():
     import secrets as _secrets
     from flask import session as _session
 
-    mode = request.form.get('mode')
+    mode = request.form.get('mode') if preview_page else None
     confirmed_text = request.form.get('csv_text')   # sent back by the preview
     if confirmed_text:
         raw = confirmed_text.encode('utf-8')
@@ -1647,35 +1653,33 @@ def hod_dean_import():
         f = request.files.get('csv_file')
         if not f or not f.filename:
             flash('Please choose a CSV file.', 'error')
-            return redirect(url_for('admin.hod_dean_accounts'))
+            return redirect(back)
         if not f.filename.lower().endswith('.csv'):
             flash('Only .csv files are accepted.', 'error')
-            return redirect(url_for('admin.hod_dean_accounts'))
+            return redirect(back)
         raw = f.read()
     if len(raw) > 512 * 1024:
         flash('CSV file is too large (max 512 KB).', 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
+        return redirect(back)
     try:
         text_data = raw.decode('utf-8-sig')
     except UnicodeDecodeError:
         flash('CSV must be UTF-8 encoded.', 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
+        return redirect(back)
 
     reader = csv.DictReader(io.StringIO(text_data))
-    required = {'role', 'employee_id', 'full_name', 'official_email',
+    required = {'employee_id', 'full_name', 'official_email',
                 'designation', 'department_codes', 'active'}
     if not reader.fieldnames or not required.issubset(
             {h.strip().lower() for h in reader.fieldnames}):
         flash('CSV headers must include: ' + ', '.join(sorted(required)), 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
+        return redirect(back)
 
     field_map = {h.strip().lower(): h for h in reader.fieldnames}
 
     def cell(row, key):
         return (row.get(field_map[key]) or '').strip()
 
-    branches = {r['code'].upper(): r['id']
-                for r in db.query('SELECT id, code FROM branches')}
     existing_emps = set()
     for r in db.query("SELECT emp_code FROM users WHERE emp_code IS NOT NULL"):
         if r['emp_code']:
@@ -1689,7 +1693,7 @@ def hod_dean_import():
     rows_in = list(reader)
     if len(rows_in) > 200:
         flash('Too many rows (max 200 per import).', 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
+        return redirect(back)
 
     errors = []
     valid = []
@@ -1697,7 +1701,7 @@ def hod_dean_import():
     seen_email = set()
 
     for i, row in enumerate(rows_in, start=2):
-        role = cell(row, 'role').lower()
+        role = (cell(row, 'role').lower() if 'role' in field_map else '') or want_role
         emp = cell(row, 'employee_id').upper()
         name = cell(row, 'full_name')
         email = cell(row, 'official_email').lower()
@@ -1705,8 +1709,8 @@ def hod_dean_import():
         dept_raw = cell(row, 'department_codes')
         active_raw = cell(row, 'active')
 
-        if role not in ('hod', 'dean'):
-            errors.append(f'Row {i}: role must be hod or dean')
+        if role != want_role:
+            errors.append(f'Row {i}: only {want_role} accounts can be imported here')
             continue
         if not emp or len(emp) > 40:
             errors.append(f'Row {i}: invalid employee_id')
@@ -1736,7 +1740,7 @@ def hod_dean_import():
             continue
         unknown = [c for c in dept_codes if c not in branches]
         if unknown:
-            errors.append(f'Row {i}: unknown department codes: {", ".join(unknown)}')
+            errors.append(f'Row {i}: unknown or not allowed department codes: {", ".join(unknown)}')
             continue
 
         seen_emp.add(emp)
@@ -1752,16 +1756,16 @@ def hod_dean_import():
         for e in errors:
             label, _, message = e.partition(': ')
             problems[int(label.split()[1])] = message
-        rows = [{'row': i, 'error': problems.get(i),
+        rows = [{'row': i, 'error': problems.get(i), 'role': want_role,
                  **{k: cell(row, k) for k in required}}
                 for i, row in enumerate(rows_in, start=2)]
-        return _hod_dean_page(preview={
+        return preview_page(preview={
             'rows': rows, 'ready': len(valid), 'rejected': len(errors),
             'csv_text': text_data})
 
     if not valid:
         flash('Import rejected. ' + '; '.join(errors[:8]), 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
+        return redirect(back)
 
     created = []
     conn = db.get_db()
@@ -1790,6 +1794,8 @@ def hod_dean_import():
                     """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
                        VALUES(?,?,?)""",
                     (uid, branches[code], 1 if idx == 0 else 0))
+            if after_create:
+                after_create(conn, uid)
             created.append({
                 'role': item['role'], 'employee_id': item['emp'],
                 'name': item['name'], 'email': item['email'],
@@ -1805,7 +1811,7 @@ def hod_dean_import():
         except Exception:
             pass
         flash(f'Import failed and was rolled back: {exc}', 'error')
-        return redirect(url_for('admin.hod_dean_accounts'))
+        return redirect(back)
 
     # E-mail each new account its Employee ID + temporary password so the admin
     # does not have to pass them on one by one. Time-boxed so a large import
@@ -1834,9 +1840,9 @@ def hod_dean_import():
         summary += f' {len(errors)} row(s) rejected: ' + '; '.join(errors[:5])
     flash(summary, 'success' if not failed else 'error')
     # Only passwords that were NOT delivered by e-mail are kept for display.
-    _session['hod_dean_import_creds'] = [
+    _session[creds_key] = [
         {k: v for k, v in c.items() if k != 'emailed'} for c in failed]
-    return redirect(url_for('admin.hod_dean_accounts'))
+    return redirect(back)
 
 
 @bp.route('/accounts/hod-dean/<int:uid>/reset-onboarding', methods=['POST'])

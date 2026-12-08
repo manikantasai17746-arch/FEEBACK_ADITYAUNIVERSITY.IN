@@ -6,6 +6,29 @@
     <h1>My HODs</h1>
   </div>
 
+  {% if import_creds %}
+  <div class="card" style="margin-bottom:1.25rem">
+    <h2 style="margin-top:0">Passwords that could not be e-mailed</h2>
+    <p class="sub">Shown only once. Give each HOD their password securely.</p>
+    <table class="data data-table">
+      <thead><tr><th>EMP ID</th><th>Name</th><th>Email</th><th>Temporary password</th></tr></thead>
+      <tbody>{% for c in import_creds %}<tr><td>{{ c.employee_id }}</td><td>{{ c.name }}</td><td>{{ c.email }}</td><td><code>{{ c.temp_password }}</code></td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="card" style="margin-bottom:1.25rem">
+    <h2 style="margin-top:0">Import HODs from CSV</h2>
+    <p class="sub">Columns: <code>employee_id, full_name, official_email, designation, department_codes, active</code>.
+      Separate several departments with <code>|</code>. Your department codes: <b>{{ codes|join(', ') or 'none yet' }}</b>.
+      <a href="{{ url_for('dean.hod_template') }}">Download template</a></p>
+    <form method="post" action="{{ url_for('dean.import_hods') }}" enctype="multipart/form-data" class="btn-row">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="file" name="csv_file" accept=".csv" required>
+      <button type="submit" class="btn btn-accent">Import HODs</button>
+    </form>
+  </div>
+
   <div class="card" style="margin-bottom:1.25rem">
     <h2 style="margin-top:0">➕ Add new HODs <span class="muted">· {{ available|length }}</span></h2>
     <p class="sub">HODs created after your first setup (including other departments) appear here.
@@ -37,22 +60,26 @@
       </div>
     </form>
     {% else %}
-    <p class="muted">No new HODs to add right now. When Admin creates a new HOD, they will show up here.</p>
+    <p class="muted">No new HODs to add right now. Import HODs above to create new ones.</p>
     {% endif %}
   </div>
 
   <div class="card">
     <h2 style="margin-top:0">HODs in your scope <span class="muted">· {{ assigned|length }}</span></h2>
     <table class="data data-table">
-      <thead><tr><th>EMP ID</th><th>Name</th><th>Email</th><th>Department</th><th>Onboarded</th></tr></thead>
+      <thead><tr><th>EMP ID</th><th>Name</th><th>Email</th><th>Department</th><th>Onboarded</th><th>Action</th></tr></thead>
       <tbody>
       {% for h in assigned %}
       <tr>
         <td>{{ h.emp_code }}</td><td>{{ h.name }}</td><td>{{ h.email or '—' }}</td>
         <td>{{ h.departments or '—' }}</td><td>{{ 'Yes' if h.onboarding_complete else 'No' }}</td>
+        <td><form method="post" action="{{ url_for('dean.remove_hod', hod_id=h.id) }}"
+                  onsubmit="return confirm('Remove this HOD from your list?')">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button type="submit" class="btn">Remove</button></form></td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="muted">No HODs assigned yet.</td></tr>
+      <tr><td colspan="6" class="muted">No HODs assigned yet.</td></tr>
       {% endfor %}
       </tbody>
     </table>

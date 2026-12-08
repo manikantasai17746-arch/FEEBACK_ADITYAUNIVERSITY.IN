@@ -8,14 +8,14 @@ from helpers import get_csrf
 from test_photo_import_no_limit import _admin, _app
 
 CSV = ('role,employee_id,full_name,official_email,designation,department_codes,active\n'
-       'hod,PV001,Good Person,good@college.edu,HOD,CSE,1\n'
-       'hod,PV002,Bad Person,bad@college.edu,HOD,NOPE,1\n')
+       'dean,PV001,Good Person,good@college.edu,HOD,CSE,1\n'
+       'dean,PV002,Bad Person,bad@college.edu,HOD,NOPE,1\n')
 URL = '/admin/accounts/hod-dean/import'
 
 
 def _count(app):
     with app.app_context():
-        return db.query("SELECT COUNT(*) n FROM users WHERE role='hod'", one=True)['n']
+        return db.query("SELECT COUNT(*) n FROM users WHERE role='dean'", one=True)['n']
 
 
 def test_preview_then_confirm(monkeypatch):
@@ -33,7 +33,7 @@ def test_preview_then_confirm(monkeypatch):
     page = r.get_data(as_text=True)
     assert r.status_code == 200
     assert '1 ready · 1 rejected' in page
-    assert 'unknown department codes: NOPE' in page
+    assert 'unknown or not allowed department codes: NOPE' in page
     assert _count(app) == 0 and not sent
 
     text = html_mod.unescape(

@@ -1,6 +1,6 @@
 """Dean portal — publication monitoring and department analytics."""
 from flask import (Blueprint, abort, flash, jsonify, redirect, render_template, request,
-                   session, url_for)
+                   session, url_for, Response)
 
 from datetime import datetime, timezone
 from . import hod_release
@@ -722,6 +722,65 @@ def _available_hods(user, with_departments=False):
     return rows
 
 
+def _importable_branches(user):
+    """{code: id} of the departments this Dean may create or remove HODs in."""
+    rows = list(_dean_branches(user)) + db.query(
+        'SELECT b.id, b.code FROM user_department_scopes s '
+        'JOIN branches b ON b.id = s.branch_id WHERE s.user_id=?', (user['id'],))
+    return {r['code'].upper(): r['id'] for r in rows}
+
+
+@bp.route('/hods/template.csv')
+@role_required('dean')
+def hod_template():
+    codes = sorted(_importable_branches(current_user()))
+    body = ('employee_id,full_name,official_email,designation,department_codes,active\n'
+            'EMP001,Example HOD Name,hod.example@college.edu,Head of Department,'
+            f'{codes[0] if codes else "CSE"},1\n')
+    return Response(body, mimetype='text/csv', headers={
+        'Content-Disposition': 'attachment; filename=hod_import_template.csv'})
+
+
+@bp.route('/hods/import', methods=['POST'])
+@role_required('dean')
+def import_hods():
+    from .admin import run_account_import
+    user = current_user()
+
+    def link(conn, hod_id):
+        conn.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id, created_by) '
+                     'VALUES(?,?,?)', (user['id'], hod_id, user['id']))
+
+    return run_account_import('hod', _importable_branches(user), url_for('dean.my_hods'),
+                              'dean_hod_creds', after_create=link)
+
+
+@bp.route('/hods/<int:hod_id>/remove', methods=['POST'])
+@role_required('dean')
+def remove_hod(hod_id):
+    """Take an HOD off this Dean's list. The login is disabled only when the HOD
+    belongs to nobody else: no other Dean and no department outside this Dean's."""
+    user = current_user()
+    if hod_id not in {h['id'] for h in _assigned_hods(user)}:
+        abort(404)
+    mine = set(_importable_branches(user).values())
+    theirs = {r['branch_id'] for r in db.query(
+        'SELECT branch_id FROM user_department_scopes WHERE user_id=? '
+        'UNION SELECT branch_id FROM hod_allocations WHERE hod_user_id=?', (hod_id, hod_id))}
+    shared = db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=? AND dean_user_id<>?',
+                      (hod_id, user['id']), one=True)
+    db.execute('DELETE FROM dean_hod_assignments WHERE dean_user_id=? AND hod_user_id=?',
+               (user['id'], hod_id))
+    if not shared and theirs <= mine:
+        db.execute("UPDATE users SET is_active=0 WHERE id=? AND role='hod'", (hod_id,))
+        flash('HOD removed and their login disabled.', 'success')
+    else:
+        flash('HOD removed from your list. Their login stays active because they are also '
+              'linked to another Dean or department.', 'success')
+    audit('dean.hod_removed', 'users', hod_id, 'Removed by Dean')
+    return redirect(url_for('dean.my_hods'))
+
+
 @bp.route('/hods', methods=['GET', 'POST'])
 @role_required('dean')
 def my_hods():
@@ -743,6 +802,8 @@ def my_hods():
             flash(f'{len(chosen)} HOD(s) added to your scope.', 'success')
         return redirect(url_for('dean.my_hods'))
     return render_template('dean_hods.html', user=user,
+                           import_creds=session.pop('dean_hod_creds', None),
+                           codes=sorted(_importable_branches(user)),
                            assigned=_assigned_hods(user),
                            available=_available_hods(user, with_departments=True))
 
