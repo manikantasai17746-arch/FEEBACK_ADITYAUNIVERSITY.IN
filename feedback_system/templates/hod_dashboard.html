@@ -115,15 +115,11 @@
     <span class="sec-t">📋 Recent Forms</span><span class="sec-s">Latest forms in your department</span></button>
   <button type="button" class="sec-tab" role="tab" id="tab-pending" aria-controls="sec-pending" aria-selected="false" data-sec="pending">
     <span class="sec-t">📝 Pending submissions</span><span class="sec-s">Students yet to submit, per teacher</span></button>
-  {% if released %}
   <button type="button" class="sec-tab" role="tab" id="tab-bands" aria-controls="sec-bands" aria-selected="false" data-sec="bands">
     <span class="sec-t">🎯 Teachers by Score Band</span><span class="sec-s">Browse teachers by feedback score</span></button>
   <button type="button" class="sec-tab" role="tab" id="tab-results" aria-controls="sec-results" aria-selected="false" data-sec="results">
     <span class="sec-t">📄 Feedback Results</span><span class="sec-s">View results and print teacher reports</span></button>
-  {% endif %}
 </div>
-
-{% if not released %}<p class="card">Feedback results are not published yet. Score bands and results will appear here after the Dean publishes them.</p>{% endif %}
 
 <div class="sec-panel" id="sec-recent" role="tabpanel" aria-labelledby="tab-recent">
 {{ hod_recent_forms(stats.recent_forms, url_for('hod.dashboard')) }}
@@ -134,7 +130,6 @@
     <p class="sub">Loading pending submissions…</p></div>
 </div>
 
-{% if released %}
 <div class="sec-panel" id="sec-bands" role="tabpanel" aria-labelledby="tab-bands" hidden>
 {% set base_args = {} %}
 {% if branch_id %}{% set _ = base_args.update({'branch_id': branch_id}) %}{% endif %}
@@ -189,7 +184,6 @@
   <div id="rsMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.results', branch_id=branch_id or None) }}">
     <p class="sub">Loading feedback results…</p></div>
 </div>
-{% endif %}
 
 {% endif %}
 {% endblock %}

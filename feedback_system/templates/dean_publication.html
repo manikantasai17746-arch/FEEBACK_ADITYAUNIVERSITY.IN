@@ -6,24 +6,6 @@
   <p class="dz-sub">Published feedback forms and student participation in your authorised departments. Use <b>View</b> to analyse a department's faculty performance.</p>
 
   <div class="dz-card">
-    <div class="dz-card-h"><h2>Publish results to HOD</h2></div>
-    {% for b in branches %}
-    <div class="dz-card-h"><span><b>{{ b.code }}</b> — {{ b.name }}</span>
-      {% if b.id in released %}<span class="dz-chip dz-g">Published to HOD</span>
-      {% else %}<button type="button" class="dz-btn" data-release="rel{{ b.id }}">Publish to HOD</button>{% endif %}
-    </div>
-    <dialog id="rel{{ b.id }}">
-      <form method="post" action="{{ url_for('dean.release_to_hod', branch_id=b.id) }}">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <p>Publish all {{ b.code }} results to the HOD?</p>
-        <button class="dz-btn" type="submit">Yes, publish</button>
-        <button class="dz-btn" type="submit" formmethod="dialog">No, cancel</button>
-      </form>
-    </dialog>
-    {% endfor %}
-  </div>
-
-  <div class="dz-card">
     <div class="dz-card-h">
       <h2>Department publication summary</h2>
       <a class="dz-btn" href="{{ url_for('dean.dashboard') }}">← Dashboard</a>
@@ -82,4 +64,3 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/dean_release.js') }}"></script>{% endblock %}

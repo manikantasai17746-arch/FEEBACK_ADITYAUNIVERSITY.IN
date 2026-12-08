@@ -3,7 +3,7 @@ import json
 from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
                    render_template, request, url_for)
 
-from . import category_forms, db, hod_release, services
+from . import category_forms, db, services
 from . import semester_lifecycle as lifecycle
 from .feedback_categories import ScopeError
 from .security import (audit, current_user, role_required, require_branch_access,
@@ -11,18 +11,6 @@ from .security import (audit, current_user, role_required, require_branch_access
                        scoped_timetable_ids, pick_department)
 
 bp = Blueprint('hod', __name__, url_prefix='/hod')
-
-
-_GATED = ('result', 'teacher_report', 'performance', 'comparison')
-
-
-@bp.before_request
-def _require_dean_release():
-    name = (request.endpoint or '').split('.')[-1]
-    user = current_user()
-    if (user and user['role'] == 'hod' and name.startswith(_GATED)
-            and not hod_release.hod_released(user)):
-        abort(403, 'The Dean has not published these results yet.')
 
 
 def _hod_branches(user):
@@ -143,7 +131,6 @@ def dashboard():
         # Overview counts per feedback category (main / second / lab).
         stats['category_overview'] = _category_overview(branch_ids, scoped_timetable_ids(user))
 
-    released = hod_release.hod_released(user)
     # "Teachers by Score Band" panel (same data as /hod/performance/bands).
     from . import mailer
     category = (request.args.get('category') or '').strip().lower()
@@ -167,7 +154,7 @@ def dashboard():
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
-        'hod_dashboard.html', released=released, stats=stats, user=user, bands=bands, category=category,
+        'hod_dashboard.html', stats=stats, user=user, bands=bands, category=category,
         all_branches=all_branches, branch_id=branch_id,
         semester_id=semester_id, semesters=semesters,
         timetable=timetable, timetable_codes=timetable_codes,

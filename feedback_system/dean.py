@@ -2,8 +2,6 @@
 from flask import (Blueprint, abort, flash, jsonify, redirect, render_template, request,
                    session, url_for)
 
-from datetime import datetime, timezone
-from . import hod_release
 from . import complaints, db
 from .security import (audit, current_user, role_required, scoped_branch_ids_or_none,
                        scoped_branches)
@@ -423,19 +421,6 @@ def dashboard():
         filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id})
 
 
-@bp.route('/publication/<int:branch_id>/release', methods=['POST'])
-@role_required('dean')
-def release_to_hod(branch_id):
-    user = current_user()
-    if branch_id not in {b['id'] for b in _dean_branches(user)}:
-        abort(403)
-    if branch_id not in hod_release.released_ids():
-        db.execute('INSERT INTO dean_hod_releases(branch_id, published_by, published_at) '
-                   'VALUES(?,?,?)', (branch_id, user['id'], datetime.now(timezone.utc).isoformat()))
-    flash('Results published to the HOD.', 'success')
-    return redirect(url_for('dean.publication'))
-
-
 @bp.route('/publication')
 @role_required('dean')
 def publication():
@@ -471,7 +456,7 @@ def publication():
         summary = list(dash['rows'])
     return render_template('dean_publication.html', rows=rows, summary=summary,
                            requirements_configured=requirements_configured,
-                           branches=branches, released=hod_release.released_ids())
+                           branches=branches)
 
 
 @bp.route('/analytics')
