@@ -43,7 +43,7 @@
       <button class="btn btn-ghost" type="submit" name="action" value="send_email">{{ 'Resend email code' if email_mode else 'Email me a code instead' }}</button>
       {% if email_mode %}<button class="btn btn-ghost" type="submit" name="action" value="switch_authenticator">Use authenticator instead</button>{% endif %}
       {% endif %}
-      <a class="btn btn-ghost" href="{{ url_for('student.progress') }}">Skip for now</a>
+      <button class="btn btn-ghost" type="submit" formaction="{{ url_for('student.finish') }}" formnovalidate>Skip for now and log out</button>
     </div>
   </form>
 </section>

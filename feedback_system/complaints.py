@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
 from . import authenticator, db, services, verification
-from .security import audit, current_user, student_college_email
+from .security import audit, current_user, logout_user, student_college_email
 
 
 CATEGORIES = {
@@ -187,9 +187,11 @@ def submit(student_id):
     session.pop('final_complaint_key', None)
     if db.query('SELECT id FROM student_complaints WHERE student_user_id=? AND submission_key=?',
                 (student_id, key), one=True):
-        flash('Your college issue was submitted.', 'success')
-    else:
-        flash('You have already reported a college issue for this phase.', 'warning')
+        # The complaint is the last step: the student's feedback is complete, so log them out.
+        logout_user()
+        flash('Your college issue was submitted. Thank you! You have been logged out.', 'success')
+        return redirect(url_for('auth.landing'))
+    flash('You have already reported a college issue for this phase.', 'warning')
     return redirect(url_for('student.dashboard'))
 
 

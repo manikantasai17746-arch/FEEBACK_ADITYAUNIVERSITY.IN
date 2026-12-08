@@ -170,7 +170,11 @@ def test_complaint_only_after_finishing_a_phase_and_once_per_phase(complaint_app
     invalid = student.post('/student/complaints', data={**payload, 'category': 'invalid'})
     assert invalid.status_code == 422 and b'Lights flicker.' in invalid.data
     payload.update(branch_id=2, semester_id=2, status='resolved', student_user_id=12)
-    assert student.post('/student/complaints', data=payload).status_code == 302
+    sent = student.post('/student/complaints', data=payload)
+    # The complaint is the last step: the student is logged out of their account.
+    assert sent.status_code == 302 and sent.location.endswith('/')
+    assert student.get('/student/').status_code == 302
+    student = _portal(app, 'student', 'STUDENT-A')
     with app.app_context():
         complaint, = db.query('SELECT * FROM student_complaints')
         assert (complaint['student_user_id'], complaint['branch_id'], complaint['semester_id']) == (10, 1, 1)
@@ -188,6 +192,7 @@ def test_phase_two_allows_one_more_complaint(complaint_app):
     app = complaint_app
     student = _ready(app, 'STUDENT-A', 1, 'phase1')
     assert student.post('/student/complaints', data=_report_payload(student, 'Phase one')).status_code == 302
+    student = _portal(app, 'student', 'STUDENT-A')       # the complaint step logged them out
     with app.app_context():
         db.execute("UPDATE feedback_forms SET status='closed' WHERE phase='phase1'")
     # A new open Phase 2 form: the student has unfinished feedback, so nothing can be sent yet.
@@ -198,6 +203,7 @@ def test_phase_two_allows_one_more_complaint(complaint_app):
     _complete(app, student, phase2)
     second = student.post('/student/complaints', data=_report_payload(student, 'Phase two'))
     assert second.status_code == 302
+    student = _portal(app, 'student', 'STUDENT-A')
     third = _blind_post(student, 'again')
     assert third.status_code == 302
     with app.app_context():
@@ -209,6 +215,46 @@ def test_phase_two_allows_one_more_complaint(complaint_app):
             timetable_id, academic_year_id, submission_key, category, description, phase)
             VALUES (10, 1, 1, 1, 1, 'dup', 'fans', 'dup', 'phase2') ON CONFLICT DO NOTHING""")
         assert len(db.query('SELECT id FROM student_complaints')) == 2
+
+
+def test_finishing_without_a_complaint_to_offer_logs_the_student_out(complaint_app):
+    app = complaint_app
+    student = _portal(app, 'student', 'STUDENT-A')
+    # A form with no phase never unlocks a complaint, so finishing ends the login straight away.
+    response = _complete(app, student, _publish(app, 1, phase=None))
+    assert response.location.endswith('/')
+    assert student.get('/student/').status_code == 302
+    assert b'logged out' in student.get('/').data
+
+
+def test_skip_on_the_complaint_step_logs_out_without_saving(complaint_app):
+    app = complaint_app
+    student = _ready(app, 'STUDENT-A', 1)
+    page = student.get('/student/completed/complaint')
+    assert b'Skip for now and log out' in page.data
+    skipped = student.post('/student/finish', data={'_csrf': get_csrf(page.get_data(as_text=True))})
+    assert skipped.status_code == 302 and skipped.location.endswith('/')
+    assert student.get('/student/').status_code == 302
+    with app.app_context():
+        assert db.query('SELECT id FROM student_complaints') == []
+
+
+def test_finish_and_anonymous_logout_keep_the_student_in_while_feedback_is_pending(complaint_app):
+    app = complaint_app
+    student = _portal(app, 'student', 'STUDENT-A')
+    first, last = _publish(app, 1), _publish(app, 4)
+    token = get_csrf(student.get('/student/').get_data(as_text=True))
+    for path in ('/student/finish', '/student/anonymous/logout'):
+        response = student.post(path, data={'_csrf': token})
+        assert response.status_code == 302 and '/student' in response.location
+    assert student.get('/student/').status_code == 200
+    _complete(app, student, first)
+    done = _complete(app, student, last)
+    # Everything is finished: leaving anonymous mode also logs the student out.
+    token = get_csrf(student.get(done.location).get_data(as_text=True))
+    out = student.post('/student/anonymous/logout', data={'_csrf': token})
+    assert out.status_code == 302 and out.location.endswith('/')
+    assert student.get('/student/').status_code == 302
 
 
 def test_dashboard_email_code(complaint_app, monkeypatch):

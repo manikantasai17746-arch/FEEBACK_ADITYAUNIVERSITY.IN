@@ -659,3 +659,16 @@ Migration 39 adds a nullable `student_complaints.phase` column and a partial uni
 Tests: `tests/test_student_complaints.py` was updated; two new tests cover "only after the phase is finished, once" and "Phase 2 allows one more". Verified with `python -m pytest -q tests/test_student_complaints.py` (14 passed). Other test files fail in this sandbox identically with and without this change (the shared test DB has no imported students or sessions); the failure set was compared and is unchanged. Migration 39 SQL parses as PostgreSQL via pglast but has not been run on a live PostgreSQL database.
 
 Deployment: run the app so migration 39 applies.
+
+## Student is logged out after finishing all feedback
+
+When a student has no open feedback left and has finished the complaint step, the app logs them out of their account (`student.finish_session`, which uses `logout_user`, so the anonymous-mode flags are cleared too). This happens when:
+
+- the last form is submitted and no complaint is offered (no Phase 1 / Phase 2 complaint left to use);
+- the complaint is submitted (`complaints.submit`);
+- the student presses "Skip for now and log out" (`POST /student/finish`, refused while feedback is still open);
+- the student presses "Log out of anonymous ID" with nothing left to fill in (`POST /student/anonymous/logout`). While forms are pending it still goes to the progress page.
+
+The browser script `anonymous_session.js` now clears the stored anonymous ID when the Logout or skip form is submitted (the old handler targeted a link that no longer exists), so a stale ID cannot blur the dashboard on the next login.
+
+Tests: `tests/test_student_complaints.py` (18 tests) was updated and extended. `tests/test_feedback_gate_stepc.py::test_submit_then_log_out_of_the_anonymous_id` was edited for the new behavior, but that file fails in this sandbox identically with and without the change (403 on form pages even with the sample workbook loaded), so the edit has not been run. Other student-related test files show the same failure set before and after.

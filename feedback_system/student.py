@@ -5,7 +5,8 @@ from flask import (Blueprint, current_app, flash, redirect, render_template, req
                    session, url_for)
 
 from . import authenticator, complaints, db, photos, services, verification
-from .security import audit, current_user, is_safe_next, role_required, student_college_email
+from .security import (audit, current_user, is_safe_next, logout_user, role_required,
+                       student_college_email)
 
 bp = Blueprint('student', __name__, url_prefix='/student')
 
@@ -25,6 +26,21 @@ def _year_from_semester(semester):
     if not semester:
         return None
     return (int(semester) + 1) // 2
+
+
+FINISHED_MESSAGE = 'Thank you! Your feedback is complete and you have been logged out.'
+
+
+def _has_open_feedback(student_id):
+    return any(f['status'] == 'open' and not f['submission_id']
+               for f in services.student_forms(student_id))
+
+
+def finish_session(message=FINISHED_MESSAGE):
+    """End the student's login once all feedback (and the complaint step) is done."""
+    logout_user()          # clears the whole session, including the anonymous-mode flags
+    flash(message, 'success')
+    return redirect(url_for('auth.landing'))
 
 
 @bp.route('/')
@@ -212,12 +228,16 @@ def submit(form_id):
                                         from_feedback=1))
             # Nothing left to fill in: show the "submitted" page with the Log out option.
             return redirect(url_for('student.anonymous_submitted'))
-        flash(message, 'success')
         if pending:
+            flash(message, 'success')
             flash('Opening your next pending form…', 'info')
             return redirect(url_for('student.view_form', form_id=pending[0]['id'], from_feedback=1))
         if session.get('final_complaint_key'):
+            flash(message, 'success')
             return redirect(url_for('student.completed_complaint'))
+        if not any(f['status'] == 'open' and not f['submission_id'] for f in forms):
+            return finish_session()          # everything done and no complaint to offer
+        flash(message, 'success')
         return redirect(url_for('student.dashboard'))
     flash(message, 'error')
     # Re-render preserving the student's answers so nothing is lost.
@@ -254,10 +274,26 @@ def completed_complaint():
 @bp.post('/anonymous/logout')
 @role_required('student')
 def anonymous_logout():
-    """Leave anonymous mode. The next protected form asks for a new code."""
+    """Leave anonymous mode. The next protected form asks for a new code.
+
+    With no feedback left to give, this also logs the student out of their account.
+    """
+    uid = current_user()['id']
     session.pop('final_complaint_key', None)
     session.pop(FEEDBACK_CODE_KEY, None)
+    if not _has_open_feedback(uid):
+        return finish_session()
     return redirect(url_for('student.progress'))
+
+
+@bp.post('/finish')
+@role_required('student')
+def finish():
+    """Skip on the complaint step: nothing more to do, so log the student out."""
+    if _has_open_feedback(current_user()['id']):
+        flash('You still have feedback to complete.', 'warning')
+        return redirect(url_for('student.dashboard'))
+    return finish_session()
 
 
 @bp.route('/progress')
