@@ -52,7 +52,7 @@ def test_excel_lists_only_this_deans_teachers(app, world):
     for code in ('TA1', 'TA3', 'TB1'):
         assert f'Teacher {code}' in text
     assert 'Teacher TM1' not in text                               # the other Dean's department
-    assert 'Dean scope: CSE' in text and 'MECH' not in text.split('Score band')[0]
+    assert 'Dean scope' not in text and 'Generated' not in text      # nothing under the table
     # the other Dean gets exactly the mirror image
     t2, _ = _names(_login(app, 'PDEAN2').get(f'{BASE}.xlsx?band=all'))
     assert 'Teacher TM1' in t2 and 'Teacher TA1' not in t2
@@ -75,10 +75,9 @@ def test_filters_narrow_the_file_and_foreign_ids_are_ignored(app, world):
     # HOD filter: HOD A owns CSE-A (TA1, TA3), HOD B owns CSE-B (TB1)
     text, _ = _names(c.get(f"{BASE}.xlsx?band=all&hod_id={world['hodA']}"))
     assert 'Teacher TA1' in text and 'Teacher TA3' in text and 'Teacher TB1' not in text
-    assert 'HOD: Dr. Alpha' in text                                  # the filter is named in the file
     # category filter: only TA1 has a Lab form
     text, _ = _names(c.get(f'{BASE}.xlsx?band=all&category=lab'))
-    assert 'Teacher TA1' in text and 'Teacher TA3' not in text and 'Category: Lab Faculty' in text
+    assert 'Teacher TA1' in text and 'Teacher TA3' not in text
     # another Dean's department / HOD can never widen the scope
     text, _ = _names(c.get(f"{BASE}.xlsx?band=all&branch_id={world['MECH']}"))
     assert 'Teacher TM1' not in text and 'Teacher TA1' in text

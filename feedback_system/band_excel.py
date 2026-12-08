@@ -370,7 +370,8 @@ def build_band_workbook(bands, title, filter_lines=None, columns=None):
 
     columns = pick_columns(columns) if columns else DEFAULT_COLUMN_KEYS
 
-    notes = [str(x) for x in (filter_lines or [])]
+    # Nothing is written under the table (``filter_lines`` is still accepted for callers).
+    notes = None
     sheets = []
     everything = [r for b in bands for r in b['rows']]
     sheets.append(('All bands', 'All bands', title, band_sheet_rows(everything)))
