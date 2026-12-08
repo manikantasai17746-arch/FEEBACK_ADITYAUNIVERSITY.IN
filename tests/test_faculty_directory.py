@@ -116,6 +116,24 @@ def _text(pdf):
         return '\n'.join(page.extract_text() or '' for page in doc.pages)
 
 
+def test_pdf_with_every_column_and_a_photo_fits_a4_portrait(app, data):
+    pytest.importorskip('pdfplumber')
+    import pdfplumber
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new('RGB', (200, 260), (30, 90, 160)).save(buf, 'PNG')
+    with app.app_context():
+        ok, message = photos.save_photo('T3', buf.getvalue(), None)
+        assert ok, message
+        raw = faculty_directory.build_pdf(
+            faculty_directory.departments(faculty_directory.all_branches()),
+            ','.join(k for k, _l, _s in faculty_directory.COLUMNS))
+    with pdfplumber.open(io.BytesIO(raw)) as doc:
+        page = doc.pages[0]
+        assert round(page.width) == 595 and round(page.height) == 842
+        assert page.images and all(i['x1'] <= page.width and i['x0'] >= 0 for i in page.images)
+
+
 # --------------------------------------------------------------------------- #
 def test_times_taught_counts_terms_not_sections_or_spellings(app, data):
     with app.app_context():
@@ -201,6 +219,10 @@ def test_excel_has_one_sheet_per_department(app, data):
         'Total Courses']
     first = [c.value for c in ws[6]]
     assert first[:3] == [1, 'DR HEAD', 'T1'] and first[4] == 'Assoc. Prof. & HoD'
+    # prints on A4 portrait, one page wide
+    assert ws.page_setup.orientation == 'portrait' and int(ws.page_setup.paperSize) == 9      # 9 = A4
+    assert ws.page_setup.fitToWidth == 1 and ws.page_setup.fitToHeight == 0
+    assert ws.sheet_properties.pageSetUpPr.fitToPage is True
 
 
 def _rows(ws, key_col):
@@ -280,7 +302,7 @@ def test_pdf_with_chosen_columns_has_them(app, data):
     assert 'mail.person@example.edu' in text and '23CSE301' in text and 'Time Table 1' in text
 
 
-def test_pdf_stays_portrait_up_to_six_columns_and_default_is_unchanged(app, data):
+def test_pdf_is_always_a4_portrait_and_default_is_unchanged(app, data):
     pytest.importorskip('pdfplumber')
     import pdfplumber
     with app.app_context():
@@ -288,9 +310,11 @@ def test_pdf_stays_portrait_up_to_six_columns_and_default_is_unchanged(app, data
         six = faculty_directory.build_pdf(depts, 'name,course,emp_code,email,term,timetable')
         seven = faculty_directory.build_pdf(depts, 'name,course,emp_code,email,term,timetable,department')
         default = faculty_directory.build_pdf(depts)
-    for raw, landscape in ((six, False), (seven, True), (default, False)):
+    every = faculty_directory.build_pdf(depts, ','.join(k for k, _l, _s in faculty_directory.COLUMNS))
+    for raw in (six, seven, every, default):
         with pdfplumber.open(io.BytesIO(raw)) as doc:
-            assert (doc.pages[0].width > doc.pages[0].height) is landscape
+            page = doc.pages[0]
+            assert round(page.width) == 595 and round(page.height) == 842      # A4 portrait
     assert 'Java Programming(3), Python(1)' in _text(default)           # original layout
 
 

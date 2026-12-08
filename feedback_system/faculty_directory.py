@@ -232,18 +232,20 @@ PDF_STANDARD = ('sno', 'name', 'photo', 'designation', 'course')
 
 
 def build_pdf_columns(depts, cols):
-    """Chosen columns, one row per subject, landscape once there are more than six."""
-    from reportlab.lib.pagesizes import landscape
+    """Chosen columns, one row per subject.  Always A4 portrait: the columns are squeezed
+    to the page width and the text (and photo) shrink to suit when many are ticked."""
     cols = pick_columns(cols) if not isinstance(cols, list) else cols
-    page = landscape(A4) if len(cols) > 6 else A4
     buffer = BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=page, leftMargin=12 * mm, rightMargin=12 * mm,
+    many = len(cols) > 6
+    side = 8 * mm if many else 12 * mm
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=side, rightMargin=side,
                             topMargin=10 * mm, bottomMargin=12 * mm,
                             title='Faculty Details', author='Faculty Feedback System')
     raw = [_PDF_MM[k] * mm for k, _l in cols]
     scale = doc.width / sum(raw)
     widths = [w * scale for w in raw]
-    size = 9 if scale >= 0.85 else 7.5
+    size = 9 if scale >= 0.85 else 7.5 if scale >= 0.65 else 6.5 if scale >= 0.5 else 5.5
+    pad = 3 if scale >= 0.65 else 2
     cell = _style('c', alignment=1, fontSize=size)
     left = _style('l', fontSize=size)
     head = _style('h', bold=True, alignment=1, fontSize=size)
@@ -275,7 +277,13 @@ def build_pdf_columns(depts, cols):
                     if photo is None:
                         from . import photos as photo_service
                         photo = p(photo_service.initials(r['person']['name']),
-                                  _style('i', bold=True, alignment=1, fontSize=16))
+                                  _style('i', bold=True, alignment=1, fontSize=min(16, size * 1.8)))
+                    else:                 # never wider than its (possibly narrowed) column
+                        room = widths[index['photo']] - 2 * pad
+                        if photo.drawWidth > room:
+                            shrink = room / photo.drawWidth
+                            photo.drawWidth *= shrink
+                            photo.drawHeight *= shrink
                     row.append(photo)
                 else:
                     row.append(p(r[key], left if key in _LEFT else cell))
@@ -289,7 +297,7 @@ def build_pdf_columns(depts, cols):
             ('GRID', (0, 0), (-1, -1), 0.6, colors.black),
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#c8c8c8')),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-            ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+            ('LEFTPADDING', (0, 0), (-1, -1), pad), ('RIGHTPADDING', (0, 0), (-1, -1), pad),
             ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 3)] + spans))
         story.append(table)
     if not story:
@@ -546,6 +554,16 @@ def build_xlsx(depts, cols=None):
         for start, n, end in merges:
             ws.merge_cells(start_row=start, start_column=n, end_row=end, end_column=n)
         ws.freeze_panes = 'A6'
+        # prints on A4 portrait, one page wide however many columns are ticked
+        ws.page_setup.orientation = 'portrait'
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.print_title_rows = '5:5'
+        ws.print_options.horizontalCentered = True
+        ws.page_margins.left = ws.page_margins.right = 0.3
+        ws.page_margins.top = ws.page_margins.bottom = 0.4
     if not wb.worksheets:
         ws = wb.create_sheet('Faculty Details')
         _set(ws, 'A1', 'No faculty with class sessions were found for these departments.')
