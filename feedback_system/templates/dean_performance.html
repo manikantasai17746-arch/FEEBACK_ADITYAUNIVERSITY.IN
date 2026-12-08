@@ -43,10 +43,9 @@
           {% for h in hods %}<option value="{{ h.id }}" {{ 'selected' if filters.hod_id == h.id }}>{{ h.name }}</option>{% endfor %}
         </select></label>
       {% if band_key %}<input type="hidden" name="band" value="{{ band_key }}">{% endif %}
-      <a class="dz-btn" href="{{ url_for('dean.publication') }}">← Publication</a>
       {% if dept %}
       {% if released %}<span class="dz-chip dz-g">Published to HOD</span>{% endif %}
-      <button type="button" class="dz-btn" data-release="releaseDept">{{ 'Unpublish' if released else 'Publish to HOD' }}</button>
+      <button type="button" class="dz-btn {{ 'rel-btn-danger' if released else 'rel-btn' }}" data-release="releaseDept">{{ 'Unpublish' if released else 'Publish to HOD' }}</button>
       {% endif %}
     </form>
     {% if dept %}

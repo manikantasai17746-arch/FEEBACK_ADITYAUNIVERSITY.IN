@@ -698,3 +698,6 @@ body.role-dean .rel-dialog .rel-yes { background: var(--tt-ink); border-color: v
 body.role-dean .rel-dialog .rel-danger { background: #b42318; border-color: #b42318; color: #fff !important; }
 body.role-dean .rel-dialog .rel-yes:hover, body.role-dean .rel-dialog .rel-danger:hover { opacity: .9; }
 body.role-dean .rel-dialog form { margin: 0; }
+body.role-dean .dz-btn.rel-btn { background: var(--tt-ink); border-color: var(--tt-ink); color: var(--tt-card) !important; font-weight: 700; }
+body.role-dean .dz-btn.rel-btn-danger { background: #b42318; border-color: #b42318; color: #fff !important; font-weight: 700; }
+body.role-dean .dz-btn.rel-btn:hover, body.role-dean .dz-btn.rel-btn-danger:hover { opacity: .9; }
