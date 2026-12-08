@@ -153,3 +153,43 @@ def test_department_download_cannot_reach_another_deans_department(app, data, mo
     for bad in (data['b'], 'abc', 99999):
         r = client.get(f'/dean/teacher-reports/all.pdf?branch_id={bad}')
         assert r.status_code == 302 and r.headers['Location'].endswith('/dean/teacher-reports')
+
+
+def _dashboard(client, app, query=''):
+    """(page html, template context) of the Dean dashboard."""
+    from flask import template_rendered
+    seen = []
+    def grab(sender, template, context, **extra):
+        if template.name == 'dean_dashboard.html':
+            seen.append(context)
+    template_rendered.connect(grab, app)
+    try:
+        html = client.get('/dean/' + query).get_data(as_text=True)
+    finally:
+        template_rendered.disconnect(grab, app)
+    return html, seen[-1]
+
+
+def test_dashboard_department_filter(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch, which=('a', 'b'))
+    page, ctx = _dashboard(client, app)
+    assert 'name="branch_id"' in page and 'All departments (overall)' in page
+    assert {r['code'] for r in ctx['dash']['rows']} == {'AAA', 'BBB'}   # overall: both
+
+    page, ctx = _dashboard(client, app, f"?branch_id={data['a']}")
+    assert {r['code'] for r in ctx['dash']['rows']} == {'AAA'}
+    assert ctx['dash']['branch_count'] == 1
+    assert 'Department shown' in page and 'of 2 authorised' in page
+    assert f'value="{data["a"]}" selected' in page      # the choice stays selected
+
+    _page, ctx = _dashboard(client, app, f"?branch_id={data['b']}")
+    assert {r['code'] for r in ctx['dash']['rows']} == {'BBB'}
+
+
+def test_dashboard_department_filter_cannot_widen_scope(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch, which=('a',))      # Dean owns A only
+    for bad in (data['b'], 'abc', 99999):
+        page, ctx = _dashboard(client, app, f'?branch_id={bad}')
+        assert {r['code'] for r in ctx['dash']['rows']} == {'AAA'}
+        assert 'BBB' not in page
+    assert 'name="branch_id"' not in page                            # one department: no dropdown

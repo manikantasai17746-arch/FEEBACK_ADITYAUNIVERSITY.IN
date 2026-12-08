@@ -397,7 +397,13 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
 @role_required('dean')
 def dashboard():
     user = current_user()
-    branches = _dean_branches(user)
+    all_branches = _dean_branches(user)
+    # Department filter: blank = every department of the Dean (overall); an id
+    # outside the Dean's scope is ignored, so it can never widen what is shown.
+    dept_id = request.args.get('branch_id', type=int)
+    branches = [b for b in all_branches if b['id'] == dept_id] if dept_id else all_branches
+    if not branches:
+        branches, dept_id = all_branches, None
     branch_ids = [b['id'] for b in branches]
 
     years = db.query('SELECT id, name, is_active FROM academic_years ORDER BY name DESC')
@@ -421,7 +427,9 @@ def dashboard():
     return render_template(
         'dean_dashboard.html', user=user, branches=branches, dash=dash,
         years=years, semesters=semesters, new_hod_count=len(_available_hods(user)),
-        filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id})
+        dept_options=all_branches,
+        filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id,
+                 'branch_id': dept_id})
 
 
 def _release_back():

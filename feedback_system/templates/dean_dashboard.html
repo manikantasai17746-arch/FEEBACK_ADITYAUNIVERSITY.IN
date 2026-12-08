@@ -52,7 +52,8 @@
   <!-- ============ STATS BAND ============ -->
   <div class="perf-tiles perf-tiles-5">
     <div class="perf-tile" title="Within your authorised scope">
-      <div><div class="num">{{ dash.branch_count }}</div><div class="lbl">Authorised Departments</div></div>
+      <div><div class="num">{{ dash.branch_count }}</div><div class="lbl">{{ 'Department shown' if filters.branch_id else 'Authorised Departments' }}</div>
+        {% if filters.branch_id %}<span class="tile-sub">of {{ dept_options|length }} authorised</span>{% endif %}</div>
     </div>
     <div class="perf-tile">
       <div><div class="num">{{ dash.hod_count }}</div><div class="lbl">Active HODs</div>
@@ -78,6 +79,13 @@
       <div class="dd-card-h">
         <h2>📊 Department-wise Feedback Progress</h2>
         <form method="get" class="dd-filters" id="ddFilters">
+          {% if dept_options|length > 1 %}
+          <label>Department
+            <select name="branch_id" data-autosubmit>
+              <option value="">All departments (overall)</option>
+              {% for b in dept_options %}<option value="{{ b.id }}" {{ 'selected' if filters.branch_id == b.id }}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
+            </select></label>
+          {% endif %}
           <label>Academic Year
             <select name="academic_year_id" data-autosubmit>
               <option value="">All years</option>
