@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
 from . import authenticator, db, services, verification
-from .security import audit, current_user, student_college_email
+from .security import audit, current_user, logout_user, student_college_email
 
 
 CATEGORIES = {
@@ -55,13 +55,53 @@ def report_context(student_id):
     """, (student_id,), one=True)
 
 
-def report_form(context, category='', description='', submission_key=None):
+PHASE_ORDER = ('phase1', 'phase2')
+
+
+def completed_phase(student_id, context, forms=None):
+    """The latest phase whose feedback the student has finished, or None.
+
+    A student has finished a phase once no open form is left to fill in for the current
+    semester and at least one Phase 1 / Phase 2 form was submitted.  Phase 2 wins over Phase 1.
+    """
+    if forms is None:
+        forms = services.student_forms(student_id)
+    forms = [f for f in forms if f.get('semester') == context['semester']]
+    if any(f['status'] == 'open' and not f['submission_id'] for f in forms):
+        return None
+    done = {f.get('phase') for f in forms if f['submission_id']}
+    return next((phase for phase in reversed(PHASE_ORDER) if phase in done), None)
+
+
+def phase_used(student_id, context, phase):
+    return db.query("""SELECT id FROM student_complaints
+        WHERE student_user_id=? AND semester_id=? AND COALESCE(academic_year_id, 0)=?
+          AND phase=?""", (student_id, context['semester_id'],
+                            context['academic_year_id'] or 0, phase), one=True) is not None
+
+
+def eligible_phase(student_id, context=None, forms=None):
+    """The phase the student may still file a complaint for, else None.
+
+    A complaint is allowed only after finishing the feedback forms of a phase, and only once
+    per phase (Phase 1, then Phase 2).
+    """
+    context = context or report_context(student_id)
+    if context is None:
+        return None
+    phase = completed_phase(student_id, context, forms)
+    return phase if phase and not phase_used(student_id, context, phase) else None
+
+
+def report_form(context, category='', description='', submission_key=None, phase=None):
     user = current_user()
     email = student_college_email(user['roll'])
     return {
         'verify': not submission_key or submission_key != session.get('final_complaint_key'),
         'email': email if user.get('email_verified') and email == (user['email'] or '').lower() else None,
-        'context': context, 'categories': CATEGORIES, 'category': category,
+        'context': context, 'phase': phase,
+        'phase_label': services.PHASE_LABELS.get(phase),
+        'categories': CATEGORIES, 'category': category,
         'description': description, 'maximum': MAX_DESCRIPTION,
         'required_locations': REQUIRED_LOCATIONS,
         'location_labels': LOCATION_LABELS, 'location_maximum': MAX_LOCATION,
@@ -70,22 +110,28 @@ def report_form(context, category='', description='', submission_key=None):
 
 
 def final_report(student_id):
+    """The complaint form shown right after the student finishes a phase, if still allowed."""
     key = session.get('final_complaint_key')
     context = report_context(student_id) if key else None
-    return report_form(context, submission_key=key) if context else None
+    phase = eligible_phase(student_id, context) if context else None
+    return report_form(context, submission_key=key, phase=phase) if phase else None
 
 
 def submit(student_id):
     context = report_context(student_id)
     if context is None:
         abort(403)
+    phase = eligible_phase(student_id, context)
+    if phase is None:
+        flash('You can report a college issue once after you complete each feedback phase.', 'warning')
+        return redirect(url_for('student.dashboard'))
     category = request.form.get('category', '')
     description = request.form.get('description', '').strip()
     try:
         key = UUID(request.form.get('submission_key', '')).hex
     except ValueError:
         abort(400)
-    report = report_form(context, category, description, key)
+    report = report_form(context, category, description, key, phase)
     location_label = LOCATION_LABELS.get(category)
     location = request.form.get('location', '').strip() if location_label else ''
     report['location'] = location
@@ -129,17 +175,23 @@ def submit(student_id):
             return page('Enter a valid six-digit code for this complaint.')
     if location:
         description = f'{location_label}: {location}\n{description}'
+    # No conflict target: a repeat of the same key or of the same phase is ignored (one per phase).
     db.execute("""
         INSERT INTO student_complaints
             (student_user_id, branch_id, semester_id, timetable_id, academic_year_id,
-             submission_key, category, description)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(student_user_id, submission_key) DO NOTHING
+             submission_key, category, description, phase)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT DO NOTHING
     """, (student_id, context['branch_id'], context['semester_id'], context['timetable_id'],
-          context['academic_year_id'], key, category, description))
-    if not report['verify']:
-        session.pop('final_complaint_key', None)
-    flash('Your college issue was submitted.', 'success')
+          context['academic_year_id'], key, category, description, phase))
+    session.pop('final_complaint_key', None)
+    if db.query('SELECT id FROM student_complaints WHERE student_user_id=? AND submission_key=?',
+                (student_id, key), one=True):
+        # The complaint is the last step: the student's feedback is complete, so log them out.
+        logout_user()
+        flash('Your college issue was submitted. Thank you! You have been logged out.', 'success')
+        return redirect(url_for('auth.landing'))
+    flash('You have already reported a college issue for this phase.', 'warning')
     return redirect(url_for('student.dashboard'))
 
 

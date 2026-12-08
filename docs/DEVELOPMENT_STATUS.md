@@ -651,3 +651,28 @@ Deployment: run the app against the database so migration 38 applies. PostgreSQL
 ## HOD semester import
 
 HODs can check and import semester timetable workbooks for their own departments at `/hod/import`; delete stays Admin only. No migration. Details: `PHASE_HANDOFFS/HOD_SEMESTER_IMPORT_HANDOFF.md`.
+
+## Student complaints: only after finishing a phase, once per phase
+
+The "Report a College Issue" form is no longer on the student dashboard. It is offered only on the page shown right after the student submits their last open feedback form (`/student/completed/complaint`, or the anonymous "submitted" page), and only if the student has not already used that phase's complaint.
+
+Rules (`complaints.eligible_phase`): the phase is the latest of Phase 2 / Phase 1 with at least one submitted form for the student's current semester, and no open unsubmitted form is left. One complaint is allowed per student, semester and phase: one after Phase 1, then one after Phase 2. Forms with no phase (custom titles) do not unlock a complaint. `POST /student/complaints` re-checks eligibility on the server, so a hand-made request is redirected to the dashboard with a warning.
+
+Migration 39 adds a nullable `student_complaints.phase` column and a partial unique index on `(student_user_id, semester_id, COALESCE(academic_year_id, 0), phase) WHERE phase IS NOT NULL`. Complaints filed before this change keep `phase` NULL and are untouched. The insert uses `ON CONFLICT DO NOTHING`, so a duplicate is ignored.
+
+Tests: `tests/test_student_complaints.py` was updated; two new tests cover "only after the phase is finished, once" and "Phase 2 allows one more". Verified with `python -m pytest -q tests/test_student_complaints.py` (14 passed). Other test files fail in this sandbox identically with and without this change (the shared test DB has no imported students or sessions); the failure set was compared and is unchanged. Migration 39 SQL parses as PostgreSQL via pglast but has not been run on a live PostgreSQL database.
+
+Deployment: run the app so migration 39 applies.
+
+## Student is logged out after finishing all feedback
+
+When a student has no open feedback left and has finished the complaint step, the app logs them out of their account (`student.finish_session`, which uses `logout_user`, so the anonymous-mode flags are cleared too). This happens when:
+
+- the last form is submitted and no complaint is offered (no Phase 1 / Phase 2 complaint left to use);
+- the complaint is submitted (`complaints.submit`);
+- the student presses "Skip for now and log out" (`POST /student/finish`, refused while feedback is still open);
+- the student presses "Log out of anonymous ID" with nothing left to fill in (`POST /student/anonymous/logout`). While forms are pending it still goes to the progress page.
+
+The browser script `anonymous_session.js` now clears the stored anonymous ID when the Logout or skip form is submitted (the old handler targeted a link that no longer exists), so a stale ID cannot blur the dashboard on the next login.
+
+Tests: `tests/test_student_complaints.py` (18 tests) was updated and extended. `tests/test_feedback_gate_stepc.py::test_submit_then_log_out_of_the_anonymous_id` was edited for the new behavior, but that file fails in this sandbox identically with and without the change (403 on form pages even with the sample workbook loaded), so the edit has not been run. Other student-related test files show the same failure set before and after.

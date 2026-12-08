@@ -286,9 +286,13 @@ def test_submit_then_log_out_of_the_anonymous_id(app, admin, client, gate_setup)
         done = client.get(r.headers['Location']).get_data(as_text=True)
         assert 'Feedback submitted' in done and 'Log out of anonymous ID' in done
         assert gate_setup['roll'] not in done and 'class="topnav"' not in done
-        tok = token_from(client, '/student/progress')
+        tok = token_from(client, '/student/anonymous/submitted')
         r = client.post('/student/anonymous/logout', data={'_csrf': tok})
-        assert r.status_code == 302 and r.headers['Location'].endswith('/student/progress')
+        # All feedback is done, so ending the anonymous ID also logs the student out.
+        assert r.status_code == 302 and r.headers['Location'].endswith('/')
+        assert client.get('/student/progress').status_code == 302
+        assert client.get('/student/').status_code == 302
+        assert login_student(client, gate_setup['roll']).status_code == 302
         progress = client.get('/student/progress').get_data(as_text=True)
         assert gate_setup['roll'] in progress and 'Submitted' in progress
         # `admin` and `client` are the same test client, now logged in as the student, so a

@@ -975,4 +975,11 @@ MIGRATIONS = [
         "WHERE status='resolved' AND archived_at IS NULL",
         "CREATE INDEX IF NOT EXISTS ix_complaints_archived ON student_complaints(archived_at)",
     ]),
+    (39, "One student complaint per feedback phase", [
+        # Additive: NULL = a complaint filed before phases were tracked (left untouched).
+        "ALTER TABLE student_complaints ADD COLUMN phase TEXT",
+        # Server-side guarantee of one complaint per student, semester and phase.
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_complaints_student_phase ON student_complaints"
+        "(student_user_id, semester_id, COALESCE(academic_year_id, 0), phase) WHERE phase IS NOT NULL",
+    ]),
 ]

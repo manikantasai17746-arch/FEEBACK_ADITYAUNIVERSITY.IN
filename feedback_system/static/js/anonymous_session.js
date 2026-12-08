@@ -81,7 +81,7 @@
       var lead = document.getElementById('asDoneLead');
       var note = document.getElementById('asDoneNote');
       if (lead) lead.textContent = 'Anonymous ID cleared.';
-      if (note) note.textContent = 'Taking you back to your account.';
+      if (note) note.textContent = 'One moment…';
       setTimeout(function () { form.submit(); }, 1300);
     });
   });
@@ -99,8 +99,9 @@
     }, 120);
   });
 
-  /* a real logout also ends the anonymous ID */
-  Array.prototype.forEach.call(document.querySelectorAll('a.nav-user[href*="logout"]'), function (a) {
-    a.addEventListener('click', clearCode);
+  /* a real logout (or the skip-and-log-out button) also ends the anonymous ID */
+  document.addEventListener('submit', function (e) {
+    var action = (e.submitter && e.submitter.getAttribute('formaction')) || e.target.getAttribute('action') || '';
+    if (/\/(logout|finish)$/.test(action)) clearCode();
   });
 })();
