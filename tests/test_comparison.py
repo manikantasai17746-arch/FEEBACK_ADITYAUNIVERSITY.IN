@@ -168,11 +168,26 @@ def test_dean_comparison_shows_bands_and_filters(app, monkeypatch, fake_scores):
     assert 'Teachers by Score Band' in html
     assert 'Compare performance' in html
     assert f'/dean/comparison/rounds/{teacher_id}' in html
+    # Every card also has a Stats button, below Compare performance.
+    assert f'/dean/teachers/{teacher_id}/stats?back=comparison' in html and '📊 Stats' in html
+    assert html.index('📈 Compare performance') < html.index('📊 Stats')
     # Semester / category / department pills are present.
     assert 'All semesters' in html and 'Main Faculty' in html and 'Lab Faculty' in html
     assert 'All departments' in html and '>CSE<' in html and '>ECE<' in html
     # The Dean page must not carry the HOD e-mail form.
     assert 'performance_bands_send' not in html and '/hod/performance/bands/send' not in html
+
+
+def test_dean_stats_opens_from_the_comparison_card(app, monkeypatch, fake_scores):
+    client, teacher_id = _dean_client(app, monkeypatch, 'CMP_DEAN_ST')
+    page = client.get(f'/dean/teachers/{teacher_id}/stats?back=comparison')
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200 and 'Multi-round comparison' in html and '/dean/comparison' in html
+    # Without the hint it still goes back to Performance; unknown values are ignored.
+    other = client.get(f'/dean/teachers/{teacher_id}/stats?back=elsewhere').get_data(as_text=True)
+    assert 'Performance' in other and 'Multi-round comparison' not in other
+    # A teacher outside the Dean's departments has no stats page.
+    assert client.get('/dean/teachers/999999/stats').status_code == 404
 
 
 def test_dean_comparison_ignores_out_of_scope_department(app, monkeypatch, fake_scores):
