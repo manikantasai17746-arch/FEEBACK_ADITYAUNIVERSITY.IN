@@ -4320,9 +4320,39 @@ def _imported_terms(user, branches):
     for lt in lifecycle.list_terms(db.get_db(), branch_ids=ids):
         by_term.setdefault((lt['academic_year'], lt['semester']), []).append(lt)
     for term in terms:
-        term['branches'] = [_term_archive_state(user, lt)
-                            for lt in by_term.get((term['academic_year'], term['semester']), [])]
+        term['branches'] = []
+        for lt in by_term.get((term['academic_year'], term['semester']), []):
+            state = _term_archive_state(user, lt)
+            state['delete'] = _term_delete_state(user, lt['key'])
+            term['branches'].append(state)
     return terms
+
+
+def _term_delete_state(user, key):
+    """Can this HOD delete the imported data of one department's semester, and if not why?
+
+    Only before Phase 1 is created, only while nothing depends on the data, and only for
+    the HOD's own timetables.  Checked again on the server when the button is pressed.
+    """
+    from . import hod_import_delete as hid
+    conn = db.get_db()
+    p1 = hid.phase1_created(conn, key)
+    reasons = []
+    if lifecycle.is_term_archived(conn, *key):
+        reasons.append('This semester is archived and cannot be changed.')
+    tt_ids = hid.timetable_ids(conn, key)
+    if not tt_ids:
+        reasons.append('No imported timetable data exists for this department and semester.')
+    if p1:
+        reasons.append('Phase 1 has already been created for this semester, so its imported '
+                       'data can no longer be deleted.')
+    for label, n in hid.blockers(conn, key):
+        reasons.append(f'{n} {label} depend on this data.')
+    allowed = scoped_timetable_ids(user)
+    if allowed is not None and any(t not in set(allowed) for t in tt_ids):
+        reasons.append('Some timetables of this semester belong to another HOD, so only the '
+                       'Administrator can delete them.')
+    return {'can_delete': not reasons, 'phase1_created': p1, 'reasons': reasons}
 
 
 def _term_archive_state(user, term):
@@ -4387,6 +4417,52 @@ def archive_semester():
         return redirect(url_for('hod.import_semester'))
     flash('Archived: ' + '; '.join(d['label'] for d in done) + '. All feedback, reports and '
           'history were kept; new feedback can no longer be opened for it.', 'success')
+    return redirect(url_for('hod.import_semester'))
+
+
+@bp.route('/import/delete', methods=['POST'])
+@role_required('hod')
+def delete_import_term():
+    """Delete this HOD's imported timetable data for one department and semester.
+
+    Allowed only before Phase 1 is created and while nothing depends on the data.
+    """
+    from . import hod_import_delete as hid
+    from . import import_data
+    user = current_user()
+    ids = [b['id'] for b in _hod_branches(user)]
+    token = request.form.get('term', '')
+    conn = db.get_db()
+    try:
+        key = lifecycle.parse_term(token)
+        if key[2] not in ids:
+            raise lifecycle.LifecycleError(
+                'You can only delete imported data of your own department.')
+        lifecycle.lock_lifecycle(conn)
+        state = _term_delete_state(user, key)
+        label = lifecycle.term_label(conn, *key)
+        if not state['can_delete']:
+            raise lifecycle.LifecycleError(f'{label} cannot be deleted.', state['reasons'])
+        removed = hid.delete_term_import(conn, key)
+        conn.commit()
+    except lifecycle.LifecycleError as exc:
+        conn.rollback()
+        flash(str(exc), 'error')
+        for problem in exc.problems:
+            flash(problem, 'error')
+        return redirect(url_for('hod.import_semester'))
+    except Exception:
+        current_app.logger.exception('HOD deletion of imported timetable data failed')
+        conn.rollback()
+        flash('Deletion failed and was rolled back.', 'error')
+        return redirect(url_for('hod.import_semester'))
+    audit('hod.import_term_deleted', 'timetables', token,
+          f"Deleted imported data for {label}: {removed['timetables']} timetables, "
+          f"{removed['sessions']} sessions, {removed['enrollments']} enrollments, "
+          f"{removed['accounts']} accounts")
+    flash(f'Imported data for {label} was deleted ({removed["timetables"]} timetables, '
+          f'{removed["sessions"]} class sessions, {removed["accounts"]} student/teacher '
+          'accounts). You can import a corrected file now.', 'success')
     return redirect(url_for('hod.import_semester'))
 
 
