@@ -8,7 +8,7 @@ from . import semester_lifecycle as lifecycle
 from .feedback_categories import ScopeError
 from .security import (audit, current_user, role_required, require_branch_access,
                        scoped_branch_ids_or_none, scoped_branches, csrf_token,
-                       scoped_timetable_ids, pick_department)
+                       scoped_timetable_ids, pick_department, timetable_scope_sql)
 
 bp = Blueprint('hod', __name__, url_prefix='/hod')
 
@@ -4271,6 +4271,53 @@ def _claim_imported_timetables(user, claimed):
     return hook
 
 
+def _imported_terms(user, branches):
+    """Data this HOD has already imported, grouped by academic year + semester.
+
+    Read-only and scoped exactly like the rest of the HOD portal: only the HOD's own
+    departments and, for an HOD who works from claimed allocations, only the claimed
+    timetables.  Returns newest term first.
+    """
+    ids = [b['id'] for b in branches]
+    if not ids:
+        return []
+    scope_sql, scope_args = timetable_scope_sql(user, 't.id')
+    rows = db.query(
+        f"""SELECT t.id, t.code AS timetable, b.code AS branch, s.number AS semester,
+                   ay.name AS academic_year,
+                   (SELECT COUNT(DISTINCT cs.subject_code) FROM class_sessions cs
+                     WHERE cs.timetable_id=t.id AND cs.is_deleted=0) AS subjects,
+                   (SELECT COUNT(DISTINCT cs.teacher_user_id) FROM class_sessions cs
+                     WHERE cs.timetable_id=t.id AND cs.is_deleted=0) AS teachers,
+                   (SELECT COUNT(*) FROM enrollments e
+                     WHERE e.timetable_id=t.id AND e.is_deleted=0) AS students,
+                   CASE WHEN {lifecycle.archived_term_clause('t')}
+                        THEN 1 ELSE 0 END AS archived
+            FROM timetables t
+            JOIN branches b ON b.id=t.branch_id
+            JOIN semesters s ON s.id=t.semester_id
+            LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
+            WHERE t.is_deleted=0 AND t.branch_id IN ({','.join('?' * len(ids))}){scope_sql}
+            ORDER BY ay.name DESC, s.number DESC, b.code, t.code""",
+        (*ids, *scope_args))
+    terms, index = [], {}
+    for r in rows:
+        key = (r['academic_year'], r['semester'])
+        term = index.get(key)
+        if term is None:
+            term = index[key] = {'academic_year': r['academic_year'],
+                                 'semester': r['semester'], 'archived': True,
+                                 'timetables': [], 'subjects': 0, 'teachers': 0,
+                                 'students': 0}
+            terms.append(term)
+        term['timetables'].append(r)
+        term['archived'] = term['archived'] and bool(r['archived'])
+        term['students'] += r['students']
+        term['subjects'] = max(term['subjects'], r['subjects'])
+        term['teachers'] += r['teachers']
+    return terms
+
+
 @bp.route('/import', methods=['GET', 'POST'])
 @role_required('hod')
 def import_semester():
@@ -4290,6 +4337,8 @@ def import_semester():
            'problems': []}
 
     def page(status=200):
+        # Re-read on every render so a just-finished import shows up immediately.
+        ctx['imported'] = _imported_terms(user, branches)
         return render_template('hod_import.html', **ctx), status
 
     if request.method == 'GET':

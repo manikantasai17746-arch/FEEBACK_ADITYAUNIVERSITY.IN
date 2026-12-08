@@ -76,6 +76,36 @@
       <strong>Import in progress.</strong> Keep this page open and do not submit again.</p>
   </form>
 </div>
+
+<div class="card" id="imported-data">
+  <h2>Imported data</h2>
+  {% if not imported %}
+  <p class="sub">Nothing has been imported for your department yet.</p>
+  {% else %}
+  <p class="sub">What is currently stored for your department, newest semester first.
+    Archived semesters are read-only; their saved reports stay as they were.</p>
+  {% for term in imported %}
+  <div class="imp-term">
+    <h3>Semester {{ term.semester }} · {{ term.academic_year }}
+      <span class="imp-badge {{ 'imp-archived' if term.archived else 'imp-active' }}">
+        {{ 'Archived' if term.archived else 'Active' }}</span></h3>
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th>Department</th><th>Timetable</th><th>Subjects</th>
+        <th>Teachers</th><th>Students</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for t in term.timetables %}
+      <tr><td>{{ t.branch }}</td><td>{{ t.timetable }}</td><td>{{ t.subjects }}</td>
+        <td>{{ t.teachers }}</td><td>{{ t.students }}</td>
+        <td>{{ 'Archived' if t.archived else 'Active' }}</td></tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><th colspan="2">Total</th><th>{{ term.subjects }}</th>
+        <th>{{ term.teachers }}</th><th>{{ term.students }}</th><th></th></tr></tfoot>
+    </table></div>
+  </div>
+  {% endfor %}
+  {% endif %}
+</div>
 </div>
 {% endblock %}
 {% block scripts %}
