@@ -125,7 +125,8 @@
   {% if active_cat.submitted %}
   <div class="table-wrap">
     <table class="data">
-      <thead><tr><th>Subject</th><th>Faculty</th><th>Timetable</th><th>Submitted</th><th></th></tr></thead>
+      <thead><tr><th>Course</th><th>Faculty</th><th>Timetable</th><th>Submitted</th><th></th></tr></thead>
+    
       <tbody>
         {% for f in active_cat.submitted %}
         <tr>
@@ -143,7 +144,7 @@
   {% if active_cat.closed %}
   <div class="table-wrap">
     <table class="data">
-      <thead><tr><th>Subject</th><th>Faculty</th><th>Status</th></tr></thead>
+      <thead><tr><th>Course</th><th>Faculty</th><th>Status</th></tr></thead>
       <tbody>
         {% for f in active_cat.closed %}
         <tr><td>{{ f.subject_name }}</td><td>{{ f.teacher_name }}</td>
