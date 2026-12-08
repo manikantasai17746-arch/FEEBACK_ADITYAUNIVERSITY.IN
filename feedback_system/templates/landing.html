@@ -159,7 +159,7 @@
       })();
       </script>
       <p class="hero-lead">
-        Give feedback on each of your subjects and faculty members. Faculty
+        Give feedback on each of your Courses and faculty members. Faculty
         see your ratings and comments, never who wrote them.
       </p>
       <div class="hero-actions">
@@ -190,7 +190,7 @@
     <div>
       <p class="numbers-line">
         <b>{{ '{:,}'.format(stats.students) }}{% if stats.students >= 100 %}+{% endif %}</b> students give feedback on
-        <b>{{ '{:,}'.format(stats.subjects) }}{% if stats.subjects >= 10 %}+{% endif %}</b> subjects taught by
+        <b>{{ '{:,}'.format(stats.courses) }}{% if stats.subjects >= 10 %}+{% endif %}</b> subjects taught by
         <b>{{ '{:,}'.format(stats.faculty) }}{% if stats.faculty >= 10 %}+{% endif %}</b> faculty members.
       </p>
       {% if stats.completion > 0 %}
@@ -208,11 +208,11 @@
     <ol class="steps">
       <li>
         <h3>Students answer</h3>
-        <p>Every student gets a form for each subject and faculty member, and answers it without a name attached.</p>
+        <p>Every student gets a form for each courses and faculty member, and answers it without a name attached.</p>
       </li>
       <li>
         <h3>Results are compiled</h3>
-        <p>Ratings and comments are grouped by subject, faculty member and department.</p>
+        <p>Ratings and comments are grouped by courses, faculty member and department.</p>
       </li>
       <li>
         <h3>Faculty receive their report</h3>
