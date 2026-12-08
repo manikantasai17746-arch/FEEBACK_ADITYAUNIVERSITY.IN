@@ -13,20 +13,24 @@
         <button type="button" class="dz-btn" data-release="unrel{{ b.id }}">Unpublish</button></span>
       {% else %}<button type="button" class="dz-btn" data-release="rel{{ b.id }}">Publish to HOD</button>{% endif %}
     </div>
-    <dialog id="rel{{ b.id }}">
+    <dialog id="rel{{ b.id }}" class="rel-dialog">
       <form method="post" action="{{ url_for('dean.release_to_hod', branch_id=b.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <p>Publish all {{ b.code }} results to the HOD?</p>
-        <button class="dz-btn" type="submit">Yes, publish</button>
-        <button class="dz-btn" type="submit" formmethod="dialog">No, cancel</button>
+        <div class="rel-actions">
+        <button class="dz-btn rel-yes" type="submit">Yes, publish</button>
+        <button class="dz-btn" type="submit" formmethod="dialog" autofocus>No, cancel</button>
+        </div>
       </form>
     </dialog>
-    <dialog id="unrel{{ b.id }}">
+    <dialog id="unrel{{ b.id }}" class="rel-dialog">
       <form method="post" action="{{ url_for('dean.unrelease_from_hod', branch_id=b.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <p>Unpublish {{ b.code }} results? The HOD will no longer see them.</p>
-        <button class="dz-btn" type="submit">Yes, unpublish</button>
-        <button class="dz-btn" type="submit" formmethod="dialog">No, cancel</button>
+        <div class="rel-actions">
+        <button class="dz-btn rel-danger" type="submit">Yes, unpublish</button>
+        <button class="dz-btn" type="submit" formmethod="dialog" autofocus>No, cancel</button>
+        </div>
       </form>
     </dialog>
     {% endfor %}
