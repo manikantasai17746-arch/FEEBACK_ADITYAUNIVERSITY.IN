@@ -12,6 +12,10 @@
   var confirmButton = dialog.querySelector('[data-sx-confirm]');
   var selection = new window.ColumnSelection();
   var count = dialog.querySelector('[data-sx-count]');
+  var pdfButton = dialog.querySelector('[data-sx-pdf]');
+  var preview = dialog.querySelector('[data-sx-preview]');
+  var note = dialog.querySelector('[data-sx-note]');
+  var timer, latest = 0;
 
   function isBoth() {
     return !!report && /\|both$/.test(report.value);
@@ -36,6 +40,61 @@
     var n = shown.filter(function (box) { return box.checked; }).length;
     count.textContent = n + ' of ' + shown.length + ' selected';
     confirmButton.disabled = n === 0;
+    pdfButton.disabled = n === 0;
+    number();
+    if (dialog.open) loadPreview();
+  }
+  // Position of each ticked column in the file.
+  function number() {
+    var order = selection.read(boxes).filter(function (key) {
+      return active().some(function (box) { return box.value === key; });
+    });
+    boxes.forEach(function (box) {
+      var label = box.closest('label');
+      var tag = label.querySelector('.sx-order');
+      if (!tag) {
+        tag = label.appendChild(document.createElement('span'));
+        tag.className = 'sx-order';
+      }
+      var at = order.indexOf(box.value);
+      tag.textContent = at === -1 || box.disabled ? '' : '#' + (at + 1);
+    });
+  }
+  function message(text, busy) {
+    var p = document.createElement('p');
+    if (busy) p.appendChild(document.createElement('span')).className = 'sx-spin';
+    p.appendChild(document.createTextNode(text));
+    preview.replaceChildren(p);
+    note.textContent = '';
+  }
+  function draw(data) {
+    if (!data.rows.length) return message('No feedback data for this choice.');
+    var table = document.createElement('table');
+    [data.headings].concat(data.rows).forEach(function (cells, i) {
+      var tr = table.insertRow();
+      cells.forEach(function (value) {
+        tr.appendChild(document.createElement(i ? 'td' : 'th')).textContent = value;
+      });
+    });
+    preview.replaceChildren(table);
+    note.textContent = 'Preview: ' + data.department + ', first ' + data.rows.length +
+      ' of ' + data.total + ' rows';
+  }
+  // Waits for the ticking to pause; an older, slower answer is ignored.
+  function loadPreview() {
+    var ticket = ++latest;
+    clearTimeout(timer);
+    var query = new URLSearchParams(new FormData(form));    // 'formdata' keeps the tick order
+    if (!query.has('cols')) return message('Tick a column to see the preview.');
+    message('Loading preview…', true);
+    timer = setTimeout(function () {
+      fetch(preview.getAttribute('data-url') + '?' + query, { credentials: 'same-origin' })
+        .then(function (res) { if (!res.ok) throw new Error(res.status); return res.json(); })
+        .then(function (data) { if (ticket === latest) draw(data); })
+        .catch(function () {
+          if (ticket === latest) message('Preview could not load. You can still download.');
+        });
+    }, 350);
   }
   function setAll(on) {
     active().forEach(function (box) { box.checked = on; });
@@ -48,6 +107,7 @@
       applyReport();
       refresh();
       dialog.showModal();
+      loadPreview();
     } else {                         // confirmed: let the download start, then close
       setTimeout(function () { dialog.close(); }, 0);
     }

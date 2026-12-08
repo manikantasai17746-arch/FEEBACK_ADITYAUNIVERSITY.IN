@@ -676,3 +676,7 @@ When a student has no open feedback left and has finished the complaint step, th
 The browser script `anonymous_session.js` now clears the stored anonymous ID when the Logout or skip form is submitted (the old handler targeted a link that no longer exists), so a stale ID cannot blur the dashboard on the next login.
 
 Tests: `tests/test_student_complaints.py` (18 tests) was updated and extended. `tests/test_feedback_gate_stepc.py::test_submit_then_log_out_of_the_anonymous_id` was edited for the new behavior, but that file fails in this sandbox identically with and without the change (403 on form pages even with the sample workbook loaded), so the edit has not been run. Other student-related test files show the same failure set before and after.
+
+## Summary report preview and PDF (2026-12-08)
+- HOD and Dean column box: live preview, column position numbers, PDF download (built from the Excel workbook).
+- tests/test_summary_excel.py: 3 failures also present before this change (not fixed here). Not checked in a browser or on Vercel.

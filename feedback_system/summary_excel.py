@@ -32,9 +32,10 @@ import os
 import re
 from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
+from xml.sax.saxutils import escape
 
-from flask import (Blueprint, Response, flash, redirect, render_template, request,
-                   url_for)
+from flask import (Blueprint, Response, flash, jsonify, redirect, render_template,
+                   request, url_for)
 
 from . import db, scoring, services
 from .analytics import band_for
@@ -468,6 +469,79 @@ def build_workbook(sheets, report, columns=None):
 
 
 # --------------------------------------------------------------------------- #
+# Preview and PDF: both are read back from the workbook, so columns, order and
+# values are always exactly those of the Excel file.
+# --------------------------------------------------------------------------- #
+_PREVIEW_ROWS = 8
+_PDF_MAX_SPAN = 10      # a taller merged block could not be split over pages
+
+
+def _text(cell):
+    if cell.value is None:
+        return ''
+    if cell.number_format == '0.00' and isinstance(cell.value, (int, float)):
+        return f'{cell.value:.2f}'
+    return str(cell.value)
+
+
+def _sheet_table(ws):
+    """[heading row, data rows...] of one sheet, as text."""
+    return [[_text(c) for c in row] for row in ws.iter_rows(min_row=3)]
+
+
+def build_pdf(xlsx):
+    """The workbook as a landscape PDF, one department per page group."""
+    from openpyxl import load_workbook
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A3, A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import (Image, PageBreak, Paragraph, SimpleDocTemplate,
+                                    Spacer, Table, TableStyle)
+    from reportlab.lib.utils import ImageReader
+
+    from openpyxl.utils import get_column_letter
+
+    wb = load_workbook(BytesIO(xlsx))
+    columns = max(ws.max_column for ws in wb.worksheets)
+    size = landscape(A3 if columns > 12 else A4)
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=size, leftMargin=24, rightMargin=24,
+                            topMargin=24, bottomMargin=24, title='Feedback Summary Report')
+    base = ParagraphStyle('c', fontName='Times-Roman', fontSize=8, leading=10, alignment=1)
+    head = ParagraphStyle('h', parent=base, fontName='Times-Bold')
+    title = ParagraphStyle('t', parent=head, fontSize=12, leading=15)
+
+    def para(text, style):
+        return Paragraph(escape(text).replace('\n', '<br/>'), style)
+
+    story = []
+    for ws in wb.worksheets:
+        if story:
+            story.append(PageBreak())
+        if os.path.exists(_LOGO):
+            w, h = ImageReader(_LOGO).getSize()
+            story.append(Image(_LOGO, width=150, height=150 * h / w))
+        story += [para(_text(ws['A1']), title), para(_text(ws['A2']), title), Spacer(1, 8)]
+        table = _sheet_table(ws)
+        widths = [ws.column_dimensions[get_column_letter(i)].width or 12
+                  for i in range(1, ws.max_column + 1)]
+        scale = doc.width / sum(widths)
+        style = [('GRID', (0, 0), (-1, -1), .5, colors.black),
+                 ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#D9E1F2')),
+                 ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                 ('LEFTPADDING', (0, 0), (-1, -1), 2), ('RIGHTPADDING', (0, 0), (-1, -1), 2)]
+        for m in ws.merged_cells.ranges:
+            if m.min_row >= 4 and m.max_row - m.min_row < _PDF_MAX_SPAN:
+                style.append(('SPAN', (m.min_col - 1, m.min_row - 3),
+                              (m.max_col - 1, m.max_row - 3)))
+        story.append(Table(
+            [[para(v, head if i == 0 else base) for v in row] for i, row in enumerate(table)],
+            colWidths=[w * scale for w in widths], repeatRows=1, style=TableStyle(style)))
+    doc.build(story)
+    return buffer.getvalue()
+
+
+# --------------------------------------------------------------------------- #
 # Pages (the same two views for the HOD and the Dean)
 # --------------------------------------------------------------------------- #
 def _insert_after(columns, key, extra):
@@ -499,10 +573,35 @@ def _page(role, back_url):
                  for key, label, _w in _insert_after(_ALL_COLUMNS, 'percent', _BOTH_COLUMNS)],
         default_columns=[key for key, _label, _w in _insert_after(_COLUMNS, 'percent', _BOTH_COLUMNS)],
         download_url=url_for(f'summary_excel.{role}_download'),
+        pdf_url=url_for(f'summary_excel.{role}_pdf'),
+        preview_url=url_for(f'summary_excel.{role}_preview'),
         page_url=url_for(f'summary_excel.{role}_page'))
 
 
-def _download(role):
+def _preview(role):
+    """First rows of the first department that has data, for the column box."""
+    from openpyxl import load_workbook
+    _branches, _picked, scope, reports = _context(role)
+    report = next((r for r in reports if r['key'] == request.args.get('report', '')), None)
+    types = [t for t in request.args.getlist('types') if t in CATEGORY_KEYS] or list(CATEGORY_KEYS)
+    cols = request.args.getlist('cols')
+    payload = {'headings': [], 'rows': [], 'department': '', 'total': 0}
+    for b in scope if report and cols else ():
+        rows = summary_rows([b['id']], report, types,
+                            with_questions='questions' in cols).get(b['id'])
+        if rows:
+            ws = load_workbook(BytesIO(
+                build_workbook([(b['code'], b['name'], rows)], report, cols))).worksheets[0]
+            table = _sheet_table(ws)
+            payload = {'headings': table[0], 'rows': table[1:_PREVIEW_ROWS + 1],
+                       'department': b['code'], 'total': len(table) - 1}
+            break
+    response = jsonify(payload)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+def _download(role, kind='xlsx'):
     branches, picked, scope, reports = _context(role)
     page = url_for(f'summary_excel.{role}_page', **({'branch_id': picked} if picked else {}))
     report = next((r for r in reports if r['key'] == request.args.get('report', '')), None)
@@ -518,13 +617,15 @@ def _download(role):
         flash('No feedback data to export for this choice.', 'error')
         return redirect(page)
     data = build_workbook(sheets, report, cols)
+    if kind == 'pdf':
+        data = build_pdf(data)
     audit(f'{role}.summary_excel', 'users', None,
-          f"{role.upper()} downloaded the Excel summary [{report['label']}] "
+          f"{role.upper()} downloaded the {'PDF' if kind == 'pdf' else 'Excel'} summary [{report['label']}] "
           f"for {len(sheets)} department(s)")
     scope_name = scope[0]['code'] if picked else 'ALL'
     name = re.sub(r'[^A-Za-z0-9_-]+', '_', f"summary_{scope_name}_{report['label']}").strip('_')
-    return Response(data, mimetype=_XLSX, headers={
-        'Content-Disposition': f'attachment; filename={name}.xlsx',
+    return Response(data, mimetype='application/pdf' if kind == 'pdf' else _XLSX, headers={
+        'Content-Disposition': f'attachment; filename={name}.{kind}',
         'Cache-Control': 'no-store'})
 
 
@@ -550,3 +651,27 @@ def dean_page():
 @role_required('dean')
 def dean_download():
     return _download('dean')
+
+
+@bp.get('/hod/summary-excel.pdf')
+@role_required('hod')
+def hod_pdf():
+    return _download('hod', 'pdf')
+
+
+@bp.get('/hod/summary-excel.json')
+@role_required('hod')
+def hod_preview():
+    return _preview('hod')
+
+
+@bp.get('/dean/summary-excel.pdf')
+@role_required('dean')
+def dean_pdf():
+    return _download('dean', 'pdf')
+
+
+@bp.get('/dean/summary-excel.json')
+@role_required('dean')
+def dean_preview():
+    return _preview('dean')

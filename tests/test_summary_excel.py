@@ -336,3 +336,15 @@ def test_picker_marks_which_report_each_percentage_box_belongs_to(monkeypatch):
     assert only['phase1'] == only['phase2'] == only['subject_overall'] == 'both'
     assert only['sno'] == ''
     assert {'percent', 'phase1', 'phase2', 'subject_overall'} <= set(shown['default_columns'])
+
+
+@pytest.mark.parametrize('role,make', [('hod', _hod), ('dean', _dean)])
+def test_preview_and_pdf_follow_the_chosen_order(app, data, monkeypatch, role, make):
+    client = make(app, data, monkeypatch)
+    query = '?report=' + KEY + '&cols=percent&cols=name'
+    preview = client.get(f'/{role}/summary-excel.json' + query).get_json()
+    assert preview['headings'] == ['Total Percentage', 'Staff Name']
+    assert preview['rows'] and preview['total'] >= len(preview['rows'])
+    pdf = client.get(f'/{role}/summary-excel.pdf' + query)
+    assert pdf.status_code == 200 and pdf.mimetype == 'application/pdf'
+    assert pdf.data.startswith(b'%PDF')

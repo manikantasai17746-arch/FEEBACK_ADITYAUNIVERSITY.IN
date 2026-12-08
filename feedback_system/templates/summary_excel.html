@@ -14,7 +14,7 @@
   .sx-chip:has(input:checked){background:var(--navy-soft);border-color:var(--navy)}
   .sx-chip input{accent-color:var(--navy);width:16px;height:16px}
   .sx .sub{margin:0}
-  .sx-dialog{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:14px;padding:20px;background:#fff;color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .sx-dialog{width:min(900px,calc(100vw - 32px));max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:14px;padding:20px;background:#fff;color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.3)}
   .sx-dialog::backdrop{background:rgba(7,22,48,.55)}
   .sx-dialog h2{margin:0 0 .3rem;font-size:1.2rem}
   .sx-tools,.sx-actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.8rem}
@@ -22,6 +22,14 @@
   .sx-cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.5rem;margin-top:.8rem}
   .sx-cols .sx-chip{border-radius:10px}
   .sx-cols .sx-chip[hidden]{display:none}
+  .sx-preview{margin-top:.8rem;min-height:120px;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+  .sx-preview table{border-collapse:collapse;font-size:.8rem;width:100%}
+  .sx-preview th,.sx-preview td{border:1px solid var(--line);padding:4px 8px;white-space:nowrap}
+  .sx-preview th{position:sticky;top:0;background:#d9e1f2;color:#071630}
+  .sx-preview p{padding:1rem;text-align:center}
+  .sx-spin{display:inline-block;width:18px;height:18px;margin-right:8px;vertical-align:middle;border:3px solid var(--line);border-top-color:var(--navy);border-radius:50%;animation:sx-spin .8s linear infinite}
+  @keyframes sx-spin{to{transform:rotate(360deg)}}
+  .sx-order{margin-left:auto;font-size:.75rem;opacity:.7}
   html.dark-mode .sx-dialog{background:#1b2333;color:#e5e9f0}
 </style>
 {% endblock %}
@@ -92,7 +100,7 @@
 
       <dialog id="sx-columns" class="sx-dialog" aria-labelledby="sx-columns-title">
         <h2 id="sx-columns-title">Choose columns to download</h2>
-        <p class="sub">Tick columns in the order you want them in the Excel file.</p>
+        <p class="sub">Tick columns in the order you want them in the downloaded file.</p>
         <div class="sx-tools">
           <button class="btn btn-ghost" type="button" data-sx-all>Select all</button>
           <button class="btn btn-ghost" type="button" data-sx-none>Clear all</button>
@@ -103,9 +111,12 @@
           <label class="sx-chip"{% if only %} data-sx-only="{{ only }}"{% endif %}><input type="checkbox" name="cols" value="{{ key }}" {{ 'checked' if key in default_columns }}> {{ label }}</label>
           {% endfor %}
         </div>
+        <p class="sub" data-sx-note aria-live="polite" style="margin-top:.8rem"></p>
+        <div class="sx-preview" data-sx-preview data-url="{{ preview_url }}"></div>
         <div class="sx-actions">
           <button class="btn btn-ghost" type="button" data-sx-cancel>Cancel</button>
-          <button class="btn btn-primary" type="submit" data-sx-confirm>⬇ Download selected</button>
+          <button class="btn btn-primary" type="submit" data-sx-confirm>⬇ Download Excel</button>
+          <button class="btn btn-primary" type="submit" formaction="{{ pdf_url }}" data-sx-pdf>⬇ Download PDF</button>
         </div>
       </dialog>
     </form>
