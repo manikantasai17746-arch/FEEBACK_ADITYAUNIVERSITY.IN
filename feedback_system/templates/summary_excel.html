@@ -115,8 +115,11 @@
         <div class="sx-preview" data-sx-preview data-url="{{ preview_url }}"></div>
         <div class="sx-actions">
           <button class="btn btn-ghost" type="button" data-sx-cancel>Cancel</button>
-          <button class="btn btn-primary" type="submit" data-sx-confirm>⬇ Download Excel</button>
-          <button class="btn btn-primary" type="submit" formaction="{{ pdf_url }}" data-sx-pdf>⬇ Download PDF</button>
+          <details class="dl-menu">
+            <summary class="btn btn-primary">⬇ Download</summary>
+            <button class="btn btn-primary" type="submit" data-sx-confirm>Excel</button>
+            <button class="btn btn-primary" type="submit" formaction="{{ pdf_url }}" data-sx-pdf>PDF</button>
+          </details>
         </div>
       </dialog>
     </form>

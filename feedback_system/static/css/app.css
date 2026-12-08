@@ -1311,3 +1311,10 @@ html.cursor-gold input, html.cursor-gold textarea, html.cursor-gold select, html
 }
 @keyframes site-click-ring { 0% { opacity: .8; transform: scale(.3); } 100% { opacity: 0; transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) { .site-click-ring { display: none; } }
+
+/* One "Download" button that reveals Excel and PDF. */
+.dl-menu{display:inline-flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.dl-menu>summary{list-style:none;cursor:pointer}
+.dl-menu>summary::-webkit-details-marker{display:none}
+.dl-menu>summary::after{content:" \25B8"}
+.dl-menu[open]>summary::after{content:" \25BE"}
