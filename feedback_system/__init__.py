@@ -221,7 +221,7 @@ def create_app(config=None):
     # Blueprints
     from .auth import bp as auth_bp
     from .admin import bp as admin_bp
-    from .hod import bp as hod_bp
+    from .hod import bp as hod_bp, forms_bp as dean_forms_bp
     from .dean import bp as dean_bp
     from .student import bp as student_bp
     from .teacher import bp as teacher_bp
@@ -239,6 +239,7 @@ def create_app(config=None):
     app.register_blueprint(teacher_bp)
     app.register_blueprint(hod_bp)
     app.register_blueprint(dean_bp)
+    app.register_blueprint(dean_forms_bp)
     app.register_blueprint(photos_bp)
     app.register_blueprint(second_faculty_bp)
     app.register_blueprint(hod_feedback_bp)

@@ -6,7 +6,7 @@
   var apiSessions = A('data-api-sessions'), apiPreview = A('data-api-preview'), apiCreate = A('data-api-create');
   var qBase = A('data-api-qsets');                       // /hod/api/question-sets
   var qList = A('data-api-qsets-list');
-  var overviewUrl = A('data-overview-url') || '/hod/', formsUrl = A('data-forms-url') || '/hod/forms';
+  var overviewUrl = A('data-overview-url') || '/dean/', formsUrl = A('data-forms-url') || '/dean/forms';
   var preselect = parseInt(A('data-preselect'), 10) || null;
   // Department (one form = one department).  deptId is the shared ?branch_id= value, or null
   // for "All departments"; multiDept is false for a one-department HOD (nothing changes there).
@@ -304,13 +304,15 @@
           if (!p.teacher_name) p.teacher_name = p.faculty_name || r.teacher_name || '';
           if (!p.section_code) p.section_code = r.section || '';
         });
-        $('hfPreview').innerHTML = previews.map(function (p) {
+        $('hfPreview').innerHTML = previews.map(function (p, i) {
           var all = p.students || [];
           return '<div class="hf-preview-block"><h3>' + esc(p.subject_code) + ' · Section ' + esc(p.section_code || '') + ' · ' + esc(p.teacher_name || '') + '</h3>' +
             '<p class="sub">' + (p.eligible_count || 0) + ' eligible student(s)' + '</p><div class="hf-student-list">' +
             (all.map(function (st) {
               var nm = st.name && st.name !== st.roll ? ' — ' + esc(st.name) : '';
-              return '<div><strong>' + esc(st.roll) + '</strong>' + nm + '</div>'; }).join('') ||
+              return '<div><label><input type="checkbox" checked data-student-target="' + ids[i] +
+                '" value="' + st.id + '"> <strong>' + esc(st.roll) + '</strong>' + nm + '</label></div>';
+            }).join('') ||
               '<div class="sub">No eligible students.</div>') + '</div></div>';
         }).join('') || '<p class="sub">No data.</p>';
         goStep(2);
@@ -386,19 +388,33 @@
     return p === 'phase2' ? 'Phase 2' : 'Phase 1';
   }
   function cleanExtras() { return extras.filter(function (x) { return (x.text || '').trim(); }); }
+  function studentChoices(ids) {
+    var picked = {};
+    ids.forEach(function (id) { picked[id] = []; });
+    root.querySelectorAll('[data-student-target]:checked').forEach(function (box) {
+      var target = picked[box.dataset.studentTarget];
+      if (target) target.push(Number(box.value));
+    });
+    return picked;
+  }
   $('hfToConfirm').addEventListener('click', function () {
     if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
     var kept = ((curSet.questions || []).filter(function (q, i) { return !excluded[i]; }).length) + cleanExtras().length;
     if (!kept) { alertBox('A form needs at least one question.', 'error'); return; }
     alertBox('');
+    var ids = selectedIds(), picked = studentChoices(ids);
+    if (ids.some(function (id) { return !picked[id].length; })) {
+      alertBox('Select at least one student per section.', 'error'); return;
+    }
     var total = 0;
-    var html = '<p><strong>' + selectedIds().length + '</strong> section(s) selected.</p>' +
+    var html = '<p><strong>' + ids.length + '</strong> section(s) selected.</p>' +
       '<div class="hfc-table-wrap"><table class="hfc-table"><thead><tr><th>S.No</th><th>Faculty</th><th>Subject code</th>' +
-      '<th>Section</th><th>Eligible students</th></tr></thead><tbody>';
+      '<th>Section</th><th>Selected students</th></tr></thead><tbody>';
     previews.forEach(function (p, i) {
-      total += p.eligible_count || 0;
+      var count = picked[ids[i]].length;
+      total += count;
       html += '<tr><td>' + (i + 1) + '</td><td>' + esc(p.teacher_name || '') + '</td><td>' + esc(p.subject_code) +
-        '</td><td>' + esc(p.section_code || '') + '</td><td>' + (p.eligible_count || 0) + '</td></tr>'; });
+        '</td><td>' + esc(p.section_code || '') + '</td><td>' + count + '</td></tr>'; });
     html += '<tr><td colspan="4"><strong>Total</strong></td><td><strong>' + total + '</strong></td></tr></tbody></table></div>';
     html += '<p>Question set: <strong>' + esc(setLabel(curSet)) + '</strong></p>' +
       '<p>Form name: <strong>' + esc(formName()) + '</strong></p>' +
@@ -429,10 +445,15 @@
     if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
     var deadline = ($('hfDeadline').value || '').trim();
     if (publish && !deadline) { alertBox('Set a deadline in the Questions step before publishing.', 'error'); return; }
+    var picked = studentChoices(ids);
+    if (ids.some(function (id) { return !picked[id].length; })) {
+      alertBox('Select at least one student per section.', 'error'); return;
+    }
     busy = true; alertBox(publish ? 'Publishing…' : 'Saving draft…', 'loading');
     var phase = $('hfPhase').value;
     var payload = {
       question_set_id: curSet.id,
+      students_by_target: picked,
       exclude_questions: Object.keys(excluded).map(Number),
       extra_questions: cleanExtras(),
       phase: phase === 'custom' ? '' : phase,
@@ -525,7 +546,7 @@
     var scale = (presets.five_point && presets.five_point.label) || '';
     var head = isPhase(s)
       ? '<div class="hfc-sethead"><h3>' + esc(s.name) + '</h3><span class="hfc-tagpill">Shared phase set</span></div>' +
-        '<p class="sub">Editing a shared phase set changes it for your department only. Other HODs\' sets are never changed, and you can Reset to default at any time. Forms already created keep their questions.</p>'
+        '<p class="sub">Editing a shared phase set changes it for your department only. Other users\' sets are never changed, and you can Reset to default at any time. Forms already created keep their questions.</p>'
       : '<div class="hfc-sethead"><input type="text" id="hfSetName" maxlength="80" value="' + esc(s.name) + '" aria-label="Set name"><span class="hfc-tagpill">Created by you</span></div>' +
         '<p class="sub">This set is private to you. Add, edit, reorder or remove questions.</p>';
     var qs = s.questions || [];

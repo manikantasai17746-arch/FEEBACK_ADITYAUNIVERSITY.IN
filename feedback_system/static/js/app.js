@@ -776,7 +776,7 @@
         }
         if (d.existing_form_id) {
           html += '<div class="flash flash-warning" style="margin-top:10px">A form for this exact ' +
-            'configuration already exists (<a href="/admin/forms/' + d.existing_form_id + '/edit">#' +
+            'configuration already exists (<a href="' + esc(editUrlTpl.replace('{id}', d.existing_form_id)) + '">#' +
             d.existing_form_id + ' — ' + esc(d.existing_form_title || '') + '</a>). Publish that one ' +
             'instead of creating a duplicate.</div>';
         }

@@ -87,14 +87,14 @@ def default_title(sc):
 # Authorization
 # --------------------------------------------------------------------------- #
 def actor_may_manage(actor, sc):
-    """Admin: any scope.  HOD: only branches in their allocation/scope.
+    """Admin: any scope.  Dean: only branches in their allocation/scope.
     Teachers, students and everyone else: never."""
     if not actor:
         return False
     role = actor['role']
     if role == 'admin':
         return True
-    if role == 'hod':
+    if role == 'dean':
         allowed = scoped_branch_ids_or_none(actor) or []
         return sc['branch_id'] in allowed
     return False
@@ -170,7 +170,7 @@ def _refuse_archived(form_id=None, session_ids=None):
 
 
 def create_form(actor, category, assignment_id, title, questions, instructions='',
-                deadline_at=None, auth_required=None, phase=None):
+                deadline_at=None, auth_required=None, phase=None, student_ids=None):
     """Create a DRAFT form for one assignment.  Returns the new form id.
 
     ``phase`` ('phase1' / 'phase2' / None) applies the same per-phase rules as the
@@ -192,6 +192,16 @@ def create_form(actor, category, assignment_id, title, questions, instructions='
         if errs:
             raise ScopeError('phase_rule', errs[0], 409)
     payload = _payload_with_auth(sc, auth_required, title, instructions, deadline_at)
+    if student_ids is not None:
+        import json
+        from .feedback_categories import eligible_students
+
+        available = {student['id'] for student in eligible_students(sc)}
+        if (not isinstance(student_ids, list) or not student_ids
+                or any(type(uid) is not int or uid not in available for uid in student_ids)):
+            raise ScopeError('invalid_students',
+                             'Select at least one eligible student in this section.', 422)
+        payload['selected_student_ids'] = json.dumps(sorted(set(student_ids)))
     if phase:
         payload['phase'] = phase
     form_id = services.save_form(payload, questions,
@@ -454,7 +464,7 @@ def _open_with_snapshot(actor, form_id, sc):
         cur = conn.execute(
             """UPDATE feedback_forms SET status='open', published_at=COALESCE(published_at, ?),
                    updated_at=?, eligible_count_at_publish=?, eligibility_snapshot_at=?,
-                   category_basis='declared'
+                   category_basis='declared', results_published_at=NULL, results_published_by=NULL
                WHERE id=? AND status='draft'""", (now, now, frozen, now, form_id))
         if cur.rowcount != 1:                       # someone else published/closed it first
             raise ScopeError('form_locked', 'This form is no longer a draft.', 409)
@@ -516,6 +526,7 @@ def change_status(actor, form_id, status):
     if status not in ('draft', 'open', 'closed', 'archived'):
         raise ScopeError('invalid_status', 'Unknown form status.', 400)
     form = _load_form(form_id)
+    _require_actor(actor, {'branch_id': form['branch_id']})
     current = form['status']
     if status == current:                    # already there: nothing to change or re-freeze
         return

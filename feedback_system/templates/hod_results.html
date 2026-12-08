@@ -77,7 +77,8 @@
         <div class="hr-meta">
           <span>Section {{ f.section_code or '—' }}</span>
           <span>Room {{ f.room or '—' }}</span>
-          <span class="badge badge-{{ f.status }}">{{ f.status }}</span>
+          <span class="badge badge-closed">Published</span>
+          <span>{{ f.results_published_at|deadline }}</span>
         </div>
         <div class="hr-stats">
           <div><strong>{{ f.eligible }}</strong> eligible</div>
@@ -98,7 +99,7 @@
   {% else %}
   <div class="card hf-empty">
     <h2>No {{ tab }} results yet</h2>
-    <p class="sub">Open or closed forms in this category will appear here.</p>
+    <p class="sub">Results are awaiting Dean approval</p>
   </div>
   {% endif %}
 </div>

@@ -88,6 +88,7 @@ def build_teacher_profiles(
     academic_year_id: Optional[int] = None,
     semester_id: Optional[int] = None,
     q: str = '',
+    dean_published_only: bool = False,
 ) -> List[Dict[str, Any]]:
     """Comparison profile for every teacher that has closed, scored rounds.
 
@@ -105,6 +106,7 @@ def build_teacher_profiles(
         semester_id=semester_id,
         teacher_user_id=teacher_user_id,
         min_responses=1,
+        dean_published_only=dean_published_only,
     )
 
     by_teacher: Dict[int, Dict[str, Any]] = {}
@@ -160,6 +162,7 @@ def profile_for_teacher(
     *,
     academic_year_id: Optional[int] = None,
     semester_id: Optional[int] = None,
+    dean_published_only: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """One teacher's profile, or an empty one (no subjects) if there are no closed rounds.
 
@@ -167,7 +170,8 @@ def profile_for_teacher(
     """
     found = build_teacher_profiles(
         branch_ids, teacher_user_id=teacher_user_id,
-        academic_year_id=academic_year_id, semester_id=semester_id)
+        academic_year_id=academic_year_id, semester_id=semester_id,
+        dean_published_only=dean_published_only)
     if found:
         return found[0]
     user = db.query(
@@ -195,6 +199,7 @@ def term_history(
     subject_code: Optional[str] = None,
     term_status: Optional[str] = None,
     category: Optional[str] = 'main',
+    dean_published_only: bool = False,
 ) -> List[Dict[str, Any]]:
     """Faculty results laid out term by term, for the HOD and Dean history pages.
 
@@ -213,7 +218,7 @@ def term_history(
     rows = scoring.faculty_scores_for_branches(
         branch_ids, academic_year_id=academic_year_id, semester_id=semester_id,
         teacher_user_id=teacher_user_id, subject_code=subject_code,
-        category=category, min_responses=1)
+        category=category, min_responses=1, dean_published_only=dean_published_only)
     rows = [r for r in rows
             if r.get('status') in CLOSED_STATUSES and r.get('overall_score') is not None
             and r.get('teacher_user_id') and r.get('academic_year_id')

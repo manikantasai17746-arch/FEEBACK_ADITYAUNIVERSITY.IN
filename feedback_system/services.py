@@ -242,20 +242,28 @@ def form_is_subject_scoped(form):
     return bool(form) and (form['scope'] or 'session') == 'subject'
 
 
+def targeted_roster_clause(form, student):
+    """SQL predicate for the frozen roster of a form with selected recipients."""
+    return f"""(NOT EXISTS (
+        SELECT 1 FROM feedback_forms target
+         WHERE target.id={form} AND target.selected_student_ids IS NOT NULL)
+      OR EXISTS (
+        SELECT 1 FROM form_eligible_students target_students
+         WHERE target_students.form_id={form} AND target_students.student_user_id={student}))"""
+
+
 def eligible_student_ids_for_form(form_id):
     return {r['student_user_id'] for r in db.query(
-        """SELECT DISTINCT student_user_id FROM session_students ss
-           WHERE session_id IN (SELECT session_id FROM form_sessions WHERE form_id=?)
-             AND """ + _ACTIVE_OR_SUBMITTED.format(col='ss.student_user_id', form='?'),
-        (form_id, form_id))}
+        f"""SELECT DISTINCT ss.student_user_id FROM session_students ss
+            JOIN form_sessions fs ON fs.session_id=ss.session_id
+            WHERE fs.form_id=? AND
+              {_ACTIVE_OR_SUBMITTED.format(col='ss.student_user_id', form='fs.form_id')}
+              AND {targeted_roster_clause('fs.form_id', 'ss.student_user_id')}""",
+        (form_id,))}
 
 
 def eligible_count_for_form(form_id):
-    return db.query(
-        """SELECT COUNT(DISTINCT student_user_id) c FROM session_students ss
-           WHERE session_id IN (SELECT session_id FROM form_sessions WHERE form_id=?)
-             AND """ + _ACTIVE_OR_SUBMITTED.format(col='ss.student_user_id', form='?'),
-        (form_id, form_id), one=True)['c']
+    return eligible_counts_for_forms([form_id]).get(form_id, 0)
 
 
 def eligible_counts_for_forms(form_ids):
@@ -275,6 +283,7 @@ def eligible_counts_for_forms(form_ids):
                     JOIN session_students ss ON ss.session_id = fs.session_id
                     WHERE fs.form_id IN ({ph}) AND
                     {_ACTIVE_OR_SUBMITTED.format(col='ss.student_user_id', form='fs.form_id')}
+                    AND {targeted_roster_clause('fs.form_id', 'ss.student_user_id')}
                     GROUP BY fs.form_id""", tuple(chunk)):
             out[r['form_id']] = r['c']
     return out
@@ -313,7 +322,7 @@ def publication_infos(pairs):
     return out
 
 
-def eligible_count_for_sessions(session_ids):
+def eligible_count_for_sessions(session_ids, form_id=None):
     """Distinct ACTIVE students enrolled in any of the given sessions.
 
     Used for teacher-scoped numbers: a teacher's eligible population is only
@@ -323,11 +332,13 @@ def eligible_count_for_sessions(session_ids):
     if not ids:
         return 0
     ph = ','.join('?' * len(ids))
+    form_join = 'JOIN feedback_forms f ON f.id=?' if form_id else ''
+    roster = (' AND ' + targeted_roster_clause('f.id', 'ss.student_user_id')) if form_id else ''
     return db.query(
         f"""SELECT COUNT(DISTINCT ss.student_user_id) c FROM session_students ss
-            JOIN users u ON u.id=ss.student_user_id
-            WHERE ss.session_id IN ({ph}) AND u.is_active=1""",
-        tuple(ids), one=True)['c']
+            JOIN users u ON u.id=ss.student_user_id {form_join}
+            WHERE ss.session_id IN ({ph}) AND u.is_active=1{roster}""",
+        ((form_id,) if form_id else ()) + tuple(ids), one=True)['c']
 
 
 _ELIGIBLE_SELECT = """SELECT DISTINCT u.id, u.roll, u.name,
@@ -351,15 +362,17 @@ def eligible_students_for_form(form_id):
     (i.e. the timetable assigns that subject/teacher to them).  DISTINCT keeps a
     student from appearing twice when they are in several covered sessions.
     """
-    return db.query(_ELIGIBLE_SELECT + """
+    return db.query(_ELIGIBLE_SELECT + f"""
         WHERE fs.form_id=? AND u.is_active=1
+          AND {targeted_roster_clause('fs.form_id', 'u.id')}
         ORDER BY u.roll""", (form_id,))
 
 
 def not_submitted_students_for_form(form_id):
     """Eligible students who have not submitted this form yet."""
-    return db.query(_ELIGIBLE_SELECT + """
+    return db.query(_ELIGIBLE_SELECT + f"""
         WHERE fs.form_id=? AND u.is_active=1
+          AND {targeted_roster_clause('fs.form_id', 'u.id')}
           AND u.id NOT IN (SELECT student_user_id FROM submissions WHERE form_id=?)
         ORDER BY u.roll""", (form_id, form_id))
 
@@ -379,7 +392,7 @@ def pending_by_teacher(form_id):
     if not form:
         return []
     second = (form['category'] or 'main') == 'second'
-    rows = db.query("""SELECT cs.id AS session_id, cs.subject_code, cs.subject_name,
+    rows = db.query(f"""SELECT cs.id AS session_id, cs.subject_code, cs.subject_name,
             cs.teacher_user_id AS t1, sfa.second_teacher_user_id AS t2, sfa.id AS sfa_id,
             u.id AS student_id, u.roll AS roll, t.code AS timetable,
             CASE WHEN sb.id IS NULL THEN 0 ELSE 1 END AS done
@@ -391,7 +404,7 @@ def pending_by_teacher(form_id):
         LEFT JOIN submissions sb ON sb.form_id=fs.form_id AND sb.student_user_id=u.id
         LEFT JOIN second_faculty_assignments sfa
                ON sfa.session_id=cs.id AND sfa.status='confirmed'
-        WHERE fs.form_id=?""", (form_id,))
+        WHERE fs.form_id=? AND {targeted_roster_clause('fs.form_id', 'u.id')}""", (form_id,))
     # A second-faculty form belongs to ONE assignment: a session with several
     # confirmed second faculty must not show them all under every second form.
     own_sfa = form['second_faculty_assignment_id'] if second else None
@@ -614,6 +627,8 @@ def _write_form(conn, payload, questions, admin_id, form_id, session_ids):
         subject_code=payload.get('subject_code'),
         subject_name=payload.get('subject_name'),
     )
+    if 'selected_student_ids' in payload:
+        fields['selected_student_ids'] = payload['selected_student_ids']
     if 'deadline_at' in payload:
         fields['deadline_at'] = payload.get('deadline_at')
     if 'phase' in payload:
@@ -662,7 +677,8 @@ def _write_form(conn, payload, questions, admin_id, form_id, session_ids):
                     raise AuthSettingLocked(
                         'Authentication Required is locked because this form has been published.')
         sets = ', '.join(f'{k}=?' for k in fields)
-        conn.execute(f'UPDATE feedback_forms SET {sets}, updated_at=? WHERE id=?',
+        conn.execute(f'UPDATE feedback_forms SET {sets}, updated_at=?, '
+                     'results_published_at=NULL, results_published_by=NULL WHERE id=?',
                      (*fields.values(), now, form_id))
     else:
         fields['auth_required'] = 1 if requested_auth is None else requested_auth
@@ -962,6 +978,7 @@ def set_form_status(form_id, status, admin_id=None):
     conn = db.get_db()
     try:
         if status in ('open', 'draft'):
+            extra += ', results_published_at=NULL, results_published_by=NULL'
             lifecycle.lock_lifecycle(conn)
             lifecycle.assert_form_not_archived(conn, form_id)
         if status == 'open':

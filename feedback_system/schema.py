@@ -982,4 +982,9 @@ MIGRATIONS = [
         "CREATE UNIQUE INDEX IF NOT EXISTS ux_complaints_student_phase ON student_complaints"
         "(student_user_id, semester_id, COALESCE(academic_year_id, 0), phase) WHERE phase IS NOT NULL",
     ]),
+    (40, "Dean approval and publication of feedback results", [
+        "ALTER TABLE feedback_forms ADD COLUMN selected_student_ids TEXT",
+        "ALTER TABLE feedback_forms ADD COLUMN results_published_at TEXT",
+        "ALTER TABLE feedback_forms ADD COLUMN results_published_by INTEGER REFERENCES users(id) ON DELETE SET NULL",
+    ]),
 ]

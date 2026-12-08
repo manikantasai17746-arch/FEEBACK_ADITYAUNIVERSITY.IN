@@ -2,7 +2,7 @@
 from flask import (Blueprint, abort, flash, jsonify, redirect, render_template, request,
                    session, url_for)
 
-from . import complaints, db
+from . import complaints, db, services
 from .security import (audit, current_user, role_required, scoped_branch_ids_or_none,
                        scoped_branches)
 
@@ -117,7 +117,7 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
 
     # ---- Forms (published ones only: open / closed / archived) ------------
     sql = f"""SELECT ff.id, ff.title, ff.status, ff.branch_id,
-                     ff.academic_year_id, ff.semester_id, ff.timetable_id
+                     ff.academic_year_id, ff.semester_id, ff.timetable_id, ff.results_published_at
               FROM feedback_forms ff
               WHERE ff.branch_id IN ({ph}) AND ff.is_deleted=0
                 AND ff.status IN ('open','closed','archived')"""
@@ -170,7 +170,8 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
                     FROM form_sessions fs
                     JOIN session_students ss ON ss.session_id=fs.session_id
                     JOIN users u ON u.id=ss.student_user_id AND u.is_active=1
-                    WHERE fs.form_id IN ({fph})""",
+                    WHERE fs.form_id IN ({fph})
+                      AND {services.targeted_roster_clause('fs.form_id', 'ss.student_user_id')}""",
                 tuple(fids)):
             elig_pairs.add((r['form_id'], r['sid']))
         # Completion only - answers are never read, so anonymity is untouched.
@@ -362,18 +363,8 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
     } for r in rows]
 
     # ---- Alerts -----------------------------------------------------------
-    closed_ids = [f['id'] for f in forms if f['status'] == 'closed']
-    awaiting = 0
-    if closed_ids:
-        cph = _in_clause(closed_ids)
-        done = {r['form_id'] for r in db.query(
-            f"""SELECT DISTINCT form_id FROM result_publications
-                WHERE is_published=1 AND form_id IN ({cph})""", tuple(closed_ids))}
-        awaiting = sum(1 for i in closed_ids if i not in done)
-    unpublished_hods = set()
-    for r in rows:
-        if not r['published']:
-            unpublished_hods.update(r['hod_ids'])
+    awaiting = sum(1 for form in forms if form['status'] in ('closed', 'archived')
+                   and not form['results_published_at'])
     data['alerts'] = [
         {'label': 'Departments without feedback requirements',
          'count': len({r['id'] for r in rows if not r['configured']}),
@@ -382,10 +373,8 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
          'tone': 'amber', 'icon': 'clock', 'endpoint': 'dean.publication'},
         {'label': 'Low submission rate (< 60%)', 'count': sum(1 for r in rows if r['has_rate'] and r['rate'] < 60),
          'tone': 'amber', 'icon': 'clock', 'endpoint': 'dean.analytics'},
-        {'label': 'HODs yet to publish feedback', 'count': len(unpublished_hods),
-         'tone': 'blue', 'icon': 'info', 'endpoint': 'dean.publication'},
         {'label': 'Completed forms awaiting publication', 'count': awaiting,
-         'tone': 'blue', 'icon': 'doc', 'endpoint': 'dean.performance'},
+         'tone': 'blue', 'icon': 'doc', 'endpoint': 'dean.pending_results'},
     ]
     return data
 
@@ -419,6 +408,80 @@ def dashboard():
         'dean_dashboard.html', user=user, branches=branches, dash=dash,
         years=years, semesters=semesters, new_hod_count=len(_available_hods(user)),
         filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id})
+
+
+def _pending_result_form(fid):
+    form = services.get_form(fid)
+    if not form or form['branch_id'] not in scoped_branch_ids_or_none(current_user()):
+        abort(404)
+    if form['status'] not in ('closed', 'archived'):
+        abort(409, description='Close feedback collection before publishing results.')
+    return form
+
+
+@bp.get('/results/pending')
+@role_required('dean')
+def pending_results():
+    branch_ids = scoped_branch_ids_or_none(current_user())
+    rows = []
+    if branch_ids:
+        rows = db.query(
+            f"""SELECT f.id, f.title, f.category, f.status,
+                       f.results_published_at, b.name AS department
+                  FROM feedback_forms f JOIN branches b ON b.id=f.branch_id
+                 WHERE f.is_deleted=0 AND f.branch_id IN ({_in_clause(branch_ids)})
+                 ORDER BY f.closed_at DESC, f.id DESC""",
+            tuple(branch_ids))
+    pending = [f for f in rows if f['status'] in ('closed', 'archived')
+               and not f['results_published_at']]
+    published = [f for f in rows if f['status'] in ('closed', 'archived')
+                 and f['results_published_at']]
+    collecting = [f for f in rows if f['status'] in ('draft', 'open')]
+    return render_template('dean_pending_results.html', pending=pending,
+                           published=published, collecting=collecting)
+
+
+@bp.get('/results/<int:fid>/review')
+@role_required('dean')
+def pending_results_review(fid):
+    from .hod import _render_result_detail
+
+    form = _pending_result_form(fid)
+    return _render_result_detail(form, url_for('dean.pending_results'), can_publish=True)
+
+
+@bp.post('/results/<int:fid>/publish')
+@role_required('dean')
+def pending_results_publish(fid):
+    from datetime import datetime, timezone
+    from . import semester_lifecycle
+    from .security import insert_audit
+
+    user = current_user()
+    # Evaluate scope before locking and enforce it again in the conditional write.
+    form = _pending_result_form(fid)
+    conn = db.get_db()
+    try:
+        semester_lifecycle.lock_lifecycle(conn)
+        now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec='seconds')
+        updated = conn.execute(
+            """UPDATE feedback_forms SET results_published_at=?, results_published_by=?
+                 WHERE id=? AND branch_id=? AND is_deleted=0
+                   AND status IN ('closed','archived') AND results_published_at IS NULL""",
+            (now, user['id'], fid, form['branch_id'])).rowcount
+        if updated:
+            insert_audit(conn, 'dean.results.publish', 'feedback_forms', fid,
+                         'Published results to department HODs', actor=user)
+        else:
+            current = _pending_result_form(fid)
+            if not current['results_published_at']:
+                abort(409, description='The form changed. Review the current results again.')
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    flash('Results published.' if updated else 'Results are already published.', 'success')
+    return redirect(url_for('dean.pending_results'))
 
 
 @bp.route('/publication')
@@ -806,6 +869,7 @@ def _bulk_rows(user, band_key, filters):
         rows = next(b for b in bands if b['key'] == band_key)['rows']
     else:
         rows = sorted((r for b in bands for r in b['rows']), key=lambda r: r['overall_score'])
+    rows = [row for row in rows if row.get('results_published_at')]
     return bands, branches, hods, rows
 
 
@@ -1068,8 +1132,9 @@ def _action_prefill(user, branch_ids, teacher_id, form_id):
     from . import scoring
     if not teacher_id or not branch_ids:
         return None
-    rows = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=teacher_id)
-    row = next((r for r in rows if r.get('form_id') == form_id), None) or (rows[0] if rows else None)
+    rows = scoring.faculty_scores_for_branches(
+        branch_ids, teacher_user_id=teacher_id, dean_published_only=True)
+    row = next((r for r in rows if not form_id or r['form_id'] == form_id), None)
     if not row:
         return None
     score = None if (row.get('hidden') or row.get('overall_score') is None) else row['overall_score']
@@ -1744,6 +1809,8 @@ def _create_actions_for(user, rows_owner, letter_for, log_note_for, opts):
     existing = _open_action_keys()
     created, skipped_open, no_hod = [], 0, 0
     for r, owner_id, owner_name in rows_owner:
+        if not r.get('results_published_at'):
+            continue
         key = (r.get('teacher_user_id'), r.get('form_id'))
         if key in existing:
             skipped_open += 1
@@ -1954,6 +2021,9 @@ def performance_bands_email_hod():
                              default_message=lambda _k: DEFAULT_HOD_MESSAGE)
     if err:
         return _band_error(err, back)
+    ctx['chosen'] = [row for row in ctx['chosen'] if row.get('results_published_at')]
+    if not ctx['chosen']:
+        return _band_error('Publish the selected results before sharing them with HODs.', back)
     dean_name = dict(user).get('name') or 'Dean'
     groups, no_hod = {}, 0
     for r in ctx['chosen']:

@@ -77,7 +77,7 @@ def _subject_row(user_id, form, session_ids, section=None):
     # and the marks. Using the form-wide audience would inflate "eligible" and
     # "max marks" with other teachers' sections and mix their ratings into this
     # teacher's score.
-    eligible = services.eligible_count_for_sessions(session_ids)
+    eligible = services.eligible_count_for_sessions(session_ids, form['id'])
     scores = scoring.compute_form_scores(form['id'], min_responses=1,
                                          session_ids=session_ids)
     fm = scoring.form_marks(form['id'], eligible, session_ids=session_ids)
@@ -326,7 +326,7 @@ def dashboard():
                 'section': (sec or {}).get('timetable'),
                 'section_id': (sec or {}).get('timetable_id'),
                 'responses': services.response_count(f['id'], session_ids=sids),
-                'eligible': services.eligible_count_for_sessions(sids) or 0,
+                'eligible': services.eligible_count_for_sessions(sids, f['id']) or 0,
                 'not_submitted': 0,
                 'score': None,
                 'obtained_marks': None,

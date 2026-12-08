@@ -290,7 +290,7 @@ def enrich_band_rows(bands):
             sections = services.sessions_by_section(sids)
             r['section'] = '; '.join(f"{s['branch']} - {s['timetable']}" for s in sections)
             responded = r.get('valid_responses') or r.get('response_count') or 0
-            r['eligible'] = max(services.eligible_count_for_sessions(sids), responded)
+            r['eligible'] = max(services.eligible_count_for_sessions(sids, r.get('form_id')), responded)
             sem_id = r.get('semester_id')
             if sem_id and sem_id not in sem_cache:
                 row = db.query('SELECT number FROM semesters WHERE id=?', (sem_id,), one=True)

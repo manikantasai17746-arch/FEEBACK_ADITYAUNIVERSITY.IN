@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% from '_dean_publish_results.html' import publish_results with context %}
+{% block title %}Publish Results — Dean{% endblock %}
+{% block body %}
+<div class="page">
+  <div class="page-header">
+    <h1>Publish Results</h1>
+    <a class="btn btn-ghost" href="{{ url_for('dean_forms.forms') }}">Manage Forms</a>
+  </div>
+  <section class="card">
+    <h2>Pending Results</h2>
+    <p class="sub">Review completed forms and publish their results to the HODs in the assigned department.</p>
+    {% for f in pending %}
+    <article style="border-top:1px solid var(--line);padding:.75rem 0">
+      <h3>{{ f.title }}</h3>
+      <p class="sub">{{ f.department }} · {{ f.category|capitalize }} · Form #{{ f.id }}</p>
+      <p><span class="badge badge-closed">Completed</span> <span class="badge badge-draft">Pending Publication</span></p>
+      <div class="btn-row" style="flex-wrap:wrap">
+        <a class="btn btn-ghost" href="{{ url_for('dean.pending_results_review', fid=f.id) }}">Review Results</a>
+        {{ publish_results(f.id) }}
+      </div>
+    </article>
+    {% else %}
+      <p>No results are pending publication.</p>
+    {% endfor %}
+  </section>
+  <section class="card">
+    <h2>Published Results</h2>
+    {% for f in published %}
+      <p><a href="{{ url_for('dean.pending_results_review', fid=f.id) }}">{{ f.title }}</a>
+         · {{ f.department }} · <span class="badge badge-open">Published</span> {{ f.results_published_at|deadline }}</p>
+    {% else %}
+      <p>No results have been published.</p>
+    {% endfor %}
+  </section>
+  {% if collecting %}
+  <section class="card">
+    <h2>Feedback Collection</h2>
+    {% for f in collecting %}
+      <p>{{ f.title }} · {{ f.department }} ·
+         <span class="badge badge-{{ f.status }}">{{ 'Draft' if f.status == 'draft' else 'Active' }}</span></p>
+    {% endfor %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dean_publish_results.js') }}"></script>
+{% endblock %}

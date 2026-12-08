@@ -36,6 +36,11 @@
       <h1 style="margin:0;display:flex;align-items:center;gap:.5rem"><span aria-hidden="true">🎓</span> Dean Dashboard</h1>
       <p class="sub" style="margin:.35rem 0 0">Welcome back, Dean! Here is the overview of feedback activity within your authorised departments.</p>
       <div class="dd-date">{{ ico('calendar', 16) }}<b id="ddDate">&nbsp;</b><span id="ddTime">&nbsp;</span></div>
+      <div class="btn-row" style="flex-wrap:wrap">
+        <a class="btn btn-ghost" href="{{ url_for('dean_forms.form_new') }}">Create Feedback Form</a>
+        <a class="btn btn-ghost" href="{{ url_for('dean_forms.forms') }}">Manage Forms</a>
+        <a class="btn btn-accent" href="{{ url_for('dean.pending_results') }}">Publish Results</a>
+      </div>
       <a class="btn btn-ghost mt" href="{{ url_for('dean.student_complaints') }}">Student Complaints</a>
     </div>
     <div class="au-logo" id="auLogo" role="button" tabindex="0" aria-label="Aditya University logo. Press to replay the animation" title="Click to replay">

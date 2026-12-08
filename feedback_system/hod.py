@@ -11,6 +11,7 @@ from .security import (audit, current_user, role_required, require_branch_access
                        scoped_timetable_ids, pick_department)
 
 bp = Blueprint('hod', __name__, url_prefix='/hod')
+forms_bp = Blueprint('dean_forms', __name__, url_prefix='/dean')
 
 
 def _hod_branches(user):
@@ -113,6 +114,7 @@ def dashboard():
             f"""SELECT f.id, f.title, f.status, f.category, f.snapshot_subject_code,
                        f.snapshot_subject_name, f.snapshot_branch, f.snapshot_timetable,
                        f.published_at, f.closed_at, f.created_at, f.deadline_at, f.phase,
+                       f.results_published_at,
                        COALESCE((SELECT s.number FROM semesters s WHERE s.id=f.semester_id),
                                 f.snapshot_semester) AS semester,
                        (SELECT COUNT(*) FROM form_sessions fs
@@ -153,9 +155,15 @@ def dashboard():
     semesters = _semesters_with_data(branch_ids)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
+    published = db.query(
+        f"SELECT category FROM feedback_forms WHERE branch_id IN ({ph}) AND is_deleted=0 "
+        "AND status IN ('closed','archived') AND results_published_at IS NOT NULL "
+        "ORDER BY results_published_at DESC, id DESC LIMIT 1",
+        tuple(branch_ids), one=True) if branch_ids else None
     return render_template(
         'hod_dashboard.html', stats=stats, user=user, bands=bands, category=category,
         all_branches=all_branches, branch_id=branch_id,
+        published_category=(published['category'] or 'main') if published else None,
         semester_id=semester_id, semesters=semesters,
         timetable=timetable, timetable_codes=timetable_codes,
         form_name=form_name, form_names=form_names,
@@ -245,8 +253,8 @@ def _category_overview(branch_ids, timetable_ids=None):
     return out
 
 
-@bp.route('/forms')
-@role_required('hod')
+@forms_bp.route('/forms')
+@role_required('dean')
 def forms():
     user = current_user()
     branches = _hod_branches(user)
@@ -283,7 +291,7 @@ def forms():
             args.extend([like, like, like])
         sql = f"""SELECT id, title, status, category, snapshot_subject_code,
                          snapshot_subject_name, snapshot_branch, snapshot_timetable,
-                         published_at, closed_at, created_at, deadline_at, phase,
+                         published_at, closed_at, created_at, deadline_at, phase, results_published_at,
                          COALESCE((SELECT s.number FROM semesters s
                                     WHERE s.id=feedback_forms.semester_id),
                                   snapshot_semester) AS semester,
@@ -339,7 +347,7 @@ def _int(value):
 
 
 def _hod_session_in_scope(user, session_id):
-    """Return the session row (as dict) if it belongs to an HOD-scoped branch; else None."""
+    """Return the session row (as dict) if it belongs to an Dean-scoped branch; else None."""
     if not session_id:
         return None
     session = services.session(session_id)
@@ -360,11 +368,11 @@ def category_is_not_second(data):
 
 
 def _hod_validate_form_payload(user, data):
-    """Server-side permission checks for HOD form creation.
+    """Server-side permission checks for Dean form creation.
 
     Returns (payload, questions, session_ids, errors).
     Never trusts client-supplied branch/teacher/role without validation against
-    the authenticated HOD's department scope and confirmed second-faculty rules.
+    the authenticated Dean's department scope and confirmed second-faculty rules.
     """
     from flask import abort
     errors = []
@@ -384,7 +392,7 @@ def _hod_validate_form_payload(user, data):
     if category not in ('main', 'second', 'lab'):
         category = 'main'
 
-    # Form name: pick list (Phase 1 / Phase 2) or a custom name typed by the HOD.
+    # Form name: pick list (Phase 1 / Phase 2) or a custom name typed by the Dean.
     phase_choice = (data.get('phase') or '').strip().lower()
     title_in = (data.get('title') or '').strip()
     if phase_choice in services.PHASE_LABELS:
@@ -431,11 +439,13 @@ def _hod_validate_form_payload(user, data):
     existing_id = _int(data.get('form_id'))
     if existing_id:
         form = services.get_form(existing_id, include_deleted=True)
-        if not form:
+        if not form or form['is_deleted']:
             return None, None, None, ['Form not found.']
         form = dict(form)
         if form.get('branch_id') not in allowed_branches:
             return None, None, None, ['You do not have permission to edit this form.']
+        if form['selected_student_ids'] is not None:
+            return None, None, None, ['Create a new form to change a selected student roster.']
         if services.form_has_submissions(existing_id):
             return None, None, None, [
                 'This form already has student responses, so its questions and target '
@@ -462,7 +472,7 @@ def _hod_validate_form_payload(user, data):
             return None, None, None, errors
         if tt_ids:
             # every ticked timetable must exist and belong to the chosen department,
-            # year and semester (and therefore to this HOD's scope)
+            # year and semester (and therefore to this Dean's scope)
             ph = ','.join('?' * len(tt_ids))
             ok_rows = db.query(
                 f'SELECT id FROM timetables WHERE is_deleted=0 AND branch_id=? '
@@ -497,7 +507,7 @@ def _hod_validate_form_payload(user, data):
                 return None, None, None, [
                     'None of the selected teachers teach this subject in the chosen '
                     'timetables.']
-        # Ensure every session is inside HOD scope (subject_scope_filters already
+        # Ensure every session is inside Dean scope (subject_scope_filters already
         # filtered by branch, but re-validate).
         for s in sessions:
             if s.get('branch_id') not in allowed_branches:
@@ -641,8 +651,8 @@ def _save_hod_forms(user, payload, questions, session_ids, form_id):
                      title=default_title(fc.resolve_scope(fc.SECOND, aid)))
             fid = services.save_form(p, questions or [], user['id'], form_id=None,
                                      session_ids=session_ids)
-            audit('hod.form.save', 'feedback_forms', fid,
-                  f'HOD saved second-faculty form for assignment {aid}')
+            audit('dean.form.save', 'feedback_forms', fid,
+                  f'Dean saved second-faculty form for assignment {aid}')
             out.append({'form_id': fid, 'teacher_name': None, 'teacher_emp': None,
                         'sessions': len(session_ids)})
         return out
@@ -657,8 +667,8 @@ def _save_hod_forms(user, payload, questions, session_ids, form_id):
         p['session_id'] = g['session_ids'][0]
         fid = services.save_form(p, questions or [], user['id'],
                                  form_id=None, session_ids=g['session_ids'])
-        audit('hod.form.save', 'feedback_forms', fid,
-              f"HOD saved form for teacher {g['teacher_name']} "
+        audit('dean.form.save', 'feedback_forms', fid,
+              f"Dean saved form for teacher {g['teacher_name']} "
               f"({len(g['session_ids'])} session(s))")
         out.append({'form_id': fid, 'teacher_name': g['teacher_name'],
                     'teacher_emp': g['teacher_emp'], 'sessions': len(g['session_ids'])})
@@ -671,10 +681,10 @@ def _forms_message(forms):
     return ('Form created: ' if len(parts) == 1 else f'{len(parts)} forms created: ') + '; '.join(parts)
 
 
-@bp.route('/forms/new', methods=['GET', 'POST'])
-@role_required('hod')
+@forms_bp.route('/forms/new', methods=['GET', 'POST'])
+@role_required('dean')
 def form_new():
-    """HOD form creation page (UI is minimal; full builder is admin-side).
+    """Dean form creation page (UI is minimal; full builder is admin-side).
 
     POST accepts the same JSON/form payload shape as admin form_save and
     enforces department + second-faculty permission checks server-side.
@@ -683,7 +693,7 @@ def form_new():
     branches = _hod_branches(user)
     if not branches:
         flash('No department scope assigned. Contact Admin.', 'warning')
-        return redirect(url_for('hod.dashboard'))
+        return redirect(url_for('dean.dashboard'))
 
     if request.method == 'POST':
         data = request.get_json(silent=True) or request.form.to_dict(flat=True)
@@ -694,11 +704,11 @@ def form_new():
                 return jsonify(ok=False, errors=errors), 400
             for e in errors:
                 flash(e, 'error')
-            return redirect(url_for('hod.form_new'))
+            return redirect(url_for('dean_forms.form_new'))
         forms = _save_hod_forms(user, payload, questions, session_ids, _int(data.get('form_id')))
         if len(forms) == 1:
-            audit('hod.form.save', 'feedback_forms', forms[0]['form_id'],
-                  f'HOD saved form (category={payload.get("category")}, '
+            audit('dean.form.save', 'feedback_forms', forms[0]['form_id'],
+                  f'Dean saved form (category={payload.get("category")}, '
                   f'{len(session_ids)} session(s))')
         msg = _forms_message(forms)
         if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -709,7 +719,7 @@ def form_new():
                            category=payload.get('category'),
                            sessions=len(session_ids))
         flash(msg + ' (saved as draft).', 'success')
-        return redirect(url_for('hod.forms'))
+        return redirect(url_for('dean_forms.forms'))
 
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = db.query('SELECT id, number, label FROM semesters ORDER BY number')
@@ -730,14 +740,14 @@ def form_new():
                                + services.effective_shared_sets(user['id'])))
 
 
-@bp.route('/forms/save', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/forms/save', methods=['POST'])
+@role_required('dean')
 def form_save():
-    """JSON API mirroring admin.form_save with HOD department isolation.
+    """JSON API mirroring admin.form_save with Dean department isolation.
 
-    Clients must not supply a branch/teacher outside the authenticated HOD's
+    Clients must not supply a branch/teacher outside the authenticated Dean's
     scope; all checks are performed server-side against session and
-    hod_allocations / user_department_scopes.
+    Dean department scope.
     """
     from flask import jsonify
     user = current_user()
@@ -747,8 +757,8 @@ def form_save():
         return jsonify(ok=False, errors=errors), 400
     forms = _save_hod_forms(user, payload, questions, session_ids, _int(data.get('form_id')))
     if len(forms) == 1:
-        audit('hod.form.save', 'feedback_forms', forms[0]['form_id'],
-              f'HOD saved form (category={payload.get("category")}, '
+        audit('dean.form.save', 'feedback_forms', forms[0]['form_id'],
+              f'Dean saved form (category={payload.get("category")}, '
               f'{len(session_ids)} session(s))')
     return jsonify(ok=True, form_id=forms[0]['form_id'],
                    form_ids=[f['form_id'] for f in forms], forms=forms,
@@ -758,10 +768,46 @@ def form_save():
                    sessions=len(session_ids))
 
 
-@bp.route('/forms/<int:fid>/status', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/forms/<int:fid>/edit', methods=['GET', 'POST'])
+@role_required('dean')
+def form_edit(fid):
+    form = services.get_form(fid)
+    if not form or form['branch_id'] not in scoped_branch_ids_or_none(current_user()):
+        abort(404)
+    if request.method == 'POST':
+        title = (request.form.get('title') or '').strip()[:200]
+        deadline, error = services.resolve_deadline_for_save(request.form.get('deadline_at'), form)
+        if not title or error:
+            flash(error or 'Enter a form title.', 'error')
+        else:
+            conn = db.get_db()
+            try:
+                lifecycle.lock_lifecycle(conn)
+                lifecycle.assert_form_not_archived(conn, fid)
+                changed = conn.execute(
+                    """UPDATE feedback_forms SET title=?, instructions=?, deadline_at=?, updated_at=?
+                        WHERE id=? AND branch_id=? AND is_deleted=0 AND status='draft'
+                          AND NOT EXISTS (SELECT 1 FROM submissions WHERE form_id=?)""",
+                    (title, (request.form.get('instructions') or '').strip()[:2000],
+                     deadline, _utc_now(), fid, form['branch_id'], fid)).rowcount
+                if not changed:
+                    abort(409, description='Only draft forms can be edited.')
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            audit('dean.form.edit', 'feedback_forms', fid, 'Updated draft details')
+            flash('Draft updated.', 'success')
+            return redirect(url_for('dean_forms.forms'))
+    if form['status'] != 'draft':
+        abort(409, description='Only draft forms can be edited.')
+    return render_template('dean_form_edit.html', form=form)
+
+
+@forms_bp.route('/forms/<int:fid>/status', methods=['POST'])
+@role_required('dean')
 def form_status(fid):
-    """Publish / close / archive a form within the HOD's department scope."""
+    """Publish / close / archive a form within the Dean's department scope."""
     from flask import jsonify
     user = current_user()
     form = services.get_form(fid)
@@ -781,7 +827,7 @@ def form_status(fid):
                 return jsonify(ok=False, errors=errors), 400
             for e in errors:
                 flash(e, 'error')
-            return redirect(url_for('hod.form_new'))
+            return redirect(url_for('dean_forms.form_new'))
     ajax = request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
     try:
         category_forms.change_status(user, fid, status)
@@ -791,23 +837,23 @@ def form_status(fid):
             return jsonify(ok=False, errors=msgs), exc.status
         for e in msgs:
             flash(e, 'error')
-        return redirect(request.form.get('next') or url_for('hod.forms'))
-    audit('hod.form.status', 'feedback_forms', fid, f'Status -> {status}')
+        return redirect(request.form.get('next') or url_for('dean_forms.forms'))
+    audit('dean.form.status', 'feedback_forms', fid, f'Status -> {status}')
     if ajax:
         return jsonify(ok=True, form_id=fid, status=status)
     flash(f'Form status updated to {status}.', 'success')
-    return redirect(request.form.get('next') or url_for('hod.forms'))
+    return redirect(request.form.get('next') or url_for('dean_forms.forms'))
 
 
-@bp.route('/forms/close-phase', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/forms/close-phase', methods=['POST'])
+@role_required('dean')
 def form_close_phase():
-    """Close every published form of a phase (Phase 1 or Phase 2) in the HOD's
+    """Close every published form of a phase (Phase 1 or Phase 2) in the Dean's
     department(s) in one go.  Each form follows the same rule as closing it by hand:
     a form whose deadline has passed closes by itself, so it is skipped here; drafts
     and already-closed forms are left unchanged."""
     user = current_user()
-    back = request.form.get('next') or url_for('hod.forms')
+    back = request.form.get('next') or url_for('dean_forms.forms')
     phase = (request.form.get('phase') or '').strip().lower()
     if phase not in services.PHASE_LABELS:
         abort(400)
@@ -833,7 +879,7 @@ def form_close_phase():
         except ScopeError:
             failed += 1
             continue
-        audit('hod.form.status', 'feedback_forms', r['id'], f'Status -> closed ({label}, all)')
+        audit('dean.form.status', 'feedback_forms', r['id'], f'Status -> closed ({label}, all)')
         closed += 1
     if closed:
         flash(f'Closed {closed} {label} form(s).', 'success')
@@ -846,15 +892,15 @@ def form_close_phase():
     return redirect(back)
 
 
-@bp.route('/forms/reopen-phase', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/forms/reopen-phase', methods=['POST'])
+@role_required('dean')
 def form_reopen_phase():
-    """Reopen every closed form of a phase (Phase 1 or Phase 2) in the HOD's
+    """Reopen every closed form of a phase (Phase 1 or Phase 2) in the Dean's
     department(s) in one go.  Each form must pass the same checks as reopening it by
     hand; one whose deadline has passed needs a new deadline first, so it is left as
     it is.  Drafts, published and archived forms are not touched."""
     user = current_user()
-    back = request.form.get('next') or url_for('hod.forms')
+    back = request.form.get('next') or url_for('dean_forms.forms')
     phase = (request.form.get('phase') or '').strip().lower()
     if phase not in services.PHASE_LABELS:
         abort(400)
@@ -883,7 +929,7 @@ def form_reopen_phase():
         except ScopeError:
             failed += 1
             continue
-        audit('hod.form.status', 'feedback_forms', r['id'], f'Status -> open ({label}, all)')
+        audit('dean.form.status', 'feedback_forms', r['id'], f'Status -> open ({label}, all)')
         reopened += 1
     if reopened:
         flash(f'Reopened {reopened} {label} form(s).', 'success')
@@ -895,10 +941,10 @@ def form_reopen_phase():
     return redirect(back)
 
 
-@bp.route('/forms/publish-selected', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/forms/publish-selected', methods=['POST'])
+@role_required('dean')
 def forms_publish_selected():
-    """Bulk-publish draft forms in the HOD's department (partial success).
+    """Bulk-publish draft forms in the Dean's department (partial success).
 
     Accepts JSON ``{"form_ids": [1,2,...]}`` or form field ``form_ids``.
     Each form is authorized and validated independently; one failure does not
@@ -955,7 +1001,7 @@ def forms_publish_selected():
     published_n = len(result['published'])
     failed_n = len(result['failed'])
     skipped_n = len(result.get('skipped') or [])
-    audit('hod.forms.bulk_publish', 'feedback_forms', None,
+    audit('dean.forms.bulk_publish', 'feedback_forms', None,
           f'Bulk publish published={published_n} failed={failed_n} skipped={skipped_n}')
 
     # 200 if anything published or only skips; 207 multi-status if mix; 422 if all failed
@@ -972,17 +1018,17 @@ def forms_publish_selected():
                    ), status
 
 
-@bp.route('/forms/<int:fid>/deadline', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/forms/<int:fid>/deadline', methods=['POST'])
+@role_required('dean')
 def form_deadline(fid):
-    """Extend / change the deadline of a form in the HOD's department."""
+    """Extend / change the deadline of a form in the Dean's department."""
     user = current_user()
     form = services.get_form(fid)
     if not form:
         abort(404)
     if form['branch_id'] not in (scoped_branch_ids_or_none(user) or []):
         abort(403)
-    back = request.form.get('next') or url_for('hod.forms')
+    back = request.form.get('next') or url_for('dean_forms.forms')
     if form['status'] == 'archived':
         abort(400)
     iso = services.parse_deadline_input(request.form.get('deadline_at'))
@@ -991,7 +1037,7 @@ def form_deadline(fid):
         flash(err, 'error')
         return redirect(back)
     services.set_form_deadline(fid, iso)
-    audit('hod.form.deadline', 'feedback_forms', fid, f'Deadline -> {iso} UTC')
+    audit('dean.form.deadline', 'feedback_forms', fid, f'Deadline -> {iso} UTC')
     if form['status'] == 'closed':
         errors = services.validate_form_for_publish(fid)
         if errors:
@@ -1006,14 +1052,14 @@ def form_deadline(fid):
     return redirect(back)
 
 
-@bp.route('/forms/deadline-phase', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/forms/deadline-phase', methods=['POST'])
+@role_required('dean')
 def form_deadline_phase():
     """One new deadline for every Draft / Published form of a phase (Phase 1 or
-    Phase 2) in the HOD's department(s).  Closed forms are left unchanged so that
+    Phase 2) in the Dean's department(s).  Closed forms are left unchanged so that
     extending a phase never reopens forms that are already finished."""
     user = current_user()
-    back = request.form.get('next') or url_for('hod.forms')
+    back = request.form.get('next') or url_for('dean_forms.forms')
     phase = (request.form.get('phase') or '').strip().lower()
     if phase not in services.PHASE_LABELS:
         abort(400)
@@ -1039,7 +1085,7 @@ def form_deadline_phase():
         return redirect(back)
     for r in targets:
         services.set_form_deadline(r['id'], iso)
-    audit('hod.form.deadline_phase', 'feedback_forms', targets[0]['id'],
+    audit('dean.form.deadline_phase', 'feedback_forms', targets[0]['id'],
           f'{label}: deadline -> {iso} UTC for {len(targets)} form(s), {skipped} closed left unchanged')
     flash(f'Deadline updated for {len(targets)} {label} form(s).', 'success')
     if skipped:
@@ -1049,10 +1095,10 @@ def form_deadline_phase():
 
 
 # --------------------------------------------------------------------------- #
-# Question sets (private to the logged-in HOD)
+# Question sets (private to the logged-in Dean)
 # --------------------------------------------------------------------------- #
-@bp.route('/question-sets')
-@role_required('hod')
+@forms_bp.route('/question-sets')
+@role_required('dean')
 def question_sets():
     user = current_user()
     return render_template(
@@ -1067,8 +1113,8 @@ def _qs_json_error(msg, code=400):
     return jsonify(ok=False, errors=[msg]), code
 
 
-@bp.route('/api/question-sets', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/api/question-sets', methods=['POST'])
+@role_required('dean')
 def api_question_set_create():
     from flask import jsonify
     user = current_user()
@@ -1076,12 +1122,12 @@ def api_question_set_create():
     sid, err = services.create_question_set(user['id'], data.get('name'))
     if err:
         return _qs_json_error(err)
-    audit('hod.qset.create', 'question_sets', sid, 'HOD created a question set')
+    audit('dean.qset.create', 'question_sets', sid, 'Dean created a question set')
     return jsonify(ok=True, id=sid)
 
 
-@bp.route('/api/question-sets/copy-shared', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/api/question-sets/copy-shared', methods=['POST'])
+@role_required('dean')
 def api_question_set_copy_shared():
     from flask import jsonify
     user = current_user()
@@ -1089,39 +1135,39 @@ def api_question_set_copy_shared():
         user['id'], (request.get_json(silent=True) or {}).get('key'))
     if err:
         return _qs_json_error(err)
-    audit('hod.qset.copy', 'question_sets', sid, 'HOD copied a shared question set')
+    audit('dean.qset.copy', 'question_sets', sid, 'Dean copied a shared question set')
     return jsonify(ok=True, id=sid)
 
 
-@bp.route('/api/question-sets/customise-shared', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/api/question-sets/customise-shared', methods=['POST'])
+@role_required('dean')
 def api_question_set_customise_shared():
-    """HOD starts editing one of the phase sets (Phase 1, Phase 2, Lab, CRT)."""
+    """Dean starts editing one of the phase sets (Phase 1, Phase 2, Lab, CRT)."""
     from flask import jsonify
     user = current_user()
     sid, err = services.customise_shared_set(
         user['id'], (request.get_json(silent=True) or {}).get('key'))
     if err:
         return _qs_json_error(err)
-    audit('hod.qset.customise', 'question_sets', sid, 'HOD started editing a phase question set')
+    audit('dean.qset.customise', 'question_sets', sid, 'Dean started editing a phase question set')
     return jsonify(ok=True, id=sid)
 
 
-@bp.route('/api/question-sets/reset-shared', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/api/question-sets/reset-shared', methods=['POST'])
+@role_required('dean')
 def api_question_set_reset_shared():
-    """HOD discards their edits and returns to the default questions."""
+    """Dean discards their edits and returns to the default questions."""
     from flask import jsonify
     user = current_user()
     if not services.reset_shared_set(
             user['id'], (request.get_json(silent=True) or {}).get('key')):
         return _qs_json_error('Nothing to reset.', 404)
-    audit('hod.qset.reset', 'question_sets', 0, 'HOD reset a phase question set to default')
+    audit('dean.qset.reset', 'question_sets', 0, 'Dean reset a phase question set to default')
     return jsonify(ok=True)
 
 
-@bp.route('/api/question-sets/<int:sid>/rename', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/api/question-sets/<int:sid>/rename', methods=['POST'])
+@role_required('dean')
 def api_question_set_rename(sid):
     from flask import jsonify
     err = services.rename_question_set(
@@ -1129,20 +1175,20 @@ def api_question_set_rename(sid):
     return _qs_json_error(err) if err else jsonify(ok=True)
 
 
-@bp.route('/api/question-sets/<int:sid>/delete', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/api/question-sets/<int:sid>/delete', methods=['POST'])
+@role_required('dean')
 def api_question_set_delete(sid):
     from flask import jsonify
     if not services.delete_question_set(current_user()['id'], sid):
         return _qs_json_error('Set not found.', 404)
-    audit('hod.qset.delete', 'question_sets', sid, 'HOD deleted a question set')
+    audit('dean.qset.delete', 'question_sets', sid, 'Dean deleted a question set')
     return jsonify(ok=True)
 
 
-@bp.route('/api/question-sets/<int:sid>/questions', methods=['POST'])
-@role_required('hod')
+@forms_bp.route('/api/question-sets/<int:sid>/questions', methods=['POST'])
+@role_required('dean')
 def api_question_set_save(sid):
-    """Auto-save: replaces the questions of one of the HOD's own sets."""
+    """Auto-save: replaces the questions of one of the Dean's own sets."""
     from flask import jsonify
     data = request.get_json(silent=True) or {}
     if not services.save_set_questions(current_user()['id'], sid, data.get('questions')):
@@ -1150,8 +1196,8 @@ def api_question_set_save(sid):
     return jsonify(ok=True)
 
 
-@bp.route('/api/timetables')
-@role_required('hod')
+@forms_bp.route('/api/timetables')
+@role_required('dean')
 def api_timetables():
     from flask import jsonify
     user = current_user()
@@ -1183,8 +1229,8 @@ def api_timetables():
     return jsonify(timetables=[dict(r) for r in rows])
 
 
-@bp.route('/api/sessions')
-@role_required('hod')
+@forms_bp.route('/api/sessions')
+@role_required('dean')
 def api_sessions():
     from flask import jsonify
     user = current_user()
@@ -1215,14 +1261,14 @@ def api_sessions():
     return jsonify(sessions=out)
 
 
-@bp.route('/api/subjects')
-@role_required('hod')
+@forms_bp.route('/api/subjects')
+@role_required('dean')
 def api_subjects():
     from flask import jsonify
     user = current_user()
     allowed = scoped_branch_ids_or_none(user) or []
     branch_id = request.args.get('branch_id', type=int)
-    if branch_id and branch_id not in allowed:
+    if branch_id not in allowed:
         return jsonify(subjects=[])
     tt_ids = list(dict.fromkeys(request.args.getlist('timetable_id', type=int)))
     filters = services.subject_scope_filters(
@@ -1232,7 +1278,7 @@ def api_subjects():
         tt_ids[0] if len(tt_ids) == 1 else None,
         request.args.get('subject_code') or None,
         timetable_ids=tt_ids if len(tt_ids) > 1 else None)
-    # Extra guard: if no branch filter, limit to HOD branches via post-filter of subjects
+    # Extra guard: if no branch filter, limit to Dean branches via post-filter of subjects
     subjects = services.subjects_for_scope(filters, require_students=True)
     if branch_id is None and allowed:
         # subjects_for_scope may span all branches when branch unset; filter via sessions
@@ -1241,8 +1287,8 @@ def api_subjects():
     return jsonify(subjects=subjects)
 
 
-@bp.route('/forms/pick-teachers')
-@role_required('hod')
+@forms_bp.route('/forms/pick-teachers')
+@role_required('dean')
 def pick_teachers():
     """Full-page, subject-wise teacher picker (multi-select + search).
 
@@ -1253,7 +1299,7 @@ def pick_teachers():
     user = current_user()
     if not _hod_branches(user):
         flash('No department scope assigned. Contact Admin.', 'warning')
-        return redirect(url_for('hod.dashboard'))
+        return redirect(url_for('dean.dashboard'))
     category = (request.args.get('category') or 'main').strip().lower()
     if category not in ('main', 'lab', 'second'):
         category = 'main'
@@ -1261,8 +1307,8 @@ def pick_teachers():
     if scope not in ('session', 'subject') or category != 'main':
         scope = 'session' if category != 'main' else (scope if scope in ('session', 'subject') else 'subject')
     return render_template('hod_pick_teachers.html', scope=scope, category=category,
-                           api_url=url_for('hod.api_teacher_picker'),
-                           back_url=url_for('hod.form_new', category=category,
+                           api_url=url_for('dean_forms.api_teacher_picker'),
+                           back_url=url_for('dean_forms.form_new', category=category,
                                             scope=scope, restore=1))
 
 
@@ -1279,8 +1325,8 @@ def _session_student_counts(session_ids):
     return counts
 
 
-@bp.route('/api/teacher-picker')
-@role_required('hod')
+@forms_bp.route('/api/teacher-picker')
+@role_required('dean')
 def api_teacher_picker():
     """Subjects -> teachers -> sessions for the selected year/semester/department.
 
@@ -1377,8 +1423,8 @@ def api_teacher_picker():
     return jsonify(ok=True, subjects=out)
 
 
-@bp.route('/api/subject/preview')
-@role_required('hod')
+@forms_bp.route('/api/subject/preview')
+@role_required('dean')
 def api_subject_preview():
     from flask import jsonify
     user = current_user()
@@ -1714,7 +1760,8 @@ def _hod_results_rows(user, tab, filters):
     where = [
         f'f.branch_id IN ({ph})',
         'f.is_deleted=0',
-        "f.status IN ('open','closed','archived')",
+        "f.status IN ('closed','archived')",
+        'f.results_published_at IS NOT NULL',
         'f.category = ?',
     ]
     args.append(tab)
@@ -1756,11 +1803,8 @@ def _hod_results_rows(user, tab, filters):
                    f.snapshot_subject_code, f.snapshot_teacher, f.snapshot_branch,
                    f.timetable_id, f.branch_id, f.academic_year_id, f.semester_id,
                    (SELECT COUNT(*) FROM submissions s WHERE s.form_id=f.id) AS responses,
-                   COALESCE(rp.is_published, 0) AS is_published,
-                   rp.published_at AS results_published_at
+                   f.results_published_at
             FROM feedback_forms f
-            LEFT JOIN result_publications rp
-                   ON rp.form_id=f.id AND rp.session_id=f.session_id
             WHERE {' AND '.join(where)}
             ORDER BY f.published_at DESC, f.id DESC""",
         tuple(args))]
@@ -1815,6 +1859,13 @@ def _hod_results_rows(user, tab, filters):
     return forms_list, branches, years, semesters
 
 
+@bp.get('/feedback/<any(main,second,lab):category>')
+@role_required('hod')
+def category_results(category):
+    return redirect(url_for('hod.results', tab=category,
+                            branch_id=request.args.get('branch_id', type=int)))
+
+
 @bp.route('/results')
 @role_required('hod')
 def results():
@@ -1845,15 +1896,22 @@ def results():
 @role_required('hod')
 def result_detail(fid):
     """Per-form question stats and anonymous text answers (HOD scope)."""
-    from . import scoring
     form = _hod_form_or_403(fid)
+    if not form['results_published_at'] or form['status'] not in ('closed', 'archived'):
+        abort(403, description='Results are awaiting Dean approval')
+    return _render_result_detail(form, url_for('hod.results', tab=form['category'] or 'main'))
+
+
+def _render_result_detail(form, back_url, can_publish=False):
+    from . import scoring
+    fid = form['id']
     elig = services.eligible_counts_for_forms([fid]).get(fid, 0)
     marks = scoring.form_marks(fid, elig)
     scores = scoring.compute_form_scores(fid)
     qstats = services.question_stats(fid)
     return render_template(
         'hod_result_detail.html',
-        form=form,
+        form=form, back_url=back_url, can_publish=can_publish,
         marks=marks,
         scores=scores,
         question_stats=qstats,
@@ -1904,7 +1962,7 @@ def _report_teachers(user):
     code limited to those departments."""
     from . import teacher_report
     branch_ids = [b['id'] for b in _hod_branches(user)]
-    teachers = teacher_report.teachers_with_reports(branch_ids)
+    teachers = teacher_report.teachers_with_reports(branch_ids, dean_published_only=True)
     for t in teachers:
         t['branch_ids'] = branch_ids
         t['access_code'] = (
@@ -1937,7 +1995,7 @@ def _report_for(teacher, categories=None, phases=None):
             'access_code': teacher['access_code'],
             'url': url_for('teacher_report.download', _external=True),
             'entries': teacher_report.report_entries(
-                teacher['id'], teacher['branch_ids'], categories, phases)}
+                teacher['id'], teacher['branch_ids'], categories, phases, dean_published_only=True)}
 
 
 @bp.route('/teacher-reports')
@@ -2130,90 +2188,6 @@ def teacher_reports_suggestions_xlsx():
         f'suggestions_to_management_{_types_label(types)}')
 
 
-@bp.route('/results/<int:fid>/publish', methods=['POST'])
-@role_required('hod')
-def result_publish(fid):
-    user = current_user()
-    form = _hod_form_or_403(fid)
-    if form['status'] == 'draft':
-        flash('Publish the form before publishing its results.', 'error')
-    elif form['status'] == 'open':
-        flash('Close the form before publishing its results.', 'error')
-    elif services.publish_results(fid, user['id']):
-        audit('hod.results.publish', 'feedback_forms', fid, 'HOD published results to teacher')
-        flash('Results published to the teacher.', 'success')
-    else:
-        flash('This form has no class session linked, so results cannot be published.', 'error')
-    return redirect(url_for('hod.results'))
-
-
-@bp.route('/results/<int:fid>/unpublish', methods=['POST'])
-@role_required('hod')
-def result_unpublish(fid):
-    user = current_user()
-    _hod_form_or_403(fid)
-    services.unpublish_results(fid, user['id'])
-    audit('hod.results.unpublish', 'feedback_forms', fid, 'HOD unpublished results')
-    flash('Results unpublished. The teacher can no longer see them.', 'success')
-    return redirect(url_for('hod.results'))
-
-
-@bp.route('/results/publish-selected', methods=['POST'])
-@role_required('hod')
-def results_publish_selected():
-    user = current_user()
-    skip_zero = request.form.get('skip_zero') == '1'
-    include_open = request.form.get('include_open') == '1'
-    published = skipped = 0
-    for raw in request.form.getlist('form_ids'):
-        try:
-            fid = int(raw)
-        except (TypeError, ValueError):
-            continue
-        form = services.get_form(fid)
-        allowed = scoped_branch_ids_or_none(user) or []
-        if not form or form['branch_id'] not in allowed or form['status'] == 'draft':
-            skipped += 1
-            continue
-        if form['status'] == 'open' and not include_open:
-            skipped += 1
-            continue
-        if skip_zero:
-            cnt = db.query('SELECT COUNT(*) c FROM submissions WHERE form_id=?',
-                           (fid,), one=True)['c']
-            if cnt == 0:
-                skipped += 1
-                continue
-        if services.publish_results(fid, user['id']):
-            audit('hod.results.publish', 'feedback_forms', fid,
-                  'HOD published results to teacher')
-            published += 1
-        else:
-            skipped += 1
-    flash(f'Published {published} result(s). Skipped {skipped}.', 'success')
-    return redirect(url_for('hod.results'))
-
-# --------------------------------------------------------------------------- #
-# My Actions: improvement actions between this HOD and the Dean
-#
-#   "Assigned to me by Dean"  owner_user_id = me and raised_by_role is NULL/'dean'
-#   "Raised by me for Dean"   created_by = me and raised_by_role = 'hod'
-#
-# The existing statuses are reused: planned = Open, in_progress, completed.
-# 'completed' with closed_at NULL is "Resolved, awaiting confirmation"; only the Dean
-# closes (sets closed_at).  'cancelled' is shown as Closed.
-# --------------------------------------------------------------------------- #
-_HOD_ACTION_STATUSES = ('planned', 'in_progress', 'completed')
-_ACTION_PRIORITIES = ('low', 'medium', 'high', 'critical')
-_ACTION_STAGES = ('open', 'in_progress', 'resolved', 'closed')
-_ACTION_STAGE_LABELS = {'open': 'Open', 'in_progress': 'In progress',
-                        'resolved': 'Resolved', 'closed': 'Closed'}
-_ACTION_TABS = ('assigned', 'raised')
-_REPLY_MAX = 2000
-_GENERIC_NOTES = ('Started working', 'Marked as resolved', 'Status changed',
-                  'Raised for the Dean', 'Unassigned from HOD')
-
-
 def _utc_now():
     from datetime import datetime
     return datetime.utcnow().isoformat(timespec='seconds')
@@ -2296,6 +2270,16 @@ def _thread_entries(log_rows, me_id):
     return out
 
 
+def _action_form_visibility(user, alias='improvement_actions'):
+    branches = scoped_branch_ids_or_none(user) or []
+    placeholders = ','.join('?' for _ in branches) or 'NULL'
+    return f"""({alias}.form_id IS NULL OR EXISTS (
+        SELECT 1 FROM feedback_forms visible
+         WHERE visible.id={alias}.form_id AND visible.is_deleted=0
+           AND visible.status IN ('closed','archived') AND visible.results_published_at IS NOT NULL
+           AND visible.branch_id IN ({placeholders})))""", tuple(branches)
+
+
 def _load_my_actions(user):
     """Both tabs' actions for this HOD, decorated for the template."""
     base = """SELECT ia.*, b.code AS branch_code, b.name AS branch_name,
@@ -2306,11 +2290,13 @@ def _load_my_actions(user):
               LEFT JOIN users cu ON cu.id = ia.created_by
               LEFT JOIN users tu ON tu.id = ia.teacher_user_id
               WHERE """
+    visible, args = _action_form_visibility(user, 'ia')
+    base += visible + ' AND '
     assigned = db.query(
         base + "ia.owner_user_id=? AND COALESCE(ia.raised_by_role,'dean')='dean'",
-        (user['id'],))
+        args + (user['id'],))
     raised = db.query(
-        base + "ia.created_by=? AND ia.raised_by_role='hod'", (user['id'],))
+        base + "ia.created_by=? AND ia.raised_by_role='hod'", args + (user['id'],))
     rows = [dict(r, direction='assigned') for r in assigned] + \
            [dict(r, direction='raised') for r in raised]
     logs = {}
@@ -2411,7 +2397,8 @@ _SCOPE_FORM_SQL = """SELECT ff.id, ff.title, ff.status, ff.branch_id,
     LEFT JOIN class_sessions cs ON cs.id = ff.session_id
     LEFT JOIN second_faculty_assignments sfa
            ON sfa.id = ff.second_faculty_assignment_id AND ff.category='second'
-    WHERE ff.is_deleted=0 AND ff.branch_id IN ({ph})"""
+    WHERE ff.is_deleted=0 AND ff.branch_id IN ({ph})
+      AND ff.status IN ('closed','archived') AND ff.results_published_at IS NOT NULL"""
 
 
 def _scope_forms(branch_ids, form_id=None):
@@ -2515,7 +2502,9 @@ def my_action_new():
 
 def _my_action_or_403(aid, user):
     """The action when this HOD is a party to it; 403 otherwise (never reveals other ids)."""
-    a = db.query('SELECT * FROM improvement_actions WHERE id=?', (aid,), one=True)
+    visible, args = _action_form_visibility(user)
+    a = db.query(f'SELECT * FROM improvement_actions WHERE id=? AND {visible}',
+                 (aid,) + args, one=True)
     a = dict(a) if a else None
     direction = _action_direction(a, user) if a else None
     if direction is None:
@@ -2639,8 +2628,10 @@ def my_actions_reply():
     now = datetime.utcnow().isoformat(timespec='seconds')
     conn = db.get_db()
     done, by_dean = 0, {}
+    visible, params = _action_form_visibility(user)
     for aid in ids:
-        a = db.query('SELECT * FROM improvement_actions WHERE id=?', (aid,), one=True)
+        a = db.query(f'SELECT * FROM improvement_actions WHERE id=? AND {visible}',
+                     (aid,) + params, one=True)
         if (not a or a['owner_user_id'] != user['id'] or a['status'] == 'cancelled'
                 or a['closed_at'] or (a['raised_by_role'] or 'dean') != 'dean'):
             continue
@@ -2686,7 +2677,7 @@ def my_actions_reply():
 def my_action_status(aid):
     from datetime import datetime
     user = current_user()
-    action = db.query('SELECT * FROM improvement_actions WHERE id=?', (aid,), one=True)
+    action, _direction = _my_action_or_403(aid, user)
     # A HOD can only touch actions the Dean assigned to them.
     if (not action or action['owner_user_id'] != user['id']
             or (action['raised_by_role'] or 'dean') != 'dean'):
@@ -3120,7 +3111,7 @@ def performance():
             teacher_user_ids=teacher_user_ids or None,
             form_id=form_id,
             timetable_ids=timetable_ids or None,
-            min_responses=1,
+            min_responses=1, dean_published_only=True,
         )
         if q:
             rows = [r for r in rows
@@ -3362,7 +3353,7 @@ def _form_name_options(branch_ids, semester_id=None, category=None):
         return []
     ph = ','.join('?' * len(branch_ids))
     sql = (f"SELECT DISTINCT title FROM feedback_forms WHERE is_deleted=0 "
-           f"AND status IN ('open','closed','archived') AND branch_id IN ({ph})")
+           f"AND status IN ('closed','archived') AND results_published_at IS NOT NULL AND branch_id IN ({ph})")
     args = list(branch_ids)
     if semester_id:
         sql += ' AND semester_id=?'
@@ -3424,7 +3415,7 @@ def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
             scope_ids, academic_year_id=academic_year_id,
             semester_id=semester_id, form_id=form_id, min_responses=1,
             timetable_ids=[timetable_id] if timetable_id else None,
-            subject_codes=[subject_code] if subject_code else None)
+            subject_codes=[subject_code] if subject_code else None, dean_published_only=True)
     rows = [dict(r) for r in rows if r.get('overall_score') is not None]
     if category:
         rows = [r for r in rows if r.get('category') == category]
@@ -3818,11 +3809,11 @@ def performance_detail(teacher_id):
     if not branch_ids:
         abort(403)
     rows = scoring.faculty_scores_for_branches(
-        branch_ids, teacher_user_id=teacher_id)
+        branch_ids, teacher_user_id=teacher_id, dean_published_only=True)
     teacher = db.query(
         'SELECT id, name, emp_code FROM users WHERE id=? AND role IN (\'teacher\',\'hod\')',
         (teacher_id,), one=True)
-    if not teacher:
+    if not teacher or not rows:
         abort(404)
     from .dean import _detail_cards
     profile = db.query(
@@ -3844,13 +3835,14 @@ def _result_report(form_id, timetable_code=None, branch_ids=None):
     share this one report builder.  A form outside that scope is a 404.
     """
     from . import scoring, teacher_report
+    dean_published_only = branch_ids is None
     if branch_ids is None:
         user = current_user()
         branch_ids = [b['id'] for b in _hod_branches(user)]
     if not branch_ids:
         abort(403)
     rows = [dict(r) for r in scoring.faculty_scores_for_branches(
-        branch_ids, form_id=form_id, min_responses=1)]
+        branch_ids, form_id=form_id, min_responses=1, dean_published_only=dean_published_only)]
     if not rows:
         abort(404)
     row = rows[0]
@@ -3933,10 +3925,12 @@ def performance_compare():
     teacher_forms = []
     if teacher_id and branch_ids:
         teacher_forms = scoring.faculty_scores_for_branches(
-            branch_ids, teacher_user_id=teacher_id)
+            branch_ids, teacher_user_id=teacher_id, dean_published_only=True)
     if teacher_id and form_a and form_b:
         if form_a == form_b:
             error = 'Select two different periods.'
+        elif not {form_a, form_b} <= {row['form_id'] for row in teacher_forms}:
+            error = 'Results are awaiting Dean approval'
         else:
             comparison = scoring.compare_periods(teacher_id, form_a, form_b)
             if not comparison.get('ok'):
@@ -3971,7 +3965,7 @@ def history():
     args = analytics.history_args(request.args)
     branch_id = request.args.get('branch_id', type=int)
     scope_ids = [branch_id] if branch_id in branch_ids else branch_ids
-    profiles = analytics.term_history(scope_ids, **args)
+    profiles = analytics.term_history(scope_ids, dean_published_only=True, **args)
     return render_template(
         'hod_history.html', user=user, branches=branches, profiles=profiles,
         years=db.query('SELECT id, name FROM academic_years ORDER BY name DESC'),
@@ -3999,7 +3993,7 @@ def comparison():
     branch_ids = [b['id'] for b in branches]
     ay, sem, q = _comparison_args()
     profiles = analytics.build_teacher_profiles(
-        branch_ids, academic_year_id=ay, semester_id=sem, q=q)
+        branch_ids, academic_year_id=ay, semester_id=sem, q=q, dean_published_only=True)
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = _semesters_with_data(branch_ids)
     from . import mailer
@@ -4021,11 +4015,12 @@ def comparison():
 
 
 
-def _round_rows(branch_ids, academic_year_id=None, semester_id=None):
+def _round_rows(branch_ids, academic_year_id=None, semester_id=None, *, dean_published_only=False):
     """Every scored form in scope, with its class (timetable) id, for the round comparison."""
     from . import scoring
     rows = [dict(r) for r in scoring.faculty_scores_for_branches(
-        branch_ids, academic_year_id=academic_year_id, semester_id=semester_id, min_responses=1)]
+        branch_ids, academic_year_id=academic_year_id, semester_id=semester_id,
+        min_responses=1, dean_published_only=dean_published_only)]
     ids = [r['form_id'] for r in rows]
     if ids:
         ph = ','.join('?' * len(ids))
@@ -4087,10 +4082,10 @@ def comparison_rounds(teacher_id):
     if not branch_ids:
         abort(403)
     ay, sem, _q = _comparison_args()
-    all_series = rc.build_series(_round_rows(branch_ids, ay, sem))
+    all_series = rc.build_series(_round_rows(branch_ids, ay, sem, dean_published_only=True))
     mine = [s for s in all_series if s['teacher_user_id'] == teacher_id]
     teacher = db.query('SELECT id, name, emp_code FROM users WHERE id=?', (teacher_id,), one=True)
-    if not teacher:
+    if not teacher or not mine:
         abort(404)
     cards = []
     for s in mine:
@@ -4116,8 +4111,8 @@ def comparison_teacher(teacher_id):
         abort(403)
     ay, sem, _q = _comparison_args()
     profile = analytics.profile_for_teacher(
-        branch_ids, teacher_id, academic_year_id=ay, semester_id=sem)
-    if not profile:
+        branch_ids, teacher_id, academic_year_id=ay, semester_id=sem, dean_published_only=True)
+    if not profile or not profile['subjects']:
         abort(404)
     return render_template('hod_comparison_teacher.html', user=user, profile=profile)
 
@@ -4139,15 +4134,15 @@ def comparison_pdf(kind):
         if not teacher_id:
             abort(400)
         profile = analytics.profile_for_teacher(
-            branch_ids, teacher_id, academic_year_id=ay, semester_id=sem)
-        if not profile:
+            branch_ids, teacher_id, academic_year_id=ay, semester_id=sem, dean_published_only=True)
+        if not profile or not profile['subjects']:
             abort(404)
         profiles = [profile]
         title = 'Subject-wise feedback comparison - ' + (profile['teacher_name'] or 'Teacher')
         fname = f'comparison_teacher_{teacher_id}.pdf'
     elif kind == 'all':
         profiles = analytics.build_teacher_profiles(
-            branch_ids, academic_year_id=ay, semester_id=sem, q=q)
+            branch_ids, academic_year_id=ay, semester_id=sem, q=q, dean_published_only=True)
         title = 'Subject-wise feedback comparison - all teachers'
         fname = 'comparison_all_teachers.pdf'
     else:

@@ -1,4 +1,4 @@
-{% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem') %}
+{% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem', read_only=false) %}
 <div class="card" style="margin-top:{{ top }}">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">{{ title }}</h2>{% if edit_sets_url %}<a class="btn btn-sm btn-edit-sets" href="{{ edit_sets_url }}">&#9998; Edit sets</a>{% endif %}</div>
   {% if forms %}
@@ -41,7 +41,7 @@
     </div>
     <div class="rf-wrap">
       <table class="rf-tbl">
-        <thead><tr><th>Form</th><th>Type</th><th>Sections</th><th>Status</th><th class="rf-act">Action</th></tr></thead>
+        <thead><tr><th>Form</th><th>Type</th><th>Sections</th><th>Status</th>{% if not read_only %}<th class="rf-act">Action</th>{% endif %}</tr></thead>
         <tbody>
         {% for f in forms %}
         {% set dr = f.status == 'draft' %}
@@ -52,11 +52,19 @@
             <span class="rf-s rf-sub">{{ f.snapshot_subject_code or '—' }}{% if f.snapshot_subject_name %} {{ f.snapshot_subject_name }}{% endif %} · {{ f.teachers|join(', ') if f.teachers else '—' }}</span></td>
           <td>{{ (f.category or 'main')|capitalize }}</td>
           <td>{{ f.sections }} <span class="rf-s" style="display:inline">({{ f.students }} students)</span></td>
-          <td><span class="badge badge-{{ f.status }}">{{ 'Published' if f.status == 'open' else f.status }}</span>
+          <td><span class="badge badge-{{ f.status }}">{{ {'draft': 'Draft', 'open': 'Active', 'closed': 'Completed', 'archived': 'Completed'}.get(f.status, f.status) }}</span>
+            {% if f.status in ('closed', 'archived') %}
+              {% if f.results_published_at %}
+                <span class="badge badge-open">Published</span>
+              {% elif not read_only %}
+                <a class="badge badge-draft" href="{{ url_for('dean.pending_results_review', fid=f.id) }}">Pending Publication</a>
+              {% endif %}
+            {% endif %}
             {% if f.deadline_at %}<span class="rf-s">{{ 'closes' if f.status == 'open' else 'deadline' }} {{ f.deadline_at|deadline }}</span>
             {% else %}<span class="rf-s">No deadline</span>{% endif %}</td>
-          <td class="rf-act">
+          {% if not read_only %}<td class="rf-act">
             {% if dr %}
+              <a class="btn btn-ghost btn-sm" href="{{ url_for('dean_forms.form_edit', fid=f.id) }}">Edit draft</a>
               <button type="button" class="btn btn-accent btn-sm" data-act="open" data-fid="{{ f.id }}" data-title="{{ f.title }}">Publish to students</button>
             {% elif late %}
               <button type="button" class="btn btn-ghost btn-sm" disabled title="The deadline has passed. This form closes automatically.">Close feedback</button>
@@ -69,12 +77,12 @@
                       data-phase="{{ f.phase if f.status == 'closed' and f.phase else '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}">Reopen</button>
             {% endif %}
             {% if f.status != 'archived' %}
-              <div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-sm rf-dl" data-dl="{{ url_for('hod.form_deadline', fid=f.id) }}"
+              <div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-sm rf-dl" data-dl="{{ url_for('dean_forms.form_deadline', fid=f.id) }}"
                       data-title="{{ f.title }}" data-status="{{ f.status }}"
                       data-phase="{{ f.phase or '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}"
                       data-val="{{ f.deadline_at|deadline_input if f.deadline_at else '' }}">&#128339; Change deadline</button></div>
             {% endif %}
-          </td>
+          </td>{% endif %}
         </tr>
         {% endfor %}
         </tbody>
@@ -82,17 +90,17 @@
       <p class="rf-empty" id="rfEmpty" hidden></p>
     </div>
   </div>
-  <form method="post" id="rfStatusForm" hidden data-phase-url="{{ url_for('hod.form_close_phase') }}" data-reopen-url="{{ url_for('hod.form_reopen_phase') }}">
+  {% if not read_only %}<form method="post" id="rfStatusForm" hidden data-status-url="{{ url_for('dean_forms.form_status', fid=0) }}" data-phase-url="{{ url_for('dean_forms.form_close_phase') }}" data-reopen-url="{{ url_for('dean_forms.form_reopen_phase') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="status" id="rfStatusVal">
     <input type="hidden" name="phase" id="rfStatusPhase" value="">
     <input type="hidden" name="next" value="{{ next_url }}">
-  </form>
+  </form>{% endif %}
   {% else %}
   <p class="sub">No forms yet for your department(s).</p>
   {% endif %}
 </div>
-<div class="rv-ov" id="rfOv" role="dialog" aria-modal="true" aria-labelledby="rfMt">
+{% if not read_only %}<div class="rv-ov" id="rfOv" role="dialog" aria-modal="true" aria-labelledby="rfMt">
   <div class="rv-box" style="max-width:480px">
     <div class="rv-body">
       <h3 id="rfMt" style="margin-top:0">Confirm</h3>
@@ -113,7 +121,7 @@
 </div>
 <div class="rv-ov" id="rfDl" role="dialog" aria-modal="true" aria-labelledby="rfDlT">
   <form method="post" class="rv-box" id="rfDlForm" style="max-width:480px;margin:auto"
-        data-phase-url="{{ url_for('hod.form_deadline_phase') }}">
+        data-phase-url="{{ url_for('dean_forms.form_deadline_phase') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ next_url }}">
     <input type="hidden" name="phase" id="rfDlPhase" value="">
@@ -137,4 +145,5 @@
   </form>
 </div>
 
+{% endif %}
 {% endmacro %}

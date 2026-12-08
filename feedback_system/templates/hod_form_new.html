@@ -1,15 +1,15 @@
 {% extends 'base.html' %}
-{% block title %}Create Form — HOD{% endblock %}
+{% block title %}Create Form — Dean{% endblock %}
 {% block body %}
 <div class="container page">
   <div class="page-header">
     <h1>Create feedback form</h1>
     <nav class="subnav">
-      <a href="{{ url_for('hod.dashboard') }}">Dashboard</a>
-      <a href="{{ url_for('hod.forms') }}">Forms</a>
-      <a href="{{ url_for('hod.form_new') }}" class="active">New form</a>
-      <a href="{{ url_for('hod.question_sets') }}">Question sets</a>
-      <a href="{{ url_for('hod.results') }}">Results</a>
+      <a href="{{ url_for('dean.dashboard') }}">Dashboard</a>
+      <a href="{{ url_for('dean_forms.forms') }}">Forms</a>
+      <a href="{{ url_for('dean_forms.form_new') }}" class="active">New form</a>
+      <a href="{{ url_for('dean_forms.question_sets') }}">Question sets</a>
+      <a href="{{ url_for('dean.pending_results') }}">Results</a>
     </nav>
   </div>
 
@@ -20,28 +20,34 @@
     {% for b in branches %}<span class="badge">{{ b.code }}</span> {% endfor %}
   </p>
 
+  <div class="btn-row" style="flex-wrap:wrap;margin-bottom:1rem" aria-label="Create a form with selected students">
+    <a class="btn btn-ghost" href="{{ url_for('hod_feedback.main_create') }}">Select Main Faculty students</a>
+    <a class="btn btn-ghost" href="{{ url_for('hod_feedback.second_create') }}">Select Second Faculty students</a>
+    <a class="btn btn-ghost" href="{{ url_for('hod_feedback.lab_create') }}">Select Lab students</a>
+  </div>
+
   <div id="builder-errors" class="flashes" style="display:none"></div>
   <div id="save-toast" class="flash flash-success" style="display:none"></div>
 
   <div id="builder"
-       data-save-url="{{ url_for('hod.form_save') }}"
-       data-status-url="{{ url_for('hod.form_status', fid=0) }}"
-       data-bulk-publish-url="{{ url_for('hod.forms_publish_selected') }}"
+       data-save-url="{{ url_for('dean_forms.form_save') }}"
+       data-status-url="{{ url_for('dean_forms.form_status', fid=0) }}"
+       data-bulk-publish-url="{{ url_for('dean_forms.forms_publish_selected') }}"
        data-form-id=""
        data-sets-only="1"
        data-scope="{{ preset_scope or 'session' }}"
        data-picker="1"
-       data-pick-url="{{ url_for('hod.pick_teachers') }}"
+       data-pick-url="{{ url_for('dean_forms.pick_teachers') }}"
        data-restore="{{ 1 if request.args.get('restore') else 0 }}"
        data-selected-subject=""
        data-selected-timetable=""
        data-selected-session=""
-       data-preview-url="{{ url_for('hod.api_subject_preview') }}"
-       data-api-timetables="{{ url_for('hod.api_timetables') }}"
-       data-api-sessions="{{ url_for('hod.api_sessions') }}"
-       data-api-subjects="{{ url_for('hod.api_subjects') }}"
-       data-edit-url="{{ url_for('hod.form_new') }}"
-       data-forms-list-url="{{ url_for('hod.forms') }}">
+       data-preview-url="{{ url_for('dean_forms.api_subject_preview') }}"
+       data-api-timetables="{{ url_for('dean_forms.api_timetables') }}"
+       data-api-sessions="{{ url_for('dean_forms.api_sessions') }}"
+       data-api-subjects="{{ url_for('dean_forms.api_subjects') }}"
+       data-edit-url="{{ url_for('dean_forms.form_edit', fid=0).replace('/0/edit', '/{id}/edit') }}"
+       data-forms-list-url="{{ url_for('dean_forms.forms') }}">
 
     <div class="card">
       <div class="step">Step 1 · Form configuration</div>
@@ -140,14 +146,14 @@
         <div class="btn-row" id="set-buttons"></div></div>
       <div id="set-empty" class="hint" style="display:none">
         You have no question sets yet.
-        <a href="{{ url_for('hod.question_sets') }}">Create a set</a> first, then come back here.</div>
+        <a href="{{ url_for('dean_forms.question_sets') }}">Create a set</a> first, then come back here.</div>
       <div id="set-checklist" style="display:none">
         <div class="field"><label>2. Tick the questions to use from
             <strong id="set-name"></strong></label>
           <div class="btn-row" style="margin-bottom:8px">
             <button type="button" class="btn btn-ghost btn-sm" id="pick-all">Select all</button>
             <button type="button" class="btn btn-ghost btn-sm" id="pick-none">Clear</button>
-           <a href="{{ url_for('hod.question_sets') }}" class="btn btn-sm btn-edit-sets">&#9998; Edit sets</a>
+           <a href="{{ url_for('dean_forms.question_sets') }}" class="btn btn-sm btn-edit-sets">&#9998; Edit sets</a>
           </div>
           <div id="set-items"></div></div>
       </div>
@@ -178,7 +184,7 @@
       <div class="btn-row">
         <button type="button" class="btn" id="save-draft">Save Draft</button>
         <button type="button" class="btn btn-ok" id="publish-form">Publish Form</button>
-        <a class="btn btn-ghost" href="{{ url_for('hod.forms') }}">Cancel</a>
+        <a class="btn btn-ghost" href="{{ url_for('dean_forms.forms') }}">Cancel</a>
       </div>
       <p class="sub mt">Saving a draft keeps the form hidden from students. Publishing validates the
         questions and makes the form available to eligible students only.</p>

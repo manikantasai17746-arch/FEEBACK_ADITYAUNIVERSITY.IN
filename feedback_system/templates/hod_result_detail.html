@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Result detail — HOD{% endblock %}
+{% block title %}Feedback Result Detail{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
@@ -13,7 +13,13 @@
         · {{ marks.students }} students · {{ marks.answer_count }} rating answers
         · marks {{ marks.obtained }} / {{ marks.maximum }}</p>
     </div>
-    <a class="btn" href="{{ url_for('hod.results', tab=form.category or 'main') }}">Back to results</a>
+    <div class="btn-row" style="flex-wrap:wrap">
+      <a class="btn btn-ghost" href="{{ back_url }}">Back to results</a>
+      {% if can_publish and not form.results_published_at %}
+        {% from '_dean_publish_results.html' import publish_results with context %}
+        {{ publish_results(form.id) }}
+      {% endif %}
+    </div>
   </div>
 
   <section class="card" style="padding:1rem;margin-bottom:1rem">
@@ -54,4 +60,8 @@
     {% endfor %}
   </section>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if can_publish %}<script src="{{ url_for('static', filename='js/dean_publish_results.js') }}"></script>{% endif %}
 {% endblock %}

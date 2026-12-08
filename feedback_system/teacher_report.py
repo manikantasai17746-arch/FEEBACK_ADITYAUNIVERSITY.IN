@@ -25,8 +25,8 @@ from reportlab.platypus import (Image, PageBreak, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
 from . import db, scoring, services
-from .security import (audit, clear_login_failures, login_locked,
-                       register_login_failure)
+from .security import (audit, clear_login_failures, current_user, login_locked,
+                       register_login_failure, scoped_branch_ids_or_none)
 
 bp = Blueprint('teacher_report', __name__)
 
@@ -64,7 +64,8 @@ def phases_label(phases):
     return ('_' + '_'.join(phases)) if phases else ''
 
 
-def report_forms(teacher_id, branch_ids=None, categories=None, phases=None):
+def report_forms(teacher_id, branch_ids=None, categories=None, phases=None, *,
+                 dean_published_only=False):
     """Closed / archived forms about this teacher.  ``branch_ids`` (an HOD's
     departments, or the branches an access code covers) limits them.
     ``categories`` (a subset of main / second / lab) keeps only those feedback types.
@@ -78,6 +79,8 @@ def report_forms(teacher_id, branch_ids=None, categories=None, phases=None):
                WHERE {services.FACULTY_OF_FORM_SQL}=? AND f.is_deleted=0
                  AND f.status IN ('closed','archived')"""
     args = [teacher_id]
+    if dean_published_only:
+        sql += ' AND f.results_published_at IS NOT NULL'
     if branch_ids is not None:
         ids = [int(b) for b in branch_ids]
         if not ids:
@@ -96,12 +99,13 @@ def report_forms(teacher_id, branch_ids=None, categories=None, phases=None):
     return forms
 
 
-def teachers_with_reports(branch_ids):
+def teachers_with_reports(branch_ids, *, dean_published_only=False):
     """[{id, name, emp_code, forms, branches}] for faculty with a closed or
     archived form in these departments (one query)."""
     ids = [int(b) for b in branch_ids]
     if not ids:
         return []
+    approved = 'AND f.results_published_at IS NOT NULL' if dean_published_only else ''
     rows = db.query(
         f"""SELECT DISTINCT u.id, u.name, u.emp_code, f.id AS form_id, f.branch_id
               FROM feedback_forms f
@@ -110,7 +114,7 @@ def teachers_with_reports(branch_ids):
               {services.SFA_JOIN_SQL}
               JOIN users u ON u.id={services.FACULTY_OF_FORM_SQL}
              WHERE u.role='teacher' AND f.is_deleted=0
-               AND f.status IN ('closed','archived')
+               AND f.status IN ('closed','archived') {approved}
                AND f.branch_id IN ({','.join('?' * len(ids))})
              ORDER BY u.name, u.id""", tuple(ids))
     teachers = {}
@@ -181,9 +185,11 @@ def _form_entry(form, section, session_ids):
     }
 
 
-def report_entries(teacher_id, branch_ids=None, categories=None, phases=None):
+def report_entries(teacher_id, branch_ids=None, categories=None, phases=None, *,
+                   dean_published_only=False):
     entries = []
-    for form in report_forms(teacher_id, branch_ids, categories, phases):
+    for form in report_forms(teacher_id, branch_ids, categories, phases,
+                             dean_published_only=dean_published_only):
         session_ids = services.teacher_form_session_ids(teacher_id, form['id'])
         for sec in services.sessions_by_section(session_ids):
             entries.append(_form_entry(
@@ -578,9 +584,17 @@ def download():
             return _page(403, closed=True)
         if branches:
             branches = [b for b in branches if b in enabled]
+            actor = current_user()
+            if actor and actor['role'] == 'hod':
+                allowed = set(scoped_branch_ids_or_none(actor))
+                branches = [b for b in branches if b in allowed]
             clear_login_failures(limits[0][0])
+            entries = report_entries(user['id'], branches, dean_published_only=True)
+            if not entries:
+                flash('Results are awaiting Dean approval', 'info')
+                return _page(403)
             data = build_pdf([{'name': user['name'], 'emp_code': user['emp_code'],
-                               'entries': report_entries(user['id'], branches)}])
+                               'entries': entries}])
             audit('teacher_report.download', 'users', user['id'],
                   'Report downloaded with access code')
             return pdf_response(data, user['emp_code'])

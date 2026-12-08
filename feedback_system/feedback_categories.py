@@ -265,6 +265,23 @@ def snapshot_eligibility(conn, form_id, sc):
     conn.execute('DELETE FROM form_eligible_students WHERE form_id=?', (form_id,))
     conn.execute('INSERT INTO form_eligible_students(form_id, student_user_id) '
                  'SELECT ?, ss.student_user_id ' + frm, (form_id, *args))
+    selected = conn.execute('SELECT selected_student_ids FROM feedback_forms WHERE id=?',
+                            (form_id,)).fetchone()[0]
+    if selected is not None:
+        import json
+
+        wanted = set(json.loads(selected))
+        actual = {row[0] for row in conn.execute(
+            'SELECT student_user_id FROM form_eligible_students WHERE form_id=?', (form_id,))}
+        if not wanted or not wanted <= actual:
+            raise ScopeError('invalid_students',
+                             'The selected roster changed. Create a form with an updated selection.', 409)
+        excluded = actual - wanted
+        if excluded:
+            conn.executemany(
+                'DELETE FROM form_eligible_students WHERE form_id=? AND student_user_id=?',
+                [(form_id, uid) for uid in excluded])
+        return len(wanted)
     return conn.execute('SELECT COUNT(*) FROM form_eligible_students WHERE form_id=?',
                         (form_id,)).fetchone()[0]
 
