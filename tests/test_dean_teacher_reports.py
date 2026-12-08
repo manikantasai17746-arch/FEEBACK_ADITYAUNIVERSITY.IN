@@ -29,6 +29,18 @@ def test_dean_sees_only_teachers_of_their_departments(app, data, monkeypatch):
     assert 'Maths' in one and 'OtherDeptSubject' not in one and 'Access code' in one
 
 
+def test_dean_page_has_one_faculty_list_button_and_no_back_to_performance(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch)
+    page = client.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'Back to performance' not in page
+    # one "Faculty list" button; its dialog offers both downloads
+    assert page.count('js-faculty-list') == 1
+    assert 'Faculty list (PDF)' not in page and 'Faculty list (Excel)' not in page
+    assert 'data-download-xlsx=' in page and 'data-preview=' in page
+    js = client.get('/static/js/faculty_excel_picker.js').get_data(as_text=True)
+    assert 'Download PDF' in js and 'js-faculty-list' in js
+
+
 def test_dean_scope_with_both_departments_lists_both(app, data, monkeypatch):
     client = _dean_client(app, data, monkeypatch, which=('a', 'b'))
     page = client.get('/dean/teacher-reports').get_data(as_text=True)

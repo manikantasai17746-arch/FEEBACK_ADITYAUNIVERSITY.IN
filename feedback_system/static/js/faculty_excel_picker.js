@@ -1,6 +1,8 @@
 /* "Faculty list (Excel)" and "Faculty list (PDF)": choose the columns and preview first.
    Any link with class "js-faculty-xlsx" or "js-faculty-pdf" opens the dialog (data-preview / data-download hold
    the two URLs; href is the plain download, used when JavaScript or <dialog> is missing).
+   A link with class "js-faculty-list" (data-preview, data-download-xlsx, data-download-pdf) opens the same
+   dialog with both a "Download Excel" and a "Download PDF" button at the end, sharing the ticked columns.
    The preview shows exactly what the workbook will hold: one sheet per department. */
 (function () {
   'use strict';
@@ -13,7 +15,7 @@
     ['department', 'Department (taught in)', 1, 0], ['total_courses', 'Total Courses', 1, 0]
   ];
   var LEFT = { name: 1, email: 1, subject: 1, course: 1, subject_code: 1, term: 1, timetable: 1 };
-  var dlg, boxes = {}, body, status, okBtn, link, ticket = 0, timer, chosen = {}, kind = 'xlsx', heading;
+  var dlg, boxes = {}, body, status, okBtn, pdfBtn, link, ticket = 0, timer, chosen = {}, kind = 'xlsx', heading;
 
   function el(tag, css, text) {
     var n = document.createElement(tag);
@@ -27,9 +29,10 @@
   function selected() {
     return selection.read(COLS.map(function (c) { return boxes[c[0]]; }));
   }
-  function urlFor(which) {
-    var u = new URL(link.getAttribute(which === 'preview' ? 'data-preview' : 'data-download'),
-                    window.location.href);
+  function urlFor(which, fmt) {
+    var attr = which === 'preview' ? 'data-preview' : 'data-download';
+    if (which === 'download' && fmt) attr = 'data-download-' + fmt;      // "Faculty list": Excel and PDF
+    var u = new URL(link.getAttribute(attr), window.location.href);
     u.searchParams.set('cols', selected().join(','));
     return u.toString();
   }
@@ -68,13 +71,16 @@
     var cancel = el('button', null, 'Cancel'); cancel.type = 'button'; cancel.className = 'btn btn-ghost';
     cancel.addEventListener('click', function () { dlg.close(); });
     okBtn = el('button', null, 'Download Excel'); okBtn.type = 'button'; okBtn.className = 'btn btn-accent';
-    okBtn.addEventListener('click', function () {
+    function go(fmt) {
       if (!selected().length) return;
-      var target = urlFor('download');
+      var target = urlFor('download', fmt);
       dlg.close();
       window.location.href = target;       // attachment: the page stays put
-    });
-    foot.appendChild(cancel); foot.appendChild(okBtn);
+    }
+    okBtn.addEventListener('click', function () { go(kind === 'both' ? 'xlsx' : ''); });
+    pdfBtn = el('button', null, 'Download PDF'); pdfBtn.type = 'button'; pdfBtn.className = 'btn btn-accent';
+    pdfBtn.addEventListener('click', function () { go('pdf'); });
+    foot.appendChild(cancel); foot.appendChild(okBtn); foot.appendChild(pdfBtn);
     dlg.appendChild(foot);
     document.body.appendChild(dlg);
   }
@@ -82,7 +88,7 @@
   function reset() { selection.replace([]); COLS.forEach(function (c) { boxes[c[0]].checked = std(c); }); changed(); }
   function changed() {
     ticket++;
-    okBtn.disabled = !selected().length;
+    okBtn.disabled = pdfBtn.disabled = !selected().length;
     clearTimeout(timer);
     timer = setTimeout(load, 150);
   }
@@ -130,15 +136,19 @@
     status.textContent = d.branches.length + ' sheet(s), ' + total + ' line(s)';
   }
   document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('a.js-faculty-xlsx, a.js-faculty-pdf');
+    var a = e.target.closest && e.target.closest('a.js-faculty-xlsx, a.js-faculty-pdf, a.js-faculty-list');
     if (!a) return;
     if (typeof HTMLDialogElement === 'undefined' || typeof fetch === 'undefined') return;  // plain download
     e.preventDefault();
     link = a;
-    kind = a.classList.contains('js-faculty-pdf') ? 'pdf' : 'xlsx';
+    kind = a.classList.contains('js-faculty-list') ? 'both'
+      : a.classList.contains('js-faculty-pdf') ? 'pdf' : 'xlsx';
     if (!dlg) build();
+    var both = kind === 'both';
     var label = kind === 'pdf' ? 'Download PDF' : 'Download Excel';
-    heading.textContent = label; okBtn.textContent = label;
+    heading.textContent = both ? 'Download faculty list' : label;
+    okBtn.textContent = label;
+    pdfBtn.style.display = both ? '' : 'none';
     if (chosen[kind]) {
       selection.replace(chosen[kind]);
       COLS.forEach(function (c) { boxes[c[0]].checked = chosen[kind].indexOf(c[0]) > -1; });
