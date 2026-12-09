@@ -183,6 +183,29 @@ def report(dean_id, hods, raw_term, branch_id=None):
     terms = {}
     for m in mails:
         terms.setdefault((m['ay'], m['sem']), _term(m['ay'], m['sem'], m['year'], m['number']))
+    offered = list(terms.values())
+    if len(offered) > 1:
+        offered = [{'key': 'all', 'ids': None, 'label': 'All semesters'}] + offered
+    if raw_term == 'all' and len(terms) > 1:
+        # Add up every semester each HOD was mailed for: one row per HOD, all their sections.
+        rows = []
+        for hod_id in dict.fromkeys(m['hod_id'] for m in mails):
+            hod_mails = [m for m in mails if m['hod_id'] == hod_id]
+            tts, done_terms = [], set()
+            for m in hod_mails:                       # newest first
+                if (m['ay'], m['sem']) in done_terms:
+                    continue
+                done_terms.add((m['ay'], m['sem']))
+                tts += _hod_timetables(hod_id, m['ay'], m['sem'], branch_id)
+            tt_ids = list(dict.fromkeys(t['id'] for t in tts))
+            latest = hod_mails[0]
+            rows.append({'name': names[hod_id],
+                         'status': MAIL_STATUS.get(latest['status'], latest['status']),
+                         'sent_at': str(latest['sent_at'])[:10],
+                         'archived': bool(tts) and all(t['archived'] for t in tts),
+                         'phases': _check(tt_ids)})
+        rows.sort(key=lambda r: (r['name'] or '').lower())
+        return offered, {'key': 'all', 'ids': None, 'label': 'All semesters'}, rows
     picked = terms.get(parse_term(raw_term)) or next(iter(terms.values()))
     rows, seen = [], set()
     for m in mails:                          # newest first: keep each HOD's latest mail
@@ -195,4 +218,4 @@ def report(dean_id, hods, raw_term, branch_id=None):
                      'archived': bool(timetables) and all(t['archived'] for t in timetables),
                      'phases': _check([t['id'] for t in timetables])})
     rows.sort(key=lambda r: (r['name'] or '').lower())
-    return list(terms.values()), picked, rows
+    return offered, picked, rows
