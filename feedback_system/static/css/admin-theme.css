@@ -58,6 +58,11 @@ html.dark-mode .role-admin .theme-toggle .moon { display: inline-flex; }
 .role-admin .admin-stats .tile { background: transparent; border: 0; box-shadow: none; padding: 0; }
 .role-admin .admin-stats .num { color: #ff975e; font-size: clamp(1.55rem,3vw,2.35rem); font-variant-numeric: tabular-nums; }
 .role-admin .admin-stats .lbl { color: #e8eef8; }
+@media (min-width: 901px) {
+  .role-admin .topbar-inner { max-width: none; flex-wrap: nowrap; column-gap: 2rem; }
+  .role-admin .brand { flex: none; }
+  .role-admin .topnav { flex: 1; min-width: 0; }
+}
 @media (max-width: 900px) {
   .role-admin .nav-toggle { display: block; }
   .role-admin .topnav { display: none; position: absolute; inset: 100% 0 auto; flex-direction: column; align-items: stretch; max-height: 75vh; overflow-y: auto; background: var(--admin-header); border-bottom: 1px solid var(--line); padding: .75rem; }
