@@ -39,6 +39,8 @@ def fake_scores(monkeypatch):
         return [dict(r) for r in ROWS
                 if teacher_user_id is None or r['teacher_user_id'] == teacher_user_id]
     monkeypatch.setattr(scoring, 'faculty_scores_for_branches', fake)
+    # These synthetic score rows have no matching feedback_forms records.
+    monkeypatch.setattr(analytics, '_without_archived_scores', lambda rows: rows)
 
 
 def test_subjects_are_kept_separate_and_ordered_by_date(fake_scores):

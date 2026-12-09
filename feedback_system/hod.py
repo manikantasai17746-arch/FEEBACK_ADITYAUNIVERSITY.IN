@@ -1635,7 +1635,32 @@ def _hod_form_or_403(fid):
     allowed = scoped_branch_ids_or_none(user) or []
     if form['branch_id'] not in allowed:
         abort(403)
+    if lifecycle.form_is_archived(db.get_db(), fid):
+        abort(404)
     return form
+
+
+def _hod_active_score_rows(rows):
+    """Keep archived-term scores out of active HOD result and performance views."""
+    if not rows:
+        return []
+    form_ids = list(dict.fromkeys(row.get('form_id') for row in rows if row.get('form_id')))
+    if not form_ids:
+        return []
+    ph = ','.join('?' * len(form_ids))
+    active_ids = {
+        row['id'] for row in db.query(
+            f"""SELECT f.id FROM feedback_forms f
+                WHERE f.id IN ({ph})
+                  AND NOT {lifecycle.archived_form_clause('f')}""",
+            tuple(form_ids))
+    }
+    return [row for row in rows if row.get('form_id') in active_ids]
+
+
+def _hod_active_scores(*args, **kwargs):
+    from . import scoring
+    return _hod_active_score_rows(scoring.faculty_scores_for_branches(*args, **kwargs))
 
 
 # --------------------------------------------------------------------------- #
@@ -1945,6 +1970,7 @@ def _hod_results_rows(user, tab, filters):
         'f.is_deleted=0',
         "f.status IN ('open','closed','archived')",
         'f.category = ?',
+        'NOT ' + lifecycle.archived_form_clause('f'),
     ]
     args.append(tab)
     phase_sql, phase_args = hod_release.phase_predicate('f', branch_ids)
@@ -2139,7 +2165,8 @@ def _report_teachers(user):
     from . import teacher_report
     branch_ids = [b['id'] for b in _hod_branches(user)]
     phase_releases = hod_release.released_phase_map()
-    teachers = teacher_report.teachers_with_reports(branch_ids, phase_releases)
+    teachers = teacher_report.teachers_with_reports(
+        branch_ids, phase_releases, exclude_archived=True)
     for t in teachers:
         t['branch_ids'] = branch_ids
         t['phase_releases'] = phase_releases
@@ -2172,7 +2199,7 @@ def _report_for(teacher, categories=None, phases=None):
     return {'name': teacher['name'], 'emp_code': teacher['emp_code'] or '—',
             'entries': teacher_report.report_entries(
                 teacher['id'], teacher['branch_ids'], categories, phases,
-                teacher['phase_releases'])}
+                teacher['phase_releases'], exclude_archived=True)}
 
 
 @bp.route('/teacher-reports')
@@ -2407,7 +2434,8 @@ def results_publish_selected():
             continue
         form = services.get_form(fid)
         allowed = scoped_branch_ids_or_none(user) or []
-        if not form or form['branch_id'] not in allowed or form['status'] == 'draft':
+        if (not form or form['branch_id'] not in allowed or form['status'] == 'draft'
+                or lifecycle.form_is_archived(db.get_db(), fid)):
             skipped += 1
             continue
         if form['status'] == 'open' and not include_open:
@@ -3354,7 +3382,7 @@ def performance():
 
     rows = []
     if scope_ids:
-        rows = scoring.faculty_scores_for_branches(
+        rows = _hod_active_scores(
             scope_ids,
             academic_year_id=academic_year_id,
             semester_id=semester_id,
@@ -3588,7 +3616,9 @@ def _timetable_code_options(branch_ids, semester_id=None):
     if not branch_ids:
         return []
     ph = ','.join('?' * len(branch_ids))
-    sql = f'SELECT DISTINCT code FROM timetables WHERE is_deleted=0 AND branch_id IN ({ph})'
+    sql = (f"SELECT DISTINCT t.code FROM timetables t WHERE t.is_deleted=0 "
+           f"AND t.branch_id IN ({ph}) "
+           f"AND NOT {lifecycle.archived_term_clause('t')}")
     args = list(branch_ids)
     if semester_id:
         sql += ' AND semester_id=?'
@@ -3604,8 +3634,9 @@ def _form_name_options(branch_ids, semester_id=None, category=None):
     if not branch_ids:
         return []
     ph = ','.join('?' * len(branch_ids))
-    sql = (f"SELECT DISTINCT title FROM feedback_forms WHERE is_deleted=0 "
-           f"AND status IN ('open','closed','archived') AND branch_id IN ({ph})")
+    sql = (f"SELECT DISTINCT f.title FROM feedback_forms f WHERE f.is_deleted=0 "
+           f"AND f.status IN ('open','closed','archived') AND f.branch_id IN ({ph}) "
+           f"AND NOT {lifecycle.archived_form_clause('f')}")
     args = list(branch_ids)
     if semester_id:
         sql += ' AND semester_id=?'
@@ -3621,7 +3652,9 @@ def _timetable_ids_for_code(branch_ids, semester_id, code):
     if not branch_ids or not code:
         return set()
     ph = ','.join('?' * len(branch_ids))
-    sql = f'SELECT id FROM timetables WHERE is_deleted=0 AND code=? AND branch_id IN ({ph})'
+    sql = (f"SELECT t.id FROM timetables t WHERE t.is_deleted=0 AND t.code=? "
+           f"AND t.branch_id IN ({ph}) "
+           f"AND NOT {lifecycle.archived_term_clause('t')}")
     args = [code] + list(branch_ids)
     if semester_id:
         sql += ' AND semester_id=?'
@@ -3659,11 +3692,10 @@ def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
                timetable_id=None, subject_code=None, category=None, timetable_code=None,
                form_name=None, phase_releases=None):
     """All score bands with their rows (each row carries the teacher's email)."""
-    from . import scoring
     scope_ids = [branch_id] if branch_id else branch_ids
     rows = []
     if scope_ids:
-        rows = scoring.faculty_scores_for_branches(
+        rows = _hod_active_scores(
             scope_ids, academic_year_id=academic_year_id,
             semester_id=semester_id, form_id=form_id, min_responses=1,
             timetable_ids=[timetable_id] if timetable_id else None,
@@ -3704,6 +3736,7 @@ def _band_filter_options(branch_ids, semester_id=None):
     tts = db.query(
         f"""SELECT t.id, t.code, t.name, t.branch_id, t.semester_id
             FROM timetables t WHERE t.is_deleted=0 AND t.branch_id IN ({ph})
+              AND NOT {lifecycle.archived_term_clause('t')}
             ORDER BY t.code""", tuple(branch_ids))
     if semester_id:
         tts = [t for t in tts if t['semester_id'] == semester_id]
@@ -3711,6 +3744,7 @@ def _band_filter_options(branch_ids, semester_id=None):
         f"""SELECT DISTINCT cs.subject_code, cs.subject_name
             FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id
             WHERE cs.is_deleted=0 AND t.is_deleted=0 AND t.branch_id IN ({ph})
+              AND NOT {lifecycle.archived_term_clause('t')}
             ORDER BY cs.subject_name""", tuple(branch_ids))
     return tts, subs
 
@@ -4067,7 +4101,7 @@ def performance_detail(teacher_id):
     branch_ids = [b['id'] for b in branches]
     if not branch_ids:
         abort(403)
-    rows = scoring.faculty_scores_for_branches(
+    rows = _hod_active_scores(
         branch_ids, teacher_user_id=teacher_id,
         phase_releases=hod_release.released_phase_map())
     teacher = db.query(
@@ -4102,9 +4136,12 @@ def _result_report(form_id, timetable_code=None, branch_ids=None):
     if not branch_ids:
         abort(403)
     phase_releases = hod_release.released_phase_map() if hod_request else None
-    rows = [dict(r) for r in scoring.faculty_scores_for_branches(
+    score_rows = scoring.faculty_scores_for_branches(
         branch_ids, form_id=form_id, min_responses=1,
-        phase_releases=phase_releases)]
+        phase_releases=phase_releases)
+    if phase_releases is not None:
+        score_rows = _hod_active_score_rows(score_rows)
+    rows = [dict(r) for r in score_rows]
     if not rows:
         abort(404)
     row = rows[0]
@@ -4189,7 +4226,7 @@ def performance_compare():
     error = None
     teacher_forms = []
     if teacher_id and branch_ids:
-        teacher_forms = scoring.faculty_scores_for_branches(
+        teacher_forms = _hod_active_scores(
             branch_ids, teacher_user_id=teacher_id,
             phase_releases=hod_release.released_phase_map())
     if teacher_id and form_a and form_b:
@@ -4261,7 +4298,7 @@ def comparison():
     ay, sem, q = _comparison_args()
     profiles = analytics.build_teacher_profiles(
         branch_ids, academic_year_id=ay, semester_id=sem, q=q,
-        phase_releases=hod_release.released_phase_map())
+        phase_releases=hod_release.released_phase_map(), exclude_archived=True)
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = _semesters_with_data(branch_ids)
     from . import mailer
@@ -4287,8 +4324,7 @@ def comparison():
 
 def _round_rows(branch_ids, academic_year_id=None, semester_id=None):
     """Every scored form in scope, with its class (timetable) id, for the round comparison."""
-    from . import scoring
-    rows = [dict(r) for r in scoring.faculty_scores_for_branches(
+    rows = [dict(r) for r in _hod_active_scores(
         branch_ids, academic_year_id=academic_year_id, semester_id=semester_id, min_responses=1,
         phase_releases=hod_release.released_phase_map())]
     ids = [r['form_id'] for r in rows]
@@ -4382,7 +4418,7 @@ def comparison_teacher(teacher_id):
     ay, sem, _q = _comparison_args()
     profile = analytics.profile_for_teacher(
         branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
-        phase_releases=hod_release.released_phase_map())
+        phase_releases=hod_release.released_phase_map(), exclude_archived=True)
     if not profile:
         abort(404)
     return render_template('hod_comparison_teacher.html', user=user, profile=profile)
@@ -4415,7 +4451,7 @@ def comparison_pdf(kind):
     elif kind == 'all':
         profiles = analytics.build_teacher_profiles(
             branch_ids, academic_year_id=ay, semester_id=sem, q=q,
-            phase_releases=hod_release.released_phase_map())
+            phase_releases=hod_release.released_phase_map(), exclude_archived=True)
         title = 'Subject-wise feedback comparison - all teachers'
         fname = 'comparison_all_teachers.pdf'
     else:

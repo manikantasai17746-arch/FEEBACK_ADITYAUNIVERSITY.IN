@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-09 — Hide archived records from active HOD results
+
+Archived forms and teachers are excluded from the Overview's Score Band and Feedback Results panels, their filters, HOD performance-result routes, HOD comparison pages/PDFs, and HOD teacher reports; direct result detail and bulk publish also reject archived forms. Archived summaries remain available from Import. Verified with `python -m pytest -o addopts="" -r s tests/test_hod_archived_overview.py tests/test_hod_band_downloads.py tests/test_hod_category_pdf.py tests/test_hod_hides_archived_terms.py tests/test_hod_timetable_scope.py tests/test_hod_feedback_second_and_results.py tests/test_comparison.py tests/test_dean_bulk_result_popup.py` — 54 passed, 1 skipped (`pdfplumber` unavailable). Shared teacher-report compatibility run: 45 passed, 16 skipped (`pdfplumber` unavailable), 1 failed in the unrelated `test_student_form_shows_marks_for_the_new_scale` template assertion. No schema change.
+
 ## 2026-12-09 — Archived summary on HOD Import page
 
 The HOD dashboard is labeled **Overview** (not Active Data). The archived semester/category/faculty summary is embedded on the HOD Import page, with existing HOD scope and read-only behavior. The separate Archived Data page, route, and navigation item were removed; archived terms remain excluded from dashboard counts. No schema change. Focused verification: `python -m pytest -q tests/test_hod_archived_overview.py tests/test_hod_semester_import.py tests/test_hod_timetable_scope.py` — 25 passed. Browser and PostgreSQL checks were not performed. See `PHASE_HANDOFFS/HOD_ARCHIVED_DATA_HANDOFF.md`.
