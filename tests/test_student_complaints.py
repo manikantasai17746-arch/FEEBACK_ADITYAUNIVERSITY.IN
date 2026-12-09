@@ -582,3 +582,17 @@ def test_logout_id_page_needs_an_anonymous_session(complaint_app):
     student = _ready(complaint_app, 'STUDENT-A', 1)
     r = student.get('/student/anonymous/logout-id')
     assert r.status_code == 302 and '/student/progress' in r.headers['Location']
+
+
+def test_form_has_previous_on_the_left_and_no_cancel_button(complaint_app):
+    """The first form has no Previous; the second links back to the first. No Cancel button."""
+    student = _portal(complaint_app, 'student', 'STUDENT-A')
+    first = _publish(complaint_app, 1)
+    second = _publish(complaint_app, 4)
+    page1 = student.get(f'/student/form/{first}').get_data(as_text=True)
+    assert 'Previous' not in page1 and 'Cancel' not in page1
+    _complete(complaint_app, student, first)
+    page2 = student.get(f'/student/form/{second}').get_data(as_text=True)
+    assert f'href="/student/form/{first}">← Previous' in page2
+    assert page2.index('Previous') < page2.index('Submit feedback')
+    assert 'Cancel' not in page2

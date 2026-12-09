@@ -223,9 +223,16 @@ def view_form(form_id):
     has_next = (not already) and any(
         f['status'] == 'open' and not f['submission_id'] and f['id'] != form_id
         for f in services.student_forms(user['id']))
+    # "Previous" goes back to the form before this one, in the same order the dashboard uses.
+    rank = {k: i for i, k in enumerate(services.CATEGORY_ORDER)}
+    ordered = sorted((f for f in services.student_forms(user['id'])
+                      if f['submission_id'] or f['status'] == 'open'),
+                     key=lambda f: (f.get('session_id') or 0, rank.get(f['category_key'], 9), f['id']))
+    ids = [f['id'] for f in ordered]
+    prev_form_id = ids[ids.index(form_id) - 1] if form_id in ids and ids.index(form_id) > 0 else None
     return render_template('student_form.html', user=user, form=form, questions=questions,
                            default_instructions=services.DEFAULT_INSTRUCTIONS, anon=anon,
-                           has_next=has_next, already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
+                           prev_form_id=prev_form_id, has_next=has_next, already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
                            feedback_arrival=request.args.get('from_feedback') == '1')
 
 
