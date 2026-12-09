@@ -22,6 +22,7 @@
   function clearCode() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
 
   function fillTiles(box, code, small) {
+    if (!box) return;
     box.textContent = '';
     code.split('').forEach(function (d, i) {
       var t = document.createElement('span');
