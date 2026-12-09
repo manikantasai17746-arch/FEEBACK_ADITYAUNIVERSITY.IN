@@ -2793,7 +2793,13 @@ def onboarding():
         return redirect(_step_url(user, _step))
 
     email_verified = bool(row and row['email_verified'])
-    step = request.args.get('step', 'email' if not email_verified else 'scopes')
+    if email_verified:
+        # Timetables come from the HOD's own Import page, which claims them automatically,
+        # so onboarding ends once the e-mail is verified (no manual timetable selection).
+        db.execute('UPDATE users SET onboarding_complete=1 WHERE id=?', (user['id'],))
+        audit('hod.onboarding_complete', 'users', user['id'], 'Email verified; timetables via Import')
+        return redirect(url_for('hod.dashboard'))
+    step = request.args.get('step', 'email')
 
     years = db.query('SELECT id, name, is_active FROM academic_years ORDER BY name DESC')
     branches = db.query(
@@ -2849,9 +2855,10 @@ def onboarding():
                     'UPDATE users SET email_verified=1, email=? WHERE id=?',
                     (verified_email, user['id']))
                 audit('hod.email_verified', 'users', user['id'])
-                flash('Email verified.', 'success')
-                email_verified = True
-                step = 'scopes'
+                db.execute('UPDATE users SET onboarding_complete=1 WHERE id=?', (user['id'],))
+                audit('hod.onboarding_complete', 'users', user['id'], 'Email verified; timetables via Import')
+                flash('Email verified. Import your timetable from the Import page.', 'success')
+                return redirect(url_for('hod.dashboard'))
             else:
                 flash('Invalid or expired code.', 'error')
                 step = 'verify'
