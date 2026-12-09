@@ -65,8 +65,9 @@
         <td>{{ h.emp_code }}</td><td>{{ h.name }}</td><td>{{ h.email or '—' }}</td>
         <td>{{ h.departments or '—' }}</td><td>{{ 'Yes' if h.onboarding_complete else 'No' }}</td>
         <td><form method="post" action="{{ url_for('dean.remove_hod', hod_id=h.id) }}"
-                  onsubmit="return confirm('Remove this HOD from your list?')">
+                  onsubmit="var want={{ (h.name or '')|tojson }}; var n=prompt('To remove this HOD, type their name exactly as shown: ' + want); if(n===null) return false; if(n.trim().toLowerCase()!==want.trim().toLowerCase()){ alert('The name does not match. The HOD was not removed.'); return false; } this.elements['confirm_name'].value=n; return true;">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="confirm_name" value="">
           <button type="submit" class="btn">Remove</button></form></td>
       </tr>
       {% else %}

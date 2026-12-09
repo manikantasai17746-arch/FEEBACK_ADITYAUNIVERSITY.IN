@@ -757,6 +757,11 @@ def remove_hod(hod_id):
     user = current_user()
     if hod_id not in {h['id'] for h in _assigned_hods(user)}:
         abort(404)
+    hod = db.query('SELECT name FROM users WHERE id=?', (hod_id,), one=True)
+    typed = (request.form.get('confirm_name') or '').strip().lower()
+    if not hod or typed != (hod['name'] or '').strip().lower():
+        flash('The name did not match. The HOD was not removed.', 'error')
+        return redirect(url_for('dean.my_hods'))
     mine = set(_importable_branches(user).values())
     theirs = {r['branch_id'] for r in db.query(
         'SELECT branch_id FROM user_department_scopes WHERE user_id=? '

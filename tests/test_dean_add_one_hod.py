@@ -48,3 +48,18 @@ def test_single_add_rejects_department_of_another_school(monkeypatch):
     _form(dean, employee_id='SH011', official_email='ece@college.edu', department_codes='ECE')
     with app.app_context():
         assert not db.query("SELECT 1 FROM users WHERE emp_code='SH011'")
+
+
+def test_remove_requires_typed_hod_name(monkeypatch):
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    _form(dean)
+    with app.app_context():
+        hod_id = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
+    tok = get_csrf(dean.get('/dean/hods').get_data(as_text=True))
+    dean.post(f'/dean/hods/{hod_id}/remove', data={'_csrf': tok, 'confirm_name': 'wrong name'})
+    with app.app_context():
+        assert db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=?', (hod_id,), one=True)
+    dean.post(f'/dean/hods/{hod_id}/remove', data={'_csrf': tok, 'confirm_name': 'single hod'})
+    with app.app_context():
+        assert not db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=?', (hod_id,), one=True)
