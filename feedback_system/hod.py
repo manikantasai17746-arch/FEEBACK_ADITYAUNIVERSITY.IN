@@ -1957,8 +1957,6 @@ def _types_label(types):
 def _report_for(teacher, categories=None, phases=None):
     from . import teacher_report
     return {'name': teacher['name'], 'emp_code': teacher['emp_code'] or '—',
-            'access_code': teacher['access_code'],
-            'url': url_for('teacher_report.download', _external=True),
             'entries': teacher_report.report_entries(
                 teacher['id'], teacher['branch_ids'], categories, phases)}
 

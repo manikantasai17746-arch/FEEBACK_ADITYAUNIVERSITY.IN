@@ -186,7 +186,7 @@ def test_hod_downloads_only_their_department(app, data, monkeypatch):
     page = client.get('/hod/teacher-reports').get_data(as_text=True)
     assert 'Name E100' in page and 'Name E200' not in page
     one = _text(client.get(f"/hod/teacher-reports/{data['t']}.pdf").data)
-    assert 'OtherDeptSubject' in one and 'Maths' not in one and 'Access code' in one
+    assert 'OtherDeptSubject' in one and 'Maths' not in one and 'Access code' not in one
     assert client.get(f"/hod/teacher-reports/{data['other']}.pdf").status_code == 404
     assert f"/hod/teacher-reports/{data['t']}/average.pdf" in page
     shown = client.get(f"/hod/teacher-reports/{data['t']}/average.pdf?view=1")

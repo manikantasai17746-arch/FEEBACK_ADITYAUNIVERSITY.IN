@@ -26,7 +26,7 @@ def test_dean_sees_only_teachers_of_their_departments(app, data, monkeypatch):
     assert 'Department' in page and 'AAA' in page and 'BBB' not in page
     # the other department's form never reaches the report
     one = _text(client.get(f"/dean/teacher-reports/{data['t']}.pdf").data)
-    assert 'Maths' in one and 'OtherDeptSubject' not in one and 'Access code' in one
+    assert 'Maths' in one and 'OtherDeptSubject' not in one and 'Access code' not in one
 
 
 def test_dean_page_header_matches_hod_layout(app, data, monkeypatch):
@@ -104,12 +104,12 @@ def test_dean_switch_turns_the_public_link_on_and_off(app, data, monkeypatch):
         assert not teacher_report.enabled_branch_ids()
 
 
-def test_dean_access_code_matches_the_hod_code(app, data, monkeypatch):
+def test_dean_pdf_does_not_print_the_access_code(app, data, monkeypatch):
     client = _dean_client(app, data, monkeypatch)
     with app.app_context():
-        expected = teacher_report.teacher_code(data['t'], 'E100', [data['a']])
+        code = teacher_report.teacher_code(data['t'], 'E100', [data['a']])
     text = _text(client.get(f"/dean/teacher-reports/{data['t']}.pdf").data)
-    assert expected in text
+    assert code not in text and 'Access code' not in text
 
 
 def test_other_roles_and_anonymous_are_refused(app, data, monkeypatch):

@@ -208,7 +208,6 @@ def build_pdf(reports, with_average=False):
     cell, bold = _style('c'), _style('b', bold=True)
     mid, midb = _style('m', alignment=1), _style('mb', bold=True, alignment=1)
     head_style = _style('h', bold=True, alignment=1, fontSize=9.5)
-    small = _style('s', fontSize=9, textColor=colors.HexColor('#444444'))
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm,
                             topMargin=12 * mm, bottomMargin=14 * mm,
@@ -284,11 +283,6 @@ def build_pdf(reports, with_average=False):
                 story.append(table)
             else:
                 story += [p('Suggestions:', bold), p('No written comments.')]
-            if number == 0 and report.get('access_code'):
-                story += [Spacer(1, 6 * mm), p(
-                    f"To download your report online: {report['url']}\n"
-                    f"Emp ID: {report['emp_code']}    Access code: {report['access_code']}\n"
-                    'Keep this code private.', small)]
     if not story:
         story.append(p('No closed feedback forms to report.', bold))
     doc.build(story)
