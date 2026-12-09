@@ -39,7 +39,10 @@
         <div class="band-sub">{{ r.valid_responses or r.response_count or 0 }} response(s)</div>
       </div>
       <div class="band-score">{{ '%.2f'|format(r.overall_score) }}%</div>
-      <a class="btn btn-sm btn-accent" href="{{ url_for('dean.comparison_rounds', teacher_id=r.teacher_user_id, **fargs) }}">📈 Compare performance</a>
+      <div class="band-actions" style="grid-column:1 / -1;display:flex;gap:.5rem">
+        <a class="btn btn-sm btn-accent" style="flex:1" href="{{ url_for('dean.comparison_rounds', teacher_id=r.teacher_user_id, **fargs) }}">📈 Compare performance</a>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('dean.teacher_stats', uid=r.teacher_user_id) }}">📊 Stats</a>
+      </div>
     </div>
     {% endfor %}
   </div>

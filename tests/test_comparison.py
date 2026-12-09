@@ -168,6 +168,8 @@ def test_dean_comparison_shows_bands_and_filters(app, monkeypatch, fake_scores):
     assert 'Teachers by Score Band' in html
     assert 'Compare performance' in html
     assert f'/dean/comparison/rounds/{teacher_id}' in html
+    # Each card also links to the teacher's Stats page.
+    assert f'/dean/teachers/{teacher_id}/stats' in html and '📊 Stats' in html
     # Semester / category / department pills are present.
     assert 'All semesters' in html and 'Main Faculty' in html and 'Lab Faculty' in html
     assert 'All departments' in html and '>CSE<' in html and '>ECE<' in html
