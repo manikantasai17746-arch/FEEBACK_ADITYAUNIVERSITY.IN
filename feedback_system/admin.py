@@ -1839,19 +1839,21 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                 if len(names) == len(dept_codes):
                     dept_names = {c: n for c, n in zip(dept_codes, names) if n}
                 bad = []
+                my_school_name = school['name']
                 for c in dept_codes:
                     if c in branches:
                         continue
                     b = all_branches.get(c)
                     if b is None:
                         if not _re.fullmatch(r'[A-Z0-9][A-Z0-9&_().\-]{0,29}', c):
-                            bad.append(c)
-                    elif ((b['school_code'] and b['school_code'] != school['code'])
-                          or claimed_by_other_dean(b['id'])):
-                        bad.append(c)
+                            bad.append(f'{c} (not a valid department code)')
+                    elif b['school_code'] and b['school_code'] != school['code']:
+                        owner = school_names.get(b['school_code']) or b['school_code']
+                        bad.append(f'{c} (it belongs to {owner}, not to {my_school_name})')
+                    elif claimed_by_other_dean(b['id']):
+                        bad.append(f'{c} (it is already assigned to another Dean)')
                 if bad:
-                    errors.append(f'Row {i}: invalid department code or department of another '
-                                  f'school/Dean: {", ".join(bad)}')
+                    errors.append(f'Row {i}: these departments cannot be used: ' + '; '.join(bad))
                     continue
             else:
                 unknown = [c for c in dept_codes if c not in branches]
