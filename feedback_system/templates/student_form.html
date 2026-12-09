@@ -142,7 +142,7 @@
   </div>
   {% endfor %}
   <div class="btn-row form-actions" style="margin-top:1rem">
-    <button class="btn btn-accent" type="submit">✈ Submit feedback</button>
+    <button class="btn btn-accent" type="submit">{% if has_next %}Next feedback form →{% else %}✈ Submit feedback{% endif %}</button>
     {% if anon %}
     <button class="btn btn-ghost" type="submit" form="anonOut">Cancel and log out of anonymous ID</button>
     {% else %}

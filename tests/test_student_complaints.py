@@ -534,3 +534,16 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
 
     # Default (no parameters) is unchanged: per-semester sheets with every category.
     assert book().sheetnames == ['III Semester', 'V Semester']
+
+
+def test_form_button_says_next_until_the_last_form(complaint_app):
+    """With another open form waiting the button reads 'Next feedback form'; on the last it
+    reads 'Submit feedback'."""
+    student = _portal(complaint_app, 'student', 'STUDENT-A')   # enrolled in sessions 1 and 4
+    first = _publish(complaint_app, 1)
+    second = _publish(complaint_app, 4)
+    page = student.get(f'/student/form/{first}').get_data(as_text=True)
+    assert 'Next feedback form' in page and 'Submit feedback' not in page
+    _complete(complaint_app, student, first)
+    page = student.get(f'/student/form/{second}').get_data(as_text=True)
+    assert 'Submit feedback' in page and 'Next feedback form' not in page

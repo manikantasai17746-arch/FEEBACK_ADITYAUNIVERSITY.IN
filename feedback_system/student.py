@@ -218,9 +218,14 @@ def view_form(form_id):
     questions = services.form_questions(form_id)
     # After the code, an open form is shown on its own page without the student's details.
     anon = bool(_needs_code(form_id) and not already and form['status'] == 'open')
+    # The button says "Next feedback form" while other open forms are still waiting for this
+    # student, and "Submit feedback" on the last one (same rule submit() uses to finish).
+    has_next = (not already) and any(
+        f['status'] == 'open' and not f['submission_id'] and f['id'] != form_id
+        for f in services.student_forms(user['id']))
     return render_template('student_form.html', user=user, form=form, questions=questions,
                            default_instructions=services.DEFAULT_INSTRUCTIONS, anon=anon,
-                           already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
+                           has_next=has_next, already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
                            feedback_arrival=request.args.get('from_feedback') == '1')
 
 
