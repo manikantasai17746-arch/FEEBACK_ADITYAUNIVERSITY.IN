@@ -547,3 +547,15 @@ def test_form_button_says_next_until_the_last_form(complaint_app):
     _complete(complaint_app, student, first)
     page = student.get(f'/student/form/{second}').get_data(as_text=True)
     assert 'Submit feedback' in page and 'Next feedback form' not in page
+
+
+def test_submitted_page_shows_complaint_form_before_the_anonymous_logout(complaint_app):
+    """After the last form, the 'Report a College Issue' form comes first and the
+    'Log out of anonymous ID' card comes after it."""
+    student = _ready(complaint_app, 'STUDENT-A', 1)
+    with student.session_transaction() as session:
+        session['feedback_code_ok'] = True          # inside an anonymous ID session
+    html = student.get('/student/anonymous/submitted').get_data(as_text=True)
+    assert 'Report a College Issue' in html
+    assert html.index('Report a College Issue') < html.index('<h1 class="as-ok">')
+    assert html.index('Report a College Issue') < html.index('Log out of anonymous ID')
