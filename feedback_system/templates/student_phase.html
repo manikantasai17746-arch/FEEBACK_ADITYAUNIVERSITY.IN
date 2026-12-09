@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% import '_macros.html' as m %}
+{% block title %}{{ title }} — Feedback{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/anonymous_session.css') }}">
+<style>
+  .phase-progress{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.25rem 0 .5rem;flex-wrap:wrap}
+  .phase-bar{height:6px;border-radius:99px;background:rgba(127,127,127,.25);overflow:hidden;margin-bottom:1rem}
+  .phase-bar i{display:block;height:100%;width:0;background:currentColor;opacity:.7;transition:width .25s}
+  .q-card.is-missing{outline:2px solid #c0392b;outline-offset:2px}
+</style>{% endblock %}
+{% block topbar %}{% if anon %}{% include '_anon_topbar.html' %}{% else %}{{ super() }}{% endif %}{% endblock %}
+{% block body %}
+{% if anon %}
+  {% set step = 2 %}{% include '_anon_steps.html' %}
+{% else %}
+  {{ m.back(url_for('student.dashboard'), 'Back to my feedback') }}
+{% endif %}
+
+<p class="eyebrow">{{ title }}</p>
+<div class="phase-progress">
+  <strong>Form <span id="phaseNow">1</span> of {{ panels|length }}</strong>
+  <span class="sub" id="phaseKind"></span>
+</div>
+<div class="phase-bar" aria-hidden="true"><i id="phaseFill"></i></div>
+
+<div class="anon-banner">
+  <span class="lock" aria-hidden="true">🔒</span>
+  <div>
+    <strong>Your feedback is anonymous.</strong>
+    <span>Your answers are kept as you move between forms and are submitted once, at the end.</span>
+    <div class="as-chip" id="asChip" data-uid="{{ current_user.id }}" role="note" hidden>Your anonymous ID <span class="as-tiles"></span></div>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('student.submit_phase', phase_key=phase_key) }}" id="phaseForm"
+      novalidate data-feedback-submit data-start="{{ start }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% for p in panels %}
+  <section class="phase-panel" data-phase-panel data-kind="{{ p.form.category_label }}"{% if not loop.first %} hidden{% endif %}>
+    {% with form=p.form, teacher_has_photo=p.has_photo, questions=p.questions %}
+      {% include 'partials/student_form_teacher_card.html' %}
+      {% if form.deadline_at %}<div class="flash flash-info">Due <strong>{{ form.deadline_at|deadline }}</strong></div>{% endif %}
+      {% if form.instructions and form.instructions|trim not in (default_instructions, 'Your responses are anonymous.') %}
+      <div class="card card-tight" style="margin-bottom:1rem"><p style="margin:0">{{ form.instructions }}</p></div>
+      {% endif %}
+      {% include 'partials/student_form_questions.html' %}
+    {% endwith %}
+  </section>
+  {% endfor %}
+  <p class="flash flash-error" id="phaseErr" role="alert" hidden>Please answer every required question before continuing.</p>
+  <div class="form-actions" style="margin-top:1rem;display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap">
+    <button class="btn btn-ghost" type="button" id="phasePrev" hidden>← Previous</button>
+    <button class="btn btn-accent" type="button" id="phaseNext" style="margin-left:auto">Next form →</button>
+    <button class="btn btn-accent" type="submit" id="phaseSubmit" style="margin-left:auto" hidden>✈ Submit all feedback</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/anonymous_session.js') }}"></script>
+<script src="{{ url_for('static', filename='js/comment-stars.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/student_phase.js') }}" defer></script>
+<script>
+(function(){
+  document.querySelectorAll('.mark-opt input').forEach(function(inp){
+    inp.addEventListener('change', function(){
+      var group = inp.closest('.mark-opts');
+      if (!group) return;
+      group.querySelectorAll('.mark-opt').forEach(function(l){ l.classList.remove('is-selected'); });
+      if (inp.checked) inp.closest('.mark-opt').classList.add('is-selected');
+    });
+  });
+})();
+</script>
+{% endblock %}

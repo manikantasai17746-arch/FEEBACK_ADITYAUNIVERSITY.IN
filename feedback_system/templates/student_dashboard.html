@@ -1,12 +1,5 @@
 {% extends 'base.html' %}
 {% import '_macros.html' as m %}
-{% macro pending_action(f) %}
-  {% if f.locked %}
-    <span class="btn btn-ghost btn-sm" aria-disabled="true">Locked: finish the earlier feedback first</span>
-  {% else %}
-    <a class="btn btn-accent btn-sm" href="{{ url_for('student.view_form', form_id=f.id) }}">Give feedback →</a>
-  {% endif %}
-{% endmacro %}
 {% block title %}My Feedback — Faculty Feedback{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/anonymous_session.css') }}">{% endblock %}
 {% block body %}
@@ -65,42 +58,17 @@
 
   <p class="eyebrow stu-eyebrow">Do these first</p>
   <h2 class="stu-h2">Waiting for your feedback</h2>
-  {% if sec.pending %}
-    {% if pending_by_title %}
-    <div class="pending-groups">
-      {% for title, forms in pending_by_title.items() %}
-        {% set next_deadline = forms|map(attribute='deadline_at')|select|min %}
-        <details class="pending-group">
-          <summary>
-            <strong>{{ title }}</strong>
-            <span class="pending-disclosure">Details</span>
-            <small>{% if next_deadline %}Next deadline · {{ next_deadline|deadline }}{% else %}No deadline{% endif %}</small>
-          </summary>
-          <ul>
-            {% for f in forms %}
-              <li>
-                <strong>{{ f.teacher_name or 'Faculty member' }}</strong>
-                <span>{{ f.subject_name or f.subject_code }}{% if f.subject_name or f.subject_code %} · {% endif %}{{ f.category_label }}</span>
-                <small>{% if f.deadline_at %}Closes {{ f.deadline_at|deadline }}{% else %}No deadline{% endif %}</small>
-                {{ pending_action(f) }}
-              </li>
-            {% endfor %}
-          </ul>
-        </details>
-      {% endfor %}
-    </div>
-    {% endif %}
+  {% if phase_groups %}
     <div class="grid grid-2 pending-forms">
-      {% for f in sec.pending %}
+      {% for g in phase_groups %}
         <div class="card card-tight">
           <div class="btn-row" style="justify-content:space-between">
-            <strong>{{ f.subject_name }}</strong>
-            <span class="badge">Pending</span>
+            <strong>{{ g.title }}</strong>
+            <span class="badge">{{ g.count }} form{{ 's' if g.count != 1 }} pending</span>
           </div>
-          <p class="sub">{{ f.subject_code }} · {{ f.teacher_name }}<br>
-            {{ f.timetable }} · Semester {{ f.semester }} · {{ f.title }}</p>
-          {% if f.deadline_at %}<p class="sub"><strong>Closes:</strong> {{ f.deadline_at|deadline }}</p>{% endif %}
-          {{ pending_action(f) }}
+          <p class="sub">{% for c in g.counts %}{{ c.label }} × {{ c.n }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+          <p class="sub">{% if g.deadline %}<strong>Next deadline:</strong> {{ g.deadline|deadline }}{% else %}No deadline{% endif %}</p>
+          <a class="btn btn-accent btn-sm" href="{{ url_for('student.phase_feedback', phase_key=g.key) }}">Give {{ g.title }} →</a>
         </div>
       {% endfor %}
     </div>

@@ -113,38 +113,36 @@ def test_current_menu_item_is_highlighted(app, student):
         assert [a.strip() for a in active] == [label], (path, active)
 
 
-def test_mobile_pending_groups_show_each_form_and_earliest_deadline(app, monkeypatch):
+def test_dashboard_offers_one_button_per_phase_with_earliest_deadline(app, monkeypatch):
     from flask import g
     from feedback_system import services, student
 
-    common = dict(title='Phase 1', subject_name='Sample course', session_id=1,
+    common = dict(title='Phase 1', subject_name='Sample course', session_id=1, phase='phase1',
                   status='open', submission_id=None, category_key='main',
                   category_label=services.CATEGORY_LABELS['main'], locked=False)
     forms = [
         dict(common, id=1, teacher_name='First teacher', deadline_at='2099-03-12T10:00:00'),
         dict(common, id=2, teacher_name='Second teacher', deadline_at='2099-03-10T10:00:00',
              category_key='second', category_label=services.CATEGORY_LABELS['second'], locked=True),
-        dict(common, id=3, title='Practical review', teacher_name='Lab teacher', deadline_at=None,
+        dict(common, id=3, teacher_name='Lab teacher', deadline_at=None,
              category_key='lab', category_label=services.CATEGORY_LABELS['lab']),
-        dict(common, id=4, teacher_name='Completed teacher', deadline_at=None, submission_id=42),
+        dict(common, id=4, phase='phase2', teacher_name='Later teacher', deadline_at=None),
+        dict(common, id=5, teacher_name='Completed teacher', deadline_at=None, submission_id=42),
     ]
     monkeypatch.setattr(services, 'student_forms', lambda uid: forms)
     with app.test_request_context('/student/?skip_issue=1'):
         g.user = dict(id=123456, role='student', name='Sample student')
         html = student.dashboard()
-    groups = html.split('class="pending-groups">', 1)[1].split('class="grid grid-2 pending-forms"', 1)[0]
-    assert groups.count('<details class="pending-group">') == 2
-    phase, practical, _ = groups.split('</details>')
-    header, rows = phase.split('</summary>')
-    assert 'Phase 1' in header and services.format_deadline(forms[1]['deadline_at']) in header
-    assert 'First teacher' in rows and 'Second teacher' in rows
-    assert services.format_deadline(forms[0]['deadline_at']) in rows
-    assert services.format_deadline(forms[1]['deadline_at']) in rows
-    assert 'Main Faculty Feedback' in rows and 'Second Faculty Feedback' in rows
-    assert 'href="/student/form/1"' in rows and 'href="/student/form/2"' not in rows
-    assert 'Locked' in rows and 'Completed teacher' not in groups
-    assert 'Practical review' in practical and 'Lab Feedback' in practical
-    assert 'No deadline' in practical.split('</summary>')[0]
+    area = html.split('Waiting for your feedback', 1)[1].split('Your feedback history', 1)[0]
+    # One button per phase, and no separate button for any single form.
+    assert area.count('href="/student/phase/phase1"') == 1
+    assert area.count('href="/student/phase/phase2"') == 1
+    assert 'href="/student/form/' not in area
+    phase1 = area.split('href="/student/phase/phase1"')[0]
+    assert '3 forms pending' in phase1 and 'Phase 1 feedback' in phase1
+    assert 'Main Faculty Feedback × 1' in phase1 and 'Lab Feedback × 1' in phase1
+    assert services.format_deadline(forms[1]['deadline_at']) in phase1
+    assert 'Completed teacher' not in area
 
 
 def test_student_form_shortens_default_copy_and_keeps_custom_instructions(app, monkeypatch):
@@ -215,12 +213,12 @@ def test_feedback_categories_on_forms_and_history_tabs(app, monkeypatch):
     assert 'Main Faculty' in html and 'Lab Feedback' in html and 'Second Faculty' in html
     assert all(f'cat={category}' in html for category in forms)
     assert c.get('/student/?cat=bogus').status_code == 200
-    mobile_groups = html.split('class="pending-groups">', 1)[1].split('class="grid grid-2 pending-forms"', 1)[0]
-    assert mobile_groups.count('<strong>Teaching survey</strong>') == 1
+    waiting = html.split('Waiting for your feedback', 1)[1].split('Your feedback history', 1)[0]
+    assert 'href="/student/phase/other"' in waiting and 'href="/student/form/' not in waiting
     next_url = None
-    for category, label in ((MAIN, 'Main Faculty Feedback'), (LAB, 'Lab Feedback'),
-                            (SECOND, 'Second Faculty Feedback')):
-        assert label in mobile_groups
+    for category, label in ((MAIN, 'Main Faculty Feedback'), (SECOND, 'Second Faculty Feedback'),
+                            (LAB, 'Lab Feedback')):
+        assert label in waiting
         form_id = forms[category]
         form_url = f'/student/form/{form_id}'
         if next_url:

@@ -68,6 +68,46 @@ def finish_session(message=FINISHED_MESSAGE):
     return redirect(url_for('auth.landing'))
 
 
+PHASE_TITLES = {'phase1': 'Phase 1 feedback', 'phase2': 'Phase 2 feedback',
+                'other': 'Other feedback'}
+
+
+def _phase_of(form):
+    """'phase1' / 'phase2', or 'other' for a form with no phase."""
+    return form.get('phase') if form.get('phase') in services.PHASE_LABELS else 'other'
+
+
+def _phase_forms(student_id, phase_key, forms=None):
+    """Open, unanswered forms of one phase in answering order: Main, Second Faculty, then Lab.
+
+    The sort is stable, so inside a category the timetable order of student_forms() is kept.
+    """
+    forms = services.student_forms(student_id) if forms is None else forms
+    rank = {k: i for i, k in enumerate(services.CATEGORY_ORDER)}
+    items = [f for f in forms if f['status'] == 'open' and not f['submission_id']
+             and _phase_of(f) == phase_key]
+    items.sort(key=lambda f: rank.get(f['category_key'], len(rank)))
+    return items
+
+
+def _phase_groups(pending):
+    """One entry per phase that still has forms waiting, for the dashboard buttons."""
+    groups = []
+    for key in PHASE_TITLES:
+        items = [f for f in pending if _phase_of(f) == key]
+        if not items:
+            continue
+        deadlines = [f['deadline_at'] for f in items if f.get('deadline_at')]
+        counts = []
+        for cat in services.CATEGORY_ORDER:
+            n = sum(1 for f in items if f['category_key'] == cat)
+            if n:
+                counts.append({'label': services.CATEGORY_LABELS[cat], 'n': n})
+        groups.append({'key': key, 'title': PHASE_TITLES[key], 'count': len(items),
+                       'counts': counts, 'deadline': min(deadlines) if deadlines else None})
+    return groups
+
+
 @bp.route('/')
 @role_required('student')
 def dashboard():
@@ -78,13 +118,8 @@ def dashboard():
     pending = [f for f in forms if f['status'] == 'open' and not f['submission_id']]
     submitted = [f for f in forms if f['submission_id']]
     closed = [f for f in forms if f['status'] in ('closed', 'archived') and not f['submission_id']]
-    # Keep the required Main, Lab, Second order per subject in both layouts.
-    rank = {k: i for i, k in enumerate(services.CATEGORY_ORDER)}
-    pending.sort(key=lambda f: (f.get('session_id') or 0, rank.get(f['category_key'], 9), f['id']))
-    pending_by_title = {}
-    for form in pending:
-        title = (form['title'] or '').strip() or 'Feedback form'
-        pending_by_title.setdefault(title, []).append(form)
+    # Pending feedback is offered as one button per phase (see phase_feedback), not form by form.
+    phase_groups = _phase_groups(pending)
     sections = [{'key': 'all', 'pending': pending, 'submitted': submitted, 'closed': closed}] \
         if forms else []
     # The selected category filters only the history.
@@ -102,7 +137,7 @@ def dashboard():
     return render_template('student_dashboard.html', user=user, ctx=ctx,
                            history=history, active_cat=active_cat,
                            pending=pending, submitted=submitted, closed=closed,
-                           sections=sections, pending_by_title=pending_by_title,
+                           sections=sections, phase_groups=phase_groups,
                            deadline_ticker=_deadline_ticker(pending),
                            total=len(forms), year=_year_from_semester(ctx['semester'] if ctx else None))
 
@@ -127,14 +162,15 @@ def _needs_code(form_id):
     return bool(row and row['auth_required'])
 
 
-def _feedback_gate(user, form_id):
+def _feedback_gate(user, form_id, next_url=None):
     """A redirect if this form needs the authenticator code and it has not been given."""
     if not _needs_code(form_id) or session.get(FEEDBACK_CODE_KEY):
         return None
     if not authenticator.is_active(user['id']):
         flash('Set up your authenticator app before giving this feedback.', 'warning')
         return redirect(url_for('auth.setup_authenticator'))
-    return redirect(url_for('student.verify_code', next=url_for('student.view_form', form_id=form_id)))
+    return redirect(url_for('student.verify_code',
+                            next=next_url or url_for('student.view_form', form_id=form_id)))
 
 
 @bp.route('/verify-code', methods=['GET', 'POST'])
@@ -315,6 +351,104 @@ def submit(form_id):
                            teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')))
 
 
+def _form_name(form):
+    parts = [form.get('subject_name') or form.get('subject_code'), form.get('teacher_name')]
+    return ' · '.join([form.get('category_label') or 'Feedback'] + [p for p in parts if p])
+
+
+def _render_phase(user, phase_key, items, form_data=None, start=0):
+    panels = [{'form': f, 'questions': services.form_questions(f['id']),
+               'has_photo': photos.has_any_photo(f.get('teacher_emp'))} for f in items]
+    anon = any(_needs_code(f['id']) for f in items)
+    return render_template('student_phase.html', user=user, phase_key=phase_key,
+                           title=PHASE_TITLES[phase_key], panels=panels, anon=anon,
+                           default_instructions=services.DEFAULT_INSTRUCTIONS,
+                           form_data=form_data, start=start)
+
+
+def _phase_context(user, phase_key):
+    """(items, redirect): the forms of this phase, or where to send the student instead."""
+    if phase_key not in PHASE_TITLES:
+        flash('That feedback phase was not found.', 'error')
+        return None, redirect(url_for('student.dashboard'))
+    items = _phase_forms(user['id'], phase_key)
+    if not items:
+        flash('You have no pending feedback in this phase.', 'info')
+        return None, redirect(url_for('student.dashboard'))
+    # One authenticator code covers every protected form of the phase.
+    next_url = url_for('student.phase_feedback', phase_key=phase_key)
+    for f in items:
+        gate = _feedback_gate(user, f['id'], next_url)
+        if gate:
+            return None, gate
+    return items, None
+
+
+@bp.route('/phase/<phase_key>')
+@role_required('student')
+def phase_feedback(phase_key):
+    """All pending forms of one phase, one after another (Main, Second Faculty, Lab)."""
+    user = current_user()
+    items, other = _phase_context(user, phase_key)
+    if other:
+        return other
+    return _render_phase(user, phase_key, items)
+
+
+@bp.post('/phase/<phase_key>/submit')
+@role_required('student')
+def submit_phase(phase_key):
+    """Save every form of the phase from one Submit, in the same order they were shown."""
+    user = current_user()
+    items, other = _phase_context(user, phase_key)
+    if other:
+        return other
+    anon = any(_needs_code(f['id']) for f in items)
+    # Check every form first, so a missing answer on the last one saves nothing.
+    for index, f in enumerate(items):
+        error = services.check_answers(f['id'], request.form)
+        if error:
+            flash(f'{_form_name(f)}: {error}', 'error')
+            return _render_phase(user, phase_key, items, form_data=request.form, start=index)
+    done, message = [], ''
+    for f in items:
+        ok, message = services.submit_feedback(user['id'], f['id'], request.form)
+        if not ok:
+            if done:
+                flash(f'{len(done)} of {len(items)} forms were saved. '
+                      'Please finish the rest below.', 'warning')
+            flash(f'{_form_name(f)}: {message}', 'error')
+            session[DONE_FORMS_KEY] = [i for i in session.get(DONE_FORMS_KEY, []) if i not in done] + done
+            left = _phase_forms(user['id'], phase_key)
+            if left:
+                return _render_phase(user, phase_key, left, form_data=request.form)
+            return redirect(url_for('student.dashboard'))
+        done.append(f['id'])
+    session[DONE_FORMS_KEY] = [i for i in session.get(DONE_FORMS_KEY, []) if i not in done] + done
+    return _after_phase_submit(user, anon, message)
+
+
+def _after_phase_submit(user, anon, message):
+    """Where the student goes once a whole phase is saved (same rules as submit())."""
+    forms = services.student_forms(user['id'])
+    waiting = any(f['status'] == 'open' and not f['submission_id'] for f in forms)
+    if not waiting and complaints.eligible_phase(user['id'], forms=forms):
+        session['final_complaint_key'] = uuid4().hex
+    else:
+        session.pop('final_complaint_key', None)
+    if anon:
+        if waiting:
+            return redirect(url_for('student.progress'))
+        return redirect(url_for('student.anonymous_submitted'))
+    if session.get('final_complaint_key'):
+        flash(message, 'success')
+        return redirect(url_for('student.completed_complaint'))
+    if not waiting:
+        return finish_session()
+    flash(message, 'success')
+    return redirect(url_for('student.dashboard'))
+
+
 @bp.route('/anonymous/submitted')
 @role_required('student')
 def anonymous_submitted():
@@ -352,17 +486,15 @@ def completed_complaint():
 @bp.post('/anonymous/logout')
 @role_required('student')
 def anonymous_logout():
-    """Leave anonymous mode. The next protected form asks for a new code.
+    """Leave anonymous mode and return to the student's own dashboard.
 
-    With no feedback left to give, this also logs the student out of their account.
+    The student stays logged in to their account. The next protected form asks for a new code.
     """
-    uid = current_user()['id']
     session.pop('final_complaint_key', None)
     session.pop(FEEDBACK_CODE_KEY, None)
     session.pop(DONE_FORMS_KEY, None)
-    if not _has_open_feedback(uid):
-        return finish_session()
-    return redirect(url_for('student.progress'))
+    flash('You have logged out of your anonymous ID.', 'success')
+    return redirect(url_for('student.dashboard'))
 
 
 @bp.post('/finish')
