@@ -171,8 +171,13 @@ def test_complaint_only_after_finishing_a_phase_and_once_per_phase(complaint_app
     assert invalid.status_code == 422 and b'Lights flicker.' in invalid.data
     payload.update(branch_id=2, semester_id=2, status='resolved', student_user_id=12)
     sent = student.post('/student/complaints', data=payload)
-    # The complaint is the last step: the student is logged out of their account.
-    assert sent.status_code == 302 and sent.location.endswith('/')
+    # Inside an anonymous ID session the next page is the anonymous-ID logout (page 2) ...
+    assert sent.status_code == 302 and sent.location.endswith('/student/anonymous/logout-id')
+    page2 = student.get(sent.location)
+    assert b'Log out of anonymous ID' in page2.data
+    # ... and logging out of the anonymous ID ends the account session.
+    out = student.post('/student/anonymous/logout', data={'_csrf': get_csrf(page2.get_data(as_text=True))})
+    assert out.status_code == 302 and out.location.endswith('/')
     assert student.get('/student/').status_code == 302
     student = _portal(app, 'student', 'STUDENT-A')
     with app.app_context():
@@ -549,13 +554,31 @@ def test_form_button_says_next_until_the_last_form(complaint_app):
     assert 'Submit feedback' in page and 'Next feedback form' not in page
 
 
-def test_submitted_page_shows_complaint_form_before_the_anonymous_logout(complaint_app):
-    """After the last form, the 'Report a College Issue' form comes first and the
-    'Log out of anonymous ID' card comes after it."""
+def test_submitted_page_is_the_complaint_form_and_logout_id_is_the_next_page(complaint_app):
+    """Page 1 is only the 'Report a College Issue' form; the 'Log out of anonymous ID' card is
+    on a separate page 2."""
     student = _ready(complaint_app, 'STUDENT-A', 1)
     with student.session_transaction() as session:
         session['feedback_code_ok'] = True          # inside an anonymous ID session
-    html = student.get('/student/anonymous/submitted').get_data(as_text=True)
-    assert 'Report a College Issue' in html
-    assert html.index('Report a College Issue') < html.index('<h1 class="as-ok">')
-    assert html.index('Report a College Issue') < html.index('Log out of anonymous ID')
+    page1 = student.get('/student/anonymous/submitted').get_data(as_text=True)
+    assert 'Report a College Issue' in page1
+    assert 'Log out of anonymous ID' not in page1
+    assert '/student/anonymous/logout-id' in page1        # Skip leads to page 2
+    page2 = student.get('/student/anonymous/logout-id').get_data(as_text=True)
+    assert 'Log out of anonymous ID' in page2
+    assert 'Report a College Issue' not in page2
+
+
+def test_skip_leads_to_the_logout_id_page(complaint_app):
+    student = _ready(complaint_app, 'STUDENT-A', 1)
+    with student.session_transaction() as session:
+        session['feedback_code_ok'] = True
+    page1 = student.get('/student/anonymous/submitted').get_data(as_text=True)
+    skip = student.post('/student/anonymous/logout-id', data={'_csrf': get_csrf(page1)})
+    assert skip.status_code == 200 and 'Log out of anonymous ID' in skip.get_data(as_text=True)
+
+
+def test_logout_id_page_needs_an_anonymous_session(complaint_app):
+    student = _ready(complaint_app, 'STUDENT-A', 1)
+    r = student.get('/student/anonymous/logout-id')
+    assert r.status_code == 302 and '/student/progress' in r.headers['Location']

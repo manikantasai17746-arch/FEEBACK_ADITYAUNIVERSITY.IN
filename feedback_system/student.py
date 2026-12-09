@@ -286,11 +286,26 @@ def submit(form_id):
 @bp.route('/anonymous/submitted')
 @role_required('student')
 def anonymous_submitted():
-    """Shown after an anonymous submission. Holds no student, form or answer details."""
+    """Page 1 after the last anonymous form: the optional college-issue complaint.
+
+    Holds no student, form or answer details. With no complaint to offer, go straight to the
+    anonymous-ID logout page.
+    """
     if not session.get(FEEDBACK_CODE_KEY):
         return redirect(url_for('student.progress'))
     report = complaints.final_report(current_user()['id'])
+    if not report:
+        return redirect(url_for('student.anonymous_logout_page'))
     return render_template('anonymous_submitted.html', report=report)
+
+
+@bp.route('/anonymous/logout-id', methods=['GET', 'POST'])
+@role_required('student')
+def anonymous_logout_page():
+    """Page 2: log out of the anonymous ID (reached after the complaint is sent or skipped)."""
+    if not session.get(FEEDBACK_CODE_KEY):
+        return redirect(url_for('student.progress'))
+    return render_template('anonymous_logout.html')
 
 
 @bp.get('/completed/complaint')
