@@ -187,6 +187,10 @@ def submit(student_id):
     session.pop('final_complaint_key', None)
     if db.query('SELECT id FROM student_complaints WHERE student_user_id=? AND submission_key=?',
                 (student_id, key), one=True):
+        if session.get('feedback_code_ok'):
+            # Anonymous session: the next page is the anonymous-ID logout.
+            flash('Your college issue was submitted. Thank you!', 'success')
+            return redirect(url_for('student.anonymous_logout_page'))
         # The complaint is the last step: the student's feedback is complete, so log them out.
         logout_user()
         flash('Your college issue was submitted. Thank you! You have been logged out.', 'success')

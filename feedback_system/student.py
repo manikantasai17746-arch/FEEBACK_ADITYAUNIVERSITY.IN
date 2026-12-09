@@ -119,6 +119,7 @@ def report_issue():
 # The verified state lives in the signed session. It lasts for this login session only:
 # logout, a new login, the idle timeout (30 min) or the session maximum (8 h) clear it.
 FEEDBACK_CODE_KEY = 'feedback_code_ok'
+DONE_FORMS_KEY = 'feedback_done_forms'     # forms submitted in this sitting, in order
 
 
 def _needs_code(form_id):
@@ -218,9 +219,18 @@ def view_form(form_id):
     questions = services.form_questions(form_id)
     # After the code, an open form is shown on its own page without the student's details.
     anon = bool(_needs_code(form_id) and not already and form['status'] == 'open')
+    # The button says "Next feedback form" while other open forms are still waiting for this
+    # student, and "Submit feedback" on the last one (same rule submit() uses to finish).
+    has_next = (not already) and any(
+        f['status'] == 'open' and not f['submission_id'] and f['id'] != form_id
+        for f in services.student_forms(user['id']))
+    # "Previous" returns to the form the student just submitted in this sitting, so the first
+    # form of a sitting has none (forms from earlier logins do not count).
+    done = [i for i in session.get(DONE_FORMS_KEY, []) if i != form_id]
+    prev_form_id = done[-1] if done else None
     return render_template('student_form.html', user=user, form=form, questions=questions,
                            default_instructions=services.DEFAULT_INSTRUCTIONS, anon=anon,
-                           already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
+                           prev_form_id=prev_form_id, has_next=has_next, already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
                            feedback_arrival=request.args.get('from_feedback') == '1')
 
 
@@ -234,6 +244,7 @@ def submit(form_id):
     anon = _needs_code(form_id)
     ok, message = services.submit_feedback(user['id'], form_id, request.form)
     if ok:
+        session[DONE_FORMS_KEY] = [i for i in session.get(DONE_FORMS_KEY, []) if i != form_id] + [form_id]
         # Auto-open the next pending form after submit. For a protected (anonymous) form the
         # authenticator code was already accepted for this login session, so the student
         # is taken straight to the next form without being asked for a code again.
@@ -281,11 +292,26 @@ def submit(form_id):
 @bp.route('/anonymous/submitted')
 @role_required('student')
 def anonymous_submitted():
-    """Shown after an anonymous submission. Holds no student, form or answer details."""
+    """Page 1 after the last anonymous form: the optional college-issue complaint.
+
+    Holds no student, form or answer details. With no complaint to offer, go straight to the
+    anonymous-ID logout page.
+    """
     if not session.get(FEEDBACK_CODE_KEY):
         return redirect(url_for('student.progress'))
     report = complaints.final_report(current_user()['id'])
+    if not report:
+        return redirect(url_for('student.anonymous_logout_page'))
     return render_template('anonymous_submitted.html', report=report)
+
+
+@bp.route('/anonymous/logout-id', methods=['GET', 'POST'])
+@role_required('student')
+def anonymous_logout_page():
+    """Page 2: log out of the anonymous ID (reached after the complaint is sent or skipped)."""
+    if not session.get(FEEDBACK_CODE_KEY):
+        return redirect(url_for('student.progress'))
+    return render_template('anonymous_logout.html')
 
 
 @bp.get('/completed/complaint')
@@ -307,6 +333,7 @@ def anonymous_logout():
     uid = current_user()['id']
     session.pop('final_complaint_key', None)
     session.pop(FEEDBACK_CODE_KEY, None)
+    session.pop(DONE_FORMS_KEY, None)
     if not _has_open_feedback(uid):
         return finish_session()
     return redirect(url_for('student.progress'))

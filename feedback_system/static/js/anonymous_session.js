@@ -22,6 +22,7 @@
   function clearCode() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
 
   function fillTiles(box, code, small) {
+    if (!box) return;
     box.textContent = '';
     code.split('').forEach(function (d, i) {
       var t = document.createElement('span');
@@ -40,19 +41,6 @@
       fillTiles(chip.querySelector('.as-tiles'), c1, true);
       chip.setAttribute('aria-label', 'Your anonymous ID is ' + c1.split('').join(' '));
       chip.hidden = false;
-    }
-  }
-
-  /* ---- dashboard: hide details while the anonymous ID is active ---- */
-  var bar = document.getElementById('asBar');
-  if (bar) {
-    var code = readCode(bar.getAttribute('data-uid'));
-    if (code) {
-      document.body.classList.add('as-active');
-      Array.prototype.forEach.call(document.querySelectorAll('.stu-chips, .tiles'),
-        function (e) { e.setAttribute('aria-hidden', 'true'); });
-      fillTiles(document.getElementById('asTiles'), code, false);
-      bar.hidden = false;
     }
   }
 
