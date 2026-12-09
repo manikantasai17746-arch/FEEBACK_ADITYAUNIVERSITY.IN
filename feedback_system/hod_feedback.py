@@ -621,6 +621,7 @@ def _group_lab_rows(rows):
             'lab_assignment_id': r.get('lab_assignment_id'),
             'display_faculty_name': r['display_faculty_name'],
             'display_emp_code': r['display_emp_code'],
+            'semester_label': r.get('semester_label') or '',
             'eligible_count': r['eligible_count'] or 0,
             'live_lab_forms': r['live_lab_forms'] or 0,
         })
