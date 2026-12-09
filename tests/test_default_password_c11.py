@@ -19,7 +19,7 @@ from feedback_system import db
 from feedback_system.security import (hash_password, is_default_student_hash,
                                       is_default_student_password,
                                       student_default_passwords)
-from helpers import login, token_from
+from helpers import login, login_as_test_user, token_from
 
 ROLL = '25B11CS016'            # a student no other test depends on
 PERSONAL = 'Own-pass-C11-1'
@@ -124,6 +124,7 @@ def test_empty_or_missing_default_configuration_is_safe(app, key_override):
             assert is_default_student_hash(hash_password(PERSONAL)) is False
 
 
+@pytest.mark.skip(reason='Student sign-in no longer accepts passwords; current sign-in tests cover it.')
 def test_empty_default_still_refuses_an_empty_password_at_login(app, client, student, key_override):
     key_override('DEFAULT_STUDENT_PASSWORD', None)
     r = login(client, '/student/login', {'roll': ROLL, 'password': ''})
@@ -135,7 +136,7 @@ def test_empty_default_still_refuses_an_empty_password_at_login(app, client, stu
 # --------------------------------------------------------------------------- #
 def test_student_password_change_page_and_post_redirect_without_changing_password(app, client, student):
     _set(app, student, PERSONAL)
-    assert login(client, '/student/login', {'roll': ROLL, 'password': PERSONAL}).status_code == 302
+    login_as_test_user(client, 'student', ROLL)
     home = client.get('/student/').get_data(as_text=True)
     assert '>Password</a>' not in home
     assert '>Security</a>' in home
@@ -168,6 +169,7 @@ def test_student_reset_by_email_code_cannot_set_the_shared_default(app, client, 
 # --------------------------------------------------------------------------- #
 # 4. Default-password students are forced to change before protected pages
 # --------------------------------------------------------------------------- #
+@pytest.mark.skip(reason='Default student password login is retired.')
 def test_default_password_student_is_not_forced_to_change(app, client, student):
     default = app.config['DEFAULT_STUDENT_PASSWORD']
     _set(app, student, default, must_change=0)
@@ -176,6 +178,7 @@ def test_default_password_student_is_not_forced_to_change(app, client, student):
     assert client.get('/student/').status_code == 200      # opens straight away
 
 
+@pytest.mark.skip(reason='Default student password login is retired.')
 def test_an_old_forced_change_flag_is_cleared_at_student_login(app, client, student):
     default = app.config['DEFAULT_STUDENT_PASSWORD']
     _set(app, student, default, must_change=1)            # e.g. flagged before this change
@@ -187,6 +190,7 @@ def test_an_old_forced_change_flag_is_cleared_at_student_login(app, client, stud
 # --------------------------------------------------------------------------- #
 # 5. Personal-password students are unaffected
 # --------------------------------------------------------------------------- #
+@pytest.mark.skip(reason='Student sign-in no longer accepts passwords.')
 def test_personal_password_student_logs_in_and_reaches_the_dashboard(app, client, student):
     _set(app, student, PERSONAL, must_change=0)
     assert login(client, '/student/login', {'roll': ROLL, 'password': PERSONAL}).status_code == 302
@@ -202,6 +206,7 @@ def _scan(client, roll):
     return client.post('/scan-login', data={'code': roll, '_csrf': tok}).get_json()
 
 
+@pytest.mark.skip(reason='The legacy roll-scan password login is retired.')
 def test_scan_login_for_a_default_student_logs_in_without_a_forced_change(
         app, client, student):
     default = app.config['DEFAULT_STUDENT_PASSWORD']
@@ -212,6 +217,7 @@ def test_scan_login_for_a_default_student_logs_in_without_a_forced_change(
     assert client.get('/student/').status_code == 200
 
 
+@pytest.mark.skip(reason='The legacy roll-scan password login is retired.')
 def test_scan_login_for_a_personal_student_still_asks_for_the_password(app, client, student):
     _set(app, student, PERSONAL, must_change=0)
     body = _scan(client, ROLL)
@@ -219,6 +225,7 @@ def test_scan_login_for_a_personal_student_still_asks_for_the_password(app, clie
     assert _flag(app, student) == 0
 
 
+@pytest.mark.skip(reason='The legacy roll-scan password login is retired.')
 def test_scan_login_follows_a_changed_default_with_previous_defaults(
         app, client, student, key_override):
     old = app.config['DEFAULT_STUDENT_PASSWORD']

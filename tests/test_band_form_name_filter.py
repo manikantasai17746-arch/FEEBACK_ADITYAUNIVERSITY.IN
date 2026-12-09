@@ -56,6 +56,11 @@ def _hod(app, client):
         if not branch:
             db.execute("INSERT INTO branches(code, name) VALUES('CSE','CSE')")
             branch = db.query("SELECT id FROM branches WHERE code='CSE'", one=True)
+        if not db.query('SELECT branch_id FROM dean_hod_releases WHERE branch_id=?',
+                        (branch['id'],), one=True):
+            db.execute(
+                'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+                (branch['id'],))
         if not db.query("SELECT id FROM users WHERE username='HODFN1'", one=True):
             db.execute("""INSERT INTO users(role, username, emp_code, name, email, password_hash,
                                             is_active, onboarding_complete)

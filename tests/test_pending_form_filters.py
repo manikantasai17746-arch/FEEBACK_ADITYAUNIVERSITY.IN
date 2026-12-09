@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from feedback_system import hod
+from feedback_system import hod, teacher_report
 
 FORMS = [
     {'id': 1, 'title': 'Phase 1', 'status': 'open', 'category': 'main', 'deadline_at': None,
@@ -32,6 +32,8 @@ def pending_page(app, monkeypatch):
     monkeypatch.setattr(hod.db, 'query', lambda *a, **k: [dict(f) for f in FORMS])
     monkeypatch.setattr(hod.services, 'pending_by_teacher', entries)
     monkeypatch.setattr(hod.services, 'deadline_passed', lambda f: False)
+    monkeypatch.setattr(teacher_report, 'teacher_code', lambda *args, **kwargs: 'TESTCODE')
+    monkeypatch.setattr(teacher_report, 'enabled_branch_ids', lambda: set())
     monkeypatch.setattr(hod, '_hod_form_or_403',
                         lambda fid: next(f for f in FORMS if f['id'] == fid))
     monkeypatch.setattr(hod, 'current_user', lambda: {'name': 'HOD', 'role': 'hod', 'id': 1})

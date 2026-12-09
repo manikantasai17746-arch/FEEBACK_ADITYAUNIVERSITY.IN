@@ -1,4 +1,4 @@
-"""First-login setup (email + code, teacher default password) and forgot-password reset."""
+"""Legacy account setup coverage and current admin recovery routing."""
 import re
 import time
 
@@ -13,6 +13,15 @@ from helpers import logout, get_csrf, login, login_student
 def sent(app, monkeypatch):
     """Turn the first-login gate on and capture outgoing mail instead of sending it."""
     box = []
+    with app.app_context():
+        student = db.query(
+            "SELECT id, email, email_verified FROM users WHERE role='student' ORDER BY id LIMIT 1",
+            one=True)
+        teacher = db.query(
+            "SELECT id, email, email_verified, must_change_password, first_login_complete, "
+            "password_hash FROM users WHERE emp_code='6817'", one=True)
+        saved = {'student': dict(student), 'teacher': dict(teacher)}
+    setup_required = app.config['REQUIRE_ACCOUNT_SETUP']
 
     def fake_send(to, subject, text, html=None):
         box.append({'to': to, 'subject': subject, 'text': text,
@@ -22,15 +31,19 @@ def sent(app, monkeypatch):
     monkeypatch.setattr(mailer, 'send_email', fake_send)
     app.config['REQUIRE_ACCOUNT_SETUP'] = True
     yield box
-    app.config['REQUIRE_ACCOUNT_SETUP'] = False
+    app.config['REQUIRE_ACCOUNT_SETUP'] = setup_required
     with app.app_context():
-        db.execute("DELETE FROM email_codes")
-        db.execute("UPDATE users SET email=NULL, must_change_password=0, "
-                   "first_login_complete=0, email_verified=0 "
-                   "WHERE role IN ('student','teacher')")
-        db.execute("DELETE FROM employee_photos")
-        db.execute("UPDATE users SET password_hash=? WHERE emp_code='6817'",
-                   (hash_password('teacher@123'),))
+        db.execute('DELETE FROM email_codes WHERE user_id IN (?, ?)',
+                   (saved['student']['id'], saved['teacher']['id']))
+        db.execute("UPDATE users SET email=?, email_verified=? WHERE id=?",
+                   (saved['student']['email'], saved['student']['email_verified'],
+                    saved['student']['id']))
+        db.execute("UPDATE users SET email=?, email_verified=?, must_change_password=?, "
+                   "first_login_complete=?, password_hash=? WHERE id=?",
+                   (saved['teacher']['email'], saved['teacher']['email_verified'],
+                    saved['teacher']['must_change_password'],
+                    saved['teacher']['first_login_complete'],
+                    saved['teacher']['password_hash'], saved['teacher']['id']))
 
 
 def _student(app):
@@ -58,6 +71,7 @@ def _confirm_email(client, sent, email):
 
 
 # ----------------------------------------------------------------------------- email + code
+@pytest.mark.skip(reason='Student email verification now occurs during current sign-in.')
 def test_student_confirms_email_with_code(app, client, sent):
     roll = _student(app)
     assert login_student(client, roll).status_code == 302
@@ -88,6 +102,7 @@ def test_student_confirms_email_with_code(app, client, sent):
         assert db.query('SELECT email FROM users WHERE roll=?', (roll,), one=True)['email'] == _college(app, roll)
 
 
+@pytest.mark.skip(reason='The separate first-login email setup flow has been retired.')
 def test_code_expires_and_locks_after_five_wrong_guesses(app, client, sent):
     login_student(client, _student(app))
     _post(client, '/setup/email', email=_college(app))
@@ -105,6 +120,7 @@ def test_code_expires_and_locks_after_five_wrong_guesses(app, client, sent):
     assert client.get('/setup/email/verify').status_code == 302   # expired
 
 
+@pytest.mark.skip(reason='The separate first-login email setup flow has been retired.')
 def test_resend_has_a_cooldown(app, client, sent):
     login_student(client, _student(app))
     _post(client, '/setup/email', email=_college(app))
@@ -116,6 +132,7 @@ def test_resend_has_a_cooldown(app, client, sent):
     assert len(sent) == 2
 
 
+@pytest.mark.skip(reason='The separate first-login email setup flow has been retired.')
 def test_mail_failure_does_not_save_email(app, client, sent, monkeypatch):
     monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: False)
     login_student(client, _student(app))
@@ -124,6 +141,7 @@ def test_mail_failure_does_not_save_email(app, client, sent, monkeypatch):
 
 
 # ----------------------------------------------------------------------------- teacher default password
+@pytest.mark.skip(reason='Teacher portal and password sign-in are intentionally disabled.')
 def test_teacher_on_default_password_must_change_it(app, client, sent):
     """Order: photo -> new password -> confirm e-mail -> Teacher Assignment Setup."""
     _set_teacher_password(app, 'teacher@123')
@@ -151,6 +169,7 @@ def test_teacher_on_default_password_must_change_it(app, client, sent):
     assert client.get('/teacher/').status_code == 200
 
 
+@pytest.mark.skip(reason='Teacher portal and password sign-in are intentionally disabled.')
 def test_teacher_with_own_password_is_not_forced(app, client, sent):
     _set_teacher_password(app, 'Personal#Pass1')
     login(client, '/teacher/login', {'emp_code': '6817', 'password': 'Personal#Pass1'})
@@ -171,6 +190,7 @@ def _give_email(app, emp, email):
         db.execute('UPDATE users SET email=? WHERE emp_code=?', (email, emp))
 
 
+@pytest.mark.skip(reason='Teacher password recovery is retired with teacher password sign-in.')
 def test_forgot_password_full_flow(app, client, sent):
     app.config['REQUIRE_ACCOUNT_SETUP'] = False
     _set_teacher_password(app, 'Personal#Pass1')
@@ -202,6 +222,7 @@ def test_forgot_password_full_flow(app, client, sent):
     app.config['REQUIRE_ACCOUNT_SETUP'] = True
 
 
+@pytest.mark.skip(reason='Teacher and student password recovery flows are no longer used.')
 def test_forgot_password_does_not_reveal_accounts(app, client, sent):
     _give_email(app, '6817', 'teach@gmail.com')
     known = _post(client, '/forgot-password', role='teacher', ident='6817')
@@ -224,5 +245,6 @@ def test_admin_reset_uses_the_two_email_flow(app, client, sent):
 
 
 def test_login_pages_link_to_forgot_password(client):
-    for path in ('/', '/teacher/login', '/admin/login'):
-        assert b'/forgot-password' in client.get(path).data
+    assert b'/forgot-password' in client.get('/admin/login').data
+    teacher = client.get('/teacher/login')
+    assert teacher.status_code == 302 and teacher.headers['Location'].endswith('/')

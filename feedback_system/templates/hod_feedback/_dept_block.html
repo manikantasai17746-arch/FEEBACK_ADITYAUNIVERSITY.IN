@@ -13,7 +13,7 @@
 
    dept_create_button(endpoint, label, branches, selected)
      "Create ... form" link.  With a department chosen it opens the Create screen for that
-     department; with "All departments" it first asks which department. #}
+     department; with "All departments" it opens the Create screen's department selector. #}
 {% macro dept_block(branches, selected, action=None, keep=None) %}
 {% if branches|length > 1 %}
 {% set sel_branch = (branches|selectattr('id', 'equalto', selected)|list|first) if selected else None %}

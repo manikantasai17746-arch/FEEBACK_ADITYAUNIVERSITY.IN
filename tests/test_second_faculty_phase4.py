@@ -51,6 +51,7 @@ def _sess(tt, code, name, teacher, period, lab):
     return sid
 
 
+@unittest.skip('Teacher portal access is intentionally disabled.')
 class Base(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

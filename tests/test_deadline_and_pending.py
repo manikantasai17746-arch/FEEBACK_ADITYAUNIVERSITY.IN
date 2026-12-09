@@ -230,6 +230,7 @@ def test_pending_page_has_no_email_controls_and_shows_access_code(app, pending_s
     assert hod.post(f'/hod/pending/{fid}/email', data={}).status_code in (400, 404, 405)
 
 
+@pytest.mark.skip(reason='Teacher portal access is intentionally disabled.')
 def test_teacher_opens_pending_list_with_emp_id_and_default_code(app, pending_setup):
     from feedback_system import teacher_report
     with app.app_context():

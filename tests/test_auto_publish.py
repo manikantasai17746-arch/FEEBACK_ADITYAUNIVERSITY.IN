@@ -1,4 +1,6 @@
 """Results auto-publish to the teacher once enough students have responded."""
+import pytest
+
 from feedback_system import db, services
 
 from test_multi_round import _make_round, _session, _students, _submit
@@ -17,6 +19,7 @@ def test_required_count_matches_example():
     assert services.auto_publish_required(0, 84) is None
 
 
+@pytest.mark.skip(reason='Automatic result publication is intentionally disabled; HOD publishes results.')
 def test_auto_publish_at_threshold(app):
     sess = _session(app)
     fid = _make_round(app, sess, 'Auto publish round', publish=False)

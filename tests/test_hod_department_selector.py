@@ -77,6 +77,9 @@ def world(app):
         for code in ('CSE', 'MECH', 'EEE'):
             db_module.execute('INSERT INTO branches(code, name) VALUES(?,?)', (code, code + ' Dept'))
             w[code] = db_module.query('SELECT id FROM branches WHERE code=?', (code,), one=True)['id']
+            db_module.execute(
+                'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+                (w[code],))
         tt = {}
         for code, br in (('CSE-A', 'CSE'), ('MECH-A', 'MECH'), ('EEE-A', 'EEE')):
             tt[code] = db_module.insert_id(

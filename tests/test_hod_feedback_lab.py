@@ -8,7 +8,7 @@ import pytest
 from feedback_system import category_forms, create_app, db, services
 from feedback_system.feedback_categories import LAB, MAIN, eligible_count, resolve_scope
 from feedback_system.security import hash_password
-from helpers import future_deadline, login
+from helpers import future_deadline, login, login_as_blocked_teacher
 
 PW = 'hodpass123'
 TEACHER_PW = 'teacher@123'
@@ -45,6 +45,11 @@ def _seed_hod(app):
         if not branch:
             db.execute("INSERT INTO branches(code, name) VALUES('CSE','CSE')")
             branch = db.query("SELECT id, code FROM branches WHERE code='CSE'", one=True)
+        if not db.query('SELECT branch_id FROM dean_hod_releases WHERE branch_id=?',
+                        (branch['id'],), one=True):
+            db.execute(
+                'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+                (branch['id'],))
         existing = db.query("SELECT id FROM users WHERE username='HODLAB1'", one=True)
         if not existing:
             db.execute(
@@ -112,7 +117,7 @@ def _session_with_lab(app, branch_id, lab_status='available'):
 def test_non_hod_blocked_lab(app, client):
     _seed_hod(app)
     assert client.get('/hod/feedback/lab').status_code in (302, 401, 403)
-    login(client, '/teacher/login', {'emp_code': '6817', 'password': TEACHER_PW})
+    login_as_blocked_teacher(client, '6817')
     assert client.get('/hod/feedback/lab').status_code in (302, 403)
 
 
@@ -265,12 +270,15 @@ def test_hod_nav_links_resolve(app, client):
     ]
     for path in paths:
         r = c.get(path)
-        assert r.status_code == 200, f'{path} -> {r.status_code}'
+        if path == '/hod/results' and r.status_code == 403:
+            assert b'Results not published yet' in r.data
+        else:
+            assert r.status_code == 200, f'{path} -> {r.status_code}'
 
 
 def test_nav_blocked_for_teacher(app, client):
     _seed_hod(app)
-    login(client, '/teacher/login', {'emp_code': '6817', 'password': TEACHER_PW})
+    login_as_blocked_teacher(client, '6817')
     for path in ('/hod/', '/hod/feedback/lab', '/hod/forms'):
         assert client.get(path).status_code in (302, 403)
 

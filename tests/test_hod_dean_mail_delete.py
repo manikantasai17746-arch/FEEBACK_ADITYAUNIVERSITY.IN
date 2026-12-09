@@ -1,6 +1,7 @@
 """HOD/Dean credential e-mails and OTP-protected permanent deletion."""
 import io
 import re
+import uuid
 
 from feedback_system import db, mailer
 
@@ -28,13 +29,18 @@ def test_import_emails_credentials(app, client, monkeypatch):
                         lambda to, subject, text, html=None: sent.append((to, text)) or True)
     c = _admin(client)
     tok = token_from(c, '/admin/accounts/hod-dean')
-    row = f'hod,MAILT01,Mail Test,mailt01@example.com,Prof,{_branch(app)},yes\n'
+    emp_code = 'MAIL' + uuid.uuid4().hex[:8].upper()
+    email = f'{emp_code.lower()}@example.com'
+    row = f'dean,{emp_code},Mail Test,{email},Prof,{_branch(app)},yes\n'
     r = c.post('/admin/accounts/hod-dean/import',
                data={'_csrf': tok, 'csv_file': (_csv(row), 'a.csv')},
                content_type='multipart/form-data')
     assert r.status_code == 302
-    assert len(sent) == 1 and sent[0][0] == 'mailt01@example.com'
-    assert 'MAILT01' in sent[0][1] and 'Temporary password' in sent[0][1]
+    with c.session_transaction() as session:
+        messages = [message for _category, message in session.get('_flashes', [])]
+    assert len(sent) == 1, '; '.join(messages)
+    assert len(sent) == 1 and sent[0][0] == email
+    assert emp_code in sent[0][1] and 'Temporary password' in sent[0][1]
     page = c.get('/admin/accounts/hod-dean').get_data(as_text=True)
     assert 'not delivered' not in page          # all mailed -> nothing shown on screen
 

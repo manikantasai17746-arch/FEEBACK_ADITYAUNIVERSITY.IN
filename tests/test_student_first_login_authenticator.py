@@ -7,14 +7,12 @@ so a new student was never asked to set up the authenticator app.
 """
 import os
 import tempfile
-from unittest import mock
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from feedback_system import authenticator as auth
-from feedback_system import create_app, db, sso
+from feedback_system import authenticator as auth, create_app, db
 from feedback_system.security import hash_password
+from helpers import login_student
 
 TENANT = '11111111-2222-3333-4444-555555555555'
 ROLL = 'ZZFL26CS001'
@@ -62,13 +60,7 @@ def test_new_student_is_sent_to_authenticator_setup(monkeypatch, roles, grace):
                    "VALUES('student', ?, 'First Login', ?, ?, 1)",
                    (ROLL, ROLL, hash_password('unused-pass-1')))
     client = app.test_client()
-    state = parse_qs(urlparse(client.get('/student/sso/start').headers['Location']).query)['state'][0]
-    with client.session_transaction() as s:
-        nonce = s['student_sso']['nonce']
-    claims = {'iss': 'x', 'aud': 'mid', 'nonce': nonce, 'tid': TENANT,
-              'email': f'{ROLL.lower()}@adityauniversity.in'}
-    with mock.patch.object(sso, 'fetch_claims', return_value=claims):
-        r = client.get('/student/sso/callback', query_string={'state': state, 'code': 'abc'})
+    r = login_student(client, ROLL)
     assert r.status_code == 302
     r = client.get(r.headers['Location'])          # the student's landing page
     assert r.status_code == 302 and r.headers['Location'].endswith('/setup/authenticator')

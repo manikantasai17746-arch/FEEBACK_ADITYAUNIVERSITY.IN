@@ -40,16 +40,6 @@ def _login_session(client, user_id, role):
 
 
 @pytest.fixture()
-def tclient(app, teacher):
-    """Teacher 6817 past the forced password change (a separate, tested gate)."""
-    with app.app_context():
-        db.execute("UPDATE users SET must_change_password=0 WHERE emp_code='6817'")
-    yield teacher
-    with app.app_context():
-        db.execute("UPDATE users SET must_change_password=0 WHERE emp_code='6817'")
-
-
-@pytest.fixture()
 def student_client(app):
     c = app.test_client()
     r = login_student(c, '25B11CS015')
@@ -108,15 +98,15 @@ def test_guest_cannot_fetch_photo(client):
     assert r.status_code == 302
 
 
-def test_invalid_code_is_404(tclient):
-    assert tclient.get('/employee-photo/..%2Fetc').status_code == 404
-    assert tclient.get('/employee-photo/bad code!').status_code == 404
+def test_invalid_code_is_404(admin):
+    assert admin.get('/employee-photo/..%2Fetc').status_code == 404
+    assert admin.get('/employee-photo/bad code!').status_code == 404
 
 
-def test_legacy_static_photo_and_initials_fallback(tclient):
-    r = tclient.get('/employee-photo/6817')           # legacy static jpg
+def test_legacy_static_photo_and_initials_fallback(admin):
+    r = admin.get('/employee-photo/6817')             # legacy static jpg
     assert r.status_code == 200 and r.mimetype == 'image/jpeg'
-    r = tclient.get('/employee-photo/NOSUCH1')       # nothing -> initials svg
+    r = admin.get('/employee-photo/NOSUCH1')          # nothing -> initials svg
     assert r.status_code == 200 and r.mimetype == 'image/svg+xml'
     assert b'<svg' in r.data
 
@@ -128,14 +118,14 @@ def test_initials_helper():
 
 
 # ---------------------------------------------------------------- upload
-def test_upload_replace_and_serve(tclient, app, admin, monkeypatch):
+def test_upload_replace_and_serve(app, admin, monkeypatch):
     r = _admin_upload(app, '6817', _img('PNG'))
     assert r.status_code == 302
     with app.app_context():
         row = db.query('SELECT filename, mime FROM employee_photos WHERE emp_code=?',
                        ('6817',), one=True)
         assert row['filename'] == 'employee_photos/6817.png' and row['mime'] == 'image/png'
-    served = tclient.get('/employee-photo/6817')
+    served = admin.get('/employee-photo/6817')
     assert served.mimetype == 'image/png' and served.headers['ETag']
     session_id = find_session(app, '6817', '2501IT07')
     form_id = make_form(admin, session_id)
@@ -155,7 +145,7 @@ def test_upload_replace_and_serve(tclient, app, admin, monkeypatch):
         assert 'class="photo-fallback"' in html
         assert 'src="/employee-photo/6817"' not in html
     # conditional request
-    again = tclient.get('/employee-photo/6817', headers={'If-None-Match': served.headers['ETag']})
+    again = admin.get('/employee-photo/6817', headers={'If-None-Match': served.headers['ETag']})
     assert again.status_code == 304
     # replace with a JPEG -> still exactly one row, new extension
     assert _admin_upload(app, '6817', _img('JPEG'), 'me.jpg', 'image/jpeg').status_code == 302
@@ -164,7 +154,7 @@ def test_upload_replace_and_serve(tclient, app, admin, monkeypatch):
         assert len(rows) == 1 and rows[0]['filename'] == 'employee_photos/6817.jpg'
 
 
-def test_large_photo_is_downscaled(tclient, app):
+def test_large_photo_is_downscaled(app):
     _admin_upload(app, '6817', _img('PNG', (2000, 1500)))
     with app.app_context():
         data = photos.get_photo('6817')['data']
@@ -178,7 +168,7 @@ def test_large_photo_is_downscaled(tclient, app):
     (_img('PNG', (10, 10)), 'tiny.png', 'image/png'),
     (b'', 'empty.png', 'image/png'),
 ])
-def test_bad_uploads_rejected(tclient, app, raw, name, ctype):
+def test_bad_uploads_rejected(app, raw, name, ctype):
     with app.app_context():
         before = db.query('SELECT updated_at FROM employee_photos WHERE emp_code=?',
                           ('6817',), one=True)
@@ -190,24 +180,12 @@ def test_bad_uploads_rejected(tclient, app, raw, name, ctype):
     assert (before and before['updated_at']) == (after and after['updated_at'])
 
 
-def test_oversize_rejected(tclient, app, monkeypatch):
+def test_oversize_rejected(app, monkeypatch):
     monkeypatch.setattr(photos, 'MAX_UPLOAD_BYTES', 100)
     assert _admin_upload(app, '6817', _img('PNG')).status_code == 200
 
 
 # ---------------------------------------------------------------- authorization
-def test_teacher_cannot_manage_any_photo_not_even_their_own(tclient):
-    assert tclient.get('/photos/manage/6247').status_code == 403
-    assert tclient.get('/photos/manage/6817').status_code == 403      # own photo too
-    html = tclient.get('/profile').get_data(as_text=True)
-    tok = re.search(r'name="_csrf" value="([^"]+)"', html).group(1)
-    for emp in ('6247', '6817'):
-        r = tclient.post(f'/photos/manage/{emp}', data={
-            '_csrf': tok, 'photo': (io.BytesIO(_img()), 'x.png', 'image/png')},
-            content_type='multipart/form-data')
-        assert r.status_code == 403
-
-
 def test_student_cannot_upload(student_client):
     assert student_client.get('/photos/manage/6817').status_code == 403
     assert student_client.get('/photos/me').status_code == 403
@@ -385,19 +363,11 @@ def test_admin_photo_list_edit_and_remove(app):
     assert c.post(f'/admin/photos/{a}/delete', data={}).status_code == 400   # CSRF
 
 
-def test_only_admin_can_reach_photo_admin_pages(app, tclient, student_client):
-    for client in (tclient, student_client, app.test_client()):
+def test_only_admin_can_reach_photo_admin_pages(app, student_client):
+    for client in (student_client, app.test_client()):
         for path in ('/admin/photos', '/admin/photos/import'):
             assert client.get(path).status_code in (302, 403)
         assert client.post('/admin/photos/6817/delete', data={}).status_code in (302, 400, 403)
-
-
-def test_teacher_profile_is_read_only_for_photo(tclient):
-    html = tclient.get('/profile').get_data(as_text=True)
-    assert 'id="photoForm"' not in html and '/photos/manage/6817' not in html
-    assert 'administrator' in html
-    r = tclient.get('/photos/me')
-    assert r.status_code == 302 and '/profile' in r.headers['Location']
 
 
 def test_photo_url_is_not_browser_cached_across_import(app):

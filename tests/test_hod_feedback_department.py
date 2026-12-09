@@ -204,10 +204,9 @@ def test_list_links_open_create_for_that_department(app, world, kind):
     for br in ('CSE', 'MECH'):
         item = _ids(world, kind, br)[0]
         assert f'{create_url}?{id_param}={item}&amp;branch_id={world[br]}' in all_html
-    # "Create ... form" with All first asks which department; with one chosen it goes straight there.
-    assert 'class="hf-dept-ask"' in all_html
-    for br in ('CSE', 'MECH'):
-        assert f'href="{create_url}?branch_id={world[br]}"' in all_html
+    # "Create ... form" with All opens the create page's department selector.
+    assert 'class="hf-dept-ask"' not in all_html
+    assert f'href="{create_url}"' in all_html
     one = _page(c, f"{list_url}?branch_id={world['CSE']}")
     assert 'class="hf-dept-ask"' not in one
     assert f'href="{create_url}?branch_id={world["CSE"]}"' in one
