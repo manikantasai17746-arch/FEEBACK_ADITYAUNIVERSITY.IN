@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% import '_macros.html' as m %}
 {% block title %}Teachers — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Teachers</h1>
+<h1 class="admin-title">Teachers</h1>
 {% if branch %}<p class="sub">Showing: {{ branch.code }} only · <a href="{{ url_for(request.endpoint) }}">show all departments</a></p>{% endif %}
 <p><a class="btn btn-ghost btn-sm" href="{{ url_for('people.vacancies') }}">Classes without a teacher</a>
    <a class="btn btn-ghost btn-sm" href="{{ url_for('faculty_directory.admin_page') }}">Faculty details (PDF / Excel)</a></p>

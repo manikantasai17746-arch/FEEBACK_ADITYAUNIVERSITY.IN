@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% block title %}HOD / Dean Accounts — Admin{% endblock %}
 
 {# One row of account actions (same forms/routes as before) #}
@@ -100,7 +101,7 @@
 
 <div class="container page acc">
   <div class="acc-top">
-    <h1>HOD &amp; Dean accounts</h1>
+    <h1 class="admin-title">HOD &amp; Dean accounts</h1>
     <a class="btn" href="{{ url_for('admin.hod_dean_template') }}">⬇ Download CSV template</a>
   </div>
 

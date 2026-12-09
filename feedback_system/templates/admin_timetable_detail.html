@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'academics' %}
 {% import '_macros.html' as m %}
 {% block title %}Timetable {{ tt.code }} — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.timetables'), 'All timetables') }}
-<h1>{{ tt.branch }} · {{ tt.code }}</h1>
+<h1 class="admin-title">{{ tt.branch }} · {{ tt.code }}</h1>
 <p class="sub">{{ tt.branch_name }} · Semester {{ tt.semester }} · Academic year {{ tt.academic_year }}
   · {{ 'Deleted' if tt.is_deleted else 'Active' }}</p>
 

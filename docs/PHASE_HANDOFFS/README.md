@@ -1,5 +1,9 @@
 # Phase Handoffs and Verification Reports
 
+## Admin desktop styling
+
+All 40 dedicated admin templates now mark their page heading. Forms, reports, people and academic pages link directly to related screens. The admin layout loads `feedback_system/static/css/admin-theme.css` through `base.html`. The dashboard adds a dedicated summary grid. Desktop browser checks covered navigation and rendering on 24 destinations. Individual workflows on every page were outside that visual check.
+
 This directory indexes phase documentation. Existing handoff files remain in their historical locations; do not move, rename, or delete them without approval.
 
 ## Existing repository documents

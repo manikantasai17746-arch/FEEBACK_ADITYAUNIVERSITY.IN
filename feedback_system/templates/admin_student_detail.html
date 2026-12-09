@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% import '_macros.html' as m %}
 {% block title %}{{ student.roll }} — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.students'), 'All students') }}
-<h1>{{ student.roll }}</h1>
+<h1 class="admin-title">{{ student.roll }}</h1>
 <div class="grid grid-2">
   <div class="card">
     <h3>Student timetable</h3>

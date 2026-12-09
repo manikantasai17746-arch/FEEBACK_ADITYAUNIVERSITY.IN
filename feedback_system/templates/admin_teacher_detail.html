@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% import '_macros.html' as m %}
 {% block title %}{{ teacher.name }} — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.teachers'), 'All teachers') }}
-<h1>{{ teacher.name }}</h1>
+<h1 class="admin-title">{{ teacher.name }}</h1>
 <p class="sub">Employee code {{ teacher.emp_code }} · {{ sessions|length }} session(s)</p>
 <p><a class="btn btn-ghost btn-sm" href="{{ url_for('admin.teacher_stats', uid=teacher.id) }}">Stats (old Phase 1 &amp; 2)</a></p>
 <div class="card">

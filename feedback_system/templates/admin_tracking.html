@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'forms' %}
 {% import '_macros.html' as m %}
 {% block title %}Submission tracking — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Submission tracking</h1>
+<h1 class="admin-title">Submission tracking</h1>
 <p class="sub">Track which eligible students have completed each feedback requirement. Counts are
   calculated from the real eligible-student population for each session.</p>
 

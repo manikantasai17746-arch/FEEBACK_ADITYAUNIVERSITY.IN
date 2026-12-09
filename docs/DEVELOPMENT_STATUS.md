@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-09 — Admin desktop theme
+
+All 40 dedicated admin templates now mark their page heading. Forms, reports, people and academic pages link directly to related screens. The signed-in admin pages use the shared university typography, navigation, cards and tables. Chromium opened 24 admin destinations at 1440 px with a local SQLite database. All 17 tests in the admin login, recovery, student complaints and pagination checks passed.
+
 <<<<<<< HEAD
 **Last updated:** 2026-12-08
 

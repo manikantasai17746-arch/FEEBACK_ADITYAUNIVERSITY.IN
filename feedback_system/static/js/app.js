@@ -1147,3 +1147,21 @@
   window.addEventListener('pageshow', updateLocation);
   updateLocation();
 })();
+
+(function () {
+  var toggle = document.querySelector('.nav-toggle[aria-controls="portal-navigation"]');
+  if (!toggle) return;
+  function setOpen(open) {
+    document.body.classList.toggle('nav-open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+  }
+  toggle.addEventListener('click', function () {
+    setOpen(toggle.getAttribute('aria-expanded') !== 'true');
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+})();

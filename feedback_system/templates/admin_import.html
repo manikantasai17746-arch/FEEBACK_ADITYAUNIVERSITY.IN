@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'academics' %}
 {% import '_macros.html' as m %}
 {% block title %}Import semester timetable — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Import semester timetable (Excel)</h1>
+<h1 class="admin-title">Import semester timetable (Excel)</h1>
 <p class="muted" style="max-width:760px">Importing a new semester? Archive the students' previous
   semester first on the <a href="{{ url_for('admin.semesters') }}">Semester archive</a> page.
   Roll numbers and employee codes are permanent, so repeating an import never creates duplicates.</p>

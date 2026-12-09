@@ -195,3 +195,13 @@ body.recovery .flash-warning { background: var(--st-warn-bg); border-color: var(
 body.recovery .flash-info { background: var(--st-blue-bg); border-color: var(--st-blue); color: var(--st-link); }
 body.recovery .topnav > a { color: var(--st-muted); }
 body.recovery .a11y-bar button { min-width: 38px; }
+
+body.admin-recovery .auth-card .admin-title {
+  font-family: var(--st-display);
+  color: var(--st-ink);
+  font-size: 2rem;
+  line-height: 1.12;
+  margin-block: .5rem 1rem;
+  padding-inline-start: .65em;
+  border-inline-start: 5px solid var(--st-orange);
+}

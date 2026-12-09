@@ -1,11 +1,12 @@
 {% extends 'base.html' %}
+{% set admin_section = 'reports' %}
 {% import '_macros.html' as m %}
 {% block title %}Preview results — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.results'), 'Back to preview &amp; publish') }}
 <div class="card">
   <div class="btn-row" style="justify-content:space-between">
-    <h2 style="margin:0">{{ form.title }}</h2>
+    <h1 class="admin-title" style="margin:0">{{ form.title }}</h1>
     {% if pub and pub.is_published %}<span class="badge badge-published">Results published</span>
     {% else %}<span class="badge badge-draft">Not published</span>{% endif %}
   </div>

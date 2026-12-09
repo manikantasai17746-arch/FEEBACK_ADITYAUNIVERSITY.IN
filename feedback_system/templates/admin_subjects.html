@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'academics' %}
 {% import '_macros.html' as m %}
 {% block title %}Subjects — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Subjects</h1>
+<h1 class="admin-title">Subjects</h1>
 {% if branch %}<p class="sub">Showing: {{ branch.code }} only · <a href="{{ url_for(request.endpoint) }}">show all departments</a></p>{% endif %}
 <form method="get" class="filter-bar">
   {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}

@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
+{% set admin_section = 'forms' %}
 {% from '_macros.html' import auth_required_field %}
 {% import '_macros.html' as m %}
 {% block title %}{{ 'Edit' if form else 'New' }} feedback form — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.forms'), 'All forms') }}
-<h1>{{ 'Edit feedback form #' ~ form.id if form else 'Create feedback form' }}</h1>
+<h1 class="admin-title">{{ 'Edit feedback form #' ~ form.id if form else 'Create feedback form' }}</h1>
 <p class="sub">Pick the target students, then build your questions. In <strong>Subject only</strong>
   mode you can create a single form for every student studying a subject — including across
   <strong>all timetables</strong> — without creating one form per period.</p>

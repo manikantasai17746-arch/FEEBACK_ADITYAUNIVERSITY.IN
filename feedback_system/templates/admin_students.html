@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% import '_macros.html' as m %}
 {% block title %}Students — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Students</h1>
+<h1 class="admin-title">Students</h1>
 <p><a class="btn btn-ghost btn-sm" href="{{ url_for('people.students_bulk') }}">Bulk TC / removal</a></p>
 <form method="get" class="filter-bar">
   <div class="field"><label for="q">Search roll number</label>

@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
+{% set admin_section = 'reports' %}
 {% import '_macros.html' as m %}
 {% block title %}Import old teacher data — Admin{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/old_scores_delete.css') }}">{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Import old teacher data</h1>
+<h1 class="admin-title">Import old teacher data</h1>
 <p class="sub">Upload past Phase 1 and Phase 2 percentages. They are kept separately from
   current feedback, which is not changed.</p>
 

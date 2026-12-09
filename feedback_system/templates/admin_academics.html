@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'academics' %}
 {% import '_macros.html' as m %}
 {% block title %}Academic structure — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Academic structure</h1>
+<h1 class="admin-title">Academic structure</h1>
 <div class="grid grid-3">
   <div class="card">
     <h3>Academic years</h3>

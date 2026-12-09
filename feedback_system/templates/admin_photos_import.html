@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% import '_macros.html' as m %}
 {% block title %}Import teacher photos — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('photos.admin_list'), 'Teacher photos') }}
-<h1>Import teacher photos (Excel)</h1>
+<h1 class="admin-title">Import teacher photos (Excel)</h1>
 <p class="sub">Upload the college photo sheet (.xlsx) with the columns
   <strong>S.No, Time Table, Emp.Code, Emp.Name, Photo</strong>. Each photo is matched to the
   teacher by <strong>Emp.Code</strong> and saved. Several sheets in one file are fine.

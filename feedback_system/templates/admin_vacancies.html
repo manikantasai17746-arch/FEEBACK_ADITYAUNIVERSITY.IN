@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'academics' %}
 {% import '_macros.html' as m %}
 {% block title %}Classes without a teacher — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.teachers'), 'All teachers') }}
-<h1>Classes without a teacher</h1>
+<h1 class="admin-title">Classes without a teacher</h1>
 <datalist id="teacher-list">{% for t in choices %}<option value="{{ t.emp_code }}">{{ t.name }}</option>{% endfor %}</datalist>
 <div class="card"><div class="table-wrap"><table class="data">
   <thead><tr><th>Section</th><th>Subject</th><th>Was taught by</th><th>Since</th><th>Assign teacher</th></tr></thead>

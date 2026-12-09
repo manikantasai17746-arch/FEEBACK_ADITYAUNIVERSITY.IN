@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'forms' %}
 {% import '_macros.html' as m %}
 {% block title %}Bulk create forms — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.forms'), 'All forms') }}
-<h1>Bulk create feedback forms</h1>
+<h1 class="admin-title">Bulk create feedback forms</h1>
 <p class="sub">Create one form per teaching session in a single action. Define the questions once,
   choose which sessions to target, and the system generates a separate, correctly-scoped form for
   each subject/teacher/period — so results stay separated per class period.</p>

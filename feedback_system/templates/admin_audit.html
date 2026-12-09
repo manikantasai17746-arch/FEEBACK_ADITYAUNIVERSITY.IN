@@ -3,7 +3,7 @@
 {% block title %}Audit log — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Audit log</h1>
+<h1 class="admin-title">Audit log</h1>
 <p class="sub">Administrative actions recorded for accountability.</p>
 <div class="card">
   <input type="search" placeholder="Filter rows…" data-table-filter="#audit-table" class="mb">

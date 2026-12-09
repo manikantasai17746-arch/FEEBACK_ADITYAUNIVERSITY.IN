@@ -2,8 +2,7 @@
 {% import '_macros.html' as m %}
 {% block title %}Admin Dashboard — Faculty Feedback{% endblock %}
 {% block body %}
-<h1>Admin Dashboard</h1>
-<p class="sub">Faculty Feedback System — administration console.</p>
+<header class="admin-page-head"><h1 class="admin-title">Admin Dashboard</h1></header>
 
 <form method="get" action="{{ url_for('admin.dashboard') }}" class="card filter-bar mb">
   <div class="field"><label for="d_dean">Dean</label>
@@ -21,7 +20,7 @@
 <p class="sub">Showing: {{ dean.name if dean else 'All deans' }} · {{ department.code if department else 'all departments' }}</p>
 {% endif %}
 
-<div class="tiles mb">
+<div class="tiles mb admin-stats">
   <div class="tile"><div class="num">{{ stats.students }}</div><div class="lbl">Students</div></div>
   <div class="tile"><div class="num">{{ stats.teachers }}</div><div class="lbl">Teachers</div></div>
   <div class="tile"><div class="num">{{ stats.branches }}</div><div class="lbl">Branches</div></div>

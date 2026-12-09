@@ -1,10 +1,11 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% import '_macros.html' as m %}
 {% import '_photo_macros.html' as ph %}
 {% block title %}Teacher photos — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Teacher photos</h1>
+<h1 class="admin-title">Teacher photos</h1>
 <p class="sub">{{ with_photo }} of {{ total_all }} employees have a photo.
   Teachers cannot upload their own photo, so add or change it here.</p>
 <p><a class="btn" href="{{ url_for('photos.admin_import') }}">Import from college Excel</a></p>

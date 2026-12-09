@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'reports' %}
 {% import '_macros.html' as m %}
 {% block title %}Reports &amp; exports — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Reports &amp; exports</h1>
+<h1 class="admin-title">Reports &amp; exports</h1>
 <p class="sub">All exports use the actual filtered records.</p>
 
 <div class="tiles mb">

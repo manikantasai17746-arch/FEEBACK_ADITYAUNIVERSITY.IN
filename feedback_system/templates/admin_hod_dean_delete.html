@@ -2,7 +2,7 @@
 {% block title %}Confirm deletion — Admin{% endblock %}
 {% block body %}
 <div class="container page">
-  <div class="page-header"><h1>Confirm permanent deletion</h1></div>
+  <div class="page-header"><h1 class="admin-title">Confirm permanent deletion</h1></div>
   <div class="card" style="border-left:4px solid #B3261E;max-width:560px">
     <p>You are about to <strong>permanently delete</strong> this account. This cannot be undone.</p>
     <p><strong>{{ user.role|upper }}:</strong> {{ user.name }} ({{ user.emp_code or user.username }})</p>

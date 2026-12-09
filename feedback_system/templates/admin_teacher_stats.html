@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% set admin_section = 'reports' %}
 {% import '_macros.html' as m %}
 {% block title %}Stats: {{ teacher.name }} — Admin{% endblock %}
 {% block body %}
@@ -10,7 +11,7 @@
          onerror="this.style.display='none';this.nextElementSibling.style.display='block';">
     <span style="display:none">{{ (teacher.name.split()|map('first')|join(''))[:2]|upper }}</span>
   </div>
-  <div><h1 style="margin:0">{{ teacher.name }}</h1>
+  <div><h1 class="admin-title" style="margin:0">{{ teacher.name }}</h1>
     <p class="sub" style="margin:.2rem 0 0">Employee code {{ teacher.emp_code }} · Current and previous results</p></div>
 </div>
 {% for c in cards %}

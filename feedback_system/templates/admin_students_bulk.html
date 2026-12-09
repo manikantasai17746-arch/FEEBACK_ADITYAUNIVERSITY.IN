@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% import '_macros.html' as m %}
 {% block title %}Bulk student status — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.students'), 'All students') }}
-<h1>Bulk TC / removal</h1>
+<h1 class="admin-title">Bulk TC / removal</h1>
 <div class="card">
   <form method="post">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% import '_macros.html' as m %}
 {% block title %}Faculty details — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.teachers'), 'Teachers') }}
-<h1>Faculty details</h1>
+<h1 class="admin-title">Faculty details</h1>
 <p class="sub">Name, photo, designation and the courses each teacher has taught, with the number of times.
    One section (PDF) or one sheet (Excel) per department.</p>
 <p class="sub">Times taught = the number of semesters, across every imported academic year, in which the teacher

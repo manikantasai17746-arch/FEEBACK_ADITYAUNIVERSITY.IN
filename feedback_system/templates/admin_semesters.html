@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% set admin_section = 'academics' %}
 {% block title %}Semester archive — Admin{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/semesters.css') }}">{% endblock %}
 {% block body %}
@@ -9,7 +10,7 @@
 <div class="container page sem-page">
 
   <header class="sem-intro">
-    <h1>Semester archive</h1>
+    <h1 class="admin-title">Semester archive</h1>
     <p>Archiving a semester keeps every form, response, score and assignment exactly as it is for
       reports and history. It only stops new feedback from being opened, created or answered.
       A semester can be archived once all of its feedback forms are closed. Each department's

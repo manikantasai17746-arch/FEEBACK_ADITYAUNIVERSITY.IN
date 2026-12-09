@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'academics' %}
 {% import '_macros.html' as m %}
 {% block title %}Timetables — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Timetables &amp; sections</h1>
+<h1 class="admin-title">Timetables &amp; sections</h1>
 <p class="sub">{{ rows|length }} timetable(s). Each timetable groups a batch/section of students
   and the class periods (subjects) they attend.</p>
 <form method="get" class="filter-bar">

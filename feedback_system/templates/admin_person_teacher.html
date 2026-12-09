@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'people' %}
 {% import '_macros.html' as m %}
 {% block title %}{{ person.name }} status — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.teachers'), 'All teachers') }}
-<h1>{{ person.name }}</h1>
+<h1 class="admin-title">{{ person.name }}</h1>
 <p class="sub">Employee code {{ person.emp_code }} · Status: <strong>{{ statuses[person.status] }}</strong>{% if person.status_date %} since {{ person.status_date }}{% endif %}</p>
 <datalist id="teacher-list">{% for t in choices %}<option value="{{ t.emp_code }}">{{ t.name }}</option>{% endfor %}</datalist>
 

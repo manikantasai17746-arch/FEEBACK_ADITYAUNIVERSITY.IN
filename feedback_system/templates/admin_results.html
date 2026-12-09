@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
+{% set admin_section = 'reports' %}
 {% import '_macros.html' as m %}
 {% block title %}Preview &amp; publish results — Admin{% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1>Preview &amp; publish results</h1>
+<h1 class="admin-title">Preview &amp; publish results</h1>
 <p class="sub">Review feedback before releasing it. Teachers only see results you publish here.
   Publishing a form and publishing its results are separate operations.</p>
 
