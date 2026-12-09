@@ -63,3 +63,14 @@ def test_remove_requires_typed_hod_name(monkeypatch):
     dean.post(f'/dean/hods/{hod_id}/remove', data={'_csrf': tok, 'confirm_name': 'single hod'})
     with app.app_context():
         assert not db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=?', (hod_id,), one=True)
+
+
+def test_remove_form_carries_name_for_prompt(monkeypatch):
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    _form(dean)
+    html = dean.get('/dean/hods').get_data(as_text=True)
+    assert 'data-name="Single Hod"' in html
+    assert 'confirm_name' in html
+    # The name must not be written into the onsubmit attribute, where quotes break the script.
+    assert 'var want="' not in html
