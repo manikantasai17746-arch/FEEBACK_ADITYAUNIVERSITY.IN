@@ -175,10 +175,10 @@ def test_complaint_only_after_finishing_a_phase_and_once_per_phase(complaint_app
     assert sent.status_code == 302 and sent.location.endswith('/student/anonymous/logout-id')
     page2 = student.get(sent.location)
     assert b'Log out of anonymous ID' in page2.data
-    # ... and logging out of the anonymous ID ends the account session.
+    # ... and logging out of the anonymous ID returns to the student dashboard (still logged in).
     out = student.post('/student/anonymous/logout', data={'_csrf': get_csrf(page2.get_data(as_text=True))})
-    assert out.status_code == 302 and out.location.endswith('/')
-    assert student.get('/student/').status_code == 302
+    assert out.status_code == 302 and out.location.endswith('/student/')
+    assert student.get('/student/').status_code == 200
     student = _portal(app, 'student', 'STUDENT-A')
     with app.app_context():
         complaint, = db.query('SELECT * FROM student_complaints')
@@ -255,11 +255,11 @@ def test_finish_and_anonymous_logout_keep_the_student_in_while_feedback_is_pendi
     assert student.get('/student/').status_code == 200
     _complete(app, student, first)
     done = _complete(app, student, last)
-    # Everything is finished: leaving anonymous mode also logs the student out.
+    # Everything is finished: leaving anonymous mode returns to the dashboard, still logged in.
     token = get_csrf(student.get(done.location).get_data(as_text=True))
     out = student.post('/student/anonymous/logout', data={'_csrf': token})
-    assert out.status_code == 302 and out.location.endswith('/')
-    assert student.get('/student/').status_code == 302
+    assert out.status_code == 302 and out.location.endswith('/student/')
+    assert student.get('/student/').status_code == 200
 
 
 def test_dashboard_email_code(complaint_app, monkeypatch):

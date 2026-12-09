@@ -352,17 +352,15 @@ def completed_complaint():
 @bp.post('/anonymous/logout')
 @role_required('student')
 def anonymous_logout():
-    """Leave anonymous mode. The next protected form asks for a new code.
+    """Leave anonymous mode and return to the student's own dashboard.
 
-    With no feedback left to give, this also logs the student out of their account.
+    The student stays logged in to their account. The next protected form asks for a new code.
     """
-    uid = current_user()['id']
     session.pop('final_complaint_key', None)
     session.pop(FEEDBACK_CODE_KEY, None)
     session.pop(DONE_FORMS_KEY, None)
-    if not _has_open_feedback(uid):
-        return finish_session()
-    return redirect(url_for('student.progress'))
+    flash('You have logged out of your anonymous ID.', 'success')
+    return redirect(url_for('student.dashboard'))
 
 
 @bp.post('/finish')
