@@ -986,4 +986,18 @@ MIGRATIONS = [
         """CREATE TABLE IF NOT EXISTS dean_hod_releases(
             branch_id INTEGER PRIMARY KEY, published_by INTEGER, published_at TEXT NOT NULL)""",
     ]),
+    # A log only.  Deliberately no foreign keys, so deleting a HOD or Dean behaves as before.
+    # phase / term are NULL when a score-review mail does not belong to just one.
+    (42, "Log of Dean request mails to HODs", [
+        """CREATE TABLE IF NOT EXISTS dean_request_mails(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            dean_id INTEGER NOT NULL,
+            hod_id INTEGER NOT NULL,
+            phase TEXT CHECK(phase IN ('phase1','phase2')),
+            academic_year_id INTEGER,
+            semester_id INTEGER,
+            sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            status TEXT NOT NULL CHECK(status IN ('sent','failed','no_email')))""",
+        "CREATE INDEX IF NOT EXISTS ix_dean_request_mails ON dean_request_mails(dean_id, hod_id)",
+    ]),
 ]

@@ -5,7 +5,7 @@ from flask import (Blueprint, abort, flash, jsonify, redirect, render_template, 
 import re
 from datetime import datetime, timezone
 from . import hod_release
-from . import complaints, db
+from . import complaints, db, dean_requests
 from .security import (audit, current_user, dean_working_department, role_required,
                        scoped_branch_ids_or_none, scoped_branches,
                        set_dean_working_department)
@@ -911,7 +911,12 @@ def actions():
     for part in (request.args.get('new') or '').split(',')[:30]:
         if part.strip().isdigit():
             new_ids.add(int(part))
+    dept = dean_working_department(user)
+    terms, term, checks = dean_requests.report(
+        user['id'], _dean_hods(user, branch_ids), request.args.get('term'),
+        dept['id'] if dept else None)
     return render_template('dean_actions.html', user=user, branches=branches, rows=rows,
+                           terms=terms, term=term, checks=checks,
                            now_iso=date.today().isoformat(), new_ids=new_ids)
 
 
@@ -2076,9 +2081,11 @@ def request_feedback_form():
     from html import escape
     from . import mailer
     user = current_user()
-    hods = _dean_hods(user, [b['id'] for b in _dean_branches(user)])
+    branch_ids = [b['id'] for b in _dean_branches(user)]
+    hods = _dean_hods(user, branch_ids)
+    terms = dean_requests.active_terms(branch_ids)        # archived terms are not offered
     if request.method == 'GET':
-        return render_template('dean_request_form.html', hods=hods)
+        return render_template('dean_request_form.html', hods=hods, terms=terms)
 
     phase = {'phase1': 'Phase-I', 'phase2': 'Phase-II'}.get(request.form.get('phase'))
     picked = set(request.form.getlist('hod_id', type=int))
@@ -2086,6 +2093,15 @@ def request_feedback_form():
     if not phase or not chosen:
         flash('Choose a phase and at least one HOD.', 'error')
         return redirect(url_for('dean.request_feedback_form'))
+    raw_term = request.form.get('term')
+    if raw_term:
+        term = next((t for t in terms if t['key'] == raw_term), None)
+        if not term:
+            flash('That semester is archived or not available. Choose a current semester.', 'error')
+            return redirect(url_for('dean.request_feedback_form'))
+    else:
+        term = terms[0] if terms else None
+    ay_id, sem_id = term['ids'] if term else (None, None)
     def _pretty(field):
         try:
             return date.fromisoformat(request.form.get(field) or '').strftime('%d %b %Y')
@@ -2107,7 +2123,7 @@ def request_feedback_form():
             + (f' by {due}.' if due else '.'),
             (f'Students must submit their feedback by {student_due}.' if student_due else ''),
             note, f'Regards,\n{dean_name}') if part)
-        ok = False
+        ok, status = False, 'no_email'
         if mailer.is_valid_email(to):
             html = (f'<div style="white-space:pre-wrap;font-family:Arial,sans-serif">{escape(body)}</div>'
                     f'<p><a href="{escape(link)}">Open Form Management</a></p>')
@@ -2115,6 +2131,8 @@ def request_feedback_form():
                 ok = mailer.send_email(to, subject, f'{body}\n\n{link}', html)
             except Exception:
                 ok = False
+            status = 'sent' if ok else 'failed'
+        dean_requests.record(user['id'], h['id'], request.form.get('phase'), ay_id, sem_id, status)
         if ok:
             sent += 1
         else:
@@ -2192,6 +2210,14 @@ def performance_bands_email_hod():
             else:
                 hod_failed += 1
         out_groups.append(entry)
+        # Log the term and phase only when the mail is about exactly one (else the newest term).
+        terms = {(r.get('academic_year_id'), r.get('semester_id')) for r in g['rows']}
+        ay_id, sem_id = max(terms, key=lambda t: (t[0] or 0, t[1] or 0))
+        form_ids = [r['form_id'] for r in g['rows']]
+        phases = {x['phase'] for x in db.query(
+            f'SELECT phase FROM feedback_forms WHERE id IN ({_in_clause(form_ids)})', tuple(form_ids))}
+        dean_requests.record(user['id'], hid, phases.pop() if len(phases) == 1 else None,
+                             ay_id, sem_id, entry['status'])
     opts = ctx['opts']
     created, skipped_open, no_hod_act = [], 0, 0
     if opts['create'] and mailed_rows:
