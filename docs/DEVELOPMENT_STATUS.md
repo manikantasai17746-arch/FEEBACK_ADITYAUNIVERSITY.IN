@@ -1,5 +1,6 @@
 # Development Status
 
+<<<<<<< HEAD
 **Last updated:** 2026-12-08
 
 ## 2026-12-08 — Quick Actions follow the dashboard department
@@ -13,6 +14,15 @@ The Admin dashboard can be narrowed by Dean and department. Tiles, Recent forms 
 ## 2026-12-08 — Dean dashboard duplicate button
 
 Removed the Suggestions to Management button from the Dean dashboard. The top navigation link remains. Template-only change.
+=======
+**Last updated:** 2026-12-09
+
+## 2026-12-09 — Full-suite test repair and verification
+
+The full SQLite suite now completes with **1,256 passed, 247 skipped, 0 failed, and 0 errors** (1,503 collected; 992.03 seconds). Command, environment, verified causes of the previous failures, and skip categories are recorded in the [test baseline handoff](PHASE_HANDOFFS/TEST_BASELINE_HANDOFF.md).
+
+The fixes align test helpers and fixtures with the current Microsoft sign-in flow, disabled teacher portal, Dean release/publication gates, and existing report/export output. Retired email-reminder and automatic-publish tests are explicitly skipped; active routes and authorization checks remain tested. `requirements-dev.txt` includes the `pypdf` dependency used by PDF tests. No production authentication, authorization, schema, or migration behavior changed. PostgreSQL and live external identity-provider/mail flows were not exercised in this SQLite run.
+>>>>>>> origin/hod-import-delete-before-phase1
 
 ## 2026-12-07 — One-click logout
 

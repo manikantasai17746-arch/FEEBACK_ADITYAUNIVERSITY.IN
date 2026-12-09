@@ -8,7 +8,7 @@ import time
 import pytest
 
 from feedback_system import authenticator as auth
-from feedback_system import db, recovery_lock as rl, security
+from feedback_system import db, lost_device, recovery_lock as rl, security
 from feedback_system.security import hash_password, verify_password
 from helpers import logout, login
 
@@ -95,7 +95,12 @@ def test_full_recovery_then_new_setup_with_confirmation_code(app, client, acct, 
     sent.clear()
     c, r = _start(app, acct)
     assert r.status_code == 302 and '/lost-phone/no-codes/verify' in r.headers['Location']
-    assert len(sent) == 1 and sent[0]['to'] == f"{acct['role']}@test.edu" and sent[0]['code']
+    if acct['role'] == 'student':
+        with app.app_context():
+            expected_email = security.student_college_email(acct['ident'])
+    else:
+        expected_email = f"{acct['role']}@test.edu"
+    assert len(sent) == 1 and sent[0]['to'] == expected_email and sent[0]['code']
     r = _finish(c, sent[0]['code'])
     assert r.status_code == 302 and 'login' in r.headers['Location']
 
@@ -103,7 +108,10 @@ def test_full_recovery_then_new_setup_with_confirmation_code(app, client, acct, 
     assert row['status'] == 'pending' and row['enrolled_at'] and total == 0   # old one is gone
     with app.app_context():
         assert auth.needs_reenrollment(acct['uid'])
-    assert _pw_ok(app, acct, NEW_PW) and not _pw_ok(app, acct, acct['pw'])
+    if acct['role'] == 'student':
+        assert _pw_ok(app, acct, acct['pw'])
+    else:
+        assert _pw_ok(app, acct, NEW_PW) and not _pw_ok(app, acct, acct['pw'])
     assert any('removed using an emailed code' in m['text'] or 'removed' in m['text'].lower()
                for m in sent[1:])                                  # the notice e-mail
     assert 'user.lost_device_recovery' in _audit(app, acct['uid'], 'user.lost_device_recovery')
@@ -213,7 +221,8 @@ def test_unknown_id_and_no_authenticator_get_the_same_answer_and_no_email(app, c
     assert n == 1 and len(sent) == 1
     p1 = c1.get('/lost-phone/no-codes/verify').get_data(as_text=True)
     p2 = c2.get('/lost-phone/no-codes/verify').get_data(as_text=True)
-    assert 'we sent a' in p1 and 'we sent a' in p2
+    expected = lost_device.MAILBOX_INFO.lower()
+    assert expected in p1.lower() and expected in p2.lower()
     r = _finish(c2, '123456')
     assert CODE_FAIL.encode() in r.data
 

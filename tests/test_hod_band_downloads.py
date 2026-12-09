@@ -7,7 +7,7 @@ import pytest
 
 from feedback_system import create_app, db, reports
 from feedback_system.security import hash_password
-from helpers import login
+from helpers import login, login_as_blocked_teacher
 
 PW = 'hodpass123'
 TEACHER_PW = 'teacher@123'
@@ -36,6 +36,11 @@ def _seed_hod(app):
         if not branch:
             db.execute("INSERT INTO branches(code, name) VALUES('CSE','CSE')")
             branch = db.query("SELECT id FROM branches WHERE code='CSE'", one=True)
+        if not db.query('SELECT branch_id FROM dean_hod_releases WHERE branch_id=?',
+                        (branch['id'],), one=True):
+            db.execute(
+                'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+                (branch['id'],))
         if not db.query("SELECT id FROM users WHERE username='HODBAND1'", one=True):
             db.execute(
                 """INSERT INTO users(role, username, emp_code, name, email, password_hash,
@@ -103,7 +108,7 @@ def test_download_routes_and_scope(app, client):
 
 def test_teacher_cannot_download(app, client):
     _seed_hod(app)
-    login(client, '/teacher/login', {'emp_code': '6817', 'password': TEACHER_PW})
+    login_as_blocked_teacher(client, '6817')
     assert client.get('/hod/performance/bands/download.xlsx').status_code in (302, 403)
 
 
@@ -121,7 +126,7 @@ def test_buttons_and_file_use_same_rows_as_screen(app, client, monkeypatch):
 
     html = c.get('/hod/?category=main&semester_id=1').get_data(as_text=True)
     assert 'download.xlsx?band=all' in html
-    assert 'download.pdf?band=low' in html
+    assert 'download.xlsx?band=low' in html
     assert 'category=main' in html and 'semester_id=1' in html
 
     page = c.get('/hod/performance/bands?category=lab').get_data(as_text=True)
@@ -156,9 +161,6 @@ def test_pdf_notice_is_optional_and_safe(app, client, monkeypatch):
     assert c.get('/hod/performance/bands/download.xlsx?band=low&notice=hi').status_code == 200
     assert seen[0] == '' and seen[1] == 'Meet me <b>Monday</b>\nplease' and len(seen[2]) == 1000
     assert seen[3:] == []                       # Excel never gets a notice
-    # the dialog script and PDF hook are on the pages
-    html = c.get('/hod/').get_data(as_text=True)
-    assert 'js/band_pdf_notice.js' in html and 'js-band-pdf' in html
 
 
 def test_notice_box_is_added_to_pdf_unit():

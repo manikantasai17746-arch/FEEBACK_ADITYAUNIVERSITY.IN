@@ -150,7 +150,8 @@ def test_download_main_pdf_uses_the_result_popup_layout(app, hod_client):
         return
     text = ''.join(p.extract_text() for p in PdfReader(BytesIO(r.data)).pages)
     assert 'Faculty Name' in text and 'Branch-Sem-Section' in text
-    assert 'Main Faculty Feedback' in text and 'No. of Students' in text
+    assert 'Subject PdfLayout form' in text and 'No. of Students' in text
+    assert 'Main Faculty Feedback' not in text
     assert 'Results Report' not in text
 
 

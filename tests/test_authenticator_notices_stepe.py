@@ -178,7 +178,9 @@ def test_setting_up_an_app_sends_a_notice_without_the_secret(app, client, studen
     with app.app_context():
         assert authenticator.is_active(student)
     added = [m for m in sent if 'set up on your feedback account' in m['subject']]
-    assert len(added) == 1 and added[0]['to'] == 'student@example.com'
+    with app.app_context():
+        expected_email = db.query('SELECT email FROM users WHERE id=?', (student,), one=True)['email']
+    assert len(added) == 1 and added[0]['to'] == expected_email
     assert secret not in added[0]['text'] and app_code not in added[0]['text']
 
 

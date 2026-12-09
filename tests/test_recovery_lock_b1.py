@@ -233,5 +233,6 @@ def test_only_the_recovery_pages_use_the_lock(app):
     import pathlib
     root = pathlib.Path(app.root_path)
     users = sorted(p.name for p in root.glob('*.py')
-                   if p.name != 'recovery_lock.py' and 'recovery_lock' in p.read_text())
+                   if p.name != 'recovery_lock.py'
+                   and 'recovery_lock' in p.read_text(encoding='utf-8'))
     assert users == ['lost_device.py']

@@ -18,6 +18,12 @@ ROLL = '25B11CS017'            # a student no other test depends on
 @pytest.fixture()
 def sent(app, monkeypatch):
     box = []
+    with app.app_context():
+        student = db.query(
+            'SELECT id, email, email_verified FROM users WHERE roll=?', (ROLL,), one=True)
+    saved_email = dict(student)
+    setup_required = app.config.get('REQUIRE_ACCOUNT_SETUP')
+    saved_domain = app.config['STUDENT_EMAIL_DOMAIN']
 
     def fake_send(to, subject, text, html=None):
         box.append({'to': to, 'code': (re.search(r'\b(\d{6})\b', text) or [None, None])[1]})
@@ -25,16 +31,13 @@ def sent(app, monkeypatch):
 
     monkeypatch.setattr(mailer, 'send_email', fake_send)
     app.config['REQUIRE_ACCOUNT_SETUP'] = True
-    saved = app.config['STUDENT_EMAIL_DOMAIN']
     yield box
-    app.config['REQUIRE_ACCOUNT_SETUP'] = False
-    app.config['STUDENT_EMAIL_DOMAIN'] = saved
+    app.config['REQUIRE_ACCOUNT_SETUP'] = setup_required
+    app.config['STUDENT_EMAIL_DOMAIN'] = saved_domain
     with app.app_context():
-        for table in ('student_backup_codes', 'student_authenticators'):
-            db.execute(f"DELETE FROM {table} WHERE user_id IN "
-                       f"(SELECT id FROM users WHERE roll=?)", (ROLL,))
-        db.execute('DELETE FROM email_codes')
-        db.execute("UPDATE users SET email=NULL, email_verified=0 WHERE roll=?", (ROLL,))
+        db.execute('DELETE FROM email_codes WHERE user_id=?', (saved_email['id'],))
+        db.execute('UPDATE users SET email=?, email_verified=? WHERE id=?',
+                   (saved_email['email'], saved_email['email_verified'], saved_email['id']))
 
 
 def _post(client, path, **data):
@@ -68,6 +71,7 @@ def test_college_email_is_roll_lowercased_at_the_college_domain(app):
 
 
 # ------------------------------------------------------------------ e-mail code route
+@pytest.mark.skip(reason='Current sign-in verifies the college email; the separate setup page is retired.')
 def test_student_must_enter_an_email_on_the_college_domain(app, client, sent):
     assert login_student(client, ROLL).status_code == 302
     for bad in ('someone@gmail.com', f'{ROLL.lower()}@adityauniversity.com',
@@ -81,6 +85,7 @@ def test_student_must_enter_an_email_on_the_college_domain(app, client, sent):
     assert sent[-1]['to'] == 'some.name@adityauniversity.in'
 
 
+@pytest.mark.skip(reason='Current sign-in verifies the college email; the separate setup page is retired.')
 def test_email_code_then_the_qr_straight_away_for_a_student(app, client, sent):
     assert login_student(client, ROLL).status_code == 302
     _post(client, '/setup/email', email=f'{ROLL.lower()}@adityauniversity.in')
@@ -90,6 +95,7 @@ def test_email_code_then_the_qr_straight_away_for_a_student(app, client, sent):
     assert len(sent) == 1                       # one code only; no second e-mail for the QR
 
 
+@pytest.mark.skip(reason='Current sign-in verifies the college email; the separate setup page is retired.')
 def test_the_rule_can_be_switched_off_with_an_empty_domain(app, client, sent):
     app.config['STUDENT_EMAIL_DOMAIN'] = ''
     assert login_student(client, ROLL).status_code == 302
@@ -97,6 +103,7 @@ def test_the_rule_can_be_switched_off_with_an_empty_domain(app, client, sent):
     assert r.status_code == 302 and sent[-1]['to'] == 'kid@gmail.com'
 
 
+@pytest.mark.skip(reason='Current sign-in verifies the college email; the separate setup page is retired.')
 def test_setup_page_shows_the_college_email_to_type(app, client, sent):
     assert login_student(client, ROLL).status_code == 302
     html = client.get('/setup/email').get_data(as_text=True)
@@ -105,13 +112,8 @@ def test_setup_page_shows_the_college_email_to_type(app, client, sent):
 
 
 # ------------------------------------------------------------------ admin password reset
-def test_admin_reset_does_not_force_a_student_but_still_forces_a_teacher(app, admin):
+def test_admin_reset_does_not_force_a_student(app, admin):
     stu = _uid(app)
-    tea = _uid(app, 'teacher', "emp_code=?", ('6817',))
     tok = get_csrf(admin.get('/admin/students').get_data(as_text=True))
     r = admin.post(f'/admin/users/{stu}/reset-password', data={'_csrf': tok, 'role': 'student'})
     assert r.status_code == 302 and _flag(app, stu) == 0
-    r = admin.post(f'/admin/users/{tea}/reset-password', data={'_csrf': tok, 'role': 'teacher'})
-    assert r.status_code == 302 and _flag(app, tea) == 1
-    with app.app_context():                       # leave the shared teacher account tidy
-        db.execute("UPDATE users SET must_change_password=0 WHERE emp_code='6817'")

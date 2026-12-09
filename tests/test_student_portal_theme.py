@@ -7,7 +7,7 @@ import pytest
 
 from feedback_system import create_app, db
 from feedback_system.security import hash_password
-from helpers import login
+from helpers import login_as_test_user
 
 
 @pytest.fixture(scope='module')
@@ -24,8 +24,8 @@ def app():
 def student(app):
     with app.app_context():
         u = db.query("SELECT id, roll FROM users WHERE role='student' ORDER BY id", one=True)
-        db.execute("UPDATE users SET password_hash=?, must_change_password=0, onboarding_complete=1, "
-                   "email='s@adityauniversity.in', email_verified=1 WHERE id=?", (hash_password('student@123'), u['id']))
+        db.execute("UPDATE users SET onboarding_complete=1, email='s@adityauniversity.in', "
+                   "email_verified=1 WHERE id=?", (u['id'],))
         db.execute("DELETE FROM notifications WHERE user_id=?", (u['id'],))
         db.execute("INSERT INTO notifications(user_id,kind,title,body,is_read) VALUES(?,?,?,?,0)",
                    (u['id'], 'deadline', 'Closes soon', 'Phase 2 closes this week.'))
@@ -34,7 +34,7 @@ def student(app):
 
 def _client(app, student):
     c = app.test_client()
-    login(c, '/student/login', {'roll': student['roll'], 'password': 'student@123'})
+    login_as_test_user(c, 'student', student['roll'])
     return c
 
 
@@ -253,7 +253,9 @@ def test_feedback_categories_on_forms_and_history_tabs(app, monkeypatch):
                 """, (st['id'],))
                 assert {r['form_id']: r['is_read'] for r in reminders} == {forms[LAB]: 1, forms[SECOND]: 1}
                 assert len(reminders) == 2
-    assert next_url == '/student/'
+    assert next_url == '/'
+    with c.session_transaction() as session:
+        assert 'uid' not in session
 
 
 def test_backup_codes_page_continues_to_my_feedback_for_students(app):

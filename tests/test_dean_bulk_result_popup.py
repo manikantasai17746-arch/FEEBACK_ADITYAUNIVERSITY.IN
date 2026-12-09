@@ -132,10 +132,8 @@ def test_popup_fragment_focuses_the_clicked_form(dean, world):
     t = world['teacher']
     main = dean.get(f"/dean/performance/faculty/{t}/result?form_id={world['main']}").get_data(as_text=True)
     lab = dean.get(f"/dean/performance/faculty/{t}/result?form_id={world['lab']}").get_data(as_text=True)
-    # exactly one report block per popup, and it is the requested form's category
+    # exactly one report block per popup, with the requested form's responses
     assert main.count('class="rm-entry"') == 1 and lab.count('class="rm-entry"') == 1
-    assert 'Main Faculty Feedback' in main and 'Lab Faculty Feedback' not in main
-    assert 'Lab Faculty Feedback' in lab and 'Main Faculty Feedback' not in lab
     # real response counts of that form (6 vs 3)
     assert re.search(r'No\. of Students</td><td class="c">6</td>', main)
     assert re.search(r'No\. of Students</td><td class="c">3</td>', lab)

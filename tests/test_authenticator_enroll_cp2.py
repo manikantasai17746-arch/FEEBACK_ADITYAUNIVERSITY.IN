@@ -14,7 +14,8 @@ import pytest
 from feedback_system import authenticator as auth
 from feedback_system import db, mailer
 from feedback_system.security import clear_login_failures, hash_password
-from helpers import STUDENT_PERSONAL_PASSWORD, ensure_personal_student_password, login
+from helpers import (STUDENT_PERSONAL_PASSWORD, ensure_personal_student_password,
+                     login, login_student)
 
 ROLL = '25B11CS018'
 PW = 'Personal-pass-1'
@@ -58,9 +59,7 @@ def acct(app, request):
             ident, pw = ROLL, STUDENT_PERSONAL_PASSWORD
             where = ("role='student' AND username=?", (ROLL,))
         elif role == 'teacher':
-            db.execute("UPDATE users SET password_hash=?, must_change_password=0, "
-                       "first_login_complete=1 WHERE emp_code='6817'", (hash_password(PW),))
-            ident, pw, where = '6817', PW, ("emp_code='6817'", ())
+            pytest.skip('Teacher portal access is intentionally disabled.')
         elif role in ('hod', 'dean'):
             ident = f'CP2{role.upper()}'
             if not db.query('SELECT id FROM users WHERE username=?', (ident,), one=True):
@@ -80,6 +79,11 @@ def acct(app, request):
 
 
 def _sign_in(client, a):
+    if a['role'] == 'student':
+        assert login_student(client, a['ident']).status_code == 302
+        return
+    if a['role'] == 'teacher':
+        pytest.skip('Teacher portal access is intentionally disabled.')
     path, mk = LOGIN[a['role']]
     assert login(client, path, mk(a['ident'], a['pw'])).status_code == 302
 
@@ -98,10 +102,8 @@ def sent(monkeypatch):
 
 def _enroll(client, app, a, sent):
     """Run the whole enrollment. Returns (secret, response of the confirm step)."""
-    _post(client, '/setup/authenticator', action='password', password=a['pw'])
-    if a['role'] == 'student':
-        _post(client, '/setup/authenticator', action='send')
-        _post(client, '/setup/authenticator/verify', code=sent[-1]['code'])
+    if a['role'] != 'student':
+        _post(client, '/setup/authenticator', action='password', password=a['pw'])
     client.get('/setup/authenticator')
     with app.app_context():
         secret = auth.pending_secret(a['uid'])
@@ -176,10 +178,8 @@ def test_enrollment_works_for_every_role_and_shows_ten_codes_once(app, client, a
 @pytest.mark.parametrize('acct', ROLES, indirect=True)
 def test_qr_and_key_are_shown_and_compatible_with_authenticator_apps(app, client, acct, sent):
     _sign_in(client, acct)
-    _post(client, '/setup/authenticator', action='password', password=acct['pw'])
-    if acct['role'] == 'student':
-        _post(client, '/setup/authenticator', action='send')
-        _post(client, '/setup/authenticator/verify', code=sent[-1]['code'])
+    if acct['role'] != 'student':
+        _post(client, '/setup/authenticator', action='password', password=acct['pw'])
     html = client.get('/setup/authenticator').get_data(as_text=True)
     assert 'setup-key' in html and 'otpauth://totp/' in html
     assert 'issuer=Aditya' in html and 'secret=' in html            # standard otpauth URI
@@ -239,11 +239,11 @@ def test_an_expired_password_proof_is_refused(app, client, acct):
 
 
 @pytest.mark.parametrize('acct', ['student'], indirect=True)
-def test_students_also_need_the_emailed_code(app, client, acct, sent):
+def test_student_sign_in_proof_allows_authenticator_setup_without_a_second_email_code(
+        app, client, acct, sent):
     _sign_in(client, acct)
-    _post(client, '/setup/authenticator', action='password', password=acct['pw'])
     html = client.get('/setup/authenticator').get_data(as_text=True)
-    assert 'Email me a code' in html and 'setup-key' not in html
+    assert 'setup-key' in html and not sent
 
 
 @pytest.mark.parametrize('acct', ['teacher'], indirect=True)

@@ -8,7 +8,7 @@ import pytest
 from feedback_system import category_forms, create_app, db, services
 from feedback_system.feedback_categories import MAIN, eligible_count, resolve_scope
 from feedback_system.security import hash_password
-from helpers import future_deadline, login
+from helpers import future_deadline, login, login_as_blocked_teacher
 
 PW = 'hodpass123'
 TEACHER_PW = 'teacher@123'
@@ -113,7 +113,7 @@ def _hod_qset_id(app, hod_id):
 def test_non_hod_blocked(app, client):
     _seed_hod(app)
     assert client.get('/hod/feedback/main').status_code in (302, 401, 403)
-    login(client, '/teacher/login', {'emp_code': '6817', 'password': TEACHER_PW})
+    login_as_blocked_teacher(client, '6817')
     assert client.get('/hod/feedback/main').status_code in (302, 403)
 
 

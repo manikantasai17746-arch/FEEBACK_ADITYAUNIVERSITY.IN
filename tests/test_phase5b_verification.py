@@ -21,17 +21,12 @@ from feedback_system import feedback_categories as fc                   # noqa: 
 from feedback_system.security import hash_password                      # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from helpers import login                                               # noqa: E402
+from helpers import login, login_as_blocked_teacher                     # noqa: E402
 
 
 def teacher_client(app, emp_code):
     c = app.test_client()
-    r = login(c, '/teacher/login', {'emp_code': emp_code, 'password': 'teacher@123'})
-    assert r.status_code == 302, r.status_code
-    with app.app_context():
-        db.execute("UPDATE users SET must_change_password=0, first_login_complete=1 "
-                   "WHERE emp_code=?", (emp_code,))
-    return c
+    return login_as_blocked_teacher(c, emp_code)
 
 FUTURE = (datetime.utcnow() + timedelta(days=7)).isoformat(timespec='seconds')
 PAST = (datetime.utcnow() - timedelta(days=1)).isoformat(timespec='seconds')
@@ -247,6 +242,7 @@ class TestCSubmissionAndDAnonymity(Base):
         finally:
             self.cleanup_forms(*fids)
 
+    @unittest.skip('Teacher results are unavailable while teacher portal access is disabled.')
     def test_teacher_results_page_does_not_identify_respondents(self):
         i = self.ids
         stu = i['students'][1]

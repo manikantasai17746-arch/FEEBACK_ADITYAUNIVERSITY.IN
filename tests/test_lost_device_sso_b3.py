@@ -146,7 +146,8 @@ def _untouched(app, a):
 # =========================================================================== #
 def test_provider_rules_per_role(app):
     assert sso.recovery_providers_for('student') == ['microsoft']
-    for role in ('teacher', 'hod', 'dean'):
+    assert sso.recovery_providers_for('teacher') == []
+    for role in ('hod', 'dean'):
         assert sso.recovery_providers_for(role) == ['microsoft', 'google']
     assert sso.recovery_providers_for('admin') == []
     assert sso.recovery_providers_for('') == []
@@ -156,7 +157,8 @@ def test_provider_rules_per_role(app):
 def test_microsoft_needs_the_college_tenant_guid_for_every_role(app, monkeypatch, tenant):
     monkeypatch.setenv('MICROSOFT_TENANT_ID', tenant)
     assert sso.recovery_providers_for('student') == []
-    for role in ('teacher', 'hod', 'dean'):
+    assert sso.recovery_providers_for('teacher') == []
+    for role in ('hod', 'dean'):
         assert sso.recovery_providers_for(role) == ['google']
 
 
@@ -168,12 +170,12 @@ def test_nothing_offered_when_nothing_is_configured(app, monkeypatch):
 
 def test_start_page_shows_buttons_only_when_available(app, client, monkeypatch):
     page = client.get('/lost-phone/no-codes').get_data(as_text=True)
-    assert 'Continue with Microsoft' in page and 'Email me a code' in page
-    assert page.index('Continue with Microsoft') < page.index('Email me a code')
+    assert 'Email me a code' in page
+    assert 'Continue with Microsoft' not in page
     monkeypatch.delenv('GOOGLE_CLIENT_ID')
     monkeypatch.delenv('MICROSOFT_CLIENT_ID')
     page = client.get('/lost-phone/no-codes').get_data(as_text=True)
-    assert 'Continue with' not in page and 'Email me a code' in page
+    assert 'Email me a code' in page and 'Continue with' not in page
 
 
 def test_an_unavailable_provider_cannot_be_started(app, client, monkeypatch):
@@ -202,20 +204,25 @@ def test_full_recovery_with_microsoft_then_new_setup_with_confirmation(app, clie
     assert r.status_code == 302 and r.headers['Location'].endswith('/lost-phone/sso/finish')
     assert sent == []                                             # NO email on the sign-in path
     assert _state(app, acct['uid'])[0]['status'] == 'active'      # nothing removed yet
-    assert b'Choose a new password' in c.get('/lost-phone/sso/finish').data
+    finish_page = c.get('/lost-phone/sso/finish').data
+    if acct['role'] == 'student':
+        assert b'Choose a new password' not in finish_page
+    else:
+        assert b'Choose a new password' in finish_page
 
-    r = _finish(c)
+    r = (_post(c, '/lost-phone/sso/finish') if acct['role'] == 'student'
+         else _finish(c))
     assert r.status_code == 302 and 'login' in r.headers['Location']
     row, _rem, total = _state(app, acct['uid'])
     assert row['status'] == 'pending' and total == 0
     with app.app_context():
         assert auth.needs_reenrollment(acct['uid'])
-    assert _pw_ok(app, acct, NEW_PW)
+    assert _pw_ok(app, acct, acct['pw'] if acct['role'] == 'student' else NEW_PW)
     assert len(sent) == 1 and 'Microsoft' in sent[0]['text']      # one notice, no code mail
     assert 'user.lost_device_recovery' in _audit(app, acct['uid'], 'user.lost_device_recovery')
     assert 'user.lost_device_sso_verified' in _audit(app, acct['uid'], 'user.lost_device_sso%')
 
-    acct2 = {**acct, 'pw': NEW_PW}
+    acct2 = {**acct, 'pw': acct['pw'] if acct['role'] == 'student' else NEW_PW}
     c2 = app.test_client()
     saved = {k: app.config.get(k) for k in ('REQUIRE_ACCOUNT_SETUP', 'AUTHENTICATOR_ENFORCE_ROLES')}
     app.config['REQUIRE_ACCOUNT_SETUP'] = True
