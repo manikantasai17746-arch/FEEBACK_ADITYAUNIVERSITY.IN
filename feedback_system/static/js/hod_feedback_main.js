@@ -113,13 +113,17 @@
       if (q && (s.code + ' ' + s.name).toLowerCase().indexOf(q) === -1) return;
       var n = s.rows.filter(function (r) { return selected[r.sid]; }).length;
       html += '<button type="button" class="hfc-subj' + (s.code === activeSubject ? ' is-active' : '') + '" data-code="' + esc(s.code) + '">' +
-        '<span><strong>' + esc(s.code) + '</strong><small>' + esc(s.name) + '</small></span>' +
+        '<span><strong>' + esc(s.code) + '</strong><small>' + esc(s.name) +
+        (s.rows[0] && s.rows[0].semester ? ' · ' + esc(s.rows[0].semester) : '') + '</small></span>' +
         (n ? '<span class="hfc-badge">' + n + '</span>' : '') + '</button>';
     });
     $('hfSubjectList').innerHTML = html || '<p class="sub">No subjects.</p>';
     $('hfSubjectList').querySelectorAll('.hfc-subj').forEach(function (b) {
       b.addEventListener('click', function () { activeSubject = b.getAttribute('data-code'); renderAll(); });
     });
+  }
+  function secLabel(r) {
+    return esc(r.section) + (r.semester ? ' <small>' + esc(r.semester) + '</small>' : '');
   }
   function renderRows() {
     var vis = visibleRows(), tb = $('hfRows');
@@ -136,15 +140,15 @@
       var live = r.live ? ' <span class="hfc-live">' + r.live + ' live</span>' : '';
       if (kind === 'second') {
         cells = '<td>' + person(r.main_name, r.main_emp) + '</td><td>' + person(r.teacher_name, r.emp) + live + '</td>' +
-          '<td>' + esc(r.section) + '</td><td>' + esc(r.branch) + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>';
+          '<td>' + secLabel(r) + '</td><td>' + esc(r.branch) + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>';
       } else if (kind === 'lab') {
         cells = '<td>' + person(r.main_name, r.main_emp) + '</td>' +
           '<td>' + (r.lab_separate ? person(r.teacher_name, r.emp) : '<span class="sub">Main faculty lab teaching</span>') + '</td>' +
-          '<td>' + esc(r.section) + (multiDept ? ' <small>' + esc(r.branch) + '</small>' : '') + '</td><td>' + esc(r.room || '—') + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>' +
+          '<td>' + secLabel(r) + (multiDept ? ' <small>' + esc(r.branch) + '</small>' : '') + '</td><td>' + esc(r.room || '—') + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>' +
           '<td>' + (r.live ? '<span class="hfc-live">' + r.live + ' draft/open</span>' : '<span class="hfc-tag">none</span>') + '</td>';
       } else {
         cells = '<td>' + person(r.teacher_name, r.emp) + live + '</td>' +
-          '<td>' + esc(r.section) + '</td><td>' + esc(r.branch) + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>';
+          '<td>' + secLabel(r) + '</td><td>' + esc(r.branch) + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>';
       }
       var locked = !on && isLockedOut(r);
       return '<tr class="' + (on ? 'is-on' : '') + (locked ? ' is-locked' : '') + '" data-sid="' + r.sid + '"' +
@@ -218,7 +222,7 @@
                 teacher_name: a.second_name || a.second_emp_code || '', emp: a.second_emp_code || '',
                 main_name: a.main_name || '', main_emp: a.main_emp_code || '',
                 section: a.section_code, branch: a.branch_code, branch_id: a.branch_id, room: a.room || '',
-                eligible: a.eligible_count || 0, live: a.live_forms || 0 });
+                eligible: a.eligible_count || 0, live: a.live_forms || 0, semester: a.semester_label || '' });
             });
           } else if (kind === 'lab') {
             (sub.sessions || []).forEach(function (s) {
@@ -227,14 +231,14 @@
                 teacher_name: s.lab_teacher_name || s.teacher_name || '', emp: s.lab_emp_code || s.teacher_emp_code || '',
                 lab_separate: separate, main_name: s.teacher_name || '', main_emp: s.teacher_emp_code || '',
                 section: s.section_code, branch: s.branch_code, branch_id: s.branch_id, room: s.room || '',
-                eligible: s.eligible_count || 0, live: s.live_lab_forms || 0 });
+                eligible: s.eligible_count || 0, live: s.live_lab_forms || 0, semester: s.semester_label || '' });
             });
           } else {
             (sub.teachers || []).forEach(function (t) {
               (t.sections || []).forEach(function (s) {
                 rows.push({ sid: s.session_id, subject_code: sub.subject_code, subject_name: sub.subject_name,
                   teacher_name: t.teacher_name, emp: t.teacher_emp_code || '', section: s.section_code,
-                  branch: s.branch_code, branch_id: s.branch_id, eligible: s.eligible_count || 0, live: s.live_main_forms || 0 });
+                  branch: s.branch_code, branch_id: s.branch_id, eligible: s.eligible_count || 0, live: s.live_main_forms || 0, semester: s.semester_label || '' });
               });
             });
           }
