@@ -44,19 +44,6 @@
     }
   }
 
-  /* ---- dashboard: hide details while the anonymous ID is active ---- */
-  var bar = document.getElementById('asBar');
-  if (bar) {
-    var code = readCode(bar.getAttribute('data-uid'));
-    if (code) {
-      document.body.classList.add('as-active');
-      Array.prototype.forEach.call(document.querySelectorAll('.stu-chips, .tiles'),
-        function (e) { e.setAttribute('aria-hidden', 'true'); });
-      fillTiles(document.getElementById('asTiles'), code, false);
-      bar.hidden = false;
-    }
-  }
-
   /* ---- "feedback submitted" page: show the ID ---- */
   var done = document.getElementById('asDone');
   if (done) {

@@ -25,10 +25,6 @@
 {% endif %}
 </div>
 
-{# Banner and "Log out of anonymous ID" button removed. The invisible marker stays so
-   anonymous_session.js still hides name/progress details while the anonymous ID is active. #}
-<div id="asBar" data-uid="{{ current_user.id }}" hidden style="display:none"></div>
-
 <div class="tiles mb">
   <div class="tile"><div class="num">{{ pending|length }}</div><div class="lbl">Pending</div></div>
   <div class="tile ok"><div class="num">{{ submitted|length }}</div><div class="lbl">Submitted</div></div>
