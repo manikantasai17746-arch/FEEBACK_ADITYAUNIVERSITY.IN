@@ -5,7 +5,8 @@ semesters can be viewed but never changed from here.
 
 What a HOD is expected to create follows ``feedback_categories``:
 Main = every taught timetable session; Lab = sessions marked Lab Available (keyed
-on the session; ``lab_faculty_assignments`` is no longer used by the application);
+on the session, as CRITICAL_RULES requires; ``lab_faculty_assignments`` is still used
+elsewhere for display and setup counts, not for this check);
 Second = confirmed Second Faculty on a Lab Available session.
 """
 from . import db, services

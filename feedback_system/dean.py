@@ -2093,15 +2093,14 @@ def request_feedback_form():
     if not phase or not chosen:
         flash('Choose a phase and at least one HOD.', 'error')
         return redirect(url_for('dean.request_feedback_form'))
+    # A request must name one active (non-archived) term offered to this Dean.  Nothing
+    # is mailed for an archived or missing term, so archived semesters stay read-only.
     raw_term = request.form.get('term')
-    if raw_term:
-        term = next((t for t in terms if t['key'] == raw_term), None)
-        if not term:
-            flash('That semester is archived or not available. Choose a current semester.', 'error')
-            return redirect(url_for('dean.request_feedback_form'))
-    else:
-        term = terms[0] if terms else None
-    ay_id, sem_id = term['ids'] if term else (None, None)
+    term = next((t for t in terms if t['key'] == raw_term), None) if raw_term else None
+    if not term:
+        flash('Choose a current semester. Archived semesters cannot be used for new requests.', 'error')
+        return redirect(url_for('dean.request_feedback_form'))
+    ay_id, sem_id = term['ids']
     def _pretty(field):
         try:
             return date.fromisoformat(request.form.get(field) or '').strftime('%d %b %Y')

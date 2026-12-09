@@ -32,7 +32,7 @@ Follow-up test cleanup replaced the obsolete skipped cases in `tests/test_accoun
 
 ## 2026-12-09 — Dean request-mail log and form count check
 
-Branch `dean-request-tracking`. Migration 42 adds `dean_request_mails`. Both Dean-to-HOD mail routes (`request_feedback_form`, `performance_bands_email_hod`) log one row per HOD. The request page has a Semester picker (non-archived terms only). Dean > Actions shows published forms / assignments per HOD, phase and type, with the missing list. Lab assignments are sessions marked Lab Available, not `lab_faculty_assignments`, which the application no longer uses.
+Branch `dean-request-tracking`. Migration 42 adds `dean_request_mails`. Both Dean-to-HOD mail routes (`request_feedback_form`, `performance_bands_email_hod`) log one row per HOD. The request page has a Semester picker (non-archived terms only). Dean > Actions shows published forms / assignments per HOD, phase and type, with the missing list. Lab items are sessions marked Lab Available (keyed on the session, per CRITICAL_RULES); `lab_faculty_assignments` is still used elsewhere for display and setup counts, not by this check. A request with no current semester, or an archived one, is refused and nothing is mailed.
 
 Tests: `tests/test_dean_request_tracking.py` (6 tests) passes on SQLite; its first 5 also passed on PostgreSQL 16 before the latest main was merged in. The full suite was compared only against the earlier main (a07857f): same 303 failures and 304 errors on both. Against the latest main the Dean test files show no new failures. Not checked in a browser. Deployment: run the app so migration 42 applies.
 

@@ -72,10 +72,9 @@ def dean(app, w, monkeypatch):
 
 
 def _send(c, w, term=None):
+    # The active term is the default, exactly as the form pre-selects it.
     data = {'_csrf': get_csrf(c.get(URL).get_data(as_text=True)), 'phase': 'phase1',
-            'hod_id': [w['hodA'], w['hodB']]}
-    if term:
-        data['term'] = term
+            'hod_id': [w['hodA'], w['hodB']], 'term': term or f"{w['ay']}-{w['sem']}"}
     return c.post(URL, data=data)
 
 
@@ -159,3 +158,22 @@ def test_working_department_limits_the_counts(app, w, dean):
         own = dean_requests.report(w['dean'], hods, None, w['br'])[2][0]
     assert [t['total'] for t in other['phases'][0]['types']] == [0, 0, 0]
     assert [t['total'] for t in own['phases'][0]['types']] == [2, 1, 1]
+
+
+def test_request_without_a_current_term_sends_nothing(app, w, dean, monkeypatch):
+    """All terms archived: a POST with no term (or a stale term) mails nobody and logs nothing."""
+    with app.app_context():
+        db.execute("INSERT INTO semester_lifecycle(academic_year_id, semester_id, branch_id, status) "
+                   "VALUES(?,?,?,'archived')", (w['ay'], w['sem'], w['br']))
+    sent = []
+    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: sent.append(a) or True)
+    before = _rows(app)
+    r = dean.post(URL, data={'_csrf': get_csrf(dean.get(URL).get_data(as_text=True)),   # no term field
+                             'phase': 'phase1', 'hod_id': [w['hodA'], w['hodB']]})
+    assert r.status_code == 302
+    r = _send(dean, w, f"{w['ay']}-{w['sem']}")          # an archived term named explicitly
+    assert r.status_code == 302
+    assert sent == [] and _rows(app) == before
+    with app.app_context():
+        assert db.query("SELECT COUNT(*) c FROM audit_log WHERE action='dean.request_feedback_form'",
+                        one=True)['c'] == 0

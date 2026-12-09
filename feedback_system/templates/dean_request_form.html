@@ -25,6 +25,8 @@
         <select id="rf-term" name="term">
           {% for t in terms %}<option value="{{ t.key }}">{{ t.label }}</option>{% endfor %}
         </select></p>
+      {% else %}
+      <p class="muted">No current semester is available. Archived semesters cannot receive new requests.</p>
       {% endif %}
       <p><label for="rf-date"><strong>HOD creates the form by</strong> (optional)</label><br>
         <input type="date" id="rf-date" name="due_date"></p>
