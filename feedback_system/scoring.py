@@ -384,6 +384,7 @@ def faculty_scores_for_branches(
     min_responses: int = MIN_RESPONSE_THRESHOLD,
     category: Optional[str] = None,
     phase: Optional[str] = None,
+    phase_releases: Optional[dict] = None,
 ) -> List[dict]:
     """Marks-sheet rows for faculty in the given branches.
 
@@ -399,6 +400,7 @@ def faculty_scores_for_branches(
                ff.snapshot_subject_name AS subject_name,
                ff.snapshot_branch AS branch_code,
                ff.category,
+               ff.phase,
                ff.academic_year_id, ff.semester_id, ff.branch_id, ff.timetable_id,
                u.id AS teacher_user_id,
                u.name AS teacher_name, u.emp_code AS teacher_emp_code,
@@ -415,6 +417,22 @@ def faculty_scores_for_branches(
           AND ff.status IN ('open', 'closed', 'archived')
     """
     params: list = list(branch_ids)
+    if phase_releases is not None:
+        allowed = [(branch, sorted(phases)) for branch, phases in phase_releases.items()
+                   if branch in branch_ids and phases]
+        if not allowed:
+            sql += ' AND 0'
+        else:
+            clauses = []
+            for branch, phases in allowed:
+                if '*' in phases:
+                    clauses.append('(ff.branch_id=?)')
+                    params.append(branch)
+                else:
+                    clauses.append(
+                        f"(ff.branch_id=? AND ff.phase IN ({','.join('?' * len(phases))}))")
+                    params.extend([branch, *phases])
+            sql += ' AND (' + ' OR '.join(clauses) + ')'
     if academic_year_id:
         sql += ' AND ff.academic_year_id = ?'
         params.append(academic_year_id)

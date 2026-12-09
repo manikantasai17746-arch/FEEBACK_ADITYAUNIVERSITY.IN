@@ -17,10 +17,12 @@ def world(app, data):
     """HOD and Dean of both seeded departments, plus one more teacher scoring 100."""
     with app.app_context():
         db.execute(
-            'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+            'INSERT INTO dean_hod_releases(branch_id,published_at,legacy_migrated) '
+            'VALUES(?,CURRENT_TIMESTAMP,0)',
             (data['a'],))
         db.execute(
-            'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+            'INSERT INTO dean_hod_releases(branch_id,published_at,legacy_migrated) '
+            'VALUES(?,CURRENT_TIMESTAMP,0)',
             (data['b'],))
         for uid in (data['hod'], _user('dean', 'D1')):
             for branch in (data['a'], data['b']):

@@ -39,3 +39,9 @@ The Dean Performance category selector works with the department, HOD, year, sem
 
 ## Deploy
 Static CSS/templates/Python only. No migration.
+
+## 2026-12-09 — Phase-specific HOD result publication
+
+The Dean's Publication and department Performance pages now publish or unpublish Phase 1 and Phase 2 independently. Migration 44 copies each existing department release to the phases whose forms were already published at that release time. HOD result tables, score bands, teacher reports, comparisons, history, PDFs, and direct result-detail links are limited to the phases published for each department; opening a new form after a phase release revokes that phase's release until the Dean publishes it again.
+
+Focused SQLite checks: `tests/test_dean_hod_scope.py::test_phase_publications_are_independent_and_gate_hod_results`, `tests/test_release_new_phase.py`, `tests/test_hod_department_selector.py`, `tests/test_hod_access_switch_gate.py`, and `tests/test_hod_feedback_second_and_results.py`.

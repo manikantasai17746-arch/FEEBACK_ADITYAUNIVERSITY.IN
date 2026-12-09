@@ -44,22 +44,42 @@
         </select></label>
       {% if band_key %}<input type="hidden" name="band" value="{{ band_key }}">{% endif %}
       {% if dept %}
-      {% if released %}<span class="dz-chip dz-g">Published to HOD</span>{% endif %}
-      <button type="button" class="dz-btn {{ 'rel-btn-danger' if released else 'rel-btn' }}" data-release="releaseDept">{{ 'Unpublish' if released else 'Publish to HOD' }}</button>
+      {% for phase in phase_options.get(dept.id, []) %}
+        {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
+        {% if phase in released_phases or '*' in released_phases %}
+          <span class="dz-chip dz-g">{{ phase_label }} published</span>
+          <button type="button" class="dz-btn rel-btn-danger" data-release="unrel{{ phase }}">{{ 'Unpublish ' ~ phase_label }}</button>
+        {% else %}
+          <button type="button" class="dz-btn rel-btn" data-release="rel{{ phase }}">{{ 'Publish ' ~ phase_label }}</button>
+        {% endif %}
+      {% endfor %}
       {% endif %}
     </form>
-    {% if dept %}
-    <dialog id="releaseDept" class="rel-dialog">
-      <form method="post" action="{{ url_for('dean.unrelease_from_hod' if released else 'dean.release_to_hod', branch_id=dept.id) }}">
+    {% if dept %}{% for phase in phase_options.get(dept.id, []) %}
+    {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
+    <dialog id="rel{{ phase }}" class="rel-dialog">
+      <form method="post" action="{{ url_for('dean.release_phase_to_hod', branch_id=dept.id, phase=phase) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="back" value="{{ request.full_path }}">
-        <p>{% if released %}Unpublish {{ dept.code }} results? The HOD will no longer see them.{% else %}Publish all {{ dept.code }} results to the HOD?{% endif %}</p>
+        <p>Publish {{ phase_label }} results for {{ dept.code }} to the HOD?</p>
         <div class="rel-actions">
-          <button class="dz-btn {{ 'rel-danger' if released else 'rel-yes' }}" type="submit">Yes, {{ 'unpublish' if released else 'publish' }}</button>
+          <button class="dz-btn rel-yes" type="submit">Yes, publish</button>
           <button class="dz-btn" type="button" data-close autofocus>No, cancel</button>
         </div>
       </form>
     </dialog>
+    <dialog id="unrel{{ phase }}" class="rel-dialog">
+      <form method="post" action="{{ url_for('dean.unrelease_phase_from_hod', branch_id=dept.id, phase=phase) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="back" value="{{ request.full_path }}">
+        <p>Unpublish {{ phase_label }} results for {{ dept.code }}? The HOD will no longer see that phase.</p>
+        <div class="rel-actions">
+          <button class="dz-btn rel-danger" type="submit">Yes, unpublish</button>
+          <button class="dz-btn" type="button" data-close autofocus>No, cancel</button>
+        </div>
+      </form>
+    </dialog>
+    {% endfor %}
     <script src="{{ url_for('static', filename='js/dean_release.js') }}" defer></script>
     {% endif %}
   </div>

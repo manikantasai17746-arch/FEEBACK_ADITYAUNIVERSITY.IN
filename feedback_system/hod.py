@@ -13,7 +13,7 @@ from .security import (audit, current_user, role_required, require_branch_access
 bp = Blueprint('hod', __name__, url_prefix='/hod')
 
 
-_GATED = ('result', 'teacher_report', 'performance', 'comparison')
+_GATED = ('result', 'teacher_report', 'performance', 'comparison', 'history')
 # Switches the HOD controls but shows no results, so they stay open before the Dean publishes.
 _GATE_EXEMPT = ('teacher_reports_access',)
 
@@ -30,6 +30,11 @@ def _require_dean_release():
     asked = [request.args.get('branch_id'), request.form.get('branch_id'),
              body.get('branch_id') if isinstance(body, dict) else None]
     if (mine and not published) or any(str(a) in mine - published for a in asked if a):
+        return render_template('hod_not_published.html'), 403
+    phase = request.args.get('phase')
+    branch_id = request.args.get('branch_id', type=int)
+    if (phase in ('phase1', 'phase2') and branch_id in mine
+            and not hod_release.is_phase_released(branch_id, phase)):
         return render_template('hod_not_published.html'), 403
 
 
@@ -155,10 +160,29 @@ def dashboard():
         stats['overview_semester_id'] = ov_sem
 
     # Score bands and results cover only the departments the Dean has published.
-    done = hod_release.released_ids()
+    phase_releases = hod_release.released_phase_map()
+    done = set(phase_releases)
     result_ids = [i for i in branch_ids if i in done]
     released = bool(result_ids)
-    unpublished = [b['code'] for b in branches if b['id'] not in done]
+    available_phases = {}
+    if branch_ids:
+        ph = ','.join('?' * len(branch_ids))
+        for row in db.query(
+                f"""SELECT DISTINCT branch_id, phase FROM feedback_forms
+                    WHERE branch_id IN ({ph}) AND phase IN ('phase1','phase2')
+                      AND is_deleted=0 AND status IN ('open','closed','archived')""",
+                tuple(branch_ids)):
+            available_phases.setdefault(row['branch_id'], set()).add(row['phase'])
+    unpublished = []
+    for branch in branches:
+        phases = sorted(available_phases.get(branch['id'], ()))
+        pending = [p for p in phases if p not in phase_releases.get(branch['id'], ())
+                   and '*' not in phase_releases.get(branch['id'], ())]
+        if pending:
+            labels = ', '.join('Phase 1' if p == 'phase1' else 'Phase 2' for p in pending)
+            unpublished.append(f"{branch['code']} ({labels})")
+        elif not phases and branch['id'] not in done:
+            unpublished.append(branch['code'])
     # "Teachers by Score Band" panel (same data as /hod/performance/bands).
     from . import mailer
     category = (request.args.get('category') or '').strip().lower()
@@ -177,7 +201,8 @@ def dashboard():
         form_name = ''
     bands = _band_data(result_ids, None, None, semester_id, None, category=category or None,
                        timetable_code=timetable or None,
-                       form_name=form_name or None) if result_ids else []
+                       form_name=form_name or None,
+                       phase_releases=phase_releases) if result_ids else []
     semesters = _semesters_with_data(result_ids)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
@@ -1762,6 +1787,9 @@ def _hod_results_rows(user, tab, filters):
         'f.category = ?',
     ]
     args.append(tab)
+    phase_sql, phase_args = hod_release.phase_predicate('f', branch_ids)
+    where.append(phase_sql)
+    args.extend(phase_args)
     if filters.get('year_id'):
         where.append('f.academic_year_id = ?')
         args.append(int(filters['year_id']))
@@ -1891,6 +1919,8 @@ def result_detail(fid):
     """Per-form question stats and anonymous text answers (HOD scope)."""
     from . import scoring
     form = _hod_form_or_403(fid)
+    if not hod_release.is_phase_released(form['branch_id'], form['phase']):
+        abort(403)
     elig = services.eligible_counts_for_forms([fid]).get(fid, 0)
     marks = scoring.form_marks(fid, elig)
     scores = scoring.compute_form_scores(fid)
@@ -1948,9 +1978,11 @@ def _report_teachers(user):
     code limited to those departments."""
     from . import teacher_report
     branch_ids = [b['id'] for b in _hod_branches(user)]
-    teachers = teacher_report.teachers_with_reports(branch_ids)
+    phase_releases = hod_release.released_phase_map()
+    teachers = teacher_report.teachers_with_reports(branch_ids, phase_releases)
     for t in teachers:
         t['branch_ids'] = branch_ids
+        t['phase_releases'] = phase_releases
         t['access_code'] = (
             teacher_report.teacher_code(t['id'], t['emp_code'], branch_ids)
             if t['emp_code'] else None)
@@ -1979,7 +2011,8 @@ def _report_for(teacher, categories=None, phases=None):
     from . import teacher_report
     return {'name': teacher['name'], 'emp_code': teacher['emp_code'] or '—',
             'entries': teacher_report.report_entries(
-                teacher['id'], teacher['branch_ids'], categories, phases)}
+                teacher['id'], teacher['branch_ids'], categories, phases,
+                teacher['phase_releases'])}
 
 
 @bp.route('/teacher-reports')
@@ -3170,6 +3203,7 @@ def performance():
             form_id=form_id,
             timetable_ids=timetable_ids or None,
             min_responses=1,
+            phase_releases=hod_release.released_phase_map(),
         )
         if q:
             rows = [r for r in rows
@@ -3463,7 +3497,7 @@ def _restrict_rows_to_timetable(rows, timetable_ids):
 
 def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
                timetable_id=None, subject_code=None, category=None, timetable_code=None,
-               form_name=None):
+               form_name=None, phase_releases=None):
     """All score bands with their rows (each row carries the teacher's email)."""
     from . import scoring
     scope_ids = [branch_id] if branch_id else branch_ids
@@ -3473,7 +3507,8 @@ def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
             scope_ids, academic_year_id=academic_year_id,
             semester_id=semester_id, form_id=form_id, min_responses=1,
             timetable_ids=[timetable_id] if timetable_id else None,
-            subject_codes=[subject_code] if subject_code else None)
+            subject_codes=[subject_code] if subject_code else None,
+            phase_releases=phase_releases)
     rows = [dict(r) for r in rows if r.get('overall_score') is not None]
     if category:
         rows = [r for r in rows if r.get('category') == category]
@@ -3548,8 +3583,10 @@ def performance_bands():
     if subject_code and subject_code not in {x['subject_code'] for x in subjects}:
         subject_code = None
 
+    phase_releases = hod_release.released_phase_map()
     bands = _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
-                       timetable_id=timetable_id, subject_code=subject_code, category=category or None)
+                       timetable_id=timetable_id, subject_code=subject_code,
+                       category=category or None, phase_releases=phase_releases)
     valid_keys = {b['key'] for b in bands}
     if band_key not in valid_keys:
         band_key = next((b['key'] for b in bands if b['count']), bands[0]['key'])
@@ -3564,7 +3601,9 @@ def performance_bands():
     any_filter = any([academic_year_id, semester_id, branch_id, form_id,
                       timetable_id, subject_code, category])
     if any_filter:
-        all_total = _teacher_count(_band_data(branch_ids, None, None, None, None, category=category or None))
+        all_total = _teacher_count(_band_data(
+            branch_ids, None, None, None, None, category=category or None,
+            phase_releases=phase_releases))
     else:
         all_total = shown_total
 
@@ -3632,7 +3671,8 @@ def performance_bands_download(fmt):
                        timetable_id=timetable_id, subject_code=subject_code,
                        category=category or None,
                        timetable_code=timetable or None,
-                       form_name=form_name or None) if branch_ids else []
+                       form_name=form_name or None,
+                       phase_releases=hod_release.released_phase_map()) if branch_ids else []
     if fmt == 'scope':
         # What the "what do you want to download?" dialog offers: the bands, and the
         # departments inside this person's scope.  Nothing about teachers or students.
@@ -3809,7 +3849,8 @@ def performance_bands_send():
     bands = _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
                        timetable_id=timetable_id, subject_code=subject_code,
                        category=category or None, timetable_code=timetable or None,
-                       form_name=form_name or None)
+                       form_name=form_name or None,
+                       phase_releases=hod_release.released_phase_map())
     band = next((b for b in bands if b['key'] == band_key), None)
     if not band:
         flash('Unknown score band.', 'error')
@@ -3867,7 +3908,8 @@ def performance_detail(teacher_id):
     if not branch_ids:
         abort(403)
     rows = scoring.faculty_scores_for_branches(
-        branch_ids, teacher_user_id=teacher_id)
+        branch_ids, teacher_user_id=teacher_id,
+        phase_releases=hod_release.released_phase_map())
     teacher = db.query(
         'SELECT id, name, emp_code FROM users WHERE id=? AND role IN (\'teacher\',\'hod\')',
         (teacher_id,), one=True)
@@ -3893,13 +3935,16 @@ def _result_report(form_id, timetable_code=None, branch_ids=None):
     share this one report builder.  A form outside that scope is a 404.
     """
     from . import scoring, teacher_report
+    hod_request = branch_ids is None
     if branch_ids is None:
         user = current_user()
         branch_ids = [b['id'] for b in _hod_branches(user)]
     if not branch_ids:
         abort(403)
+    phase_releases = hod_release.released_phase_map() if hod_request else None
     rows = [dict(r) for r in scoring.faculty_scores_for_branches(
-        branch_ids, form_id=form_id, min_responses=1)]
+        branch_ids, form_id=form_id, min_responses=1,
+        phase_releases=phase_releases)]
     if not rows:
         abort(404)
     row = rows[0]
@@ -3907,6 +3952,9 @@ def _result_report(form_id, timetable_code=None, branch_ids=None):
         """SELECT id, category, subject_code, subject_name, snapshot_subject_code,
                   title, phase, branch_id FROM feedback_forms WHERE id=?""",
         (form_id,), one=True)
+    if (phase_releases is not None and form
+            and form['phase'] not in phase_releases.get(form['branch_id'], ())):
+        abort(403)
     teacher_id = row.get('teacher_user_id')
     session_ids = services.teacher_form_session_ids(teacher_id, form_id) if teacher_id else []
     entries, kept_sessions = [], []
@@ -3982,10 +4030,13 @@ def performance_compare():
     teacher_forms = []
     if teacher_id and branch_ids:
         teacher_forms = scoring.faculty_scores_for_branches(
-            branch_ids, teacher_user_id=teacher_id)
+            branch_ids, teacher_user_id=teacher_id,
+            phase_releases=hod_release.released_phase_map())
     if teacher_id and form_a and form_b:
         if form_a == form_b:
             error = 'Select two different periods.'
+        elif {r['form_id'] for r in teacher_forms} & {form_a, form_b} != {form_a, form_b}:
+            error = 'Select results published to your department.'
         else:
             comparison = scoring.compare_periods(teacher_id, form_a, form_b)
             if not comparison.get('ok'):
@@ -4020,7 +4071,8 @@ def history():
     args = analytics.history_args(request.args)
     branch_id = request.args.get('branch_id', type=int)
     scope_ids = [branch_id] if branch_id in branch_ids else branch_ids
-    profiles = analytics.term_history(scope_ids, **args)
+    profiles = analytics.term_history(
+        scope_ids, **args, phase_releases=hod_release.released_phase_map())
     return render_template(
         'hod_history.html', user=user, branches=branches, profiles=profiles,
         years=db.query('SELECT id, name FROM academic_years ORDER BY name DESC'),
@@ -4048,14 +4100,17 @@ def comparison():
     branch_ids = [b['id'] for b in branches]
     ay, sem, q = _comparison_args()
     profiles = analytics.build_teacher_profiles(
-        branch_ids, academic_year_id=ay, semester_id=sem, q=q)
+        branch_ids, academic_year_id=ay, semester_id=sem, q=q,
+        phase_releases=hod_release.released_phase_map())
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = _semesters_with_data(branch_ids)
     from . import mailer
     category = (request.args.get('category') or '').strip().lower()
     if category not in ('main', 'second', 'lab'):
         category = ''
-    bands = _band_data(branch_ids, None, ay, sem, None, category=category or None) if branch_ids else []
+    phase_releases = hod_release.released_phase_map()
+    bands = _band_data(branch_ids, None, ay, sem, None, category=category or None,
+                       phase_releases=phase_releases) if branch_ids else []
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
@@ -4074,7 +4129,8 @@ def _round_rows(branch_ids, academic_year_id=None, semester_id=None):
     """Every scored form in scope, with its class (timetable) id, for the round comparison."""
     from . import scoring
     rows = [dict(r) for r in scoring.faculty_scores_for_branches(
-        branch_ids, academic_year_id=academic_year_id, semester_id=semester_id, min_responses=1)]
+        branch_ids, academic_year_id=academic_year_id, semester_id=semester_id, min_responses=1,
+        phase_releases=hod_release.released_phase_map())]
     ids = [r['form_id'] for r in rows]
     if ids:
         ph = ','.join('?' * len(ids))
@@ -4165,7 +4221,8 @@ def comparison_teacher(teacher_id):
         abort(403)
     ay, sem, _q = _comparison_args()
     profile = analytics.profile_for_teacher(
-        branch_ids, teacher_id, academic_year_id=ay, semester_id=sem)
+        branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
+        phase_releases=hod_release.released_phase_map())
     if not profile:
         abort(404)
     return render_template('hod_comparison_teacher.html', user=user, profile=profile)
@@ -4188,7 +4245,8 @@ def comparison_pdf(kind):
         if not teacher_id:
             abort(400)
         profile = analytics.profile_for_teacher(
-            branch_ids, teacher_id, academic_year_id=ay, semester_id=sem)
+            branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
+            phase_releases=hod_release.released_phase_map())
         if not profile:
             abort(404)
         profiles = [profile]
@@ -4196,7 +4254,8 @@ def comparison_pdf(kind):
         fname = f'comparison_teacher_{teacher_id}.pdf'
     elif kind == 'all':
         profiles = analytics.build_teacher_profiles(
-            branch_ids, academic_year_id=ay, semester_id=sem, q=q)
+            branch_ids, academic_year_id=ay, semester_id=sem, q=q,
+            phase_releases=hod_release.released_phase_map())
         title = 'Subject-wise feedback comparison - all teachers'
         fname = 'comparison_all_teachers.pdf'
     else:

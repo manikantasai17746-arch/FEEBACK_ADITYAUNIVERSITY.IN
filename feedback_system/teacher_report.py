@@ -64,7 +64,8 @@ def phases_label(phases):
     return ('_' + '_'.join(phases)) if phases else ''
 
 
-def report_forms(teacher_id, branch_ids=None, categories=None, phases=None):
+def report_forms(teacher_id, branch_ids=None, categories=None, phases=None,
+                 phase_releases=None):
     """Closed / archived forms about this teacher.  ``branch_ids`` (an HOD's
     departments, or the branches an access code covers) limits them.
     ``categories`` (a subset of main / second / lab) keeps only those feedback types.
@@ -91,19 +92,23 @@ def report_forms(teacher_id, branch_ids=None, categories=None, phases=None):
     if phases is not None:
         wanted_phases = set(phases)
         forms = [f for f in forms if f['phase'] in wanted_phases]
+    if phase_releases is not None:
+        forms = [f for f in forms
+                 if ('*' in phase_releases.get(f['branch_id'], ())
+                     or f['phase'] in phase_releases.get(f['branch_id'], ()))]
     forms.sort(key=lambda f: (_CATEGORY.get(f['category'] or 'main', (9, ''))[0],
                               f['subject_name'] or '', f['id']))
     return forms
 
 
-def teachers_with_reports(branch_ids):
+def teachers_with_reports(branch_ids, phase_releases=None):
     """[{id, name, emp_code, forms, branches}] for faculty with a closed or
     archived form in these departments (one query)."""
     ids = [int(b) for b in branch_ids]
     if not ids:
         return []
     rows = db.query(
-        f"""SELECT DISTINCT u.id, u.name, u.emp_code, f.id AS form_id, f.branch_id
+        f"""SELECT DISTINCT u.id, u.name, u.emp_code, f.id AS form_id, f.branch_id, f.phase
               FROM feedback_forms f
               JOIN form_sessions fs ON fs.form_id=f.id
               JOIN class_sessions cs ON cs.id=fs.session_id
@@ -115,6 +120,10 @@ def teachers_with_reports(branch_ids):
              ORDER BY u.name, u.id""", tuple(ids))
     teachers = {}
     for r in rows:
+        if (phase_releases is not None
+                and '*' not in phase_releases.get(r['branch_id'], ())
+                and r['phase'] not in phase_releases.get(r['branch_id'], ())):
+            continue
         t = teachers.setdefault(r['id'], {
             'id': r['id'], 'name': r['name'], 'emp_code': r['emp_code'],
             'form_ids': set(), 'branches': set()})
@@ -181,9 +190,10 @@ def _form_entry(form, section, session_ids):
     }
 
 
-def report_entries(teacher_id, branch_ids=None, categories=None, phases=None):
+def report_entries(teacher_id, branch_ids=None, categories=None, phases=None,
+                   phase_releases=None):
     entries = []
-    for form in report_forms(teacher_id, branch_ids, categories, phases):
+    for form in report_forms(teacher_id, branch_ids, categories, phases, phase_releases):
         session_ids = services.teacher_form_session_ids(teacher_id, form['id'])
         for sec in services.sessions_by_section(session_ids):
             entries.append(_form_entry(

@@ -1010,4 +1010,26 @@ MIGRATIONS = [
         "CREATE INDEX IF NOT EXISTS ix_branches_school ON branches(school_code)",
         "CREATE INDEX IF NOT EXISTS ix_users_school ON users(school_code)",
     ]),
+    (44, "Dean result publication by feedback phase", [
+        "ALTER TABLE dean_hod_releases ADD COLUMN legacy_migrated INTEGER NOT NULL DEFAULT 1",
+        "UPDATE dean_hod_releases SET legacy_migrated=0",
+        """CREATE TABLE IF NOT EXISTS dean_hod_phase_releases(
+            branch_id INTEGER NOT NULL,
+            phase TEXT NOT NULL CHECK(phase IN ('phase1','phase2')),
+            published_by INTEGER,
+            published_at TEXT NOT NULL,
+            PRIMARY KEY(branch_id, phase))""",
+        """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_by, published_at)
+           SELECT DISTINCT r.branch_id, f.phase, r.published_by, r.published_at
+           FROM dean_hod_releases r
+           JOIN feedback_forms f ON f.branch_id=r.branch_id
+           WHERE r.legacy_migrated=0
+             AND f.phase IN ('phase1','phase2') AND f.is_deleted=0
+             AND f.published_at IS NOT NULL
+             AND SUBSTR(f.published_at,1,19) <= SUBSTR(r.published_at,1,19)
+           ON CONFLICT(branch_id, phase) DO NOTHING""",
+        "UPDATE dean_hod_releases SET legacy_migrated=1",
+        "CREATE INDEX IF NOT EXISTS ix_dean_hod_phase_releases_phase "
+        "ON dean_hod_phase_releases(phase)",
+    ]),
 ]

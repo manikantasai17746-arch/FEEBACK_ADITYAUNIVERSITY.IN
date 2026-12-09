@@ -230,6 +230,77 @@ def test_non_dean_roles_are_refused(app, world):
     assert hod.get('/dean/student-complaints').status_code in (302, 401, 403)
 
 
+def test_phase_publications_are_independent_and_gate_hod_results(app, world):
+    from feedback_system.hod_release import released_phase_map
+
+    phase1_form = world['forms']['TA1']
+    phase2_form = world['forms']['TA2']
+    with app.app_context():
+        db_module.execute('DELETE FROM dean_hod_phase_releases WHERE branch_id=?',
+                          (world['CSE'],))
+        db_module.execute('DELETE FROM dean_hod_releases WHERE branch_id=?',
+                          (world['CSE'],))
+        db_module.execute("UPDATE feedback_forms SET phase='phase1' WHERE id=?",
+                          (phase1_form,))
+        db_module.execute("UPDATE feedback_forms SET phase='phase2' WHERE id=?",
+                          (phase2_form,))
+
+    dean = _login(app, 'DEAN1')
+    publication = dean.get('/dean/publication')
+    assert 'Publish Phase 1' in publication.get_data(as_text=True)
+    assert 'Publish Phase 2' in publication.get_data(as_text=True)
+    csrf = get_csrf(publication.get_data(as_text=True))
+    publish1 = dean.post(
+        f"/dean/publication/{world['CSE']}/phase1/release", data={'_csrf': csrf})
+    assert publish1.status_code == 302
+    with app.app_context():
+        assert released_phase_map()[world['CSE']] == {'phase1'}
+
+    hod = app.test_client()
+    assert login(hod, '/hod/login', {
+        'emp_code': 'HODA', 'password': 'pass12345'}).status_code == 302
+    results = hod.get(f"/hod/results?tab=main&branch_id={world['CSE']}")
+    body = results.get_data(as_text=True)
+    assert results.status_code == 200
+    assert f"/hod/results/{phase1_form}/detail" in body
+    assert f"/hod/results/{phase2_form}/detail" not in body
+    assert hod.get(f'/hod/results/{phase2_form}/detail').status_code == 403
+    assert 'CSE (Phase 2)' in hod.get('/hod/').get_data(as_text=True)
+    performance = hod.get(f"/hod/performance?branch_id={world['CSE']}")
+    performance_rows = (
+        performance.get_data(as_text=True).split('<tbody>', 1)[1].split('</tbody>', 1)[0])
+    assert 'Teacher TA1' in performance_rows
+    assert 'Teacher TA2' not in performance_rows
+
+    publish2 = dean.post(
+        f"/dean/publication/{world['CSE']}/phase2/release", data={'_csrf': csrf})
+    assert publish2.status_code == 302
+    results = hod.get(f"/hod/results?tab=main&branch_id={world['CSE']}")
+    assert f"/hod/results/{phase1_form}/detail" in results.get_data(as_text=True)
+    assert f"/hod/results/{phase2_form}/detail" in results.get_data(as_text=True)
+
+    unpublish1 = dean.post(
+        f"/dean/publication/{world['CSE']}/phase1/unrelease", data={'_csrf': csrf})
+    assert unpublish1.status_code == 302
+    results = hod.get(f"/hod/results?tab=main&branch_id={world['CSE']}")
+    body = results.get_data(as_text=True)
+    assert f"/hod/results/{phase1_form}/detail" not in body
+    assert f"/hod/results/{phase2_form}/detail" in body
+    assert hod.get(f'/hod/results/{phase1_form}/detail').status_code == 403
+    assert 'CSE (Phase 1)' in hod.get('/hod/').get_data(as_text=True)
+    performance = hod.get(f"/hod/performance?branch_id={world['CSE']}")
+    performance_rows = (
+        performance.get_data(as_text=True).split('<tbody>', 1)[1].split('</tbody>', 1)[0])
+    assert 'Teacher TA1' not in performance_rows
+    assert 'Teacher TA2' in performance_rows
+
+    with app.app_context():
+        db_module.execute('DELETE FROM dean_hod_phase_releases WHERE branch_id=?',
+                          (world['CSE'],))
+        db_module.execute('UPDATE feedback_forms SET phase=NULL WHERE id IN (?,?)',
+                          (phase1_form, phase2_form))
+
+
 @pytest.mark.parametrize('path', ['/dean/', '/dean/performance', '/dean/comparison',
                                   '/dean/actions', '/dean/publication', '/dean/hods',
                                   '/dean/analytics', '/dean/historical'])

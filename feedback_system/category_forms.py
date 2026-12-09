@@ -438,14 +438,21 @@ def publish_many(actor, form_ids, max_forms=None):
 
 
 def unrelease_for_new_phase(conn, form_id):
-    """Results the Dean released cover only the phases that were already published when
-    released.  A form of a phase that was not part of that release takes the department's
-    release away, so the HOD cannot see its results until the Dean publishes again.
-    Runs in the caller's transaction; returns True if the release was removed."""
-    form = conn.execute('SELECT branch_id, phase FROM feedback_forms WHERE id=?',
+    """Revoke a phase release when a newly opened form falls outside its snapshot.
+    Runs in the caller's transaction; returns True if a release was removed."""
+    form = conn.execute('SELECT branch_id, phase, published_at FROM feedback_forms WHERE id=?',
                         (form_id,)).fetchone()
     if not form or not form['phase']:
         return False
+    phase_rel = conn.execute(
+        'SELECT published_at FROM dean_hod_phase_releases WHERE branch_id=? AND phase=?',
+        (form['branch_id'], form['phase'])).fetchone()
+    if phase_rel and form['published_at'] and (
+            form['published_at'][:19] >= phase_rel['published_at'][:19]):
+        conn.execute('DELETE FROM dean_hod_phase_releases WHERE branch_id=? AND phase=?',
+                     (form['branch_id'], form['phase']))
+        return True
+
     rel = conn.execute('SELECT published_at FROM dean_hod_releases WHERE branch_id=?',
                        (form['branch_id'],)).fetchone()
     if not rel:

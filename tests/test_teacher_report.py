@@ -81,6 +81,10 @@ def data(app):
     with app.app_context():
         a = _insert('INSERT INTO branches(code, name) VALUES(?,?)', ('AAA', 'A'))
         b = _insert('INSERT INTO branches(code, name) VALUES(?,?)', ('BBB', 'B'))
+        for branch_id in (a, b):
+            db.execute(
+                """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_at)
+                   VALUES(?, 'phase1', '2026-01-01')""", (branch_id,))
         t = _user('teacher', 'E100')
         other = _user('teacher', 'E200')
         _form(a, t, 'main', NEW, ['Excellent', 'Good', 'Below average'], 'Nice classes')
@@ -480,6 +484,10 @@ def _add_phase2_form(app, data):
         fid = _form(data['a'], data['t'], 'main', NEW, ['Good'], 'Phase two note',
                     subject='PhaseTwoSubject')
         db.execute("UPDATE feedback_forms SET phase='phase2' WHERE id=?", (fid,))
+        db.execute(
+            """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_at)
+               VALUES(?, 'phase2', '2026-01-01')
+               ON CONFLICT(branch_id, phase) DO NOTHING""", (data['a'],))
     return fid
 
 

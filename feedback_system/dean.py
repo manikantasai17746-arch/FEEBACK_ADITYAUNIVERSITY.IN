@@ -468,26 +468,52 @@ def _release_back():
     return url_for('dean.publication')
 
 
-@bp.route('/publication/<int:branch_id>/release', methods=['POST'])
+def _phase_options(branch_ids):
+    """Feedback phases with result-bearing forms, grouped by department."""
+    options = {branch_id: [] for branch_id in branch_ids}
+    if not branch_ids:
+        return options
+    placeholders = ','.join('?' * len(branch_ids))
+    rows = db.query(
+        f"""SELECT DISTINCT branch_id, phase FROM feedback_forms
+            WHERE branch_id IN ({placeholders}) AND phase IN ('phase1','phase2')
+              AND is_deleted=0 AND status IN ('open','closed','archived')
+            ORDER BY branch_id, phase""",
+        tuple(branch_ids))
+    for row in rows:
+        options[row['branch_id']].append(row['phase'])
+    return options
+
+
+@bp.route('/publication/<int:branch_id>/<phase>/release', methods=['POST'])
 @role_required('dean')
-def release_to_hod(branch_id):
+def release_phase_to_hod(branch_id, phase):
     user = current_user()
+    if phase not in ('phase1', 'phase2'):
+        abort(404)
     if branch_id not in {b['id'] for b in _dean_branches(user)}:
         abort(403)
-    if branch_id not in hod_release.released_ids():
-        db.execute('INSERT INTO dean_hod_releases(branch_id, published_by, published_at) '
-                   'VALUES(?,?,?)', (branch_id, user['id'], datetime.now(timezone.utc).isoformat()))
-    flash('Results published to the HOD.', 'success')
+    if not hod_release.is_phase_released(branch_id, phase):
+        db.execute(
+            """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_by, published_at)
+               VALUES(?,?,?,?) ON CONFLICT(branch_id, phase) DO NOTHING""",
+            (branch_id, phase, user['id'], datetime.now(timezone.utc).isoformat()))
+    flash(f'{phase.replace("phase", "Phase ").capitalize()} results published to the HOD.',
+          'success')
     return redirect(_release_back())
 
 
-@bp.route('/publication/<int:branch_id>/unrelease', methods=['POST'])
+@bp.route('/publication/<int:branch_id>/<phase>/unrelease', methods=['POST'])
 @role_required('dean')
-def unrelease_from_hod(branch_id):
+def unrelease_phase_from_hod(branch_id, phase):
+    if phase not in ('phase1', 'phase2'):
+        abort(404)
     if branch_id not in {b['id'] for b in _dean_branches(current_user())}:
         abort(403)
-    db.execute('DELETE FROM dean_hod_releases WHERE branch_id=?', (branch_id,))
-    flash('Results unpublished. The HOD can no longer see them.', 'success')
+    db.execute('DELETE FROM dean_hod_phase_releases WHERE branch_id=? AND phase=?',
+               (branch_id, phase))
+    flash(f'{phase.replace("phase", "Phase ").capitalize()} results unpublished. '
+          'The HOD can no longer see them.', 'success')
     return redirect(_release_back())
 
 
@@ -526,7 +552,8 @@ def publication():
         summary = list(dash['rows'])
     return render_template('dean_publication.html', rows=rows, summary=summary,
                            requirements_configured=requirements_configured,
-                           branches=branches, released=hod_release.released_ids())
+                           branches=branches, phase_options=_phase_options(branch_ids),
+                           released_phases=hod_release.released_phase_map())
 
 
 @bp.route('/analytics')
@@ -1434,8 +1461,11 @@ def performance():
         band_key = ''
     if active:
         _annotate_card_owners(user, active['rows'], hods)
+    released_phases = hod_release.released_phase_map().get(branch_id, set())
     return render_template(
-        'dean_performance.html', released=branch_id in hod_release.released_ids(), user=user, branches=branches, rows=rows,
+        'dean_performance.html', released_phases=released_phases,
+        phase_options=_phase_options([branch_id] if branch_id else []),
+        user=user, branches=branches, rows=rows,
         years=years, semesters=semesters, summary=summary, dept=dept,
         hods=hods, hod_pick=hod_pick, bands=bands, active=active, band_key=band_key,
         default_subject=DEFAULT_BAND_SUBJECT,
