@@ -119,6 +119,7 @@ def report_issue():
 # The verified state lives in the signed session. It lasts for this login session only:
 # logout, a new login, the idle timeout (30 min) or the session maximum (8 h) clear it.
 FEEDBACK_CODE_KEY = 'feedback_code_ok'
+DONE_FORMS_KEY = 'feedback_done_forms'     # forms submitted in this sitting, in order
 
 
 def _needs_code(form_id):
@@ -223,13 +224,10 @@ def view_form(form_id):
     has_next = (not already) and any(
         f['status'] == 'open' and not f['submission_id'] and f['id'] != form_id
         for f in services.student_forms(user['id']))
-    # "Previous" goes back to the form before this one, in the same order the dashboard uses.
-    rank = {k: i for i, k in enumerate(services.CATEGORY_ORDER)}
-    ordered = sorted((f for f in services.student_forms(user['id'])
-                      if f['submission_id'] or f['status'] == 'open'),
-                     key=lambda f: (f.get('session_id') or 0, rank.get(f['category_key'], 9), f['id']))
-    ids = [f['id'] for f in ordered]
-    prev_form_id = ids[ids.index(form_id) - 1] if form_id in ids and ids.index(form_id) > 0 else None
+    # "Previous" returns to the form the student just submitted in this sitting, so the first
+    # form of a sitting has none (forms from earlier logins do not count).
+    done = [i for i in session.get(DONE_FORMS_KEY, []) if i != form_id]
+    prev_form_id = done[-1] if done else None
     return render_template('student_form.html', user=user, form=form, questions=questions,
                            default_instructions=services.DEFAULT_INSTRUCTIONS, anon=anon,
                            prev_form_id=prev_form_id, has_next=has_next, already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
@@ -246,6 +244,7 @@ def submit(form_id):
     anon = _needs_code(form_id)
     ok, message = services.submit_feedback(user['id'], form_id, request.form)
     if ok:
+        session[DONE_FORMS_KEY] = [i for i in session.get(DONE_FORMS_KEY, []) if i != form_id] + [form_id]
         # Auto-open the next pending form after submit. For a protected (anonymous) form the
         # authenticator code was already accepted for this login session, so the student
         # is taken straight to the next form without being asked for a code again.
@@ -334,6 +333,7 @@ def anonymous_logout():
     uid = current_user()['id']
     session.pop('final_complaint_key', None)
     session.pop(FEEDBACK_CODE_KEY, None)
+    session.pop(DONE_FORMS_KEY, None)
     if not _has_open_feedback(uid):
         return finish_session()
     return redirect(url_for('student.progress'))

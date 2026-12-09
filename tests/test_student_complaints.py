@@ -596,3 +596,13 @@ def test_form_has_previous_on_the_left_and_no_cancel_button(complaint_app):
     assert f'href="/student/form/{first}">← Previous' in page2
     assert page2.index('Previous') < page2.index('Submit feedback')
     assert 'Cancel' not in page2
+
+
+def test_first_form_of_a_new_sitting_has_no_previous_button(complaint_app):
+    """A form submitted in an earlier login does not give the next sitting's first form a Previous."""
+    first = _publish(complaint_app, 1)
+    second = _publish(complaint_app, 4)
+    student = _portal(complaint_app, 'student', 'STUDENT-A')
+    _complete(complaint_app, student, first)
+    again = _portal(complaint_app, 'student', 'STUDENT-A')       # a fresh login
+    assert 'Previous' not in again.get(f'/student/form/{second}').get_data(as_text=True)
