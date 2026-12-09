@@ -109,12 +109,12 @@ def test_form_page_lists_only_own_sets(app, client):
 def test_word_file_questions_are_shared_with_every_hod(app, client):
     shared = services.shared_question_sets()
     by = {s['name']: s for s in shared}
-    assert len(by['Phase 1 Questions']['questions']) == 6
-    assert len(by['Phase 2 Questions']['questions']) == 7
-    assert len(by['Lab Questions (Phase 1 & 2)']['questions']) == 3
+    assert len(by['Phase 1 Questions']['questions']) == 7
+    assert len(by['Phase 2 Questions']['questions']) == 8
+    assert len(by['Lab Questions (Phase 1 & 2)']['questions']) == 4
     crt = by['CRT Questions (Phase 1 & 2)']['questions']
     assert len(crt) == 7 and crt[-1]['qtype'] == 'text' and not crt[-1]['is_required']
-    assert all(len(q['options']) == 5 for q in by['Phase 1 Questions']['questions'])
+    assert all(len(q['options']) == 5 for q in by['Phase 1 Questions']['questions'] if q['qtype'] == 'rating')
     # two different HODs both see them on the form page, and may use them in a form
     for name in ('HODQS8', 'HODQS9'):
         c = app.test_client()
@@ -168,7 +168,7 @@ def test_hod_can_edit_phase_set_and_reset_it(app, client):
                 {'key': 'shared-phase1'}).get_json()['id'] == sid
     assert _api(client, '/hod/api/question-sets/customise-shared', {'key': 'nope'}).status_code == 400
     mine = [s for s in _sets_on_page(client) if s['id'] == sid][0]
-    assert mine['base_key'] == 'shared-phase1' and len(mine['questions']) == 6
+    assert mine['base_key'] == 'shared-phase1' and len(mine['questions']) == 7
     # modify + add a question
     new_q = {**Q, 'text': 'How useful were the lecture notes?'}
     qs = [{**mine['questions'][0], 'text': 'Reworded first question'}] + mine['questions'][1:] + [new_q]
@@ -177,11 +177,11 @@ def test_hod_can_edit_phase_set_and_reset_it(app, client):
     html = client.get('/hod/forms/new').get_data(as_text=True)
     data = json.loads(re.search(r'id="hod-sets-data">(.*?)</script>', html, re.S).group(1))
     p1 = [s for s in data if s['name'] == 'Phase 1 Questions']
-    assert len(p1) == 1 and len(p1[0]['questions']) == 7 and p1[0]['customised']
+    assert len(p1) == 1 and len(p1[0]['questions']) == 8 and p1[0]['customised']
     with app.app_context():
         assert not services.questions_not_from_sets(uid, [new_q])
     # defaults for everyone else are unchanged
-    assert len([s for s in services.shared_question_sets() if s['id'] == 'shared-phase1'][0]['questions']) == 6
+    assert len([s for s in services.shared_question_sets() if s['id'] == 'shared-phase1'][0]['questions']) == 7
     # phase sets cannot be renamed or deleted, only reset
     assert _api(client, f'/hod/api/question-sets/{sid}/rename', {'name': 'x'}).status_code == 400
     assert _api(client, f'/hod/api/question-sets/{sid}/delete').status_code == 404
@@ -200,7 +200,7 @@ def test_phase_edits_are_private_to_that_hod(app, client):
     html = other.get('/hod/forms/new').get_data(as_text=True)
     data = json.loads(re.search(r'id="hod-sets-data">(.*?)</script>', html, re.S).group(1))
     lab = [s for s in data if s['name'] == 'Lab Questions (Phase 1 & 2)'][0]
-    assert lab['shared'] is True and len(lab['questions']) == 3
+    assert lab['shared'] is True and len(lab['questions']) == 4
     assert _api(other, f'/hod/api/question-sets/{sid}/questions', {'questions': [Q]}).status_code == 404
 
 
