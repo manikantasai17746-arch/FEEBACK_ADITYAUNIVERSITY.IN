@@ -1189,16 +1189,16 @@ CATEGORY_HINTS = {
               "coding help and clearing doubts",
     'lab': "Lab / practical teaching by the Main Faculty",
 }
-CATEGORY_ORDER = ('main', 'lab', 'second')
+CATEGORY_ORDER = ('main', 'second', 'lab')
 
 
-_CHAIN_BEFORE = {'lab': ('main',), 'second': ('main', 'lab')}
+_CHAIN_BEFORE = {'second': ('main',), 'lab': ('main', 'second')}
 
 
 def feedback_locked(student_user_id, form):
     """True while an EARLIER feedback of the same class session is still waiting.
 
-    Order is Main Faculty, then Lab, then Second Faculty.  A form is locked while
+    Order is Main Faculty, then Second Faculty, then Lab.  A form is locked while
     a form earlier in that chain, for the same session and this student, is open
     and not yet submitted.  A forgotten form that has since closed does not block
     the student forever."""
@@ -1395,6 +1395,20 @@ def _parse_answers(questions, form_payload):
             return None, f'Please answer: {q["text"]}'
         prepared.extend((q['id'], int(c), None) for c in posted)
     return prepared, None
+
+
+def check_answers(form_id, form_payload):
+    """The error message for a form's posted answers, or None when they are complete and valid.
+
+    Runs the same checks submit_feedback() runs on the answers, without storing anything. The
+    phase page uses it to check every form before the first one is saved.
+    """
+    questions = form_questions(form_id)
+    _prepared, error = _parse_answers(questions, form_payload)
+    if error:
+        return error
+    _stars, error = _comment_stars(questions, form_payload)
+    return error
 
 
 def _comment_stars(questions, form_payload):
