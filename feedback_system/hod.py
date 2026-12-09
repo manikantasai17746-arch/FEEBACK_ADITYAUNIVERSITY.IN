@@ -147,7 +147,10 @@ def dashboard():
                                  for f in stats['recent_forms']]
 
         # Overview counts per feedback category (main / second / lab).
-        stats['category_overview'] = _category_overview(branch_ids, scoped_timetable_ids(user))
+        ov_sem = request.args.get('semester_id', type=int)
+        stats['category_overview'] = _category_overview(
+            branch_ids, _overview_timetable_ids(user, branch_ids, ov_sem))
+        stats['overview_semester_id'] = ov_sem
 
     # Score bands and results cover only the departments the Dean has published.
     done = hod_release.released_ids()
@@ -185,6 +188,22 @@ def dashboard():
         band_default=band_default, default_subject=DEFAULT_BAND_SUBJECT,
         band_messages={b['key']: _default_message_for(b['key']) for b in bands},
         mail_ready=mailer.is_configured())
+
+
+def _overview_timetable_ids(user, branch_ids, semester_id):
+    """Timetables the Overview counts: the HOD's scope, narrowed to one semester if chosen."""
+    ids = scoped_timetable_ids(user)
+    if not semester_id:
+        return ids
+    if ids is None:                     # no allocations: the whole department scope
+        ph = ','.join('?' * len(branch_ids)) or 'NULL'
+        rows = db.query(f'SELECT id FROM timetables WHERE is_deleted=0 AND semester_id=? '
+                        f'AND branch_id IN ({ph})', (semester_id, *branch_ids))
+    else:
+        ph = ','.join('?' * len(ids)) or 'NULL'
+        rows = db.query(f'SELECT id FROM timetables WHERE is_deleted=0 AND semester_id=? '
+                        f'AND id IN ({ph})', (semester_id, *ids))
+    return [r['id'] for r in rows]
 
 
 def _category_overview(branch_ids, timetable_ids=None):
