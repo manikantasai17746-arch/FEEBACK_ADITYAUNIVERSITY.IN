@@ -437,6 +437,32 @@ def publish_many(actor, form_ids, max_forms=None):
     return {'published': published, 'failed': failed, 'skipped': skipped}
 
 
+def unrelease_for_new_phase(conn, form_id):
+    """Results the Dean released cover only the phases that were already published when
+    released.  A form of a phase that was not part of that release takes the department's
+    release away, so the HOD cannot see its results until the Dean publishes again.
+    Runs in the caller's transaction; returns True if the release was removed."""
+    form = conn.execute('SELECT branch_id, phase FROM feedback_forms WHERE id=?',
+                        (form_id,)).fetchone()
+    if not form or not form['phase']:
+        return False
+    rel = conn.execute('SELECT published_at FROM dean_hod_releases WHERE branch_id=?',
+                       (form['branch_id'],)).fetchone()
+    if not rel:
+        return False
+    covered = conn.execute(
+        """SELECT 1 FROM feedback_forms
+           WHERE branch_id=? AND phase=? AND id<>? AND is_deleted=0
+             AND published_at IS NOT NULL
+             AND SUBSTR(published_at,1,19) <= SUBSTR(?,1,19)
+           LIMIT 1""",
+        (form['branch_id'], form['phase'], form_id, rel['published_at'])).fetchone()
+    if covered:
+        return False
+    conn.execute('DELETE FROM dean_hod_releases WHERE branch_id=?', (form['branch_id'],))
+    return True
+
+
 def _open_with_snapshot(actor, form_id, sc):
     """The ONE place a draft category form becomes open: snapshot the eligible
     students and flip draft -> open in a single transaction (a concurrent second
@@ -458,6 +484,7 @@ def _open_with_snapshot(actor, form_id, sc):
                WHERE id=? AND status='draft'""", (now, now, frozen, now, form_id))
         if cur.rowcount != 1:                       # someone else published/closed it first
             raise ScopeError('form_locked', 'This form is no longer a draft.', 409)
+        unrelease_for_new_phase(conn, form_id)
         services.notify_form_published(conn, form_id)
         conn.commit()
     except Exception:
