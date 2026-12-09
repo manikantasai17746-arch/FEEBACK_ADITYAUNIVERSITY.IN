@@ -2115,7 +2115,7 @@ _STARTER_RATING = {
         'Support provided by the CRT aptitude training in improving placement readiness for aptitude tests',
     ],
 }
-_SUGGESTION_Q = 'Please provide your comments and suggestions to improve the teaching.'
+_SUGGESTION_Q = 'Suggestion / Comment'
 _STARTER_WRITTEN = {
     'Phase 1 Questions': [_SUGGESTION_Q],
     'Phase 2 Questions': [_SUGGESTION_Q],
