@@ -39,37 +39,20 @@
   </div>
 
   <div class="card" style="margin-bottom:1.25rem">
-    <h2 style="margin-top:0">➕ Add new HODs <span class="muted">· {{ available|length }}</span></h2>
-    <p class="sub">Select the HODs you oversee to add them to your list.</p>
-    {% if available %}
-    <form method="post" id="add-hods">
+    <h2 style="margin-top:0">Add one HOD</h2>
+    <p class="sub">Create a single HOD without a CSV. Separate several department codes with <code>|</code>.
+      {% if school %}A department that does not exist yet is created under your school.{% endif %}</p>
+    <form method="post" action="{{ url_for('dean.add_one_hod') }}" class="btn-row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <div class="field"><input type="search" id="hod-search" placeholder="Search by EMP ID, name, email or department…" style="width:100%;max-width:420px"></div>
-      <label style="display:flex;align-items:center;gap:8px;font-weight:600;margin:8px 0">
-        <input type="checkbox" id="hod-all"> Select all
-      </label>
-      <table class="data data-table">
-        <thead><tr><th></th><th>EMP ID</th><th>Name</th><th>Email</th><th>Department</th><th>Onboarded</th></tr></thead>
-        <tbody>
-        {% for h in available %}
-        <tr class="hod-row" data-q="{{ ((h.emp_code or '') ~ ' ' ~ (h.name or '') ~ ' ' ~ (h.email or '') ~ ' ' ~ (h.departments or ''))|lower }}">
-          <td><input type="checkbox" class="hod-cb" name="hod_id" value="{{ h.id }}" aria-label="Select {{ h.name }}"></td>
-          <td>{{ h.emp_code }}</td>
-          <td>{{ h.name }}</td>
-          <td>{{ h.email or '—' }}</td>
-          <td>{{ h.departments or '—' }}</td>
-          <td>{{ 'Yes' if h.onboarding_complete else 'No' }}</td>
-        </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-      <div class="btn-row" style="margin-top:12px">
-        <button type="submit" class="btn btn-accent">Add selected HODs</button>
-      </div>
+      <label>EMP ID<br><input type="text" name="employee_id" required maxlength="40" placeholder="EMP010"></label>
+      <label>Full name<br><input type="text" name="full_name" required maxlength="120"></label>
+      <label>Official email<br><input type="email" name="official_email" required maxlength="120"></label>
+      <label>Designation<br><input type="text" name="designation" value="Head of Department" maxlength="80"></label>
+      <label>Department code(s)<br><input type="text" name="department_codes" required placeholder="CSE"></label>
+      <label>Department name(s) <span class="muted">(optional)</span><br><input type="text" name="department_names" placeholder="Computer Science and Engineering"></label>
+      <input type="hidden" name="active" value="1">
+      <button type="submit" class="btn btn-accent">Add HOD</button>
     </form>
-    {% else %}
-    <p class="muted">No new HODs to add right now. Import HODs above to create new ones.</p>
-    {% endif %}
   </div>
 
   <div class="card">
@@ -93,20 +76,4 @@
     </table>
   </div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-(function(){
-  var all=document.getElementById('hod-all'), search=document.getElementById('hod-search');
-  if(!all) return;
-  var rows=[].slice.call(document.querySelectorAll('.hod-row'));
-  function vis(){return rows.filter(function(r){return !r.hidden;});}
-  all.addEventListener('change',function(){vis().forEach(function(r){r.querySelector('.hod-cb').checked=all.checked;});});
-  search.addEventListener('input',function(){
-    var q=search.value.trim().toLowerCase();
-    rows.forEach(function(r){r.hidden = q && r.dataset.q.indexOf(q)===-1;});
-  });
-})();
-</script>
 {% endblock %}

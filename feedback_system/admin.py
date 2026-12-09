@@ -1681,7 +1681,7 @@ def hod_dean_import():
 
 
 def run_account_import(want_role, branches, back, creds_key, preview_page=None, after_create=None,
-                       school=None):
+                       school=None, csv_text=None):
     """Secure CSV import for accounts of one role, limited to ``branches``.
 
     Admin -> Dean: the CSV carries ``school_code`` + ``school_name`` (no departments).
@@ -1699,7 +1699,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
     from flask import session as _session
 
     mode = request.form.get('mode') if preview_page else None
-    confirmed_text = request.form.get('csv_text')   # sent back by the preview
+    confirmed_text = csv_text or request.form.get('csv_text')   # sent back by the preview
     if confirmed_text:
         raw = confirmed_text.encode('utf-8')
     else:
