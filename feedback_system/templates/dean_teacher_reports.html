@@ -60,13 +60,10 @@
     </div>
     <div class="trp-actions">
       <a class="btn btn-primary" href="{{ url_for('summary_excel.dean_page') }}">📊 Excel summary</a>
-      <a class="btn btn-ghost js-faculty-pdf" href="{{ url_for('faculty_directory.dean_download', fmt='pdf') }}"
-         data-download="{{ url_for('faculty_directory.dean_download', fmt='pdf') }}"
-         data-preview="{{ url_for('faculty_directory.dean_preview') }}" data-no-loader>Faculty list (PDF)</a>
-      <a class="btn btn-ghost js-faculty-xlsx" href="{{ url_for('faculty_directory.dean_download', fmt='xlsx') }}"
-         data-download="{{ url_for('faculty_directory.dean_download', fmt='xlsx') }}"
-         data-preview="{{ url_for('faculty_directory.dean_preview') }}" data-no-loader>Faculty list (Excel)</a>
-      <a class="btn btn-ghost" href="{{ url_for('dean.performance') }}">← Back to results</a>
+      <a class="btn btn-ghost js-faculty-list" href="{{ url_for('faculty_directory.dean_download', fmt='pdf') }}"
+         data-download-pdf="{{ url_for('faculty_directory.dean_download', fmt='pdf') }}"
+         data-download-xlsx="{{ url_for('faculty_directory.dean_download', fmt='xlsx') }}"
+         data-preview="{{ url_for('faculty_directory.dean_preview') }}" data-no-loader>Faculty list</a>
     </div>
   </div>
 
