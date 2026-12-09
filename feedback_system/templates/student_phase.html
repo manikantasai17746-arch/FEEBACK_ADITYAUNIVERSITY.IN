@@ -6,6 +6,8 @@
   .phase-progress{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.25rem 0 .5rem;flex-wrap:wrap}
   .phase-bar{height:6px;border-radius:99px;background:rgba(127,127,127,.25);overflow:hidden;margin-bottom:1rem}
   .phase-bar i{display:block;height:100%;width:0;background:currentColor;opacity:.7;transition:width .25s}
+  /* .btn sets display, which beats the hidden attribute: keep hidden buttons hidden */
+  #phaseForm [hidden],#phaseErr[hidden]{display:none !important}
   .q-card.is-missing{outline:2px solid #c0392b;outline-offset:2px}
 </style>{% endblock %}
 {% block topbar %}{% if anon %}{% include '_anon_topbar.html' %}{% else %}{{ super() }}{% endif %}{% endblock %}
@@ -50,8 +52,8 @@
   <p class="flash flash-error" id="phaseErr" role="alert" hidden>Please answer every required question before continuing.</p>
   <div class="form-actions" style="margin-top:1rem;display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap">
     <button class="btn btn-ghost" type="button" id="phasePrev" hidden>← Previous</button>
-    <button class="btn btn-accent" type="button" id="phaseNext" style="margin-left:auto">Next form →</button>
-    <button class="btn btn-accent" type="submit" id="phaseSubmit" style="margin-left:auto" hidden>✈ Submit all feedback</button>
+    <button class="btn btn-accent" type="button" id="phaseNext" style="margin-left:auto">Next feedback form →</button>
+    <button class="btn btn-accent" type="submit" id="phaseSubmit" style="margin-left:auto" hidden>✈ Submit feedback</button>
   </div>
 </form>
 {% endblock %}
