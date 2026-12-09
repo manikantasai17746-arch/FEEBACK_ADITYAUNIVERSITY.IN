@@ -1,0 +1,50 @@
+"""Dean adds a single HOD from the form (same checks as the CSV import)."""
+from feedback_system import db, mailer
+from helpers import get_csrf
+from test_dean_school_import import _dean_client, _setup
+
+ADD_URL = '/dean/hods/add-one'
+
+
+def _form(client, **overrides):
+    tok = get_csrf(client.get('/dean/hods').get_data(as_text=True))
+    data = {'_csrf': tok, 'employee_id': 'SH010', 'full_name': 'Single Hod',
+            'official_email': 'single@college.edu', 'designation': 'Head of Department',
+            'department_codes': 'CSE', 'department_names': 'Computer Science', 'active': '1'}
+    data.update(overrides)
+    return client.post(ADD_URL, data=data)
+
+
+def test_dean_adds_one_hod_and_links_to_dean(monkeypatch):
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    r = _form(dean)
+    assert r.status_code == 302
+    with app.app_context():
+        hod = db.query("SELECT id, role, is_active FROM users WHERE emp_code='SH010'", one=True)
+        assert hod and hod['role'] == 'hod' and hod['is_active'] == 1
+        d = db.query("SELECT id FROM users WHERE emp_code='SD001'", one=True)
+        link = db.query('SELECT 1 FROM dean_hod_assignments WHERE dean_user_id=? AND hod_user_id=?',
+                        (d['id'], hod['id']), one=True)
+        assert link is not None
+
+
+def test_single_add_rejects_duplicate_employee_id(monkeypatch):
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    _form(dean)
+    r = _form(dean, official_email='other@college.edu')
+    assert r.status_code == 302
+    with app.app_context():
+        count = db.query("SELECT COUNT(*) AS n FROM users WHERE emp_code='SH010'", one=True)['n']
+        assert count == 1
+
+
+def test_single_add_rejects_department_of_another_school(monkeypatch):
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    with app.app_context():
+        db.execute("INSERT INTO branches(code, name, school_code) VALUES('ECE','Electronics','SOE')")
+    _form(dean, employee_id='SH011', official_email='ece@college.edu', department_codes='ECE')
+    with app.app_context():
+        assert not db.query("SELECT 1 FROM users WHERE emp_code='SH011'")

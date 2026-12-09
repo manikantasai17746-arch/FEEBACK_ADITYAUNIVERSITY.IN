@@ -719,6 +719,36 @@ def import_hods():
                               'dean_hod_creds', after_create=link, school=school)
 
 
+@bp.route('/hods/add-one', methods=['POST'])
+@role_required('dean')
+def add_one_hod():
+    """Add a single HOD from the form. Uses the same checks as the CSV import."""
+    import csv
+    import io
+    from .admin import run_account_import
+    user = current_user()
+
+    def link(conn, hod_id):
+        conn.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id, created_by) '
+                     'VALUES(?,?,?)', (user['id'], hod_id, user['id']))
+
+    fields = ['employee_id', 'full_name', 'official_email', 'designation',
+              'department_codes', 'department_names', 'active']
+    values = {k: (request.form.get(k) or '').strip() for k in fields}
+    if not values['active']:
+        values['active'] = '1'
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fields)
+    writer.writeheader()
+    writer.writerow(values)
+
+    school = ({'code': user['school_code'], 'name': user['school_name'], 'dean_id': user['id']}
+              if user['school_code'] else None)
+    return run_account_import('hod', _importable_branches(user), url_for('dean.my_hods'),
+                              'dean_hod_creds', after_create=link, school=school,
+                              csv_text=buf.getvalue())
+
+
 @bp.route('/hods/<int:hod_id>/remove', methods=['POST'])
 @role_required('dean')
 def remove_hod(hod_id):
