@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-09 — HOD active and archived data overview
+
+The HOD navigation now separates Active Data from a read-only Archived Data page. Active dashboard counts and recent forms exclude archived terms. Archived counts remain available by feedback category, faculty, and semester, and the archive page links to the existing archived history reports. No schema change. Focused HOD tests passed (11); 33 lifecycle tests passed and five PostgreSQL-only cases were skipped. The unfiltered lifecycle suite still has one failure in the existing HOD/Dean history-scope test; see `PHASE_HANDOFFS/HOD_ARCHIVED_DATA_HANDOFF.md`.
+
 ## 2026-12-09 — Admin desktop theme
 
 All 40 dedicated admin templates now mark their page heading. Forms, reports, people and academic pages link directly to related screens. The signed-in admin pages use the shared university typography, navigation, cards and tables. Chromium opened 24 admin destinations at 1440 px with a local SQLite database. All 17 tests in the admin login, recovery, student complaints and pagination checks passed.

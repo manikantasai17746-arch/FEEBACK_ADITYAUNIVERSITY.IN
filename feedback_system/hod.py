@@ -70,11 +70,13 @@ def _semesters_with_data(branch_ids):
     ph = ','.join('?' * len(branch_ids))
     return db.query(
         f"""SELECT s.id, s.number, s.label FROM semesters s
-            WHERE s.id IN (SELECT semester_id FROM feedback_forms
-                            WHERE branch_id IN ({ph}) AND is_deleted=0
+            WHERE s.id IN (SELECT f.semester_id FROM feedback_forms f
+                            WHERE f.branch_id IN ({ph}) AND f.is_deleted=0
+                              AND NOT {lifecycle.archived_form_clause('f')}
                               AND semester_id IS NOT NULL)
-               OR s.number IN (SELECT snapshot_semester FROM feedback_forms
-                                WHERE branch_id IN ({ph}) AND is_deleted=0
+               OR s.number IN (SELECT f.snapshot_semester FROM feedback_forms f
+                                WHERE f.branch_id IN ({ph}) AND f.is_deleted=0
+                                  AND NOT {lifecycle.archived_form_clause('f')}
                                   AND snapshot_semester IS NOT NULL)
             ORDER BY s.number""", tuple(branch_ids) * 2)
 
@@ -115,21 +117,30 @@ def dashboard():
             f"""SELECT
                   (SELECT COUNT(DISTINCT e.student_user_id) FROM enrollments e
                      JOIN timetables t ON t.id=e.timetable_id
-                    WHERE t.branch_id IN ({ph}) AND e.is_deleted=0{tt_t}) AS student_count,
+                    WHERE t.branch_id IN ({ph}) AND e.is_deleted=0
+                      AND NOT {lifecycle.archived_term_clause('t')}{tt_t}) AS student_count,
                   (SELECT COUNT(DISTINCT cs.teacher_user_id) FROM class_sessions cs
                      JOIN timetables t ON t.id=cs.timetable_id
                     WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0
-                      AND cs.teacher_user_id IS NOT NULL{tt_t}) AS faculty_count,
-                  (SELECT COUNT(*) FROM feedback_forms
-                    WHERE branch_id IN ({ph}) AND status='draft' AND is_deleted=0{tt_c}) AS forms_draft,
-                  (SELECT COUNT(*) FROM feedback_forms
-                    WHERE branch_id IN ({ph}) AND status='open' AND is_deleted=0{tt_c}) AS forms_open,
-                  (SELECT COUNT(*) FROM feedback_forms
-                    WHERE branch_id IN ({ph}) AND status='closed' AND is_deleted=0{tt_c}) AS forms_closed,
-                  (SELECT COUNT(*) FROM second_faculty_assignments
-                    WHERE branch_id IN ({ph}) AND status='confirmed'{tt_c}) AS sfa_confirmed,
-                  (SELECT COUNT(*) FROM second_faculty_assignments
-                    WHERE branch_id IN ({ph}) AND status='unresolved'{tt_c}) AS sfa_unresolved""",
+                      AND cs.teacher_user_id IS NOT NULL
+                      AND NOT {lifecycle.archived_term_clause('t')}{tt_t}) AS faculty_count,
+                  (SELECT COUNT(*) FROM feedback_forms f
+                    WHERE f.branch_id IN ({ph}) AND f.status='draft' AND f.is_deleted=0
+                      AND NOT {lifecycle.archived_form_clause('f')}{tt_f}) AS forms_draft,
+                  (SELECT COUNT(*) FROM feedback_forms f
+                    WHERE f.branch_id IN ({ph}) AND f.status='open' AND f.is_deleted=0
+                      AND NOT {lifecycle.archived_form_clause('f')}{tt_f}) AS forms_open,
+                  (SELECT COUNT(*) FROM feedback_forms f
+                    WHERE f.branch_id IN ({ph}) AND f.status='closed' AND f.is_deleted=0
+                      AND NOT {lifecycle.archived_form_clause('f')}{tt_f}) AS forms_closed,
+                  (SELECT COUNT(*) FROM second_faculty_assignments sfa
+                    JOIN timetables t ON t.id=sfa.timetable_id
+                    WHERE sfa.branch_id IN ({ph}) AND sfa.status='confirmed'
+                      AND NOT {lifecycle.archived_term_clause('t')}{tt_c}) AS sfa_confirmed,
+                  (SELECT COUNT(*) FROM second_faculty_assignments sfa
+                    JOIN timetables t ON t.id=sfa.timetable_id
+                    WHERE sfa.branch_id IN ({ph}) AND sfa.status='unresolved'
+                      AND NOT {lifecycle.archived_term_clause('t')}{tt_c}) AS sfa_unresolved""",
             (tuple(branch_ids) + tt_a) * 7, one=True)
         for key in ('student_count', 'faculty_count', 'forms_draft', 'forms_open',
                     'forms_closed', 'sfa_confirmed', 'sfa_unresolved'):
@@ -145,7 +156,8 @@ def dashboard():
                        (SELECT COUNT(*) FROM form_eligible_students fes
                          WHERE fes.form_id=f.id) AS students
                 FROM feedback_forms f
-                WHERE f.branch_id IN ({ph}) AND f.is_deleted=0{tt_f}
+                WHERE f.branch_id IN ({ph}) AND f.is_deleted=0
+                  AND NOT {lifecycle.archived_form_clause('f')}{tt_f}
                 ORDER BY f.created_at DESC, f.id DESC LIMIT 50""",
             tuple(branch_ids) + tt_a)
         _tm = services.form_teachers_map([f['id'] for f in stats['recent_forms']])
@@ -168,9 +180,10 @@ def dashboard():
     if branch_ids:
         ph = ','.join('?' * len(branch_ids))
         for row in db.query(
-                f"""SELECT DISTINCT branch_id, phase FROM feedback_forms
-                    WHERE branch_id IN ({ph}) AND phase IN ('phase1','phase2')
-                      AND is_deleted=0 AND status IN ('open','closed','archived')""",
+                f"""SELECT DISTINCT f.branch_id, f.phase FROM feedback_forms f
+                    WHERE f.branch_id IN ({ph}) AND f.phase IN ('phase1','phase2')
+                      AND f.is_deleted=0 AND f.status IN ('open','closed','archived')
+                      AND NOT {lifecycle.archived_form_clause('f')}""",
                 tuple(branch_ids)):
             available_phases.setdefault(row['branch_id'], set()).add(row['phase'])
     unpublished = []
@@ -243,29 +256,34 @@ def _category_overview(branch_ids, timetable_ids=None):
         return []
     ph = ','.join('?' * len(branch_ids))
     if timetable_ids is None:
-        tt_t = tt_sfa = tt_f = ''
+        tt_t = tt_sfa = tt_f = tt_form = ''
         tt_args = ()
     else:
         tph = ','.join('?' * len(timetable_ids)) or 'NULL'
         tt_t = f' AND t.id IN ({tph})'
-        tt_sfa = f' AND timetable_id IN ({tph})'
+        tt_sfa = f' AND sfa.timetable_id IN ({tph})'
         tt_f = f' AND f.timetable_id IN ({tph})'
+        tt_form = f' AND feedback_forms.timetable_id IN ({tph})'
         tt_args = tuple(timetable_ids)
     # Main assignments = teaching sessions with a teacher in scope
     main_assign = db.query(
         f"""SELECT COUNT(*) c FROM class_sessions cs
             JOIN timetables t ON t.id=cs.timetable_id
-            WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0 AND cs.teacher_user_id IS NOT NULL{tt_t}""",
+            WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0 AND cs.teacher_user_id IS NOT NULL
+              AND NOT {lifecycle.archived_term_clause('t')}{tt_t}""",
         tuple(branch_ids) + tt_args, one=True)['c']
     second_assign = db.query(
-        f"""SELECT COUNT(*) c FROM second_faculty_assignments
-            WHERE branch_id IN ({ph}) AND status='confirmed'{tt_sfa}""",
+        f"""SELECT COUNT(*) c FROM second_faculty_assignments sfa
+            JOIN timetables t ON t.id=sfa.timetable_id
+            WHERE sfa.branch_id IN ({ph}) AND sfa.status='confirmed'
+          AND NOT {lifecycle.archived_term_clause('t')}{tt_sfa}""",
         tuple(branch_ids) + tt_args, one=True)['c']
     lab_assign = db.query(
         f"""SELECT COUNT(*) c FROM class_sessions cs
             JOIN timetables t ON t.id=cs.timetable_id
             JOIN teacher_subject_settings s ON s.session_id=cs.id AND s.lab_status='available'
-            WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0{tt_t}""",
+            WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0
+              AND NOT {lifecycle.archived_term_clause('t')}{tt_t}""",
         tuple(branch_ids) + tt_args, one=True)['c']
 
     def form_stats(category):
@@ -275,7 +293,8 @@ def _category_overview(branch_ids, timetable_ids=None):
                   SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END) AS draft
                 FROM feedback_forms
                 WHERE branch_id IN ({ph}) AND is_deleted=0 AND category=?
-                  {tt_sfa}""",
+                  AND NOT {lifecycle.archived_form_clause('feedback_forms')}
+                  {tt_form}""",
             tuple(branch_ids) + (category,) + tt_args, one=True)
         published = int(row['published'] or 0)
         # Eligible / submitted on open forms via form_eligible_students + submissions
@@ -283,13 +302,13 @@ def _category_overview(branch_ids, timetable_ids=None):
             f"""SELECT COUNT(*) c FROM form_eligible_students fes
                 JOIN feedback_forms f ON f.id=fes.form_id
                 WHERE f.branch_id IN ({ph}) AND f.is_deleted=0 AND f.category=?
-                  AND f.status='open'{tt_f}""",
+                  AND f.status='open' AND NOT {lifecycle.archived_form_clause('f')}{tt_f}""",
             tuple(branch_ids) + (category,) + tt_args, one=True)['c']
         sub = db.query(
             f"""SELECT COUNT(*) c FROM submissions s
                 JOIN feedback_forms f ON f.id=s.form_id
                 WHERE f.branch_id IN ({ph}) AND f.is_deleted=0 AND f.category=?
-                  AND f.status='open'{tt_f}""",
+                  AND f.status='open' AND NOT {lifecycle.archived_form_clause('f')}{tt_f}""",
             tuple(branch_ids) + (category,) + tt_args, one=True)['c']
         pending = max(0, int(elig or 0) - int(sub or 0))
         return {
@@ -312,6 +331,161 @@ def _category_overview(branch_ids, timetable_ids=None):
             **fs,
         })
     return out
+
+
+def _archived_overview(branch_ids, timetable_ids=None, semester_id=None):
+    """Archived assignment and form totals, grouped once by term/category/faculty."""
+    if not branch_ids:
+        return [], []
+
+    terms = [term for term in lifecycle.list_terms(
+        db.get_db(), branch_ids=branch_ids, semester_id=semester_id)
+        if term['status'] == lifecycle.ARCHIVED]
+    rows_by_key = {}
+    seen_forms = set()
+
+    def row_for(term, category, faculty_id, faculty):
+        key = (term['key'], category, faculty_id)
+        if key not in rows_by_key:
+            rows_by_key[key] = {
+                'term': term['label'], 'semester_id': term['semester_id'],
+                'semester': term['semester'], 'academic_year': term['academic_year'],
+                'branch_code': term['branch_code'], 'category': category,
+                'category_label': {'main': 'Main Faculty', 'second': 'Second Faculty',
+                                   'lab': 'Lab Faculty'}[category],
+                'faculty_id': faculty_id, 'faculty': faculty or 'Unassigned',
+                'assignments': 0, 'published': 0, 'eligible': 0,
+                'submitted': 0, 'pending': 0, 'draft': 0,
+            }
+        return rows_by_key[key]
+
+    for term in terms:
+        tt_args = (term['academic_year_id'], term['semester_id'], term['branch_id'])
+        tts = db.query(
+            """SELECT t.id FROM timetables t
+               WHERE t.academic_year_id=? AND t.semester_id=? AND t.branch_id=?
+                 AND t.is_deleted=0""", tt_args)
+        tt_ids = [r['id'] for r in tts]
+        if timetable_ids is not None:
+            allowed = set(timetable_ids)
+            tt_ids = [tt_id for tt_id in tt_ids if tt_id in allowed]
+        if not tt_ids:
+            continue
+        ph = ','.join('?' * len(tt_ids))
+        params = tuple(tt_ids)
+
+        assignments = (
+            ('main',
+             f"""SELECT cs.teacher_user_id AS faculty_id,
+                        COALESCE(NULLIF(u.name,''),u.username) AS faculty,
+                        COUNT(DISTINCT cs.id) AS n
+                 FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id
+                 LEFT JOIN users u ON u.id=cs.teacher_user_id
+                 WHERE cs.is_deleted=0 AND cs.teacher_user_id IS NOT NULL
+                   AND t.id IN ({ph})
+                 GROUP BY cs.teacher_user_id, u.name, u.username"""),
+            ('second',
+             f"""SELECT sfa.second_teacher_user_id AS faculty_id,
+                        COALESCE(NULLIF(u.name,''),u.username,sfa.second_emp_code) AS faculty,
+                        COUNT(DISTINCT sfa.id) AS n
+                 FROM second_faculty_assignments sfa
+                 LEFT JOIN users u ON u.id=sfa.second_teacher_user_id
+                 WHERE sfa.status='confirmed' AND sfa.timetable_id IN ({ph})
+                 GROUP BY sfa.second_teacher_user_id, u.name, u.username, sfa.second_emp_code"""),
+            ('lab',
+             f"""SELECT cs.teacher_user_id AS faculty_id,
+                        COALESCE(NULLIF(u.name,''),u.username) AS faculty,
+                        COUNT(DISTINCT cs.id) AS n
+                 FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id
+                 JOIN teacher_subject_settings s
+                   ON s.session_id=cs.id AND s.lab_status='available'
+                 LEFT JOIN users u ON u.id=cs.teacher_user_id
+                 WHERE cs.is_deleted=0 AND t.id IN ({ph})
+                 GROUP BY cs.teacher_user_id, u.name, u.username"""),
+        )
+        for category, sql in assignments:
+            for assignment in db.query(sql, params):
+                row_for(term, category, assignment['faculty_id'],
+                        assignment['faculty'])['assignments'] += int(assignment['n'] or 0)
+
+        for category in ('main', 'second', 'lab'):
+            forms = db.query(
+                f"""SELECT f.id, f.status,
+                           CASE WHEN f.category='second'
+                                THEN sfa.second_teacher_user_id ELSE cs.teacher_user_id END
+                               AS faculty_id,
+                           CASE WHEN f.category='second'
+                                THEN COALESCE(NULLIF(u2.name,''),u2.username,sfa.second_emp_code)
+                                ELSE COALESCE(NULLIF(u.name,''),u.username) END AS faculty,
+                           (SELECT COUNT(*) FROM form_eligible_students fes
+                             WHERE fes.form_id=f.id) AS eligible,
+                           (SELECT COUNT(*) FROM submissions sub
+                             WHERE sub.form_id=f.id) AS submitted
+                    FROM feedback_forms f
+                    LEFT JOIN class_sessions cs ON cs.id=f.session_id
+                    LEFT JOIN users u ON u.id=cs.teacher_user_id
+                    LEFT JOIN second_faculty_assignments sfa
+                      ON sfa.id=f.second_faculty_assignment_id
+                    LEFT JOIN users u2 ON u2.id=sfa.second_teacher_user_id
+                    WHERE f.is_deleted=0 AND f.category=?
+                      AND {lifecycle.archived_form_clause('f')}
+                      AND (((f.branch_id=? OR f.branch_id IS NULL)
+                             AND f.academic_year_id=? AND f.semester_id=?)
+                        OR f.timetable_id IN ({ph})
+                        OR f.session_id IN (SELECT cs2.id FROM class_sessions cs2
+                                             WHERE cs2.timetable_id IN ({ph}))
+                        OR EXISTS (SELECT 1 FROM form_sessions fs
+                                   WHERE fs.form_id=f.id AND fs.session_id IN
+                                     (SELECT cs3.id FROM class_sessions cs3
+                                      WHERE cs3.timetable_id IN ({ph}))))""",
+                (category, term['branch_id'], term['academic_year_id'],
+                 term['semester_id'], *params, *params, *params))
+            for form in forms:
+                if form['id'] in seen_forms:
+                    continue
+                seen_forms.add(form['id'])
+                row = row_for(term, category, form['faculty_id'], form['faculty'])
+                if form['status'] in ('open', 'closed', 'archived'):
+                    row['published'] += 1
+                elif form['status'] == 'draft':
+                    row['draft'] += 1
+                eligible = int(form['eligible'] or 0)
+                submitted = int(form['submitted'] or 0)
+                row['eligible'] += eligible
+                row['submitted'] += submitted
+                row['pending'] += max(0, eligible - submitted)
+
+    out = sorted(rows_by_key.values(), key=lambda row: (
+        row['academic_year'], row['semester'], row['branch_code'],
+        row['category_label'], row['faculty'].lower()))
+    totals = []
+    for category, label in (('main', 'Main Faculty'), ('second', 'Second Faculty'),
+                            ('lab', 'Lab Faculty')):
+        records = [row for row in out if row['category'] == category]
+        totals.append({
+            'key': category, 'label': label,
+            **{metric: sum(row[metric] for row in records)
+               for metric in ('assignments', 'published', 'eligible', 'submitted',
+                              'pending', 'draft')},
+        })
+    semesters = sorted(
+        { (term['semester_id'], term['semester']) for term in terms },
+        key=lambda item: item[1])
+    return out, [{'id': sem_id, 'number': number} for sem_id, number in semesters]
+
+
+@bp.route('/archive')
+@role_required('hod')
+def archived_data():
+    user = current_user()
+    all_branches, branch_id, branch_ids = _selected_branch(user)
+    branches = [b for b in all_branches if branch_id is None or b['id'] == branch_id]
+    rows, semesters = _archived_overview(
+        branch_ids, scoped_timetable_ids(user), request.args.get('semester_id', type=int))
+    return render_template(
+        'hod_archived_data.html', user=user, all_branches=all_branches,
+        branches=branches, branch_id=branch_id, rows=rows, semesters=semesters,
+        semester_id=request.args.get('semester_id', type=int))
 
 
 @bp.route('/forms')

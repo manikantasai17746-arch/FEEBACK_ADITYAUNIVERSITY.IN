@@ -96,6 +96,22 @@ def archived_term_clause(alias='t'):
             f"AND sl.branch_id={alias}.branch_id)")
 
 
+def archived_form_clause(alias='f'):
+    """SQL predicate: form ``alias`` is associated with any archived term."""
+    return (
+        "(EXISTS (SELECT 1 FROM semester_lifecycle sl "
+        f"WHERE sl.status='archived' AND sl.academic_year_id={alias}.academic_year_id "
+        f"AND sl.semester_id={alias}.semester_id AND sl.branch_id={alias}.branch_id) "
+        "OR EXISTS (SELECT 1 FROM class_sessions cs "
+        "JOIN timetables t ON t.id=cs.timetable_id "
+        f"WHERE cs.id={alias}.session_id AND {archived_term_clause('t')}) "
+        "OR EXISTS (SELECT 1 FROM form_sessions fs "
+        "JOIN class_sessions cs ON cs.id=fs.session_id "
+        "JOIN timetables t ON t.id=cs.timetable_id "
+        f"WHERE fs.form_id={alias}.id AND {archived_term_clause('t')}))"
+    )
+
+
 def archived_keys(conn):
     """Set of ``(academic_year_id, semester_id, branch_id)`` that are archived."""
     return {(r[0], r[1], r[2]) for r in conn.execute(

@@ -4,6 +4,10 @@
 
 All 40 dedicated admin templates now mark their page heading. Forms, reports, people and academic pages link directly to related screens. The admin layout loads `feedback_system/static/css/admin-theme.css` through `base.html`. The dashboard adds a dedicated summary grid. Desktop browser checks covered navigation and rendering on 24 destinations. Individual workflows on every page were outside that visual check.
 
+## HOD Active and Archived Data
+
+The HOD overview separates active counters from a read-only archived-semester summary. See `HOD_ARCHIVED_DATA_HANDOFF.md` for scope, behavior, and verification.
+
 This directory indexes phase documentation. Existing handoff files remain in their historical locations; do not move, rename, or delete them without approval.
 
 ## Existing repository documents
