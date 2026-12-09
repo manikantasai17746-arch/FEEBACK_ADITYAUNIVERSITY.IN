@@ -113,10 +113,10 @@ def test_eligible_responded_section_semester_and_category(app, world):
 def test_band_sheets_and_filters_stay_the_same(app, world):
     client = _client(app, world['hod'], 'hod')
     book = _book(client.get('/hod/performance/bands/download.xlsx?band=low'))
-    assert book.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']
-    low = _data_rows(book['Below 75% (0 - 74.5%)'])
+    assert book.sheetnames == ['All bands']
+    low = _data_rows(book['All bands'])
     assert low and all(r[8] <= 74.5 for r in low)
-    assert 'TLP below 75 %' in book['Below 75% (0 - 74.5%)']['A2'].value
+    assert 'TLP below 75 %' in book['All bands']['A2'].value
     notes = [r[0] for r in book['All bands'].iter_rows(values_only=True)
              if isinstance(r[0], str) and r[0].startswith(('HOD scope', 'Score band', 'Generated'))]
     assert notes == []                                                # filters affect rows, not sheet notes
@@ -166,7 +166,7 @@ def test_excel_holds_only_the_ticked_columns(app, world):
 def test_selected_columns_work_per_band_and_with_the_other_filters(app, world):
     c = _client(app, world['hod'], 'hod')
     book = _book(c.get('/hod/performance/bands/download.xlsx?band=low&category=lab&cols=sno,subject,total'))
-    assert book.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']
+    assert book.sheetnames == ['All bands']
     for ws in book:
         assert [x.value for x in ws[3]] == ['S.no', 'Subject Name', 'Total Percentage']
     row = _data_rows_by(book['All bands'], 2)

@@ -361,9 +361,8 @@ def _department_text(rows):
 
 def build_band_workbook(bands, title, filter_lines=None, columns=None):
     """Excel for the Teachers by Score Band downloads, in the Feedback Summary Report
-    layout: an 'All bands' sheet (every band, one teacher group per teacher) plus one
-    sheet per non-empty band.  ``bands`` rows should come from :func:`enrich_band_rows`
-    (rows without it still work; section / eligible then fall back to blank / responses).
+    layout: a single 'All bands' sheet (every band, one teacher group per teacher).
+    ``bands`` rows should come from :func:`enrich_band_rows` (rows without it still work; section / eligible then fall back to blank / responses).
     ``columns``: keys to include (see :func:`pick_columns`); default is the ten standard ones.
     """
     from openpyxl import Workbook
@@ -374,11 +373,9 @@ def build_band_workbook(bands, title, filter_lines=None, columns=None):
     notes = None
     sheets = []
     everything = [r for b in bands for r in b['rows']]
+    # One sheet only: 'All bands'.  The per-band sheets (Below 75% / Below 90% / Above 90%)
+    # were duplicates of rows already in this sheet, so they are no longer written.
     sheets.append(('All bands', 'All bands', title, band_sheet_rows(everything)))
-    for b in bands:
-        if b['rows']:
-            sheets.append((b['label'], b['label'], f"Teachers by Score Band \u2014 {b['label']}",
-                           band_sheet_rows(b['rows'])))
     wb = Workbook()
     wb.remove(wb.active)
     used = set()

@@ -74,7 +74,7 @@ def test_unit_pdf_and_xlsx_builders():
     assert pdf[:4] == b'%PDF' and len(pdf) > 500
     from openpyxl import load_workbook
     wb = load_workbook(BytesIO(reports.build_band_list_xlsx(BANDS, 'T')))
-    assert wb.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']          # empty band gets no sheet
+    assert wb.sheetnames == ['All bands']          # empty band gets no sheet
     ws = wb['All bands']
     # Logo banner, the department line first, the report heading on the next line, headings.
     assert ws['A1'].value.startswith('DEPARTMENT OF') and 'Applicable' not in ws['A1'].value
@@ -137,8 +137,8 @@ def test_buttons_and_file_use_same_rows_as_screen(app, client, monkeypatch):
     assert calls == ['lab']                       # same category filter as the screen
     from openpyxl import load_workbook
     wb = load_workbook(BytesIO(r.data))
-    assert wb.sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']
-    names = [row[1].value for row in wb['Below 75% (0 - 74.5%)'].iter_rows(min_row=1) if row[0].value == 1 or row[0].value == 2]
+    assert wb.sheetnames == ['All bands']
+    names = [row[1].value for row in wb['All bands'].iter_rows(min_row=1) if row[0].value == 1 or row[0].value == 2]
     assert names == ['A One', 'B Two']
 
 
@@ -227,7 +227,7 @@ def test_several_bands_can_be_downloaded_together(app, client, monkeypatch):
     assert r.status_code == 200
     assert 'score_band_low_mid_teachers.xlsx' in r.headers['Content-Disposition']
     from openpyxl import load_workbook
-    assert load_workbook(BytesIO(r.data)).sheetnames == ['All bands', 'Below 75% (0 - 74.5%)']
+    assert load_workbook(BytesIO(r.data)).sheetnames == ['All bands']
     assert c.get('/hod/performance/bands/download.pdf?band=low,nope').status_code == 200   # unknown key ignored
     assert c.get('/hod/performance/bands/download.pdf?band=nope,zzz').status_code == 404
     assert 'score_band_all_teachers' in c.get('/hod/performance/bands/download.pdf?band=low,all').headers['Content-Disposition']

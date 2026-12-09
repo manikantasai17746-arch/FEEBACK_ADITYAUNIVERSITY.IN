@@ -799,8 +799,8 @@ def build_band_list_pdf(bands, title, subtitle=None, generated_at='', footer='',
 
 def build_band_list_xlsx(bands, title, filter_lines=None, columns=None):
     """Excel workbook for the score-band lists, in the college's Feedback Summary
-    Report layout (logo banner, merged per-teacher Overall Percentage).  An 'All
-    bands' sheet plus one sheet per non-empty band.  See
+    Report layout (logo banner, merged per-teacher Overall Percentage).  A single
+    'All bands' sheet.  See
     ``band_excel.build_band_workbook``; ``columns`` picks which columns to write."""
     from .band_excel import build_band_workbook
     return build_band_workbook(bands, title, filter_lines, columns)
