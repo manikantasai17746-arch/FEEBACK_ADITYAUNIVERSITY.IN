@@ -7,7 +7,7 @@ The one-time setup now runs in this order for **Teacher, HOD and Dean** (student
 |---|---|---|
 | 1 | Photo (`/setup/photo`) | Photo (`/setup/photo`) |
 | 2 | Replace the temporary password (`/change-password`) | same |
-| 3 | Confirm e-mail with a code (`/setup/email`) | e-mail onboarding page (`/hod/onboarding`, `/dean/onboarding`: e-mail code, then claim scope) |
+| 3 | Confirm e-mail with a code (`/setup/email`) | HODs verify e-mail and claim scope at `/hod/onboarding`. Deans finish `/dean/onboarding` by verifying e-mail and add HODs later from My HODs. |
 | 4 | Authenticator app — only if the role is in `AUTHENTICATOR_ENFORCE_ROLES` | same |
 | 5 | Teacher Assignment Setup (`/teacher/assignment-setup`) | — |
 

@@ -123,8 +123,8 @@ def _home_for(role):
 # One-time first-login order for Teacher / HOD / Dean:
 #   1. photo   2. new password   3. confirm e-mail   4. authenticator app
 #   5. Teacher Assignment Setup (teachers only; HOD/Dean have no step 5)
-# For HOD/Dean, "confirm e-mail" is their existing onboarding page (e-mail code, then
-# claiming their scope). Step 4 only appears for roles listed in
+# HODs also claim their scope during onboarding. Deans add HODs later via My HODs.
+# Step 4 only appears for roles listed in
 # AUTHENTICATOR_ENFORCE_ROLES (see authenticator.enforcement_state).
 # --------------------------------------------------------------------------- #
 _FIRST_LOGIN_ROLES = ('teacher', 'hod', 'dean')

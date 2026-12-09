@@ -367,6 +367,41 @@ def test_hod_and_dean_start_with_the_photo_then_password_then_email_onboarding(
     assert '/setup/photo' not in _loc(client.get(f'/{role}/'))     # the photo step is not repeated
 
 
+@pytest.mark.parametrize('already_verified', [False, True])
+def test_dean_finishes_onboarding_without_assigning_hods(app, client, box, fresh_account,
+                                                        already_verified):
+    ident = fresh_account('dean', first_login_complete=1)
+    hod = fresh_account('hod')
+    login(client, '/dean/login', {'emp_code': ident, 'password': TEMP_PW})
+    with app.app_context():
+        db.execute('UPDATE users SET must_change_password=0, email_verified=? WHERE username=?',
+                   (int(already_verified), ident))
+        dean_id = db.query('SELECT id FROM users WHERE username=?', (ident,), one=True)['id']
+        hod_id = db.query('SELECT id FROM users WHERE username=?', (hod,), one=True)['id']
+    with client.session_transaction() as session:
+        session['dean_onboard_staging'] = [hod_id]
+
+    path = '/dean/onboarding'
+    if already_verified:
+        response = client.get(path + '?step=hods')
+    else:
+        page = _post(client, path, action='confirm')
+        assert b'Verify official email' in page.data and b'Select HODs' not in page.data
+        assert _loc(client.get('/dean/hods')).endswith(path)
+        _post(client, path, action='send_code', email='dean@example.edu')
+        code = box[-1]['code']
+        wrong = '111111' if code != '111111' else '222222'
+        assert b'Invalid or expired code' in _post(client, path, action='verify_code', code=wrong).data
+        response = _post(client, path, action='verify_code', code=code)
+    assert _loc(response).endswith('/dean/')
+    assert client.get('/dean/hods').status_code == 200
+    with app.app_context():
+        row = db.query('SELECT email_verified, onboarding_complete FROM users WHERE id=?',
+                       (dean_id,), one=True)
+        assert row['email_verified'] and row['onboarding_complete']
+        assert not db.query('SELECT 1 FROM dean_hod_assignments WHERE dean_user_id=?', (dean_id,))
+
+
 @pytest.mark.parametrize('role', ['hod', 'dean'])
 def test_hod_and_dean_authenticator_comes_after_onboarding(app, client, fresh_account, role):
     ident = fresh_account(role)

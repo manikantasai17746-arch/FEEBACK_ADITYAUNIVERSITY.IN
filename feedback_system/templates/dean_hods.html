@@ -40,8 +40,7 @@
 
   <div class="card" style="margin-bottom:1.25rem">
     <h2 style="margin-top:0">➕ Add new HODs <span class="muted">· {{ available|length }}</span></h2>
-    <p class="sub">HODs created after your first setup (including other departments) appear here.
-      Tick the ones you oversee and add them to your scope.</p>
+    <p class="sub">Select the HODs you oversee to add them to your list.</p>
     {% if available %}
     <form method="post" id="add-hods">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

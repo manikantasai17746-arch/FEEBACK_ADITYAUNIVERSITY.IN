@@ -579,63 +579,29 @@ def historical():
 
 
 # --------------------------------------------------------------------------- #
-# First-login onboarding: email verify + select HODs
+# First-login onboarding: verify official email
 # --------------------------------------------------------------------------- #
 @bp.route('/onboarding', methods=['GET', 'POST'])
 @role_required('dean')
 def onboarding():
-    from flask import session as _session
     from . import verification, mailer
+    from .auth import _pending_first_login_step, _step_url
 
     user = current_user()
-    row = db.query(
-        'SELECT email, email_verified, onboarding_complete FROM users WHERE id=?',
-        (user['id'],), one=True)
-    if row and row['onboarding_complete']:
+    if user['onboarding_complete']:
         return redirect(url_for('dean.dashboard'))
-    # One-time order: photo and the new password come before e-mail onboarding.
-    from .auth import _pending_first_login_step, _step_url
-    _step = _pending_first_login_step(user)
-    if _step in ('photo', 'password'):
-        return redirect(_step_url(user, _step))
+    pending = _pending_first_login_step(user)
+    if pending in ('photo', 'password'):
+        return redirect(_step_url(user, pending))
 
-    email_verified = bool(row and row['email_verified'])
-    step = request.args.get('step', 'email' if not email_verified else 'hods')
-    staging = _session.get('dean_onboard_staging') or []  # list of hod_user_ids
+    # A Dean returning from the old HOD-selection screen already verified email.
+    session.pop('dean_onboard_staging', None)
+    if user['email_verified']:
+        db.execute('UPDATE users SET onboarding_complete=1 WHERE id=?', (user['id'],))
+        audit('dean.onboarding_complete', 'users', user['id'])
+        return redirect(url_for('dean.dashboard'))
 
-    # Eligible HODs: active, onboarded or with scopes, not already exclusively
-    # claimed in a way that would create Dean overlap — we show all active HODs
-    # whose branch scopes intersect the Dean's department scopes.
-    dean_branches = set()
-    for r in db.query(
-            'SELECT branch_id FROM user_department_scopes WHERE user_id=?',
-            (user['id'],)):
-        dean_branches.add(r['branch_id'])
-
-    eligible_hods = db.query(
-        """SELECT u.id, u.name, u.emp_code, u.email, u.onboarding_complete
-           FROM users u
-           WHERE u.role='hod' AND u.is_active=1
-           ORDER BY u.name""")
-
-    # Filter to HODs that share at least one branch with the Dean (if Dean has scopes)
-    if dean_branches:
-        filtered = []
-        for h in eligible_hods:
-            h_branches = {r['branch_id'] for r in db.query(
-                'SELECT branch_id FROM user_department_scopes WHERE user_id=?',
-                (h['id'],))}
-            # Also include allocation branches
-            for r in db.query(
-                    'SELECT DISTINCT branch_id FROM hod_allocations WHERE hod_user_id=?',
-                    (h['id'],)):
-                h_branches.add(r['branch_id'])
-            if h_branches & dean_branches or not h_branches:
-                filtered.append(h)
-        eligible_hods = filtered
-
-    preview = None
-
+    step = 'verify' if request.args.get('step') == 'verify' else 'email'
     if request.method == 'POST':
         action = request.form.get('action') or ''
         if action == 'send_code':
@@ -657,69 +623,20 @@ def onboarding():
             verified = verification.check(user['id'], 'verify_email',
                                           (request.form.get('code') or '').strip())
             if verified:
-                db.execute('UPDATE users SET email_verified=1, email=? WHERE id=?',
-                           (verified, user['id']))
+                db.execute('UPDATE users SET email_verified=1, email=?, onboarding_complete=1 '
+                           'WHERE id=?', (verified, user['id']))
                 audit('dean.email_verified', 'users', user['id'])
-                flash('Email verified.', 'success')
-                email_verified = True
-                step = 'hods'
-            else:
-                flash('Invalid or expired code.', 'error')
-                step = 'verify'
-        elif action == 'toggle_hod':
-            hid = request.form.get('hod_id', type=int)
-            if hid and any(h['id'] == hid for h in eligible_hods):
-                if hid in staging:
-                    staging.remove(hid)
-                else:
-                    staging.append(hid)
-                _session['dean_onboard_staging'] = staging
-            step = 'hods'
-        elif action == 'preview':
-            step = 'preview'
-            preview = _dean_preview(staging)
-        elif action == 'confirm':
-            if not staging:
-                flash('Select at least one HOD.', 'error')
-                step = 'hods'
-            else:
-                conn = db.get_db()
-                try:
-                    for hid in staging:
-                        conn.execute(
-                            """INSERT INTO dean_hod_assignments
-                               (dean_user_id, hod_user_id, created_by)
-                               VALUES(?,?,?)
-                               ON CONFLICT(dean_user_id, hod_user_id) DO NOTHING""",
-                            (user['id'], hid, user['id']))
-                    conn.execute(
-                        'UPDATE users SET onboarding_complete=1 WHERE id=?',
-                        (user['id'],))
-                    conn.commit()
-                    _session.pop('dean_onboard_staging', None)
-                    audit('dean.onboarding_complete', 'users', user['id'],
-                          f'{len(staging)} HODs')
-                    flash('Onboarding complete.', 'success')
-                    return redirect(url_for('dean.dashboard'))
-                except Exception as exc:
-                    try:
-                        conn.rollback()
-                    except Exception:
-                        pass
-                    flash(f'Save failed: {exc}', 'error')
-                    step = 'hods'
+                audit('dean.onboarding_complete', 'users', user['id'])
+                flash('Email verified. You can now add your HODs from My HODs.', 'success')
+                return redirect(url_for('dean.dashboard'))
+            flash('Invalid or expired code.', 'error')
+            step = 'verify'
 
-    if step == 'preview' and preview is None:
-        preview = _dean_preview(staging)
-
-    return render_template(
-        'dean_onboarding.html',
-        step=step, email_verified=email_verified, user=user,
-        eligible_hods=eligible_hods, staging=staging, preview=preview)
+    return render_template('dean_onboarding.html', step=step, user=user)
 
 
 # ---------------------------------------------------------------------------
-# My HODs: Dean can add HODs created AFTER onboarding (any department)
+# My HODs: Dean manages HOD assignments after onboarding
 # ---------------------------------------------------------------------------
 def _hod_departments(hod_id):
     rows = db.query(
@@ -855,37 +772,6 @@ def my_hods():
                                    if user['school_code'] else None),
                            assigned=_assigned_hods(user),
                            available=_available_hods(user, with_departments=True))
-
-
-
-def _dean_preview(hod_ids):
-    if not hod_ids:
-        return {'hods': [], 'sessions': 0, 'students': 0, 'forms': 0}
-    from .security import hod_allocation_keys
-    items = []
-    sess = stud = forms = 0
-    seen_tt = set()
-    for hid in hod_ids:
-        h = db.query('SELECT id, name, emp_code FROM users WHERE id=?', (hid,), one=True)
-        allocs = hod_allocation_keys(hid)
-        for a in allocs:
-            if a['timetable_id'] in seen_tt:
-                continue
-            seen_tt.add(a['timetable_id'])
-            c = db.query(
-                'SELECT COUNT(*) c FROM class_sessions WHERE timetable_id=? AND is_deleted=0',
-                (a['timetable_id'],), one=True)['c']
-            s = db.query(
-                'SELECT COUNT(DISTINCT student_user_id) c FROM enrollments WHERE timetable_id=? AND is_deleted=0',
-                (a['timetable_id'],), one=True)['c']
-            f = db.query(
-                'SELECT COUNT(*) c FROM feedback_forms WHERE timetable_id=? AND is_deleted=0',
-                (a['timetable_id'],), one=True)['c']
-            sess += c
-            stud += s
-            forms += f
-        items.append({'hod': h, 'allocations': allocs})
-    return {'hods': items, 'sessions': sess, 'students': stud, 'forms': forms}
 
 
 # ---------------------------------------------------------------------------
