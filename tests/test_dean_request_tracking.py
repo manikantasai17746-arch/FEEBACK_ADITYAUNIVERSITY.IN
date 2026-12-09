@@ -114,12 +114,12 @@ def test_counts_missing_list_and_drafts(app, w, dean):
         _form(w, 'lab', 'phase1', 'closed', 's1')
         _form(w, 'second', 'phase1', 'open', 's1', w['sfa'])
     alpha = _report(app, w)[0]
-    one, two = alpha['phases']
+    (one,) = alpha['phases']                 # only Phase I was requested, so only Phase I shows
+    assert one['label'] == 'Phase I'
     assert [(t['label'], t['published'], t['total']) for t in one['types']] == [
         ('Main', 1, 2), ('Second', 1, 1), ('Lab', 1, 1)]
     assert [(m['teacher'], m['subject_code'], m['section']) for m in one['types'][0]['missing']] == [
         ('Teacher T2', 's2', 'hodA-T')]
-    assert [(t['published'], t['total']) for t in two['types']] == [(0, 2), (0, 1), (0, 1)]
     page = dean.get('/dean/actions').get_data(as_text=True)
     assert 'Not equal: 1 missing' in page and 'All equal' in page and 'No form created' in page
 
@@ -177,3 +177,9 @@ def test_request_without_a_current_term_sends_nothing(app, w, dean, monkeypatch)
     with app.app_context():
         assert db.query("SELECT COUNT(*) c FROM audit_log WHERE action='dean.request_feedback_form'",
                         one=True)['c'] == 0
+
+
+def test_only_requested_phase_is_shown(app, w, dean):
+    _send(dean, w)                              # request sent for Phase I only
+    alpha = _report(app, w)[0]
+    assert [p['label'] for p in alpha['phases']] == ['Phase I']
