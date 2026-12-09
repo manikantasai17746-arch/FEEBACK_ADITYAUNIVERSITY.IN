@@ -29,17 +29,16 @@ def test_dean_sees_only_teachers_of_their_departments(app, data, monkeypatch):
     assert 'Maths' in one and 'OtherDeptSubject' not in one and 'Access code' not in one
 
 
-def test_dean_page_header_matches_hod_layout(app, data, monkeypatch):
+def test_dean_page_has_one_faculty_list_button_and_no_back_to_performance(app, data, monkeypatch):
     client = _dean_client(app, data, monkeypatch)
     page = client.get('/dean/teacher-reports').get_data(as_text=True)
-    # same header buttons as the HOD page: separate PDF / Excel faculty lists + back link
-    assert 'Faculty list (PDF)' in page and 'Faculty list (Excel)' in page
-    assert page.count('js-faculty-pdf') == 1 and page.count('js-faculty-xlsx') == 1
-    assert 'js-faculty-list' not in page
-    assert 'Back to results' in page and 'href="/dean/performance"' in page
-    assert 'data-download=' in page and 'data-preview=' in page
+    assert 'Back to performance' not in page
+    # one "Faculty list" button; its dialog offers both downloads
+    assert page.count('js-faculty-list') == 1
+    assert 'Faculty list (PDF)' not in page and 'Faculty list (Excel)' not in page
+    assert 'data-download-xlsx=' in page and 'data-preview=' in page
     js = client.get('/static/js/faculty_excel_picker.js').get_data(as_text=True)
-    assert 'Download PDF' in js and 'js-faculty-pdf' in js
+    assert 'Download PDF' in js and 'js-faculty-list' in js
 
 
 def test_dean_scope_with_both_departments_lists_both(app, data, monkeypatch):
