@@ -1000,4 +1000,14 @@ MIGRATIONS = [
             status TEXT NOT NULL CHECK(status IN ('sent','failed','no_email')))""",
         "CREATE INDEX IF NOT EXISTS ix_dean_request_mails ON dean_request_mails(dean_id, hod_id)",
     ]),
+    # A Dean belongs to a school (code + name). Departments are linked to a school
+    # when the Dean imports HODs, so the admin no longer types department codes
+    # for a Dean. Purely additive: existing Dean scopes keep working unchanged.
+    (43, "Schools: Dean school code/name and department-to-school link", [
+        "ALTER TABLE users ADD COLUMN school_code TEXT",
+        "ALTER TABLE users ADD COLUMN school_name TEXT",
+        "ALTER TABLE branches ADD COLUMN school_code TEXT",
+        "CREATE INDEX IF NOT EXISTS ix_branches_school ON branches(school_code)",
+        "CREATE INDEX IF NOT EXISTS ix_users_school ON users(school_code)",
+    ]),
 ]

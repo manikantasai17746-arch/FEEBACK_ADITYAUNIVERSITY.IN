@@ -1591,13 +1591,14 @@ def _hod_dean_page(preview=None):
     deans = db.query(
         f"""SELECT u.id, u.username, u.emp_code, u.name, u.email, u.is_active,
                   u.email_verified, u.onboarding_complete, u.designation,
-                  {agg} AS branches
+                  u.school_code, u.school_name, {agg} AS branches
            FROM users u
            LEFT JOIN user_department_scopes uds ON uds.user_id=u.id
            LEFT JOIN branches b ON b.id=uds.branch_id
            WHERE u.role='dean'
            GROUP BY u.id, u.username, u.emp_code, u.name, u.email, u.is_active,
-                    u.email_verified, u.onboarding_complete, u.designation
+                    u.email_verified, u.onboarding_complete, u.designation,
+                    u.school_code, u.school_name
            ORDER BY u.name""")
     allocations = []
     try:
@@ -1662,8 +1663,8 @@ def _hod_dean_page(preview=None):
 def hod_dean_template():
     """Downloadable CSV template — no passwords, no invented accounts."""
     csv_body = (
-        'role,employee_id,full_name,official_email,designation,department_codes,active\n'
-        'dean,EMP002,Example Dean Name,dean.example@college.edu,Dean,CSE|ECE|IT,1\n'
+        'role,employee_id,full_name,official_email,designation,school_code,school_name,active\n'
+        'dean,EMP002,Example Dean Name,dean.example@college.edu,Dean,SOC,School of Computing,1\n'
     )
     return Response(csv_body, mimetype='text/csv',
                     headers={'Content-Disposition':
@@ -1679,8 +1680,14 @@ def hod_dean_import():
                               'hod_dean_import_creds', preview_page=_hod_dean_page)
 
 
-def run_account_import(want_role, branches, back, creds_key, preview_page=None, after_create=None):
+def run_account_import(want_role, branches, back, creds_key, preview_page=None, after_create=None,
+                       school=None):
     """Secure CSV import for accounts of one role, limited to ``branches``.
+
+    Admin -> Dean: the CSV carries ``school_code`` + ``school_name`` (no departments).
+    Dean -> HOD (``school`` = {'code','name','dean_id'}): any department code may be
+    given; a department that does not exist yet is created under the Dean's school and
+    added to the Dean's scope.  Legacy CSVs with ``department_codes`` for a Dean still work.
 
     Validate all rows first, then write accounts + department scopes in one
     transaction. Temporary passwords are generated per account, stored only as
@@ -1714,17 +1721,40 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         return redirect(back)
 
     reader = csv.DictReader(io.StringIO(text_data))
-    required = {'employee_id', 'full_name', 'official_email',
-                'designation', 'department_codes', 'active'}
-    if not reader.fieldnames or not required.issubset(
-            {h.strip().lower() for h in reader.fieldnames}):
+    import re as _re
+    headers = {h.strip().lower() for h in (reader.fieldnames or [])}
+    school_mode = want_role == 'dean' and {'school_code', 'school_name'} <= headers
+    required = {'employee_id', 'full_name', 'official_email', 'designation', 'active'}
+    required |= {'school_code', 'school_name'} if school_mode else {'department_codes'}
+    if not reader.fieldnames or not required.issubset(headers):
         flash('CSV headers must include: ' + ', '.join(sorted(required)), 'error')
         return redirect(back)
 
     field_map = {h.strip().lower(): h for h in reader.fieldnames}
 
     def cell(row, key):
-        return (row.get(field_map[key]) or '').strip()
+        col = field_map.get(key)
+        return (row.get(col) or '').strip() if col else ''
+
+    all_branches = {}
+    if school:
+        for b in db.query('SELECT id, code, school_code FROM branches'):
+            all_branches[b['code'].upper()] = b
+    school_names = {r['school_code']: r['school_name'] for r in db.query(
+        'SELECT DISTINCT school_code, school_name FROM users WHERE school_code IS NOT NULL')}
+
+    def claimed_by_other_dean(branch_id):
+        did = school['dean_id']
+        return bool(db.query(
+            """SELECT 1 FROM user_department_scopes s JOIN users u ON u.id=s.user_id
+               WHERE s.branch_id=? AND u.role='dean' AND u.id<>?
+               UNION SELECT 1 FROM hod_allocations ha
+                 JOIN dean_hod_assignments d ON d.hod_user_id=ha.hod_user_id
+               WHERE ha.branch_id=? AND d.dean_user_id<>?
+               UNION SELECT 1 FROM user_department_scopes s
+                 JOIN dean_hod_assignments d ON d.hod_user_id=s.user_id
+               WHERE s.branch_id=? AND d.dean_user_id<>?""",
+            (branch_id, did, branch_id, did, branch_id, did), one=True))
 
     existing_emps = set()
     for r in db.query("SELECT emp_code FROM users WHERE emp_code IS NOT NULL"):
@@ -1781,13 +1811,54 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             continue
         is_active = 1 if active_raw in ('1', 'true', 'yes', '') else 0
         dept_codes = [c.strip().upper() for c in dept_raw.replace(',', '|').split('|') if c.strip()]
-        if not dept_codes:
-            errors.append(f'Row {i}: at least one department_code required')
-            continue
-        unknown = [c for c in dept_codes if c not in branches]
-        if unknown:
-            errors.append(f'Row {i}: unknown or not allowed department codes: {", ".join(unknown)}')
-            continue
+        dept_names = {}
+        item_school_code = item_school_name = None
+        if school_mode:
+            item_school_code = cell(row, 'school_code').upper()
+            item_school_name = cell(row, 'school_name')
+            if not _re.fullmatch(r'[A-Z0-9_-]{2,20}', item_school_code):
+                errors.append(f'Row {i}: invalid school_code (2-20 letters, digits, - or _)')
+                continue
+            if not item_school_name or len(item_school_name) > 120:
+                errors.append(f'Row {i}: invalid school_name')
+                continue
+            known = school_names.get(item_school_code)
+            if known is not None and known.lower() != item_school_name.lower():
+                errors.append(f'Row {i}: school_code {item_school_code} is already used '
+                              f'for "{known}"')
+                continue
+            school_names[item_school_code] = item_school_name
+            dept_codes = []                      # departments come later, from the Dean's HOD import
+        else:
+            if not dept_codes:
+                errors.append(f'Row {i}: at least one department_code required')
+                continue
+            if school:
+                item_school_code, item_school_name = school['code'], school['name']
+                names = [n.strip() for n in cell(row, 'department_names').split('|')]
+                if len(names) == len(dept_codes):
+                    dept_names = {c: n for c, n in zip(dept_codes, names) if n}
+                bad = []
+                for c in dept_codes:
+                    if c in branches:
+                        continue
+                    b = all_branches.get(c)
+                    if b is None:
+                        if not _re.fullmatch(r'[A-Z0-9][A-Z0-9&_().\-]{0,29}', c):
+                            bad.append(c)
+                    elif ((b['school_code'] and b['school_code'] != school['code'])
+                          or claimed_by_other_dean(b['id'])):
+                        bad.append(c)
+                if bad:
+                    errors.append(f'Row {i}: invalid department code or department of another '
+                                  f'school/Dean: {", ".join(bad)}')
+                    continue
+            else:
+                unknown = [c for c in dept_codes if c not in branches]
+                if unknown:
+                    errors.append(f'Row {i}: unknown or not allowed department codes: '
+                                  f'{", ".join(unknown)}')
+                    continue
 
         seen_emp.add(emp)
         seen_email.add(email)
@@ -1795,6 +1866,8 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             'role': role, 'emp': emp, 'name': name, 'email': email,
             'designation': (designation[:80] if designation else None),
             'dept_codes': dept_codes, 'is_active': is_active,
+            'school_code': item_school_code, 'school_name': item_school_name,
+            'dept_names': dept_names,
         })
 
     if mode == 'preview':           # same checks as the import; nothing is saved
@@ -1803,7 +1876,9 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             label, _, message = e.partition(': ')
             problems[int(label.split()[1])] = message
         rows = [{'row': i, 'error': problems.get(i), 'role': want_role,
-                 **{k: cell(row, k) for k in required}}
+                 **{k: cell(row, k) for k in (
+                     'employee_id', 'full_name', 'official_email', 'designation',
+                     'department_codes', 'school_code', 'school_name', 'active')}}
                 for i, row in enumerate(rows_in, start=2)]
         return preview_page(preview={
             'rows': rows, 'ready': len(valid), 'rejected': len(errors),
@@ -1824,11 +1899,11 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             uid = db.insert_id(
                 """INSERT INTO users(role, username, emp_code, name, email,
                    password_hash, is_active, must_change_password, designation,
-                   email_verified, onboarding_complete)
-                   VALUES(?,?,?,?,?,?,?,?,?,0,0)""",
+                   school_code, school_name, email_verified, onboarding_complete)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,0,0)""",
                 (item['role'], item['emp'], item['emp'], item['name'],
                  item['email'], pw_hash, item['is_active'], 1,
-                 item['designation']))
+                 item['designation'], item['school_code'], item['school_name']))
             if not uid:
                 row = conn.execute(
                     "SELECT id FROM users WHERE username=?", (item['emp'],)).fetchone()
@@ -1836,10 +1911,28 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             if not uid:
                 raise RuntimeError(f"Failed to obtain user id for {item['emp']}")
             for idx, code in enumerate(item['dept_codes']):
+                bid = branches.get(code)
+                if school:
+                    if bid is None:
+                        found = conn.execute('SELECT id FROM branches WHERE code=?',
+                                             (code,)).fetchone()
+                        bid = found['id'] if found else db.insert_id(
+                            'INSERT INTO branches(code, name, school_code) VALUES(?,?,?)',
+                            (code, item['dept_names'].get(code) or code, school['code']))
+                        if not bid:
+                            bid = conn.execute('SELECT id FROM branches WHERE code=?',
+                                               (code,)).fetchone()['id']
+                    conn.execute('UPDATE branches SET school_code=? '
+                                 'WHERE id=? AND school_code IS NULL', (school['code'], bid))
+                    # The department joins the Dean's own scope, so every Dean page sees it.
+                    conn.execute(
+                        """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
+                           VALUES(?,?,0) ON CONFLICT(user_id, branch_id) DO NOTHING""",
+                        (school['dean_id'], bid))
                 conn.execute(
                     """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
                        VALUES(?,?,?)""",
-                    (uid, branches[code], 1 if idx == 0 else 0))
+                    (uid, bid, 1 if idx == 0 else 0))
             if after_create:
                 after_create(conn, uid)
             created.append({

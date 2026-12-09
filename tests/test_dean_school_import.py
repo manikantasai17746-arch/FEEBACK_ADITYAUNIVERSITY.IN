@@ -1,0 +1,116 @@
+"""School-based Dean import: the admin gives a school code + name only; the Dean then
+imports HODs with any department code and the departments are created under the school."""
+from io import BytesIO
+
+from feedback_system import db, mailer
+from helpers import get_csrf, login_as_test_user
+from test_photo_import_no_limit import _admin, _app
+
+ADMIN_URL = '/admin/accounts/hod-dean/import'
+DEAN_URL = '/dean/hods/import'
+
+
+def _post_csv(client, url, csv, page):
+    tok = get_csrf(client.get(page).get_data(as_text=True))
+    return client.post(url, data={'_csrf': tok, 'csv_file': (BytesIO(csv.encode()), 'x.csv')},
+                       content_type='multipart/form-data')
+
+
+def _dean_csv(*rows):
+    head = 'role,employee_id,full_name,official_email,designation,school_code,school_name,active\n'
+    return head + ''.join(rows)
+
+
+def _setup(monkeypatch):
+    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: True)
+    app = _app()
+    admin = _admin(app)
+    r = _post_csv(admin, ADMIN_URL, _dean_csv(
+        'dean,SD001,Dean One,d1@college.edu,Dean,SOC,School of Computing,1\n',
+        'dean,SD002,Dean Two,d2@college.edu,Dean,SOE,School of Engineering,1\n'),
+        '/admin/accounts/hod-dean')
+    assert r.status_code == 302
+    return app
+
+
+def _dean_client(app, emp):
+    with app.app_context():
+        db.execute('UPDATE users SET must_change_password=0, onboarding_complete=1, '
+                   'email_verified=1 WHERE emp_code=?', (emp,))
+    c = app.test_client()
+    login_as_test_user(c, 'dean', emp)
+    return c
+
+
+def test_admin_imports_dean_with_school_only(monkeypatch):
+    app = _setup(monkeypatch)
+    with app.app_context():
+        d = db.query("SELECT id, school_code, school_name FROM users WHERE emp_code='SD001'",
+                     one=True)
+        assert (d['school_code'], d['school_name']) == ('SOC', 'School of Computing')
+        assert not db.query('SELECT 1 FROM user_department_scopes WHERE user_id=?', (d['id'],))
+
+
+def test_school_name_must_match_existing_school_code(monkeypatch):
+    app = _setup(monkeypatch)
+    admin = _admin(app)
+    r = _post_csv(admin, ADMIN_URL, _dean_csv(
+        'dean,SD003,Dean Three,d3@college.edu,Dean,SOC,Something Else,1\n'),
+        '/admin/accounts/hod-dean')
+    assert r.status_code == 302
+    with app.app_context():
+        assert not db.query("SELECT 1 FROM users WHERE emp_code='SD003'")
+
+
+def test_dean_hod_import_creates_departments_under_school(monkeypatch):
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    csv = ('employee_id,full_name,official_email,designation,department_codes,'
+           'department_names,active\n'
+           'SH001,Hod A,ha@college.edu,HOD,CSE|AIML,Computer Science|AI and ML,1\n'
+           'SH002,Hod B,hb@college.edu,HOD,BCA,,1\n')
+    r = _post_csv(dean, DEAN_URL, csv, '/dean/hods')
+    assert r.status_code == 302
+    with app.app_context():
+        rows = {b['code']: b for b in db.query('SELECT code, name, school_code FROM branches')}
+        assert rows['CSE']['school_code'] == 'SOC' and rows['CSE']['name'] == 'Computer Science'
+        assert rows['AIML']['name'] == 'AI and ML'
+        assert rows['BCA']['name'] == 'BCA' and rows['BCA']['school_code'] == 'SOC'
+        dean_id = db.query("SELECT id FROM users WHERE emp_code='SD001'", one=True)['id']
+        scoped = {r['code'] for r in db.query(
+            'SELECT b.code FROM user_department_scopes s JOIN branches b ON b.id=s.branch_id '
+            'WHERE s.user_id=?', (dean_id,))}
+        assert scoped == {'CSE', 'AIML', 'BCA'}
+        hod = db.query("SELECT id, school_code FROM users WHERE emp_code='SH001'", one=True)
+        assert hod['school_code'] == 'SOC'
+        assert db.query('SELECT 1 FROM dean_hod_assignments WHERE dean_user_id=? AND hod_user_id=?',
+                        (dean_id, hod['id']))
+        assert len(db.query('SELECT 1 FROM user_department_scopes WHERE user_id=?',
+                            (hod['id'],))) == 2
+
+
+def test_other_school_cannot_take_a_department(monkeypatch):
+    app = _setup(monkeypatch)
+    csv = ('employee_id,full_name,official_email,designation,department_codes,active\n'
+           'SH010,Hod X,hx@college.edu,HOD,CSE,1\n')
+    assert _post_csv(_dean_client(app, 'SD001'), DEAN_URL, csv, '/dean/hods').status_code == 302
+    csv2 = csv.replace('SH010', 'SH011').replace('hx@', 'hy@')
+    assert _post_csv(_dean_client(app, 'SD002'), DEAN_URL, csv2, '/dean/hods').status_code == 302
+    with app.app_context():
+        assert db.query("SELECT 1 FROM users WHERE emp_code='SH010'")
+        assert not db.query("SELECT 1 FROM users WHERE emp_code='SH011'")
+
+
+def test_legacy_department_codes_csv_still_works(monkeypatch):
+    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: True)
+    app = _app()
+    with app.app_context():
+        db.execute("INSERT INTO branches(code, name) VALUES('CSE','Computer Science')")
+    r = _post_csv(_admin(app), ADMIN_URL,
+                  'role,employee_id,full_name,official_email,designation,department_codes,active\n'
+                  'dean,LG001,Old Dean,old@college.edu,Dean,CSE,1\n', '/admin/accounts/hod-dean')
+    assert r.status_code == 302
+    with app.app_context():
+        u = db.query("SELECT id, school_code FROM users WHERE emp_code='LG001'", one=True)
+        assert u['school_code'] is None
+        assert db.query('SELECT 1 FROM user_department_scopes WHERE user_id=?', (u['id'],))

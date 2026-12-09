@@ -127,8 +127,9 @@
 
   <div class="acc-card">
     <h2>Import Dean accounts from CSV</h2>
-    <p class="acc-sub">Columns: <code>employee_id, full_name, official_email, designation, department_codes, active</code>.
-      Separate multiple departments with <code>|</code>. No passwords in the file. HODs are imported by their Dean.</p>
+    <p class="acc-sub">Columns: <code>employee_id, full_name, official_email, designation, school_code, school_name, active</code>.
+      No departments needed: each Dean imports their own HODs and chooses the departments under their school.
+      No passwords in the file.</p>
     <form method="post" action="{{ url_for('admin.hod_dean_import') }}" enctype="multipart/form-data" class="acc-import">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="file" name="csv_file" accept=".csv" required>
@@ -144,11 +145,11 @@
     <p class="acc-sub">Nothing has been saved yet.
       {% if preview.rejected %}Rejected rows will be skipped. To fix them, correct the CSV and preview it again.{% endif %}</p>
     <div class="acc-scroll"><table class="acc-table">
-      <thead><tr><th>Row</th><th>Role</th><th>Employee ID</th><th>Name</th><th>Email</th><th>Designation</th><th>Departments</th><th>Active</th><th>Result</th></tr></thead>
+      <thead><tr><th>Row</th><th>Role</th><th>Employee ID</th><th>Name</th><th>Email</th><th>Designation</th><th>School / Departments</th><th>Active</th><th>Result</th></tr></thead>
       <tbody>
         {% for r in preview.rows %}
         <tr><td>{{ r.row }}</td><td>{{ r.role }}</td><td class="emp">{{ r.employee_id }}</td><td class="nm">{{ r.full_name }}</td>
-          <td class="em">{{ r.official_email }}</td><td>{{ r.designation }}</td><td>{{ r.department_codes }}</td><td>{{ r.active }}</td>
+          <td class="em">{{ r.official_email }}</td><td>{{ r.designation }}</td><td>{% if r.school_code %}{{ r.school_code }} · {{ r.school_name }}{% else %}{{ r.department_codes }}{% endif %}</td><td>{{ r.active }}</td>
           <td><span class="pill {{ 'pill-no' if r.error else 'pill-yes' }}">{{ 'Rejected' if r.error else 'Ready' }}</span>
             {% if r.error %}<div>{{ r.error }}</div>{% endif %}</td></tr>
         {% else %}<tr><td colspan="9">The file has no data rows.</td></tr>{% endfor %}
@@ -213,7 +214,7 @@
           <col style="width:8%"><col style="width:9%"><col style="width:7%"><col style="width:310px">
         </colgroup>
         <thead><tr>
-          <th>Emp ID</th><th>Name</th><th>Email</th><th>Scopes</th>
+          <th>Emp ID</th><th>Name</th><th>Email</th><th>School / Scopes</th>
           <th class="c">Verified</th><th class="c">Onboarded</th><th class="c">Active</th><th style="text-align:right">Actions</th>
         </tr></thead>
         <tbody>
@@ -222,7 +223,7 @@
             <td class="emp">{{ d.emp_code or d.username }}</td>
             <td class="nm">{{ d.name }}</td>
             <td class="em">{{ d.email or '—' }}</td>
-            <td>{{ chips(d.branches) }}</td>
+            <td>{% if d.school_code %}<b>{{ d.school_code }}</b> · {{ d.school_name }}<br>{% endif %}{{ chips(d.branches) }}</td>
             <td class="c">{{ yn(d.email_verified) }}</td>
             <td class="c">{{ yn(d.onboarding_complete) }}</td>
             <td class="c">{{ yn(d.is_active) }}</td>

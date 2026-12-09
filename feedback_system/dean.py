@@ -770,10 +770,18 @@ def _importable_branches(user):
 @bp.route('/hods/template.csv')
 @role_required('dean')
 def hod_template():
-    codes = sorted(_importable_branches(current_user()))
-    body = ('employee_id,full_name,official_email,designation,department_codes,active\n'
-            'EMP001,Example HOD Name,hod.example@college.edu,Head of Department,'
-            f'{codes[0] if codes else "CSE"},1\n')
+    user = current_user()
+    if user['school_code']:
+        # School Deans may name any department; new ones are created under their school.
+        body = ('employee_id,full_name,official_email,designation,department_codes,'
+                'department_names,active\n'
+                'EMP001,Example HOD Name,hod.example@college.edu,Head of Department,'
+                'CSE,Computer Science and Engineering,1\n')
+    else:
+        codes = sorted(_importable_branches(user))
+        body = ('employee_id,full_name,official_email,designation,department_codes,active\n'
+                'EMP001,Example HOD Name,hod.example@college.edu,Head of Department,'
+                f'{codes[0] if codes else "CSE"},1\n')
     return Response(body, mimetype='text/csv', headers={
         'Content-Disposition': 'attachment; filename=hod_import_template.csv'})
 
@@ -788,8 +796,10 @@ def import_hods():
         conn.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id, created_by) '
                      'VALUES(?,?,?)', (user['id'], hod_id, user['id']))
 
+    school = ({'code': user['school_code'], 'name': user['school_name'], 'dean_id': user['id']}
+              if user['school_code'] else None)
     return run_account_import('hod', _importable_branches(user), url_for('dean.my_hods'),
-                              'dean_hod_creds', after_create=link)
+                              'dean_hod_creds', after_create=link, school=school)
 
 
 @bp.route('/hods/<int:hod_id>/remove', methods=['POST'])
@@ -841,6 +851,8 @@ def my_hods():
     return render_template('dean_hods.html', user=user,
                            import_creds=session.pop('dean_hod_creds', None),
                            codes=sorted(_importable_branches(user)),
+                           school=({'code': user['school_code'], 'name': user['school_name']}
+                                   if user['school_code'] else None),
                            assigned=_assigned_hods(user),
                            available=_available_hods(user, with_departments=True))
 

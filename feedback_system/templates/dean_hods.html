@@ -19,9 +19,18 @@
 
   <div class="card" style="margin-bottom:1.25rem">
     <h2 style="margin-top:0">Import HODs from CSV</h2>
+    {% if school %}
+    <p class="sub">Your school: <b>{{ school.code }} · {{ school.name }}</b>. Columns:
+      <code>employee_id, full_name, official_email, designation, department_codes, department_names, active</code>
+      (<code>department_names</code> is optional).
+      Type any department code, separate several with <code>|</code>. A department that does not exist yet is
+      created under your school automatically. Your departments so far: <b>{{ codes|join(', ') or 'none yet' }}</b>.
+      <a href="{{ url_for('dean.hod_template') }}">Download template</a></p>
+    {% else %}
     <p class="sub">Columns: <code>employee_id, full_name, official_email, designation, department_codes, active</code>.
       Separate several departments with <code>|</code>. Your department codes: <b>{{ codes|join(', ') or 'none yet' }}</b>.
       <a href="{{ url_for('dean.hod_template') }}">Download template</a></p>
+    {% endif %}
     <form method="post" action="{{ url_for('dean.import_hods') }}" enctype="multipart/form-data" class="btn-row">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="file" name="csv_file" accept=".csv" required>

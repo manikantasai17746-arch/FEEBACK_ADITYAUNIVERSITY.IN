@@ -166,7 +166,8 @@ def current_user():
             row = db.query(
                 'SELECT id, role, username, email, name, roll, emp_code, is_active, '
                 'must_change_password, email_verified, onboarding_complete, designation, '
-                'first_login_complete, microsoft_identity, microsoft_provisioned_roll FROM users WHERE id=?', (uid,), one=True)
+                'first_login_complete, microsoft_identity, microsoft_provisioned_roll, '
+                'school_code, school_name FROM users WHERE id=?', (uid,), one=True)
         except Exception:
             row = db.query(
                 'SELECT id, role, username, email, name, roll, emp_code, is_active, '
@@ -177,6 +178,8 @@ def current_user():
             user.setdefault('onboarding_complete', 0)
             user.setdefault('designation', None)
             user.setdefault('first_login_complete', 1)
+            user.setdefault('school_code', None)
+            user.setdefault('school_name', None)
         else:
             session.clear()
     g.user = user

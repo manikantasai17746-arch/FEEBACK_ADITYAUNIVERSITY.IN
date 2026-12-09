@@ -714,3 +714,12 @@ Tests: `tests/test_student_complaints.py` (18 tests) was updated and extended. `
 ## Summary report preview and PDF (2026-12-08)
 - HOD and Dean column box: live preview, column position numbers, PDF download (built from the Excel workbook).
 - tests/test_summary_excel.py: 3 failures also present before this change (not fixed here). Not checked in a browser or on Vercel.
+
+## Dean schools: admin imports a school, the Dean chooses departments (2026-12-09)
+- Admin Dean CSV now uses `school_code, school_name` instead of `department_codes` (the old `department_codes` CSV still works for legacy Deans). A school code already in use must keep the same school name.
+- A Dean's HOD CSV may name any `department_codes` (optional `department_names`, aligned with `|`). A department that does not exist is created under the Dean's school; an existing one with no school is claimed. A department of another school, or one already used by another Dean's HODs, is rejected for that row. Each imported department is also added to the Dean's own `user_department_scopes`, so existing Dean pages see it without other code changes.
+- Migration 43 (additive): `users.school_code`, `users.school_name`, `branches.school_code`, plus two indexes. `current_user()` now also returns `school_code` / `school_name`. Existing Deans have NULL school and behave as before.
+- Files: `admin.py` (`run_account_import`, template CSV, Dean list), `dean.py` (HOD import, template), `security.py`, `schema.py`, `admin_hod_dean.html`, `dean_hods.html`.
+- Tests: `tests/test_dean_school_import.py` (5 tests, all pass). Across the dean/hod/admin/schema/import test files, 30 tests fail identically on `main` and on this branch (no new failures). They need the sample workbook, which the app looks for as `III_semester_Student_timetable_detailed_report.xlsx` while the repository file is named `III semester Student timetable detailed report (3).xlsx`; that cause was confirmed for the timetable tests, not checked for every one of the 30. The full suite did not finish within the sandbox time limit, so files outside that group were not run.
+- Not verified: migration 43 on a live PostgreSQL database; the pages in a browser. Limitation: a Dean only sees a new department in the department picker once its HOD has an allocation (same as before); the HOD list shows them immediately.
+- Deployment: run the app so migration 43 applies.
