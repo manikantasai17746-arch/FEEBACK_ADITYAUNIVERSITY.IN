@@ -30,7 +30,7 @@ def test_request_goes_only_to_this_deans_hods(app, world, dated_timetables, monk
     assert 'Select all HODs' in page and 'Students give feedback by' in page
     with c.session_transaction() as s:
         token = s.get('token')
-    r = c.post(URL, data={'_csrf': token, 'phase': 'phase2', 'term': f"{world['ay']}-{world['sem']}",
+    r = c.post(URL, data={'_csrf': token, 'phase': 'phase2', 'term': 'all',
                           'due_date': '2027-01-10', 'student_due_date': '2027-01-20',
                           'hod_id': [world['hodA'], world['hodM']]})
     assert r.status_code == 302
@@ -38,3 +38,33 @@ def test_request_goes_only_to_this_deans_hods(app, world, dated_timetables, monk
     body = sent[0][2][0]
     assert 'by 10 Jan 2027' in body
     assert 'Students must submit their feedback by 20 Jan 2027.' in body
+
+
+
+def test_all_semesters_sends_one_mail_per_hod_and_records_each_term(app, world, dated_timetables, monkeypatch):
+    sent = []
+    monkeypatch.setattr(mailer, 'send_email', lambda to, subject, *a, **k: sent.append((to, subject, a)) or True)
+    with app.app_context():
+        db.execute('UPDATE users SET email=? WHERE id=?', ('a@example.com', world['hodA']))
+        base = db.query('SELECT branch_id, academic_year_id FROM timetables '
+                        'WHERE is_deleted=0 AND academic_year_id IS NOT NULL LIMIT 1', one=True)
+        db.execute("INSERT INTO semesters(number, label) VALUES(9, 'Semester 9')")
+        other = db.query('SELECT id FROM semesters WHERE number=9', one=True)['id']
+        db.execute('INSERT INTO timetables(code, name, branch_id, semester_id, academic_year_id, is_deleted) '
+                   'VALUES(?,?,?,?,?,0)', ('TT-OTHER', 'Other semester', base['branch_id'], other,
+                                           base['academic_year_id']))
+        sem_rows = db.query('SELECT DISTINCT semester_id FROM timetables WHERE is_deleted=0 '
+                            'AND academic_year_id IS NOT NULL')
+    c = _login(app, 'PDEAN1')
+    page = c.get(URL).get_data(as_text=True)
+    assert 'Select all semesters' in page
+    with c.session_transaction() as s:
+        token = s.get('token')
+    r = c.post(URL, data={'_csrf': token, 'phase': 'phase1', 'term': 'all',
+                          'hod_id': [world['hodA']]})
+    assert r.status_code == 302
+    assert len(sent) == 1                                  # one e-mail per HOD, not per semester
+    with app.app_context():
+        rows = db.query('SELECT DISTINCT semester_id FROM dean_request_mails WHERE hod_id=? AND status=?',
+                        (world['hodA'], 'sent'))
+        assert {r['semester_id'] for r in rows} >= {other}
