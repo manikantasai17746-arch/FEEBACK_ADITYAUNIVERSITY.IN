@@ -24,7 +24,25 @@ def is_production():
     """True on Vercel or when APP_ENV=production."""
     return bool(os.environ.get('VERCEL')) or \
         os.environ.get('APP_ENV', '').lower() == 'production'
-DEFAULT_XLSX = os.path.join(BASE_DIR, 'III_semester_Student_timetable_detailed_report.xlsx')
+# The timetable workbook ships under two names: the documented one, and the name the
+# file has in the repository.  The documented name wins when both exist.  FEEDBACK_XLSX
+# still overrides everything.
+DEFAULT_XLSX_NAMES = (
+    'III_semester_Student_timetable_detailed_report.xlsx',
+    'III semester Student timetable detailed report (3).xlsx',
+)
+
+
+def _default_xlsx_path(base_dir=BASE_DIR):
+    """First existing workbook in ``base_dir``; the documented path when none exists."""
+    for name in DEFAULT_XLSX_NAMES:
+        path = os.path.join(base_dir, name)
+        if os.path.exists(path):
+            return path
+    return os.path.join(base_dir, DEFAULT_XLSX_NAMES[0])
+
+
+DEFAULT_XLSX = _default_xlsx_path()
 
 
 def _load_or_create_secret_key(base_dir):
