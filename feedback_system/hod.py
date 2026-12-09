@@ -474,20 +474,6 @@ def _archived_overview(branch_ids, timetable_ids=None, semester_id=None):
     return out, [{'id': sem_id, 'number': number} for sem_id, number in semesters]
 
 
-@bp.route('/archive')
-@role_required('hod')
-def archived_data():
-    user = current_user()
-    all_branches, branch_id, branch_ids = _selected_branch(user)
-    branches = [b for b in all_branches if branch_id is None or b['id'] == branch_id]
-    rows, semesters = _archived_overview(
-        branch_ids, scoped_timetable_ids(user), request.args.get('semester_id', type=int))
-    return render_template(
-        'hod_archived_data.html', user=user, all_branches=all_branches,
-        branches=branches, branch_id=branch_id, rows=rows, semesters=semesters,
-        semester_id=request.args.get('semester_id', type=int))
-
-
 @bp.route('/forms')
 @role_required('hod')
 def forms():
@@ -4746,6 +4732,13 @@ def import_semester():
     def page(status=200):
         # Re-read on every render so a just-finished import shows up immediately.
         ctx['imported'] = _imported_terms(user, branches)
+        all_branches, archive_branch_id, archive_branch_ids = _selected_branch(user)
+        archive_semester_id = request.args.get('archive_semester_id', type=int)
+        ctx['archive_branches'] = all_branches
+        ctx['archive_branch_id'] = archive_branch_id
+        ctx['archive_rows'], ctx['archive_semesters'] = _archived_overview(
+            archive_branch_ids, scoped_timetable_ids(user), archive_semester_id)
+        ctx['archive_semester_id'] = archive_semester_id
         return render_template('hod_import.html', **ctx), status
 
     if request.method == 'GET':

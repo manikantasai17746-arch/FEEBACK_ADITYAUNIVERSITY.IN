@@ -138,17 +138,17 @@ def test_archived_terms_are_separate_from_active_overview(app):
         assert len(filtered_rows) == 2
 
 
-def test_hod_navigation_and_archived_view_are_read_only(app):
+def test_hod_import_contains_read_only_archive_summary_without_separate_page(app):
     application, _branch_id, _hod_id, _sem3, sem4 = app
     client = application.test_client()
     assert login(client, '/hod/login', {
         'emp_code': 'ARCHOD', 'password': 'hodpass123'}).status_code == 302
     active = client.get('/hod/').get_data(as_text=True)
-    assert 'Active Data' in active and 'Archived Data' in active
+    assert 'Active Data' in active and 'Archived Data</a>' not in active
     assert 'ARCHIVED_FORM' not in active
     assert 'class="num">1</div><div class="lbl">Faculty' in active
 
-    archived = client.get('/hod/archive')
+    archived = client.get('/hod/import')
     assert archived.status_code == 200
     html = archived.get_data(as_text=True)
     assert 'Archived Data' in html and 'Read-only' in html
@@ -156,5 +156,6 @@ def test_hod_navigation_and_archived_view_are_read_only(app):
     assert 'ACTIVE TEACHER' not in html
     assert 'Publish to students' not in html
     assert 'View archived semester reports' in html
-    filtered = client.get(f'/hod/archive?semester_id={sem4}').get_data(as_text=True)
+    filtered = client.get(f'/hod/import?archive_semester_id={sem4}').get_data(as_text=True)
     assert 'No archived semester data' in filtered
+    assert client.get('/hod/archive').status_code == 404

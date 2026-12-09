@@ -140,6 +140,91 @@
   {% endfor %}
   {% endif %}
 </div>
+
+<section class="card" id="archived-data">
+  <div class="perf-welcome">
+    <div>
+      <h2>Archived Data <span class="badge badge-archived">Read-only</span></h2>
+      <p class="sub">Feedback records and saved reports from archived semesters are retained.</p>
+    </div>
+    <a class="btn btn-sm" href="{{ url_for('hod.history', term_status='archived') }}">View archived semester reports</a>
+  </div>
+
+  <form method="get" action="{{ url_for('hod.import_semester') }}" class="rf-filters">
+    {% if archive_branches|length > 1 %}
+    <label class="rf-fld">Department
+      <select class="rf-select" name="branch_id">
+        <option value="">All my departments</option>
+        {% for b in archive_branches %}
+        <option value="{{ b.id }}" {{ 'selected' if archive_branch_id == b.id }}>{{ b.name }} ({{ b.code }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label class="rf-fld">Semester
+      <select class="rf-select" name="archive_semester_id">
+        <option value="">All archived semesters</option>
+        {% for sem in archive_semesters %}
+        <option value="{{ sem.id }}" {{ 'selected' if archive_semester_id == sem.id }}>Semester {{ sem.number }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-ghost" type="submit">Filter archived data</button>
+    {% if archive_branch_id or archive_semester_id %}
+    <a class="btn btn-sm" href="{{ url_for('hod.import_semester', _anchor='archived-data') }}">Clear filters</a>
+    {% endif %}
+  </form>
+
+  {% if archive_rows %}
+  <div class="nb-grid">
+    {% for c in archive_rows|groupby('category') %}
+    {% set totals = namespace(assignments=0, published=0, eligible=0, submitted=0, pending=0, draft=0) %}
+    {% for r in c.list %}
+      {% set totals.assignments = totals.assignments + r.assignments %}
+      {% set totals.published = totals.published + r.published %}
+      {% set totals.eligible = totals.eligible + r.eligible %}
+      {% set totals.submitted = totals.submitted + r.submitted %}
+      {% set totals.pending = totals.pending + r.pending %}
+      {% set totals.draft = totals.draft + r.draft %}
+    {% endfor %}
+    <div class="nb-sheet nb-{{ c.grouper }}">
+      <div class="nb-card">
+        <p class="nb-note">Archived · Read-only</p>
+        <h3 class="nb-title">{{ c.list[0].category_label }}</h3>
+        <div class="nb-stats">
+          <div><strong>{{ totals.assignments }}</strong>assignments</div>
+          <div><strong>{{ totals.published }}</strong>published</div>
+          <div><strong>{{ totals.eligible }}</strong>eligible</div>
+          <div class="nb-hot"><strong>{{ totals.submitted }}</strong>submitted</div>
+          <div><strong>{{ totals.pending }}</strong>pending</div>
+          <div><strong>{{ totals.draft }}</strong>drafts</div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Semester / Academic year</th><th>Department</th><th>Faculty</th>
+        <th>Feedback category</th><th>Assignments</th><th>Published</th><th>Eligible</th>
+        <th>Submitted</th><th>Pending</th><th>Drafts</th></tr></thead>
+      <tbody>
+      {% for r in archive_rows %}
+      <tr>
+        <td>Semester {{ r.semester }}, {{ r.academic_year }}</td>
+        <td>{{ r.branch_code }}</td><td>{{ r.faculty }}</td><td>{{ r.category_label }}</td>
+        <td>{{ r.assignments }}</td><td>{{ r.published }}</td><td>{{ r.eligible }}</td>
+        <td>{{ r.submitted }}</td><td>{{ r.pending }}</td><td>{{ r.draft }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="sub">No archived semester data is available for this department and filter.</p>
+  {% endif %}
+</section>
 </div>
 {% endblock %}
 {% block scripts %}
