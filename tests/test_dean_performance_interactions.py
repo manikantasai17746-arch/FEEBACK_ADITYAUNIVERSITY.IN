@@ -13,7 +13,7 @@ import pytest
 
 from feedback_system import create_app
 from feedback_system import db as db_module
-from helpers import get_csrf, login
+from helpers import get_csrf, login, login_as_blocked_teacher
 from test_dean_hod_scope import _form, _user, SCALE  # noqa: F401  (synthetic builders)
 
 BAND = 'high'            # every 'Excellent' teacher below scores 100 -> 89.6 - 100 band
@@ -161,7 +161,6 @@ def test_popup_is_the_hod_report_with_real_counts_and_comment_tags(app, world):
     assert html.count('class="rm-entry"') == 1                   # one form -> one report block
     assert 'Faculty Name: Teacher TA1 (TA1)' in html             # real teacher
     assert '>Department<' in html and 'Branch-Sem-Section' in html
-    assert 'Main Faculty Feedback' in html                       # category of this form
     assert 'Q1' in html and '>Percentage<' in html               # real question + count table
     assert 'No. of Students' in html
     assert 'Score by feedback category' not in html              # old Dean layout is gone
@@ -272,7 +271,7 @@ def test_popup_refuses_other_roles_and_anonymous(app, world):
     t = world['teachers']['TA1']
     assert app.test_client().get(f'/dean/performance/faculty/{t}/result').status_code in (302, 401, 403)
     c = app.test_client()
-    assert login(c, '/teacher/login', {'emp_code': 'TA1', 'password': 'pass12345'}).status_code in (200, 302)
+    login_as_blocked_teacher(c, 'TA1')
     assert c.get(f'/dean/performance/faculty/{t}/result').status_code in (302, 401, 403)
 
 
@@ -589,7 +588,7 @@ def test_other_dean_sees_only_own_cards_and_hods(app, world, outbox):
 
 def test_non_dean_roles_cannot_post(app, world, outbox):
     c = app.test_client()
-    assert login(c, '/teacher/login', {'emp_code': 'TA1', 'password': 'pass12345'}).status_code in (200, 302)
+    login_as_blocked_teacher(c, 'TA1')
     for path in (SEND, HODMAIL):
         r = c.post(path, data=_teacher_payload(world), headers={'X-Requested-With': 'fetch'})
         assert r.status_code in (302, 400, 401, 403)

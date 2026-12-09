@@ -45,8 +45,11 @@ def test_rows_match_the_report_numbers_and_skip_open_forms(app, data):
         rows = summary_excel.summary_rows([data['a']], reports[0])[data['a']]
     by = {(r['emp_code'], r['subject']): r for r in rows}
     maths = [r for r in rows if r['subject'] == 'Maths' and r['emp_code'] == 'E100']
-    assert sorted(r['responded'] for r in maths) == [2, 3]
-    assert sorted(r['percent'] for r in maths) == pytest.approx([62.5, 73.33])
+    assert [r['responded'] for r in maths] == [3]
+    assert [r['percent'] for r in maths] == pytest.approx([73.33])
+    lab = [r for r in rows if r['subject'] == 'Maths Lab' and r['emp_code'] == 'E100']
+    assert [r['responded'] for r in lab] == [2]
+    assert [r['percent'] for r in lab] == pytest.approx([62.5])
     assert by[('E100', 'Empty subject')]['percent'] is None
     assert by[('E100', 'Empty subject')]['responded'] == 0
     assert ('E200', 'ColleagueSubject') in by
@@ -85,7 +88,7 @@ def test_feedback_type_ticks_are_respected(app, data, monkeypatch):
     client = _hod(app, data, monkeypatch)
     ws = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY + '&types=lab'))['AAA']
     rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
-    assert [(r[3], r[7]) for r in rows] == [('Maths', 2)]
+    assert [(r[3], r[7]) for r in rows] == [('Maths Lab', 2)]
     assert rows[0][8] == pytest.approx(62.5) and rows[0][9] == pytest.approx(62.5)
 
 
@@ -138,7 +141,7 @@ def test_eligible_students_come_from_the_class_list_and_never_fall_below_respond
         rows = summary_excel.summary_rows([data['a']], report)[data['a']]
     main = next(r for r in rows if r['subject'] == 'Maths' and r['responded'] == 3)
     assert (main['eligible'], main['responded']) == (5, 3)
-    lab = next(r for r in rows if r['subject'] == 'Maths' and r['responded'] == 2)
+    lab = next(r for r in rows if r['subject'] == 'Maths Lab' and r['responded'] == 2)
     assert lab['eligible'] == 2                  # no class list: never below responded
 
 

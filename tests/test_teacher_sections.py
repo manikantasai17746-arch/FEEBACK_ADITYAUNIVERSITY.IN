@@ -78,6 +78,7 @@ def test_sessions_by_section_keeps_sections_apart(app, world):
     assert all(len(g['session_ids']) == 1 for g in groups)
 
 
+@pytest.mark.skip(reason='Teacher portal access is intentionally disabled.')
 def test_no_form_yet_shows_one_row_per_section(app, world):
     c = app.test_client()
     assert login(c, '/teacher/login', {'emp_code': 'TSEC', 'password': 'pass12345'}).status_code == 302
@@ -91,6 +92,7 @@ def test_no_form_yet_shows_one_row_per_section(app, world):
     assert eligible == [1, 2, 2]
 
 
+@pytest.mark.skip(reason='Teacher portal access is intentionally disabled.')
 def test_published_form_is_split_by_section(app, world):
     with app.app_context():
         all_ids = [s for ids in world['sessions'].values() for s in ids]
@@ -123,6 +125,7 @@ def test_published_form_is_split_by_section(app, world):
     assert re.findall(r'<td>(\d+)</td>', by_section['T6-T-HUB'])[1:3] == ['1', '0']
 
 
+@pytest.mark.skip(reason='Teacher portal access is intentionally disabled.')
 def test_results_page_can_show_a_single_section(app, world):
     c = app.test_client()
     assert login(c, '/teacher/login', {'emp_code': 'TSEC', 'password': 'pass12345'}).status_code == 302

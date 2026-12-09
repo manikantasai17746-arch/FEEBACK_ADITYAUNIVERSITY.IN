@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest>=8
 pglast>=6        # PostgreSQL syntax validation for the translation tests
+pypdf>=3.0       # PDF assertions in the test suite

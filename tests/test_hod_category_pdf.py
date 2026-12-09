@@ -6,7 +6,7 @@ import pytest
 
 from feedback_system import create_app, db
 from feedback_system.security import hash_password
-from helpers import login
+from helpers import login, login_as_blocked_teacher
 
 PW = 'hodpass123'
 TEACHER_PW = 'teacher@123'
@@ -42,6 +42,11 @@ def _seed_hod(app):
         if not branch:
             db.execute("INSERT INTO branches(code, name) VALUES('CSE','CSE')")
             branch = db.query("SELECT id FROM branches WHERE code='CSE'", one=True)
+        if not db.query('SELECT branch_id FROM dean_hod_releases WHERE branch_id=?',
+                        (branch['id'],), one=True):
+            db.execute(
+                'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+                (branch['id'],))
         existing = db.query("SELECT id FROM users WHERE username='HODPDF1'", one=True)
         if not existing:
             db.execute(
@@ -81,7 +86,7 @@ def test_each_category_pdf_nonempty(app, client):
 def test_pdf_unauthorized_blocked(app, client):
     _seed_hod(app)
     assert client.get('/hod/results/main.pdf').status_code in (302, 401, 403)
-    login(client, '/teacher/login', {'emp_code': '6817', 'password': TEACHER_PW})
+    login_as_blocked_teacher(client, '6817')
     assert client.get('/hod/results/main.pdf').status_code in (302, 403)
 
 

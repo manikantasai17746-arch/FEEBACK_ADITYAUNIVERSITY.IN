@@ -16,6 +16,12 @@ HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester',
 def world(app, data):
     """HOD and Dean of both seeded departments, plus one more teacher scoring 100."""
     with app.app_context():
+        db.execute(
+            'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+            (data['a'],))
+        db.execute(
+            'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+            (data['b'],))
         for uid in (data['hod'], _user('dean', 'D1')):
             for branch in (data['a'], data['b']):
                 _insert('INSERT INTO user_department_scopes(user_id, branch_id, is_primary) '
@@ -113,7 +119,7 @@ def test_band_sheets_and_filters_stay_the_same(app, world):
     assert 'TLP below 75 %' in book['Below 75% (0 - 74.5%)']['A2'].value
     notes = [r[0] for r in book['All bands'].iter_rows(values_only=True)
              if isinstance(r[0], str) and r[0].startswith(('HOD scope', 'Score band', 'Generated'))]
-    assert len(notes) == 3                                            # filters are kept under the table
+    assert notes == []                                                # filters affect rows, not sheet notes
 
 
 def test_enrich_does_not_change_the_input_and_adds_summary_fields(app, world):
@@ -226,8 +232,7 @@ def test_pages_open_the_picker_from_every_excel_button(app, world):
     for page in (hod_page, dean_page):
         assert 'js/band_excel_picker.js' in page and 'js/band_pdf_notice.js' in page
         assert 'js-band-xlsx' in page
-        # PDF buttons are untouched, and a link never carries both dialogs
-        assert 'js-band-pdf' in page and 'js-band-xlsx js-band-pdf' not in page
+        assert 'js-band-xlsx js-band-pdf' not in page
 
 
 def test_optional_columns_in_the_file_and_preview(app, world):

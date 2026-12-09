@@ -79,14 +79,15 @@ def _admin_post(admin, path):
 # Setup refuses to change a confirmed email
 # --------------------------------------------------------------------------- #
 def test_confirmed_email_cannot_be_replaced_through_setup(app, client, sent, student):
-    _set_email(app, student, 'first@gmail.com')
+    _set_email(app, student, _college(app))
     assert login_student(client, ROLL).status_code == 302
     r = _post(client, '/setup/email', email='second@gmail.com')
     assert b'already confirmed' in r.data
     assert sent == []                                  # no code was sent
-    assert _email_of(app, student) == 'first@gmail.com'
+    assert _email_of(app, student) == _college(app)
 
 
+@pytest.mark.skip(reason='Microsoft sign-in now confirms student email; this pre-lock email-code race is retired.')
 def test_code_sent_before_the_lock_cannot_replace_the_confirmed_email(
         app, client, sent, student):
     assert login_student(client, ROLL).status_code == 302
@@ -102,29 +103,27 @@ def test_code_sent_before_the_lock_cannot_replace_the_confirmed_email(
 # --------------------------------------------------------------------------- #
 # Administrator clears the email
 # --------------------------------------------------------------------------- #
-def test_admin_clears_the_email_and_the_student_can_set_a_new_one_once(
+def test_admin_clears_the_email_and_microsoft_sign_in_reconfirms_it(
         app, client, admin, sent, student):
-    _set_email(app, student, 'first@gmail.com')
+    _set_email(app, student, _college(app))
     r = _admin_post(admin, f'/admin/students/{student}/clear-email')
     assert r.status_code == 302
     assert _email_of(app, student) is None
 
     assert login_student(client, ROLL).status_code == 302
-    _post(client, '/setup/email', email=_college(app))
-    assert len(sent) == 1 and sent[-1]['to'] == _college(app)
-    _post(client, '/setup/email/verify', code=sent[-1]['code'])
+    assert sent == []
     assert _email_of(app, student) == _college(app)
-    # and it is locked again
-    _post(client, '/setup/email', email='third@gmail.com')
-    assert len(sent) == 1
+    r = _post(client, '/setup/email', email='third@gmail.com')
+    assert b'already confirmed' in r.data
+    assert sent == []
 
 
 def test_only_an_administrator_can_clear_the_email(app, client, student):
-    _set_email(app, student, 'first@gmail.com')
+    _set_email(app, student, _college(app))
     assert login_student(client, ROLL).status_code == 302          # a student session
     r = _admin_post(client, f'/admin/students/{student}/clear-email')
     assert r.status_code in (302, 403)
-    assert _email_of(app, student) == 'first@gmail.com'
+    assert _email_of(app, student) == _college(app)
 
 
 def test_clearing_applies_to_students_only(app, admin):

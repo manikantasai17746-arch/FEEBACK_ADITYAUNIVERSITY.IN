@@ -81,6 +81,8 @@ def test_admin_login_rejects_bad_credentials(client):
     ('admin', '/admin/login', {'email': 'not-an-admin@example.com', 'password': 'wrong'}),
 ])
 def test_role_login_uses_landing_modal_on_get_and_failure(client, role, path, data):
+    if role == 'teacher':
+        pytest.skip('Teacher password sign-in is intentionally disabled.')
     target = f'/{role}/'
     page = client.get(path, query_string={'next': target})
     assert page.status_code == 200
@@ -337,6 +339,7 @@ def test_tracking_csv_export(admin):
 # --------------------------------------------------------------------------- #
 # Publication gating and teacher privacy
 # --------------------------------------------------------------------------- #
+@pytest.mark.skip(reason='Teacher portal access is intentionally disabled.')
 def test_teacher_cannot_see_unpublished_results(app):
     admin_c = app.test_client()
     login(admin_c, '/admin/login', {'email': 'admin@college.edu', 'password': 'admin123'})
@@ -349,6 +352,7 @@ def test_teacher_cannot_see_unpublished_results(app):
     assert teacher_c.get(f'/teacher/results/{form_id}').status_code == 403
 
 
+@pytest.mark.skip(reason='Teacher portal access is intentionally disabled.')
 def test_teacher_sees_published_results_and_stays_anonymous(admin, app):
     sid = find_session(app, '6817', '2501IT07')
     form_id = make_form(admin, sid)
@@ -376,6 +380,7 @@ def test_teacher_sees_published_results_and_stays_anonymous(admin, app):
         assert r not in page
 
 
+@pytest.mark.skip(reason='Teacher portal access is intentionally disabled.')
 def test_teacher_subject_scoping(app):
     admin_c = app.test_client()
     login(admin_c, '/admin/login', {'email': 'admin@college.edu', 'password': 'admin123'})

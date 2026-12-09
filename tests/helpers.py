@@ -1,5 +1,7 @@
 """Test helpers shared across the suite."""
 import re
+import secrets
+import time
 
 from feedback_system import db, services
 
@@ -18,6 +20,58 @@ def token_from(client, path):
 def login(client, path, data, token_path=None):
     tok = token_from(client, token_path or path)
     return client.post(path, data={**data, '_csrf': tok})
+
+
+def login_as_test_user(client, role, ident):
+    """Create a test session for portal tests; sign-in behavior has separate tests."""
+    identity_column = {
+        'student': 'roll',
+        'hod': 'emp_code',
+        'dean': 'emp_code',
+        'admin': 'username',
+    }.get(role)
+    if identity_column is None:
+        raise ValueError(f'Unsupported test-session role: {role}')
+    with client.application.app_context():
+        user = db.query(
+            f'SELECT id, role, name, username FROM users '
+            f'WHERE role=? AND {identity_column}=? AND is_active=1',
+            (role, ident), one=True)
+    if not user:
+        raise AssertionError(f'No active {role} test user found for {ident!r}')
+    now = time.time()
+    with client.session_transaction() as session:
+        session.clear()
+        session['uid'] = user['id']
+        session['role'] = user['role']
+        session['name'] = user['name'] or user['username']
+        session['token'] = secrets.token_hex(16)
+        session['started'] = now
+        session['last'] = now
+    return client
+
+
+def login_as_blocked_teacher(client, emp_code):
+    """Install a legacy teacher session so tests can verify that the app rejects it."""
+    with client.application.app_context():
+        user = db.query(
+            "SELECT id, name, username FROM users "
+            "WHERE role='teacher' AND emp_code=? AND is_active=1",
+            (emp_code,), one=True)
+    if not user:
+        raise AssertionError(f'No active teacher test user found for {emp_code!r}')
+    now = time.time()
+    with client.session_transaction() as session:
+        session.clear()
+        session.update({
+            'uid': user['id'],
+            'role': 'teacher',
+            'name': user['name'] or user['username'],
+            'token': secrets.token_hex(16),
+            'started': now,
+            'last': now,
+        })
+    return client
 
 
 def logout(client):
@@ -181,6 +235,15 @@ def login_student(client, roll):
     """
     from unittest import mock
     from feedback_system import sso
+    with client.session_transaction() as session:
+        has_user = bool(session.get('uid'))
+        has_token = bool(session.get('token'))
+    if has_user and has_token:
+        logout(client)
+    elif has_user:
+        with client.session_transaction() as session:
+            session.clear()
+
     email = f"{roll.lower()}@{client.application.config['STUDENT_EMAIL_DOMAIN']}"
     import time
     tenant = '11111111-2222-3333-4444-555555555555'

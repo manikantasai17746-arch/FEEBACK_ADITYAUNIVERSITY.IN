@@ -8,7 +8,7 @@ import pytest
 from feedback_system import category_forms, create_app, db, services
 from feedback_system.feedback_categories import MAIN, SECOND, LAB, resolve_scope, eligible_count
 from feedback_system.security import hash_password
-from helpers import future_deadline, login
+from helpers import future_deadline, login, login_as_blocked_teacher
 
 PW = 'hodpass123'
 TEACHER_PW = 'teacher@123'
@@ -45,6 +45,11 @@ def _seed_hod(app):
         if not branch:
             db.execute("INSERT INTO branches(code, name) VALUES('CSE','CSE')")
             branch = db.query("SELECT id FROM branches WHERE code='CSE'", one=True)
+        if not db.query('SELECT branch_id FROM dean_hod_releases WHERE branch_id=?',
+                        (branch['id'],), one=True):
+            db.execute(
+                'INSERT INTO dean_hod_releases(branch_id,published_at) VALUES(?,CURRENT_TIMESTAMP)',
+                (branch['id'],))
         existing = db.query("SELECT id FROM users WHERE username='HODB1'", one=True)
         if not existing:
             db.execute(
@@ -264,7 +269,7 @@ def test_results_tabs_separate_categories(app, client):
 
 def test_results_blocked_for_teacher(app, client):
     _seed_hod(app)
-    login(client, '/teacher/login', {'emp_code': '6817', 'password': TEACHER_PW})
+    login_as_blocked_teacher(client, '6817')
     assert client.get('/hod/results').status_code in (302, 403)
 
 

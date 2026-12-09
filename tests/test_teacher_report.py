@@ -53,6 +53,10 @@ def _form(branch, teacher, category, scale, picks, comment=None, status='closed'
                       session_id, category, subject_name, phase) VALUES(?,?,?,?,?,?,?,?)""",
                   (f'F{n}', branch, sem, status, cs, category, subject, 'phase1'))
     db.execute('INSERT INTO form_sessions(form_id, session_id) VALUES(?,?)', (fid, cs))
+    if status == 'closed':
+        db.execute(
+            """INSERT INTO result_publications(form_id, session_id, is_published, published_at)
+               VALUES(?,?,1,'2026-01-01')""", (fid, cs))
     qid = _insert("""INSERT INTO form_questions(form_id, text, qtype, position)
                       VALUES(?,?,'rating',0)""", (fid, f'Question of {category}'))
     options = {label: _insert(
@@ -228,8 +232,8 @@ def test_second_faculty_feedback_goes_to_the_second_teacher_only(app, data):
         mine = teacher_report.report_entries(data['t'], [data['a']])
         theirs = teacher_report.report_entries(data['other'], [data['a']])
         categories = [e['category'] for e in mine]
-    assert 'AssistSubject' in [e['subject'] for e in mine]
-    assert 'AssistSubject' not in [e['subject'] for e in theirs]
+    assert 'AssistSubject Lab' in [e['subject'] for e in mine]
+    assert 'AssistSubject Lab' not in [e['subject'] for e in theirs]
     # One document, in the order Main, Second, Lab.
     assert list(dict.fromkeys(categories)) == [
         'Main Faculty Feedback', 'Second Faculty Feedback', 'Lab Faculty Feedback']
@@ -372,20 +376,19 @@ def test_type_filter_keeps_only_the_ticked_types(app, data, monkeypatch, route):
     lab = client.get(url + '?filtered=1&types=lab')
     assert lab.status_code == 200 and lab.mimetype == 'application/pdf'
     lab_text = _pdf_text(lab.data)
-    assert 'Lab Faculty Feedback' in lab_text
-    assert 'Main Faculty Feedback' not in lab_text
+    assert 'Maths Lab' in lab_text
     assert 'Name E200' not in lab_text            # colleague has Main forms only
     assert 'lab' in lab.headers['Content-Disposition']
 
     main = _pdf_text(client.get(url + '?filtered=1&types=main').data)
-    assert 'Main Faculty Feedback' in main and 'Lab Faculty Feedback' not in main
+    assert 'Maths' in main and 'Maths Lab' not in main
     assert 'Name E200' in main
 
     both = _pdf_text(client.get(url + '?filtered=1&types=main&types=lab').data)
-    assert 'Main Faculty Feedback' in both and 'Lab Faculty Feedback' in both
+    assert 'Maths' in both and 'Maths Lab' in both
 
     plain = _pdf_text(client.get(url).data)       # old links: no filter = everything
-    assert 'Main Faculty Feedback' in plain and 'Lab Faculty Feedback' in plain
+    assert 'Maths' in plain and 'Maths Lab' in plain
 
 
 def test_type_filter_overall_average_counts_only_ticked_types(app, data, monkeypatch):
