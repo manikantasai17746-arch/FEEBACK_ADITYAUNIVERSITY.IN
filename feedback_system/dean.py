@@ -2016,7 +2016,7 @@ def request_feedback_form():
     user = current_user()
     branch_ids = [b['id'] for b in _dean_branches(user)]
     hods = _dean_hods(user, branch_ids)
-    terms = dean_requests.active_terms(branch_ids)        # archived terms are not offered
+    terms = dean_requests.active_term_options(branch_ids)  # archived terms are not offered
     if request.method == 'GET':
         return render_template('dean_request_form.html', hods=hods, terms=terms)
 
@@ -2028,12 +2028,19 @@ def request_feedback_form():
         return redirect(url_for('dean.request_feedback_form'))
     # A request must name one active (non-archived) term offered to this Dean.  Nothing
     # is mailed for an archived or missing term, so archived semesters stay read-only.
-    raw_term = request.form.get('term')
-    term = next((t for t in terms if t['key'] == raw_term), None) if raw_term else None
-    if not term:
-        flash('Choose a current semester. Archived semesters cannot be used for new requests.', 'error')
+    raw_terms = request.form.getlist('term')
+    if 'all' in raw_terms:
+        targets = list(terms)
+    else:
+        # Accept both the per-department key and the older "year-semester" form.
+        targets = [t for t in terms if t['key'] in raw_terms
+                   or f"{t['ids'][0]}-{t['ids'][1]}" in raw_terms]
+    if not targets:
+        flash('Choose at least one current semester. Archived semesters cannot be used for new requests.', 'error')
         return redirect(url_for('dean.request_feedback_form'))
-    ay_id, sem_id = term['ids']
+    term_labels = ', '.join(t['label'] for t in targets)
+    # One record per (year, semester) for each HOD, even when two departments share it.
+    pairs = list(dict.fromkeys(t['ids'] for t in targets))
     def _pretty(field):
         try:
             return date.fromisoformat(request.form.get(field) or '').strftime('%d %b %Y')
@@ -2052,6 +2059,7 @@ def request_feedback_form():
         body = '\n\n'.join(part for part in (
             f"Dear {h['name']},",
             f'Please create the {phase} faculty feedback form for your department'
+            + f' for {term_labels}'
             + (f' by {due}.' if due else '.'),
             (f'Students must submit their feedback by {student_due}.' if student_due else ''),
             note, f'Regards,\n{dean_name}') if part)
@@ -2064,7 +2072,8 @@ def request_feedback_form():
             except Exception:
                 ok = False
             status = 'sent' if ok else 'failed'
-        dean_requests.record(user['id'], h['id'], request.form.get('phase'), ay_id, sem_id, status)
+        for ay_id, sem_id in pairs:
+            dean_requests.record(user['id'], h['id'], request.form.get('phase'), ay_id, sem_id, status)
         if ok:
             sent += 1
         else:

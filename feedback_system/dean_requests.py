@@ -58,6 +58,28 @@ def active_terms(branch_ids):
     return [_term(r['ay'], r['sem'], r['year'], r['number']) for r in rows]
 
 
+def active_term_options(branch_ids):
+    """One option per (year, semester, department) that is not archived, for the request form.
+
+    Key is ``ay-sem-branch``; ``ids`` is (ay, sem) which is what a request is recorded against.
+    """
+    if not branch_ids:
+        return []
+    rows = db.query(
+        f"""SELECT DISTINCT t.academic_year_id AS ay, t.semester_id AS sem, t.branch_id AS br,
+                   b.name AS bname, b.code AS bcode, y.name AS year, s.number AS number
+            FROM timetables t
+            JOIN branches b ON b.id = t.branch_id
+            JOIN academic_years y ON y.id = t.academic_year_id
+            JOIN semesters s ON s.id = t.semester_id
+            WHERE t.is_deleted=0 AND t.branch_id IN ({_in(branch_ids)})
+              AND NOT {lifecycle.archived_term_clause('t')}
+            ORDER BY y.name DESC, s.number DESC, b.code""", tuple(branch_ids))
+    return [{'key': f"{r['ay']}-{r['sem']}-{r['br']}", 'ids': (r['ay'], r['sem']),
+             'label': f"{r['year']} · SEM {r['number']} · {r['bname'] or r['bcode']}"}
+            for r in rows]
+
+
 def _hod_timetables(hod_id, ay, sem, branch_id=None):
     """The HOD's sections in one term: claimed timetables, else whole departments."""
     if db.query('SELECT 1 FROM hod_allocations WHERE hod_user_id=? LIMIT 1', (hod_id,), one=True):
