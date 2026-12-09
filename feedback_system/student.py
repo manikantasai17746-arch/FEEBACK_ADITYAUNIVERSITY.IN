@@ -28,6 +28,31 @@ def _year_from_semester(semester):
     return (int(semester) + 1) // 2
 
 
+def _deadline_ticker(pending):
+    """Open, unsubmitted forms that have a deadline, soonest first, for the scrolling ticker."""
+    from datetime import datetime
+    now = datetime.utcnow()
+    items = []
+    for f in pending:
+        raw = f.get('deadline_at')
+        if not raw:
+            continue
+        try:
+            left = (datetime.fromisoformat(str(raw)[:19]) - now).total_seconds()
+        except ValueError:
+            continue
+        if left <= 0:
+            continue
+        items.append({'id': f['id'], 'deadline_at': raw, 'locked': bool(f.get('locked')),
+                      'title': (f.get('category_label') or f.get('title') or 'Feedback form'),
+                      'subject': f.get('subject_name') or f.get('subject_code') or '',
+                      'teacher': f.get('teacher_name') or '',
+                      'level': 'urgent' if left < 86400 else ('soon' if left < 3 * 86400 else 'ok'),
+                      'left': left})
+    items.sort(key=lambda i: (i['left'], i['id']))
+    return items
+
+
 FINISHED_MESSAGE = 'Thank you! Your feedback is complete and you have been logged out.'
 
 
@@ -78,6 +103,7 @@ def dashboard():
                            history=history, active_cat=active_cat,
                            pending=pending, submitted=submitted, closed=closed,
                            sections=sections, pending_by_title=pending_by_title,
+                           deadline_ticker=_deadline_ticker(pending),
                            total=len(forms), year=_year_from_semester(ctx['semester'] if ctx else None))
 
 

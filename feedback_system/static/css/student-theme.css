@@ -495,3 +495,26 @@ body.role-student .sr-only { position: absolute; width: 1px; height: 1px; overfl
   body.role-student .inbox-head .eyebrow,
   body.role-student .inbox-head .lead { display: none; }
 }
+
+/* scrolling deadline ticker (student dashboard) */
+body.role-student .dl-ticker { display: flex; align-items: stretch; margin: -.6rem 0 1.8rem; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-card); overflow: hidden; }
+body.role-student .dl-ticker-label { flex: none; display: flex; align-items: center; padding: .55rem 1rem; background: var(--st-orange); color: #fff; font: 700 .78rem/1 var(--st-display); letter-spacing: .08em; text-transform: uppercase; }
+body.role-student .dl-ticker-view { flex: 1; min-width: 0; overflow: hidden; }
+body.role-student .dl-ticker-track { display: flex; width: max-content; animation: dl-scroll calc(var(--dl-count, 1) * 9s + 6s) linear infinite; }
+body.role-student .dl-ticker:hover .dl-ticker-track, body.role-student .dl-ticker:focus-within .dl-ticker-track { animation-play-state: paused; }
+body.role-student .dl-ticker-list { display: flex; flex: none; margin: 0; padding: 0; list-style: none; }
+body.role-student .dl-item { flex: none; padding: .55rem 1.6rem .55rem 0; white-space: nowrap; font-size: .9rem; }
+body.role-student .dl-item::after { content: "\2022"; margin-left: 1.6rem; color: var(--st-line); }
+body.role-student .dl-item a { color: var(--st-ink); text-decoration: none; }
+body.role-student .dl-item a:hover { text-decoration: underline; }
+body.role-student .dl-item:first-child { padding-left: 1.2rem; }
+body.role-student .dl-when { margin-left: .4rem; padding: .1rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--st-ok-bg); color: var(--st-ok); }
+body.role-student .dl-soon .dl-when { background: var(--st-warn-bg); color: var(--st-warn); }
+body.role-student .dl-urgent .dl-when { background: var(--st-bad-bg); color: var(--st-bad); }
+@keyframes dl-scroll { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  body.role-student .dl-ticker-view { overflow-x: auto; }
+  body.role-student .dl-ticker-track { animation: none !important; }
+  body.role-student .dl-ticker-list[aria-hidden="true"] { display: none; }
+}
+@media (max-width: 560px) { body.role-student .dl-ticker { margin-top: 0; } body.role-student .dl-ticker-label { padding: .5rem .7rem; font-size: .7rem; } }
