@@ -1,0 +1,179 @@
+"""Dean request-mail log and the HOD form count check (synthetic data, no SMTP)."""
+import os
+import tempfile
+
+import pytest
+
+from feedback_system import create_app, db, dean_requests, mailer
+from helpers import get_csrf, login
+from test_dean_hod_scope import _user
+
+URL = '/dean/actions/request-form'
+
+
+@pytest.fixture()
+def app():
+    tmp = tempfile.mkdtemp(prefix='ffs-deanreq-')
+    return create_app({'TESTING': True, 'DATABASE': os.path.join(tmp, 'test.db'),
+                       'DATABASE_URL': None, 'SECRET_KEY': 'k', 'AUTO_IMPORT': False,
+                       'REQUIRE_ACCOUNT_SETUP': False, 'LOGIN_MAX_ATTEMPTS': 50})
+
+
+def _form(w, category, phase, status, session, sfa=None):
+    fid = db.insert_id(
+        'INSERT INTO feedback_forms(title, category, phase, status, session_id, '
+        'second_faculty_assignment_id) VALUES(?,?,?,?,?,?)',
+        ('F', category, phase, status, w[session], sfa))
+    db.execute('INSERT INTO form_sessions(form_id, session_id) VALUES(?,?)', (fid, w[session]))
+
+
+@pytest.fixture()
+def w(app):
+    """HOD A: two sessions (s1 is a lab with a second faculty). HOD B: no e-mail address."""
+    with app.app_context():
+        w = {'ay': db.insert_id("INSERT INTO academic_years(name, is_active) VALUES('2026-27',1)"),
+             'sem': db.insert_id("INSERT INTO semesters(number, label) VALUES(3,'Semester 3')"),
+             'br': db.insert_id("INSERT INTO branches(code, name) VALUES('CSE','CSE')")}
+        w['dean'] = _user('dean', 'RDEAN', 'Dean')
+        for key, name in (('hodA', 'Dr. Alpha'), ('hodB', 'Dr. Beta')):
+            w[key] = _user('hod', key, name)
+            tt = db.insert_id(
+                'INSERT INTO timetables(branch_id, semester_id, academic_year_id, code, name) '
+                'VALUES(?,?,?,?,?)', (w['br'], w['sem'], w['ay'], key + '-T', key))
+            w[key + 'tt'] = tt
+            db.execute('INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id, '
+                       'semester_id, timetable_id) VALUES(?,?,?,?,?)',
+                       (w[key], w['ay'], w['br'], w['sem'], tt))
+            db.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id) VALUES(?,?)',
+                       (w['dean'], w[key]))
+        db.execute('UPDATE users SET email=? WHERE id=?', ('a@example.com', w['hodA']))
+        for key, code in (('s1', 'T1'), ('s2', 'T2')):
+            w[code] = _user('teacher', code, f'Teacher {code}')
+            w[key] = db.insert_id(
+                'INSERT INTO class_sessions(timetable_id, subject_code, subject_name, '
+                'teacher_user_id) VALUES(?,?,?,?)', (w['hodAtt'], key, 'Subject ' + key, w[code]))
+        db.execute("INSERT INTO teacher_subject_settings(session_id, teacher_user_id, "
+                   "lab_available, lab_status) VALUES(?,?,1,'available')", (w['s1'], w['T1']))
+        second = _user('teacher', 'T3', 'Teacher T3')
+        w['sfa'] = db.insert_id(
+            "INSERT INTO second_faculty_assignments(session_id, subject_code, second_emp_code, "
+            "second_teacher_user_id, status) VALUES(?,?,?,?,'confirmed')",
+            (w['s1'], 's1', 'T3', second))
+        db.execute('UPDATE users SET email=NULL WHERE id=?', (w['hodB'],))   # also commits
+    return w
+
+
+@pytest.fixture()
+def dean(app, w, monkeypatch):
+    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: True)
+    c = app.test_client()
+    assert login(c, '/dean/login', {'emp_code': 'RDEAN', 'password': 'pass12345'}).status_code == 302
+    return c
+
+
+def _send(c, w, term=None):
+    # The active term is the default, exactly as the form pre-selects it.
+    data = {'_csrf': get_csrf(c.get(URL).get_data(as_text=True)), 'phase': 'phase1',
+            'hod_id': [w['hodA'], w['hodB']], 'term': term or f"{w['ay']}-{w['sem']}"}
+    return c.post(URL, data=data)
+
+
+def _rows(app):
+    with app.app_context():
+        return [dict(r) for r in db.query('SELECT * FROM dean_request_mails ORDER BY hod_id')]
+
+
+def _report(app, w):
+    with app.app_context():
+        hods = [{'id': w['hodA'], 'name': 'Dr. Alpha'}, {'id': w['hodB'], 'name': 'Dr. Beta'}]
+        return dean_requests.report(w['dean'], hods, None)[2]
+
+
+def test_one_row_per_hod(app, w, dean):
+    _send(dean, w, f"{w['ay']}-{w['sem']}")
+    rows = _rows(app)
+    assert [(r['hod_id'], r['status']) for r in rows] == [(w['hodA'], 'sent'), (w['hodB'], 'no_email')]
+    assert {(r['dean_id'], r['phase'], r['academic_year_id'], r['semester_id']) for r in rows} == {
+        (w['dean'], 'phase1', w['ay'], w['sem'])}
+    with app.app_context():
+        assert db.query("SELECT COUNT(*) c FROM audit_log WHERE action='dean.request_feedback_form'",
+                        one=True)['c'] == 1
+
+
+def test_failed_mail_is_logged(app, w, dean, monkeypatch):
+    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: False)
+    _send(dean, w)
+    assert [r['status'] for r in _rows(app)] == ['failed', 'no_email']
+
+
+def test_counts_missing_list_and_drafts(app, w, dean):
+    _send(dean, w)
+    with app.app_context():
+        _form(w, 'main', 'phase1', 'open', 's1')
+        _form(w, 'main', 'phase1', 'draft', 's2')             # draft: still missing
+        _form(w, 'lab', 'phase1', 'closed', 's1')
+        _form(w, 'second', 'phase1', 'open', 's1', w['sfa'])
+    alpha = _report(app, w)[0]
+    one, two = alpha['phases']
+    assert [(t['label'], t['published'], t['total']) for t in one['types']] == [
+        ('Main', 1, 2), ('Second', 1, 1), ('Lab', 1, 1)]
+    assert [(m['teacher'], m['subject_code'], m['section']) for m in one['types'][0]['missing']] == [
+        ('Teacher T2', 's2', 'hodA-T')]
+    assert [(t['published'], t['total']) for t in two['types']] == [(0, 2), (0, 1), (0, 1)]
+    page = dean.get('/dean/actions').get_data(as_text=True)
+    assert 'Not equal: 1 missing' in page and 'All equal' in page and 'No form created' in page
+
+
+def test_score_review_mail_is_logged(app, w, dean):
+    from test_dean_hod_scope import _form as scored_form
+    with app.app_context():
+        studs = [_user('student', f'RS{i}') for i in range(9)]
+        fid = scored_form(w['br'], w['ay'], w['sem'], w['hodAtt'], w['T1'], studs, 'Excellent', 'X')
+    page = dean.get('/dean/performance?band=high').get_data(as_text=True)
+    r = dean.post('/dean/performance/bands/email-hod', headers={'X-Requested-With': 'fetch'}, data={
+        '_csrf': get_csrf(page), 'band': 'high', 'form_id': str(fid), 'subject': 'Review',
+        'message': 'See {teachers}', 'submit_token': 't1'})
+    assert r.status_code == 200
+    assert [(x['hod_id'], x['status'], x['academic_year_id'], x['semester_id'])
+            for x in _rows(app)] == [(w['hodA'], 'sent', w['ay'], w['sem'])]
+
+
+def test_archived_semester_is_view_only(app, w, dean):
+    _send(dean, w)
+    with app.app_context():
+        db.execute("INSERT INTO semester_lifecycle(academic_year_id, semester_id, branch_id, status) "
+                   "VALUES(?,?,?,'archived')", (w['ay'], w['sem'], w['br']))
+    before = _rows(app)
+    page = dean.get(f"/dean/actions?term={w['ay']}-{w['sem']}").get_data(as_text=True)
+    assert 'Archived — view only' in page and 'Teacher T2' in page
+    _send(dean, w, f"{w['ay']}-{w['sem']}")                    # refused: nothing new is written
+    assert _rows(app) == before
+
+
+def test_working_department_limits_the_counts(app, w, dean):
+    _send(dean, w)
+    with app.app_context():
+        hods = [{'id': w['hodA'], 'name': 'Dr. Alpha'}]
+        other = dean_requests.report(w['dean'], hods, None, w['br'] + 1)[2][0]
+        own = dean_requests.report(w['dean'], hods, None, w['br'])[2][0]
+    assert [t['total'] for t in other['phases'][0]['types']] == [0, 0, 0]
+    assert [t['total'] for t in own['phases'][0]['types']] == [2, 1, 1]
+
+
+def test_request_without_a_current_term_sends_nothing(app, w, dean, monkeypatch):
+    """All terms archived: a POST with no term (or a stale term) mails nobody and logs nothing."""
+    with app.app_context():
+        db.execute("INSERT INTO semester_lifecycle(academic_year_id, semester_id, branch_id, status) "
+                   "VALUES(?,?,?,'archived')", (w['ay'], w['sem'], w['br']))
+    sent = []
+    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: sent.append(a) or True)
+    before = _rows(app)
+    r = dean.post(URL, data={'_csrf': get_csrf(dean.get(URL).get_data(as_text=True)),   # no term field
+                             'phase': 'phase1', 'hod_id': [w['hodA'], w['hodB']]})
+    assert r.status_code == 302
+    r = _send(dean, w, f"{w['ay']}-{w['sem']}")          # an archived term named explicitly
+    assert r.status_code == 302
+    assert sent == [] and _rows(app) == before
+    with app.app_context():
+        assert db.query("SELECT COUNT(*) c FROM audit_log WHERE action='dean.request_feedback_form'",
+                        one=True)['c'] == 0

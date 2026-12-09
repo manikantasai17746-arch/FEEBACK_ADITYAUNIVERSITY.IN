@@ -30,6 +30,12 @@ The fixes align test helpers and fixtures with the current Microsoft sign-in flo
 
 Follow-up test cleanup replaced the obsolete skipped cases in `tests/test_account_setup.py` with active recovery-role and routing tests. Focused regression command: `py -m pytest --tb=short tests\test_account_setup.py tests\test_admin_recovery.py tests\test_forgot_password_authenticator.py tests\test_disabled_sign_in.py tests\test_student_email_code_login.py tests\test_student_microsoft_login.py` — **109 passed, 2 skipped** in 126.29 seconds. The full suite was not rerun after this focused test-only update.
 
+## 2026-12-09 — Dean request-mail log and form count check
+
+Branch `dean-request-tracking`. Migration 42 adds `dean_request_mails`. Both Dean-to-HOD mail routes (`request_feedback_form`, `performance_bands_email_hod`) log one row per HOD. The request page has a Semester picker (non-archived terms only). Dean > Actions shows published forms / assignments per HOD, phase and type, with the missing list. Lab items are sessions marked Lab Available (keyed on the session, per CRITICAL_RULES); `lab_faculty_assignments` is still used elsewhere for display and setup counts, not by this check. A request with no current semester, or an archived one, is refused and nothing is mailed.
+
+Tests: `tests/test_dean_request_tracking.py` (6 tests) passes on SQLite; its first 5 also passed on PostgreSQL 16 before the latest main was merged in. The full suite was compared only against the earlier main (a07857f): same 303 failures and 304 errors on both. Against the latest main the Dean test files show no new failures. Not checked in a browser. Deployment: run the app so migration 42 applies.
+
 ## 2026-12-07 — One-click logout
 
 The navigation and error-page Logout buttons submit a CSRF-protected POST and return to the public landing page. Existing session revocation still applies. The confirmation page was removed, and GET /logout returns 405. No schema or deployment configuration changes.

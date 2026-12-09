@@ -20,6 +20,46 @@
     <a class="btn btn-primary" href="{{ url_for('dean.request_feedback_form') }}">📝 Request feedback form</a>
     <a class="btn btn-ghost" href="{{ url_for('dean.action_new') }}">+ New action</a>
   </div>
+  {% if checks %}
+  <div class="card" id="count-check" style="margin-bottom:1rem">
+    <h2>Form count check</h2>
+    <form method="get" action="{{ url_for('dean.actions') }}">
+      <label for="cc-term">Semester</label>
+      <select id="cc-term" name="term">
+        {% for t in terms %}<option value="{{ t.key }}" {{ 'selected' if t.key == term.key }}>{{ t.label }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-ghost btn-sm" type="submit">Show</button>
+    </form>
+    <p class="sub">Assignments that have a published form, out of all assignments. Drafts do not count.</p>
+    {% for h in checks %}
+    <h3>{{ h.name }} <span class="badge">{{ h.status }} {{ h.sent_at }}</span>
+      {% if h.archived %}<span class="badge">Archived — view only</span>{% endif %}</h3>
+    <div style="overflow-x:auto">
+    <table class="data">
+      <thead><tr><th>Phase</th><th>Type</th><th>Published / Total</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for p in h.phases %}{% for c in p.types %}
+        <tr>
+          <td>{{ p.label }}</td><td>{{ c.label }}</td><td>{{ c.published }} / {{ c.total }}</td>
+          <td class="wrap">
+            {% if not c.total %}<span class="muted">No assignments</span>
+            {% elif not c.missing %}<span class="badge badge-open">All equal</span>
+            {% else %}
+            <details><summary>Not equal: {{ c.missing|length }} missing</summary>
+              <ul>{% for m in c.missing %}
+                <li>{{ m.teacher }} — {{ m.subject_code }} {{ m.subject_name }} — {{ m.section }} — {{ c.label }}: No form created</li>
+              {% endfor %}</ul>
+            </details>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}{% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
   <div class="card">
     <table class="data data-table">
       <thead>

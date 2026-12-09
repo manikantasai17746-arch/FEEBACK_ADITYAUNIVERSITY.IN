@@ -1,0 +1,176 @@
+"""Dean -> HOD request mails and the "were all the forms created?" count check.
+
+Only ``record()`` writes (one log row).  Everything else is read-only, so archived
+semesters can be viewed but never changed from here.
+
+What a HOD is expected to create follows ``feedback_categories``:
+Main = every taught timetable session; Lab = sessions marked Lab Available (keyed
+on the session, as CRITICAL_RULES requires; ``lab_faculty_assignments`` is still used
+elsewhere for display and setup counts, not for this check);
+Second = confirmed Second Faculty on a Lab Available session.
+"""
+from . import db, services
+from . import semester_lifecycle as lifecycle
+
+PHASES = (('phase1', 'Phase I'), ('phase2', 'Phase II'))
+TYPES = (('main', 'Main'), ('second', 'Second'), ('lab', 'Lab'))
+MAIL_STATUS = {'sent': 'Email sent', 'failed': 'Email failed', 'no_email': 'No email address'}
+
+
+def _in(values):
+    return ','.join('?' * len(values))
+
+
+def record(dean_id, hod_id, phase, academic_year_id, semester_id, status):
+    db.execute(
+        'INSERT INTO dean_request_mails(dean_id, hod_id, phase, academic_year_id, semester_id, status) '
+        'VALUES(?,?,?,?,?,?)',
+        (dean_id, hod_id, phase if phase in services.PHASE_LABELS else None,
+         academic_year_id, semester_id, status))
+
+
+def parse_term(raw):
+    """'2-3' -> (academic_year_id, semester_id); anything else -> None."""
+    try:
+        ay, sem = (int(p) for p in str(raw or '').split('-'))
+    except ValueError:
+        return None
+    return ay, sem
+
+
+def _term(ay, sem, year, number):
+    return {'key': f'{ay}-{sem}', 'ids': (ay, sem), 'label': f'{year} · Semester {number}'}
+
+
+def active_terms(branch_ids):
+    """Terms in these departments that are not archived, newest first."""
+    if not branch_ids:
+        return []
+    rows = db.query(
+        f"""SELECT DISTINCT t.academic_year_id AS ay, t.semester_id AS sem,
+                   y.name AS year, s.number AS number
+            FROM timetables t
+            JOIN academic_years y ON y.id = t.academic_year_id
+            JOIN semesters s ON s.id = t.semester_id
+            WHERE t.is_deleted=0 AND t.branch_id IN ({_in(branch_ids)})
+              AND NOT {lifecycle.archived_term_clause('t')}
+            ORDER BY y.name DESC, s.number DESC""", tuple(branch_ids))
+    return [_term(r['ay'], r['sem'], r['year'], r['number']) for r in rows]
+
+
+def _hod_timetables(hod_id, ay, sem, branch_id=None):
+    """The HOD's sections in one term: claimed timetables, else whole departments."""
+    if db.query('SELECT 1 FROM hod_allocations WHERE hod_user_id=? LIMIT 1', (hod_id,), one=True):
+        own = 't.id IN (SELECT timetable_id FROM hod_allocations WHERE hod_user_id=?)'
+    else:
+        own = 't.branch_id IN (SELECT branch_id FROM user_department_scopes WHERE user_id=?)'
+    rows = db.query(
+        f"""SELECT t.id, t.branch_id, CASE WHEN {lifecycle.archived_term_clause('t')} THEN 1 ELSE 0 END AS archived
+            FROM timetables t
+            WHERE t.is_deleted=0 AND t.academic_year_id=? AND t.semester_id=? AND {own}""",
+        (ay, sem, hod_id))
+    return [r for r in rows if branch_id is None or r['branch_id'] == branch_id]
+
+
+def _assignments(tt_ids):
+    """{category: [assignment]} for these timetables.  ``key`` is what a form points at."""
+    out = {'main': [], 'second': [], 'lab': []}
+    if not tt_ids:
+        return out
+    sessions = db.query(
+        f"""SELECT cs.id AS session_id, cs.subject_code, cs.subject_name, t.code AS section,
+                   u.name AS teacher, u.is_active AS active, ts.lab_status
+            FROM class_sessions cs
+            JOIN timetables t ON t.id = cs.timetable_id
+            JOIN users u ON u.id = cs.teacher_user_id
+            LEFT JOIN teacher_subject_settings ts ON ts.session_id = cs.id
+            WHERE cs.is_deleted=0 AND cs.timetable_id IN ({_in(tt_ids)})
+            ORDER BY t.code, cs.subject_code, u.name""", tuple(tt_ids))
+    for r in sessions:
+        item = dict(r, key=r['session_id'])
+        out['main'].append(item)
+        if r['lab_status'] == 'available':
+            out['lab'].append(item)
+    seconds = db.query(
+        f"""SELECT sfa.id AS key, cs.id AS session_id, cs.subject_code, cs.subject_name,
+                   t.code AS section, u.name AS teacher, u.is_active AS active
+            FROM second_faculty_assignments sfa
+            JOIN class_sessions cs ON cs.id = sfa.session_id
+            JOIN timetables t ON t.id = cs.timetable_id
+            JOIN users u ON u.id = sfa.second_teacher_user_id
+            JOIN teacher_subject_settings ts ON ts.session_id = cs.id
+            WHERE sfa.status='confirmed' AND ts.lab_status='available' AND cs.is_deleted=0
+              AND sfa.second_teacher_user_id <> COALESCE(cs.teacher_user_id, 0)
+              AND (sfa.main_teacher_user_id IS NULL OR sfa.main_teacher_user_id = cs.teacher_user_id)
+              AND cs.timetable_id IN ({_in(tt_ids)})
+            ORDER BY t.code, cs.subject_code, u.name""", tuple(tt_ids))
+    out['second'] = [dict(r) for r in seconds]
+    return out
+
+
+def _published(tt_ids):
+    """{(phase, category, key)} covered by a published form.  Drafts never count."""
+    if not tt_ids:
+        return set()
+    rows = db.query(
+        f"""SELECT f.phase, f.category, fs.session_id, f.second_faculty_assignment_id AS sfa
+            FROM feedback_forms f
+            JOIN form_sessions fs ON fs.form_id = f.id
+            JOIN class_sessions cs ON cs.id = fs.session_id
+            WHERE f.is_deleted=0 AND f.status IN ('open','closed','archived')
+              AND f.phase IN ('phase1','phase2') AND f.category IN ('main','second','lab')
+              AND cs.timetable_id IN ({_in(tt_ids)})""", tuple(tt_ids))
+    return {(r['phase'], r['category'],
+             r['sfa'] if r['category'] == 'second' else r['session_id']) for r in rows}
+
+
+def _check(tt_ids):
+    assignments, done = _assignments(tt_ids), _published(tt_ids)
+    phases = []
+    for phase, phase_label in PHASES:
+        types = []
+        for category, label in TYPES:
+            total, missing = 0, []
+            for a in assignments[category]:
+                if (phase, category, a['key']) in done:
+                    total += 1
+                elif a['active']:            # no form can be made for an inactive teacher
+                    total += 1
+                    missing.append(a)
+            types.append({'label': label, 'total': total, 'published': total - len(missing),
+                          'missing': missing})
+        phases.append({'label': phase_label, 'types': types})
+    return phases
+
+
+def report(dean_id, hods, raw_term, branch_id=None):
+    """(terms, selected term, rows) for the HODs this Dean mailed.  Read-only."""
+    names = {h['id']: h['name'] for h in hods}
+    if not names:
+        return [], None, []
+    mails = db.query(
+        f"""SELECT m.hod_id, m.status, m.sent_at, m.academic_year_id AS ay,
+                   m.semester_id AS sem, y.name AS year, s.number AS number
+            FROM dean_request_mails m
+            JOIN academic_years y ON y.id = m.academic_year_id
+            JOIN semesters s ON s.id = m.semester_id
+            WHERE m.dean_id=? AND m.hod_id IN ({_in(list(names))})
+            ORDER BY m.id DESC""", (dean_id, *names))
+    if not mails:
+        return [], None, []
+    terms = {}
+    for m in mails:
+        terms.setdefault((m['ay'], m['sem']), _term(m['ay'], m['sem'], m['year'], m['number']))
+    picked = terms.get(parse_term(raw_term)) or next(iter(terms.values()))
+    rows, seen = [], set()
+    for m in mails:                          # newest first: keep each HOD's latest mail
+        if (m['ay'], m['sem']) != picked['ids'] or m['hod_id'] in seen:
+            continue
+        seen.add(m['hod_id'])
+        timetables = _hod_timetables(m['hod_id'], *picked['ids'], branch_id)
+        rows.append({'name': names[m['hod_id']], 'status': MAIL_STATUS.get(m['status'], m['status']),
+                     'sent_at': str(m['sent_at'])[:10],
+                     'archived': bool(timetables) and all(t['archived'] for t in timetables),
+                     'phases': _check([t['id'] for t in timetables])})
+    rows.sort(key=lambda r: (r['name'] or '').lower())
+    return list(terms.values()), picked, rows

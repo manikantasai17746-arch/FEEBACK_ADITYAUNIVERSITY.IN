@@ -20,6 +20,14 @@
       <p><strong>Phase</strong><br>
         <label><input type="radio" name="phase" value="phase1" required> Phase-I</label>&nbsp;&nbsp;
         <label><input type="radio" name="phase" value="phase2"> Phase-II</label></p>
+      {% if terms %}
+      <p><label for="rf-term"><strong>Semester</strong></label><br>
+        <select id="rf-term" name="term">
+          {% for t in terms %}<option value="{{ t.key }}">{{ t.label }}</option>{% endfor %}
+        </select></p>
+      {% else %}
+      <p class="muted">No current semester is available. Archived semesters cannot receive new requests.</p>
+      {% endif %}
       <p><label for="rf-date"><strong>HOD creates the form by</strong> (optional)</label><br>
         <input type="date" id="rf-date" name="due_date"></p>
       <p><label for="rf-student-date"><strong>Students give feedback by</strong> (optional)</label><br>
