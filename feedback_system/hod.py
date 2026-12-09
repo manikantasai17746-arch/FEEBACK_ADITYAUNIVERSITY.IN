@@ -14,13 +14,15 @@ bp = Blueprint('hod', __name__, url_prefix='/hod')
 
 
 _GATED = ('result', 'teacher_report', 'performance', 'comparison')
+# Switches the HOD controls but shows no results, so they stay open before the Dean publishes.
+_GATE_EXEMPT = ('teacher_reports_access',)
 
 
 @bp.before_request
 def _require_dean_release():
     name = (request.endpoint or '').split('.')[-1]
     user = current_user()
-    if not (user and user['role'] == 'hod' and name.startswith(_GATED)):
+    if not (user and user['role'] == 'hod' and name.startswith(_GATED)) or name in _GATE_EXEMPT:
         return
     mine = {str(b['id']) for b in scoped_branches(user)}
     published = {str(b['id']) for b in hod_release.limit_scope(user)}
