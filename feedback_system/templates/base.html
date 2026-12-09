@@ -60,7 +60,6 @@
       {% elif current_user and current_user.role == 'hod' %}
         {% set ep = request.endpoint or '' %}
         <a class="{{ 'active' if ep == 'hod.dashboard' }}" href="{{ url_for('hod.dashboard') }}">Active Data</a>
-        <a class="{{ 'active' if ep == 'hod.archived_data' }}" href="{{ url_for('hod.archived_data') }}">Archived Data</a>
         <a class="{{ 'active' if ep.startswith('hod_feedback.main') }}" href="{{ url_for('hod_feedback.main_list') }}">Main Faculty Feedback</a>
         <a class="{{ 'active' if ep.startswith('hod_feedback.second') }}" href="{{ url_for('hod_feedback.second_list') }}">Second Faculty Feedback</a>
         <a class="{{ 'active' if ep.startswith('hod_feedback.lab') }}" href="{{ url_for('hod_feedback.lab_list') }}">Lab Faculty Feedback</a>
