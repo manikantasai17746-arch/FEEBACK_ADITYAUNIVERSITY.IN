@@ -219,6 +219,12 @@ def view_form(form_id):
     questions = services.form_questions(form_id)
     # After the code, an open form is shown on its own page without the student's details.
     anon = bool(_needs_code(form_id) and not already and form['status'] == 'open')
+    # Reached with "Previous": show the form you already submitted, read-only, still in the
+    # anonymous layout (no name or roll number in the top bar). Answers are stored without any
+    # student id, so they cannot be shown or changed.
+    review = bool(already and request.args.get('review') == '1')
+    if review and _needs_code(form_id):
+        anon = True
     # The button says "Next feedback form" while other open forms are still waiting for this
     # student, and "Submit feedback" on the last one (same rule submit() uses to finish).
     has_next = (not already) and any(
@@ -226,11 +232,31 @@ def view_form(form_id):
         for f in services.student_forms(user['id']))
     # "Previous" returns to the form the student just submitted in this sitting, so the first
     # form of a sitting has none (forms from earlier logins do not count).
-    done = [i for i in session.get(DONE_FORMS_KEY, []) if i != form_id]
-    prev_form_id = done[-1] if done else None
+    done = list(session.get(DONE_FORMS_KEY, []))
+    if form_id in done:
+        pos = done.index(form_id)
+        prev_form_id = done[pos - 1] if pos > 0 else None
+        later = done[pos + 1] if pos + 1 < len(done) else None
+    else:
+        prev_form_id = done[-1] if done else None
+        later = None
+    forward_url = None
+    if review:
+        if later:
+            forward_url = url_for('student.view_form', form_id=later, review=1)
+        else:
+            pending = [f for f in services.student_forms(user['id'])
+                       if f['status'] == 'open' and not f['submission_id'] and not f.get('locked')]
+            if pending:
+                forward_url = url_for('student.view_form', form_id=pending[0]['id'], from_feedback=1)
+            elif anon:
+                forward_url = url_for('student.anonymous_submitted')
+            else:
+                forward_url = url_for('student.dashboard')
     return render_template('student_form.html', user=user, form=form, questions=questions,
                            default_instructions=services.DEFAULT_INSTRUCTIONS, anon=anon,
-                           prev_form_id=prev_form_id, has_next=has_next, already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
+                           prev_form_id=prev_form_id, review=review, forward_url=forward_url,
+                           has_next=has_next, already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
                            feedback_arrival=request.args.get('from_feedback') == '1')
 
 

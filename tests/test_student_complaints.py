@@ -593,7 +593,7 @@ def test_form_has_previous_on_the_left_and_no_cancel_button(complaint_app):
     assert 'Previous' not in page1 and 'Cancel' not in page1
     _complete(complaint_app, student, first)
     page2 = student.get(f'/student/form/{second}').get_data(as_text=True)
-    assert f'href="/student/form/{first}">← Previous' in page2
+    assert f'href="/student/form/{first}?review=1">← Previous' in page2
     assert page2.index('Previous') < page2.index('Submit feedback')
     assert 'Cancel' not in page2
 
@@ -606,3 +606,23 @@ def test_first_form_of_a_new_sitting_has_no_previous_button(complaint_app):
     _complete(complaint_app, student, first)
     again = _portal(complaint_app, 'student', 'STUDENT-A')       # a fresh login
     assert 'Previous' not in again.get(f'/student/form/{second}').get_data(as_text=True)
+
+
+def test_previous_opens_the_submitted_form_read_only(complaint_app):
+    """Previous shows the earlier form itself (read-only, anonymous layout), not the
+    'already submitted' card, and Continue leads on to the next form."""
+    student = _portal(complaint_app, 'student', 'STUDENT-A')
+    first = _publish(complaint_app, 1)
+    second = _publish(complaint_app, 4)
+    with complaint_app.app_context():
+        db.execute('UPDATE feedback_forms SET auth_required=1 WHERE id IN (?, ?)', (first, second))
+    with student.session_transaction() as state:
+        state['feedback_code_ok'] = True
+    _complete(complaint_app, student, first)
+    page = student.get(f'/student/form/{first}?review=1').get_data(as_text=True)
+    assert 'Q1.' in page and '<fieldset disabled' in page
+    assert 'Feedback already submitted' not in page
+    assert 'Logout (' not in page                      # no name or roll number in the top bar
+    assert f'href="/student/form/{second}' in page and 'Continue' in page
+    # Without ?review=1 the dashboard's View still shows the plain "already submitted" card.
+    assert 'Feedback already submitted' in student.get(f'/student/form/{first}').get_data(as_text=True)

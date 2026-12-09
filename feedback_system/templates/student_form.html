@@ -53,14 +53,14 @@
 </div>
 {% endif %}
 
-{% if already %}
+{% if already and not review %}
   <div class="card">
     <h2>✅ Feedback already submitted</h2>
     <p class="sub">Submitted on {{ already.submitted_at }}. Thank you — you cannot submit twice
       for the same session.</p>
     <a class="btn btn-ghost" href="{{ url_for('student.dashboard') }}">Back to my feedback</a>
   </div>
-{% elif form.status != 'open' %}
+{% elif form.status != 'open' and not review %}
   <div class="card">
     <h2>This form is {{ status_labels.get(form.status, form.status) }}</h2>
     <p class="sub">It is no longer accepting responses{% if form.deadline_at %} (deadline was {{ form.deadline_at|deadline }}){% endif %}.</p>
@@ -70,6 +70,10 @@
 {% if form.deadline_at %}<div class="flash flash-info">Due <strong>{{ form.deadline_at|deadline }}</strong></div>{% endif %}
 <form method="post" action="{{ url_for('student.submit', form_id=form.id) }}" data-feedback-submit>
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if review %}
+  <div class="flash flash-info">You already submitted this form. Your answers are stored anonymously, so they cannot be shown or changed.</div>
+  <fieldset disabled style="border:0;margin:0;padding:0;min-width:0">
+  {% endif %}
   {% for q in questions %}
   <div class="card q-card">
     <div class="q-head">
@@ -138,11 +142,16 @@
     {% endif %}
   </div>
   {% endfor %}
+  {% if review %}</fieldset>{% endif %}
   <div class="form-actions" style="margin-top:1rem;display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap">
     {% if prev_form_id %}
-    <a class="btn btn-ghost" href="{{ url_for('student.view_form', form_id=prev_form_id) }}">← Previous</a>
+    <a class="btn btn-ghost" href="{{ url_for('student.view_form', form_id=prev_form_id, review=1) }}">← Previous</a>
     {% endif %}
+    {% if review %}
+    <a class="btn btn-accent" href="{{ forward_url }}" style="margin-left:auto">Continue →</a>
+    {% else %}
     <button class="btn btn-accent" type="submit" style="margin-left:auto">{% if has_next %}Next feedback form →{% else %}✈ Submit feedback{% endif %}</button>
+    {% endif %}
   </div>
 </form>
 {% endif %}
