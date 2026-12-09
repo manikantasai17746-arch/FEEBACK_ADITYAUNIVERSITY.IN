@@ -133,7 +133,7 @@ def _list_main_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=No
         SELECT cs.id AS session_id, cs.subject_code, cs.subject_name, cs.period_no,
                u.id AS teacher_user_id, u.name AS teacher_name, u.emp_code AS teacher_emp_code,
                t.id AS timetable_id, t.code AS section_code, t.name AS section_name,
-               t.branch_id, b.code AS branch_code, b.name AS branch_name,
+               t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label, b.name AS branch_name,
                s.room, s.lab_status,
                (SELECT COUNT(*) FROM session_students ss
                   JOIN users stu ON stu.id = ss.student_user_id AND stu.is_active = 1
@@ -175,6 +175,7 @@ def _group_by_subject(rows):
             'section_code': r['section_code'],
             'section_name': r['section_name'],
             'branch_code': r['branch_code'],
+            'semester_label': r.get('semester_label') or '',
             'branch_id': r['branch_id'],
             'period_no': r['period_no'],
             'room': r['room'],
@@ -563,7 +564,7 @@ def _list_lab_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=Non
         SELECT cs.id AS session_id, cs.subject_code, cs.subject_name, cs.period_no,
                u.id AS teacher_user_id, u.name AS teacher_name, u.emp_code AS teacher_emp_code,
                t.id AS timetable_id, t.code AS section_code, t.name AS section_name,
-               t.branch_id, b.code AS branch_code,
+               t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label,
                s.room AS teacher_room, s.lab_status,
                lfa.id AS lab_assignment_id, lfa.lab_emp_code, lfa.room AS lab_room,
                lu.id AS lab_teacher_user_id, lu.name AS lab_teacher_name,
@@ -873,7 +874,7 @@ def _list_second_assignments(branch_ids, subject_q=None, section_q=None,
                su.name AS second_name,
                mu.id AS main_user_id, mu.name AS main_name, mu.emp_code AS main_emp_code,
                cs.subject_code, cs.subject_name, cs.period_no,
-               t.code AS section_code, t.branch_id, b.code AS branch_code,
+               t.code AS section_code, t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label,
                ts.room,
                (SELECT COUNT(*) FROM session_students ss
                   JOIN users stu ON stu.id = ss.student_user_id AND stu.is_active = 1
