@@ -1,250 +1,56 @@
-"""Legacy account setup coverage and current admin recovery routing."""
+"""Current password-recovery routing and supported account roles."""
 import re
-import time
 
 import pytest
 
-from feedback_system import db, mailer
-from feedback_system.security import hash_password
-from helpers import logout, get_csrf, login, login_student
+from feedback_system import mailer
+from helpers import get_csrf
 
 
 @pytest.fixture()
-def sent(app, monkeypatch):
-    """Turn the first-login gate on and capture outgoing mail instead of sending it."""
-    box = []
-    with app.app_context():
-        student = db.query(
-            "SELECT id, email, email_verified FROM users WHERE role='student' ORDER BY id LIMIT 1",
-            one=True)
-        teacher = db.query(
-            "SELECT id, email, email_verified, must_change_password, first_login_complete, "
-            "password_hash FROM users WHERE emp_code='6817'", one=True)
-        saved = {'student': dict(student), 'teacher': dict(teacher)}
-    setup_required = app.config['REQUIRE_ACCOUNT_SETUP']
-
-    def fake_send(to, subject, text, html=None):
-        box.append({'to': to, 'subject': subject, 'text': text,
-                    'code': (re.search(r'\b(\d{6})\b', text) or [None, None])[1]})
-        return True
-
-    monkeypatch.setattr(mailer, 'send_email', fake_send)
-    app.config['REQUIRE_ACCOUNT_SETUP'] = True
-    yield box
-    app.config['REQUIRE_ACCOUNT_SETUP'] = setup_required
-    with app.app_context():
-        db.execute('DELETE FROM email_codes WHERE user_id IN (?, ?)',
-                   (saved['student']['id'], saved['teacher']['id']))
-        db.execute("UPDATE users SET email=?, email_verified=? WHERE id=?",
-                   (saved['student']['email'], saved['student']['email_verified'],
-                    saved['student']['id']))
-        db.execute("UPDATE users SET email=?, email_verified=?, must_change_password=?, "
-                   "first_login_complete=?, password_hash=? WHERE id=?",
-                   (saved['teacher']['email'], saved['teacher']['email_verified'],
-                    saved['teacher']['must_change_password'],
-                    saved['teacher']['first_login_complete'],
-                    saved['teacher']['password_hash'], saved['teacher']['id']))
-
-
-def _student(app):
-    with app.app_context():
-        return db.query("SELECT roll FROM users WHERE role='student' LIMIT 1", one=True)['roll']
-
-
-def _college(app, roll=None):
-    """The one address a student may confirm: <roll>@<college domain>, lower case."""
-    return f"{(roll or _student(app)).lower()}@{app.config['STUDENT_EMAIL_DOMAIN']}"
+def sent(monkeypatch):
+    recipients = []
+    monkeypatch.setattr(
+        mailer, 'send_email',
+        lambda to, subject, text, html=None: recipients.append(to) or True)
+    return recipients
 
 
 def _post(client, path, **data):
-    return client.post(path, data={**data, '_csrf': get_csrf(client.get(path).get_data(as_text=True))})
+    token = get_csrf(client.get(path).get_data(as_text=True))
+    return client.post(path, data={**data, '_csrf': token})
 
 
-def _set_teacher_password(app, plain):
-    with app.app_context():
-        db.execute("UPDATE users SET password_hash=? WHERE emp_code='6817'", (hash_password(plain),))
+def test_forgot_password_offers_only_supported_roles(client):
+    page = client.get('/forgot-password').get_data(as_text=True)
+    role_options = re.findall(r'<option value="([^"]+)"', page)
+
+    assert role_options == ['student', 'hod', 'dean']
 
 
-def _confirm_email(client, sent, email):
-    assert _post(client, '/setup/email', email=email).status_code == 302
-    return _post(client, '/setup/email/verify', code=sent[-1]['code'])
+@pytest.mark.parametrize('role', ['teacher', 'unknown'])
+def test_generic_forgot_password_rejects_unsupported_roles(app, client, sent, role):
+    response = _post(client, '/forgot-password', role=role, ident='6817')
 
-
-# ----------------------------------------------------------------------------- email + code
-@pytest.mark.skip(reason='Student email verification now occurs during current sign-in.')
-def test_student_confirms_email_with_code(app, client, sent):
-    roll = _student(app)
-    assert login_student(client, roll).status_code == 302
-    r = client.get('/student/')
-    assert r.status_code == 302 and '/setup/email' in r.headers['Location']
-
-    assert _post(client, '/setup/email', email='nope').status_code == 200      # invalid format
-    assert _post(client, '/setup/email', email='kid@gmail.com').status_code == 200   # not the college email
+    assert response.status_code == 200
+    assert b'Please enter your ID.' in response.data
     assert sent == []
-    r = _post(client, '/setup/email', email=_college(app, roll).upper())      # any letter case
-    assert r.status_code == 302 and '/setup/email/verify' in r.headers['Location']
-    assert sent[-1]['to'] == _college(app, roll) and sent[-1]['code']
-    with app.app_context():   # not saved until confirmed
-        assert not db.query('SELECT email FROM users WHERE roll=?', (roll,), one=True)['email']
-    assert client.get('/student/').status_code == 302
-
-    wrong = _post(client, '/setup/email/verify', code='000000' if sent[-1]['code'] != '000000' else '111111')
-    assert wrong.status_code == 200 and b'not correct' in wrong.data
-    ok = _post(client, '/setup/email/verify', code=sent[-1]['code'])
-    assert ok.status_code == 302
-    # Step B: after the e-mail step the next step is the authenticator app setup.
-    r = client.get('/student/')
-    assert r.status_code == 302 and '/setup/authenticator' in r.headers['Location']
-    # The mailbox was just proved, so the QR code is shown at once (no second code, no password).
-    page = client.get('/setup/authenticator').get_data(as_text=True)
-    assert 'setup-key' in page and 'otpauth://totp/' in page
-    with app.app_context():
-        assert db.query('SELECT email FROM users WHERE roll=?', (roll,), one=True)['email'] == _college(app, roll)
-
-
-@pytest.mark.skip(reason='The separate first-login email setup flow has been retired.')
-def test_code_expires_and_locks_after_five_wrong_guesses(app, client, sent):
-    login_student(client, _student(app))
-    _post(client, '/setup/email', email=_college(app))
-    real = sent[-1]['code']
-    bad = '000000' if real != '000000' else '111111'
-    for _ in range(5):
-        _post(client, '/setup/email/verify', code=bad)
-    r = client.get('/setup/email/verify')                    # code was destroyed
-    assert r.status_code == 302 and '/setup/email' in r.headers['Location']
-    with app.app_context():
-        db.execute('DELETE FROM email_codes')
-    _post(client, '/setup/email', email=_college(app))
-    with app.app_context():
-        db.execute('UPDATE email_codes SET expires_ts=?', (int(time.time()) - 1,))
-    assert client.get('/setup/email/verify').status_code == 302   # expired
-
-
-@pytest.mark.skip(reason='The separate first-login email setup flow has been retired.')
-def test_resend_has_a_cooldown(app, client, sent):
-    login_student(client, _student(app))
-    _post(client, '/setup/email', email=_college(app))
-    r = _post(client, '/setup/email/verify', action='resend')
-    assert b'wait' in r.data and len(sent) == 1
-    with app.app_context():
-        db.execute('UPDATE email_codes SET created_ts=created_ts-120')
-    _post(client, '/setup/email/verify', action='resend')
-    assert len(sent) == 2
-
-
-@pytest.mark.skip(reason='The separate first-login email setup flow has been retired.')
-def test_mail_failure_does_not_save_email(app, client, sent, monkeypatch):
-    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: False)
-    login_student(client, _student(app))
-    r = _post(client, '/setup/email', email=_college(app))
-    assert r.status_code == 200 and b'could not send' in r.data
-
-
-# ----------------------------------------------------------------------------- teacher default password
-@pytest.mark.skip(reason='Teacher portal and password sign-in are intentionally disabled.')
-def test_teacher_on_default_password_must_change_it(app, client, sent):
-    """Order: photo -> new password -> confirm e-mail -> Teacher Assignment Setup."""
-    _set_teacher_password(app, 'teacher@123')
-    login(client, '/teacher/login', {'emp_code': '6817', 'password': 'teacher@123'})
-    r = client.get('/teacher/')
-    assert r.status_code == 302 and '/setup/photo' in r.headers['Location']
-    assert _post(client, '/setup/photo', action='continue').status_code == 302
-    r = client.get('/teacher/')
-    assert r.status_code == 302 and '/change-password' in r.headers['Location']
-    html = client.get('/change-password').get_data(as_text=True)
-    assert 'still using the default password' in html and 'Step 2 of' in html
-    tok = get_csrf(html)
-    same = client.post('/change-password', data={'current_password': 'teacher@123',
-        'new_password': 'teacher@123', 'confirm_password': 'teacher@123', '_csrf': tok})
-    assert same.status_code == 200 and b'not the default' in same.data
-    done = client.post('/change-password', data={'current_password': 'teacher@123',
-        'new_password': 'MyNewPass#9', 'confirm_password': 'MyNewPass#9', '_csrf': tok})
-    assert done.status_code == 302
-    # The e-mail step comes next; once confirmed the teacher lands on Assignment Setup.
-    r = client.get('/teacher/')
-    assert r.status_code == 302 and '/setup/email' in r.headers['Location']
-    assert _confirm_email(client, sent, 't@gmail.com').status_code == 302
-    r = client.get('/teacher/')
-    assert r.status_code == 302 and '/teacher/assignment-setup' in r.headers['Location']
-    assert client.get('/teacher/').status_code == 200
-
-
-@pytest.mark.skip(reason='Teacher portal and password sign-in are intentionally disabled.')
-def test_teacher_with_own_password_is_not_forced(app, client, sent):
-    _set_teacher_password(app, 'Personal#Pass1')
-    login(client, '/teacher/login', {'emp_code': '6817', 'password': 'Personal#Pass1'})
-    r = client.get('/teacher/')                       # photo is the first step
-    assert r.status_code == 302 and '/setup/photo' in r.headers['Location']
-    assert _post(client, '/setup/photo', action='continue').status_code == 302
-    r = client.get('/teacher/')                       # no password change: straight to e-mail
-    assert r.status_code == 302 and '/setup/email' in r.headers['Location']
-    assert _confirm_email(client, sent, 't@gmail.com').status_code == 302
-    assert client.get('/teacher/').status_code == 302     # one-time landing on Assignment Setup
-    assert client.get('/teacher/').status_code == 200
-    assert client.get('/change-password').status_code == 200
-
-
-# ----------------------------------------------------------------------------- forgot password
-def _give_email(app, emp, email):
-    with app.app_context():
-        db.execute('UPDATE users SET email=? WHERE emp_code=?', (email, emp))
-
-
-@pytest.mark.skip(reason='Teacher password recovery is retired with teacher password sign-in.')
-def test_forgot_password_full_flow(app, client, sent):
-    app.config['REQUIRE_ACCOUNT_SETUP'] = False
-    _set_teacher_password(app, 'Personal#Pass1')
-    _give_email(app, '6817', 'teach@gmail.com')
-    r = _post(client, '/forgot-password', role='teacher', ident='6817')
-    assert r.status_code == 302 and '/forgot-password/reset' in r.headers['Location']
-    assert sent[-1]['to'] == 'teach@gmail.com' and 'reset' in sent[-1]['subject'].lower()
-    code = sent[-1]['code']
-
-    bad = _post(client, '/forgot-password/reset', code='999999' if code != '999999' else '888888',
-                new_password='BrandNew#123', confirm_password='BrandNew#123')
-    assert b'not correct' in bad.data
-    weak = _post(client, '/forgot-password/reset', code=code, new_password='short', confirm_password='short')
-    assert b'at least 8' in weak.data
-    dflt = _post(client, '/forgot-password/reset', code=code, new_password='teacher@123',
-                 confirm_password='teacher@123')
-    assert b'not the default' in dflt.data
-    ok = _post(client, '/forgot-password/reset', code=code, new_password='BrandNew#123',
-               confirm_password='BrandNew#123')
-    assert ok.status_code == 302 and '/teacher/login' in ok.headers['Location']
-    # old password dead, new one works; the code cannot be reused
-    assert login(client, '/teacher/login', {'emp_code': '6817', 'password': 'Personal#Pass1'}).status_code == 200
-    assert login(client, '/teacher/login', {'emp_code': '6817', 'password': 'BrandNew#123'}).status_code == 302
-    logout(client)
-    _post(client, '/forgot-password', role='teacher', ident='6817')   # new request
-    old = _post(client, '/forgot-password/reset', code=code, new_password='Another#1234',
-                confirm_password='Another#1234')
-    assert old.status_code == 200 and b'not correct' in old.data
-    app.config['REQUIRE_ACCOUNT_SETUP'] = True
-
-
-@pytest.mark.skip(reason='Teacher and student password recovery flows are no longer used.')
-def test_forgot_password_does_not_reveal_accounts(app, client, sent):
-    _give_email(app, '6817', 'teach@gmail.com')
-    known = _post(client, '/forgot-password', role='teacher', ident='6817')
-    n_sent = len(sent)
-    unknown = _post(client, '/forgot-password', role='teacher', ident='NOPE-0000')
-    no_email = _post(client, '/forgot-password', role='student', ident=_student(app))
-    assert known.status_code == unknown.status_code == no_email.status_code == 302
-    assert known.headers['Location'] == unknown.headers['Location'] == no_email.headers['Location']
-    assert len(sent) == n_sent          # nothing e-mailed for unknown / email-less accounts
+    with client.session_transaction() as session:
+        assert 'reset_who' not in session
 
 
 def test_admin_reset_uses_the_two_email_flow(app, client, sent):
-    """Admin recovery moved to /admin/forgot-password (two verified emails);
-    the generic route must not mail the admin's primary address any more.
-    Full flow: tests/test_admin_recovery.py."""
-    r = client.post('/forgot-password', data={'role': 'admin', 'ident': 'admin@college.edu',
-                    '_csrf': get_csrf(client.get('/forgot-password').get_data(as_text=True))})
-    assert r.status_code == 302 and '/admin/forgot-password' in r.headers['Location']
+    """Admin recovery is separate and requires the two registered addresses."""
+    response = _post(
+        client, '/forgot-password', role='admin', ident='admin@college.edu')
+
+    assert response.status_code == 302
+    assert response.headers['Location'].endswith('/admin/forgot-password')
     assert not sent
 
 
 def test_login_pages_link_to_forgot_password(client):
     assert b'/forgot-password' in client.get('/admin/login').data
     teacher = client.get('/teacher/login')
-    assert teacher.status_code == 302 and teacher.headers['Location'].endswith('/')
+    assert teacher.status_code == 302
+    assert teacher.headers['Location'].endswith('/')

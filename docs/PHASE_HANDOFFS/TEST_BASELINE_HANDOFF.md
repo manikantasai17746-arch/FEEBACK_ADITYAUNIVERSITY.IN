@@ -19,6 +19,14 @@ The 2026-11-13 baseline recorded **334 passed, 1 skipped, 0 failed, 0 errors** a
 - The result files already present in the worktree (`test-results.txt` and `test-results.xml`) were preserved and were not used as output targets for this run.
 - No production authentication, authorization, schema, or migration behavior was changed. The `pypdf` test dependency was declared in `requirements-dev.txt`; PostgreSQL and live external identity-provider/mail flows were not exercised.
 
+## Focused follow-up — account recovery tests
+
+After the full-suite run above, the eight skipped legacy cases in `tests/test_account_setup.py` were removed. The module now tests supported recovery-role options, rejects unsupported teacher/unknown roles without sending mail or creating reset state, preserves the separate Admin recovery redirect, and checks current login-page links. The current Microsoft sign-in, student email-code sign-in, password recovery, authenticator recovery, and disabled teacher access remain covered in their existing test modules.
+
+- Command: `py -m pytest --tb=short tests\test_account_setup.py tests\test_admin_recovery.py tests\test_forgot_password_authenticator.py tests\test_disabled_sign_in.py tests\test_student_email_code_login.py tests\test_student_microsoft_login.py`
+- Result: **109 passed, 2 skipped, 0 failed** in 126.29 seconds.
+- The full suite was not rerun after this focused test-only cleanup; therefore the full-suite totals above are from the immediately preceding test set.
+
 ## Failure causes and disposition
 
 | Failure cause observed during triage | Resolution |
