@@ -26,6 +26,6 @@
 
 ## Follow-up — summary embedded on Import page
 
-The archived semester/category/faculty summary is now embedded in `/hod/import`, with department and archived-semester filters. The separate `/hod/archive` route, template, and HOD navigation item were removed. The summary remains read-only and uses the existing HOD department and timetable scope; active dashboard counts continue to omit archived terms. Archive lifecycle actions and stored records are unchanged.
+The archived semester/category/faculty summary is now embedded in `/hod/import`, with department and archived-semester filters. The HOD dashboard and nav label is **Overview**. The separate `/hod/archive` route, template, and HOD navigation item were removed. The summary remains read-only and uses the existing HOD department and timetable scope; dashboard counts continue to omit archived terms. Archive lifecycle actions and stored records are unchanged.
 
 Verification: `python -m pytest -q tests/test_hod_archived_overview.py tests/test_hod_semester_import.py tests/test_hod_timetable_scope.py` — **25 passed**. No schema change. Browser and PostgreSQL checks were not performed.

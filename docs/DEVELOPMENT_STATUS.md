@@ -2,7 +2,7 @@
 
 ## 2026-12-09 — Archived summary on HOD Import page
 
-The archived semester/category/faculty summary is embedded on the HOD Import page, with existing HOD scope and read-only behavior. The separate Archived Data page, route, and navigation item were removed; archived terms remain excluded from active dashboard counts. No schema change. Focused verification: `python -m pytest -q tests/test_hod_archived_overview.py tests/test_hod_semester_import.py tests/test_hod_timetable_scope.py` — 25 passed. Browser and PostgreSQL checks were not performed. See `PHASE_HANDOFFS/HOD_ARCHIVED_DATA_HANDOFF.md`.
+The HOD dashboard is labeled **Overview** (not Active Data). The archived semester/category/faculty summary is embedded on the HOD Import page, with existing HOD scope and read-only behavior. The separate Archived Data page, route, and navigation item were removed; archived terms remain excluded from dashboard counts. No schema change. Focused verification: `python -m pytest -q tests/test_hod_archived_overview.py tests/test_hod_semester_import.py tests/test_hod_timetable_scope.py` — 25 passed. Browser and PostgreSQL checks were not performed. See `PHASE_HANDOFFS/HOD_ARCHIVED_DATA_HANDOFF.md`.
 
 ## 2026-12-09 — HOD active and archived data overview
 

@@ -144,7 +144,8 @@ def test_hod_import_contains_read_only_archive_summary_without_separate_page(app
     assert login(client, '/hod/login', {
         'emp_code': 'ARCHOD', 'password': 'hodpass123'}).status_code == 302
     active = client.get('/hod/').get_data(as_text=True)
-    assert 'Active Data' in active and 'Archived Data</a>' not in active
+    assert 'Overview' in active and 'Active Data' not in active
+    assert 'Archived Data</a>' not in active
     assert 'ARCHIVED_FORM' not in active
     assert 'class="num">1</div><div class="lbl">Faculty' in active
 
