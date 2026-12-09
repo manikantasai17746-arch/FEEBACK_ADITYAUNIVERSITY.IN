@@ -146,10 +146,13 @@ def _published(tt_ids):
              r['sfa'] if r['category'] == 'second' else r['session_id']) for r in rows}
 
 
-def _check(tt_ids):
+def _check(tt_ids, requested=None):
+    """Count rows per phase. ``requested`` = the phase keys the Dean asked for (None = all)."""
     assignments, done = _assignments(tt_ids), _published(tt_ids)
     phases = []
     for phase, phase_label in PHASES:
+        if requested is not None and phase not in requested:
+            continue
         types = []
         for category, label in TYPES:
             total, missing = 0, []
@@ -165,13 +168,21 @@ def _check(tt_ids):
     return phases
 
 
+def _requested_phases(mails):
+    """Phase keys asked for in these request mails; None (show both) for old mails with no phase."""
+    phases = {m['phase'] for m in mails}
+    if not phases or None in phases:
+        return None
+    return phases
+
+
 def report(dean_id, hods, raw_term, branch_id=None):
     """(terms, selected term, rows) for the HODs this Dean mailed.  Read-only."""
     names = {h['id']: h['name'] for h in hods}
     if not names:
         return [], None, []
     mails = db.query(
-        f"""SELECT m.hod_id, m.status, m.sent_at, m.academic_year_id AS ay,
+        f"""SELECT m.hod_id, m.status, m.sent_at, m.phase AS phase, m.academic_year_id AS ay,
                    m.semester_id AS sem, y.name AS year, s.number AS number
             FROM dean_request_mails m
             JOIN academic_years y ON y.id = m.academic_year_id
@@ -198,12 +209,13 @@ def report(dean_id, hods, raw_term, branch_id=None):
                 done_terms.add((m['ay'], m['sem']))
                 tts += _hod_timetables(hod_id, m['ay'], m['sem'], branch_id)
             tt_ids = list(dict.fromkeys(t['id'] for t in tts))
+            wanted = _requested_phases(hod_mails)
             latest = hod_mails[0]
             rows.append({'name': names[hod_id],
                          'status': MAIL_STATUS.get(latest['status'], latest['status']),
                          'sent_at': str(latest['sent_at'])[:10],
                          'archived': bool(tts) and all(t['archived'] for t in tts),
-                         'phases': _check(tt_ids)})
+                         'phases': _check(tt_ids, wanted)})
         rows.sort(key=lambda r: (r['name'] or '').lower())
         return offered, {'key': 'all', 'ids': None, 'label': 'All semesters'}, rows
     picked = terms.get(parse_term(raw_term)) or next(iter(terms.values()))
@@ -213,9 +225,11 @@ def report(dean_id, hods, raw_term, branch_id=None):
             continue
         seen.add(m['hod_id'])
         timetables = _hod_timetables(m['hod_id'], *picked['ids'], branch_id)
+        term_mails = [x for x in mails if x['hod_id'] == m['hod_id']
+                      and (x['ay'], x['sem']) == picked['ids']]
         rows.append({'name': names[m['hod_id']], 'status': MAIL_STATUS.get(m['status'], m['status']),
                      'sent_at': str(m['sent_at'])[:10],
                      'archived': bool(timetables) and all(t['archived'] for t in timetables),
-                     'phases': _check([t['id'] for t in timetables])})
+                     'phases': _check([t['id'] for t in timetables], _requested_phases(term_mails))})
     rows.sort(key=lambda r: (r['name'] or '').lower())
     return offered, picked, rows
