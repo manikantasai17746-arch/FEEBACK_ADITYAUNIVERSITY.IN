@@ -10,6 +10,7 @@ The same data feeds the HOD and Dean comparison pages and the PDF download.
 from typing import Any, Dict, List, Optional
 
 from . import db, scoring
+from . import semester_lifecycle as lifecycle
 
 CLOSED_STATUSES = ('closed', 'archived')
 
@@ -41,6 +42,23 @@ def band_for(score: Optional[float]) -> Optional[Dict[str, str]]:
 
 def _date_part(value) -> str:
     return str(value)[:10] if value else ''
+
+
+def _without_archived_scores(rows):
+    if not rows:
+        return []
+    form_ids = list(dict.fromkeys(r.get('form_id') for r in rows if r.get('form_id')))
+    if not form_ids:
+        return []
+    ph = ','.join('?' * len(form_ids))
+    active_ids = {
+        r['id'] for r in db.query(
+            f"""SELECT f.id FROM feedback_forms f
+                WHERE f.id IN ({ph})
+                  AND NOT {lifecycle.archived_form_clause('f')}""",
+            tuple(form_ids))
+    }
+    return [r for r in rows if r.get('form_id') in active_ids]
 
 
 def _subject_block(subject_code: str, subject_name: str, forms: List[dict]) -> Dict[str, Any]:
@@ -89,6 +107,7 @@ def build_teacher_profiles(
     semester_id: Optional[int] = None,
     q: str = '',
     phase_releases: Optional[Dict[int, set]] = None,
+    exclude_archived: bool = False,
 ) -> List[Dict[str, Any]]:
     """Comparison profile for every teacher that has closed, scored rounds.
 
@@ -108,6 +127,8 @@ def build_teacher_profiles(
         min_responses=1,
         phase_releases=phase_releases,
     )
+    if exclude_archived:
+        rows = _without_archived_scores(rows)
 
     by_teacher: Dict[int, Dict[str, Any]] = {}
     for r in rows:
@@ -163,6 +184,7 @@ def profile_for_teacher(
     academic_year_id: Optional[int] = None,
     semester_id: Optional[int] = None,
     phase_releases: Optional[Dict[int, set]] = None,
+    exclude_archived: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """One teacher's profile, or an empty one (no subjects) if there are no closed rounds.
 
@@ -171,7 +193,7 @@ def profile_for_teacher(
     found = build_teacher_profiles(
         branch_ids, teacher_user_id=teacher_user_id,
         academic_year_id=academic_year_id, semester_id=semester_id,
-        phase_releases=phase_releases)
+        phase_releases=phase_releases, exclude_archived=exclude_archived)
     if found:
         return found[0]
     user = db.query(

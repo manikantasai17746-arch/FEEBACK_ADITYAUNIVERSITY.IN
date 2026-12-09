@@ -25,6 +25,7 @@ from reportlab.platypus import (Image, PageBreak, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
 from . import db, scoring, services
+from . import semester_lifecycle as lifecycle
 from .security import (audit, clear_login_failures, login_locked,
                        register_login_failure)
 
@@ -65,7 +66,7 @@ def phases_label(phases):
 
 
 def report_forms(teacher_id, branch_ids=None, categories=None, phases=None,
-                 phase_releases=None):
+                 phase_releases=None, exclude_archived=False):
     """Closed / archived forms about this teacher.  ``branch_ids`` (an HOD's
     departments, or the branches an access code covers) limits them.
     ``categories`` (a subset of main / second / lab) keeps only those feedback types.
@@ -79,6 +80,8 @@ def report_forms(teacher_id, branch_ids=None, categories=None, phases=None,
                WHERE {services.FACULTY_OF_FORM_SQL}=? AND f.is_deleted=0
                  AND f.status IN ('closed','archived')"""
     args = [teacher_id]
+    if exclude_archived:
+        sql += f" AND NOT {lifecycle.archived_form_clause('f')}"
     if branch_ids is not None:
         ids = [int(b) for b in branch_ids]
         if not ids:
@@ -101,12 +104,14 @@ def report_forms(teacher_id, branch_ids=None, categories=None, phases=None,
     return forms
 
 
-def teachers_with_reports(branch_ids, phase_releases=None):
+def teachers_with_reports(branch_ids, phase_releases=None, *, exclude_archived=False):
     """[{id, name, emp_code, forms, branches}] for faculty with a closed or
     archived form in these departments (one query)."""
     ids = [int(b) for b in branch_ids]
     if not ids:
         return []
+    archive_filter = (f" AND NOT {lifecycle.archived_form_clause('f')}"
+                      if exclude_archived else '')
     rows = db.query(
         f"""SELECT DISTINCT u.id, u.name, u.emp_code, f.id AS form_id, f.branch_id, f.phase
               FROM feedback_forms f
@@ -116,7 +121,7 @@ def teachers_with_reports(branch_ids, phase_releases=None):
               JOIN users u ON u.id={services.FACULTY_OF_FORM_SQL}
              WHERE u.role='teacher' AND f.is_deleted=0
                AND f.status IN ('closed','archived')
-               AND f.branch_id IN ({','.join('?' * len(ids))})
+               AND f.branch_id IN ({','.join('?' * len(ids))}){archive_filter}
              ORDER BY u.name, u.id""", tuple(ids))
     teachers = {}
     for r in rows:
@@ -191,9 +196,10 @@ def _form_entry(form, section, session_ids):
 
 
 def report_entries(teacher_id, branch_ids=None, categories=None, phases=None,
-                   phase_releases=None):
+                   phase_releases=None, exclude_archived=False):
     entries = []
-    for form in report_forms(teacher_id, branch_ids, categories, phases, phase_releases):
+    for form in report_forms(teacher_id, branch_ids, categories, phases, phase_releases,
+                             exclude_archived):
         session_ids = services.teacher_form_session_ids(teacher_id, form['id'])
         for sec in services.sessions_by_section(session_ids):
             entries.append(_form_entry(

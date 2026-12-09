@@ -72,6 +72,10 @@ def app(tmp_path):
                           one=True)['id'],
                  sessions[f"{'ACTIVE' if code == 'ACTIVE_FORM' else 'ARCHIVED'}_TT"],
                  status))
+        for form_code, timetable_code in (
+                ('ACTIVE_FORM', 'ACTIVE_TT'), ('ARCHIVED_FORM', 'ARCHIVED_TT')):
+            db.execute("INSERT INTO form_sessions(form_id,session_id) VALUES(?,?)",
+                       (form_ids[form_code], sessions[timetable_code]))
         for student in students:
             db.execute(
                 "INSERT INTO form_eligible_students(form_id,student_user_id) VALUES(?,?)",
@@ -107,7 +111,9 @@ def app(tmp_path):
 def test_archived_terms_are_separate_from_active_overview(app):
     application, branch_id, _hod_id, sem3, sem4 = app
     with application.app_context():
-        from feedback_system.hod import _archived_overview, _category_overview
+        from feedback_system.hod import (_archived_overview, _band_filter_options,
+                                         _category_overview, _form_name_options,
+                                         _semesters_with_data, _timetable_code_options)
         from feedback_system.semester_lifecycle import archived_form_clause
 
         active = {row['key']: row for row in _category_overview([branch_id])}
@@ -136,6 +142,11 @@ def test_archived_terms_are_separate_from_active_overview(app):
         assert filtered_rows == []
         filtered_rows, _ = _archived_overview([branch_id], semester_id=sem3)
         assert len(filtered_rows) == 2
+        assert [row['id'] for row in _semesters_with_data([branch_id])] == [sem4]
+        assert _timetable_code_options([branch_id]) == ['ACTIVE_TT']
+        assert _form_name_options([branch_id]) == ['ACTIVE_FORM']
+        band_timetables, _subjects = _band_filter_options([branch_id])
+        assert {row['code'] for row in band_timetables} == {'ACTIVE_TT'}
 
 
 def test_hod_import_contains_read_only_archive_summary_without_separate_page(app):
@@ -160,3 +171,84 @@ def test_hod_import_contains_read_only_archive_summary_without_separate_page(app
     filtered = client.get(f'/hod/import?archive_semester_id={sem4}').get_data(as_text=True)
     assert 'No archived semester data' in filtered
     assert client.get('/hod/archive').status_code == 404
+
+
+def test_archived_teachers_are_hidden_from_active_hod_results_and_score_bands(app, monkeypatch):
+    application, branch_id, _hod_id, _sem3, _sem4 = app
+    client = application.test_client()
+    assert login(client, '/hod/login', {
+        'emp_code': 'ARCHOD', 'password': 'hodpass123'}).status_code == 302
+    from feedback_system import hod, scoring
+
+    monkeypatch.setattr(hod.hod_release, 'limit_scope',
+                        lambda _user: [{'id': branch_id}])
+    monkeypatch.setattr(hod.hod_release, 'phase_predicate',
+                        lambda _alias, _branch_ids: ('1=1', []))
+    results = client.get('/hod/results')
+    assert results.status_code == 200
+    html = results.get_data(as_text=True)
+    assert 'ACTIVE TEACHER' in html
+    assert 'ARCHIVED TEACHER' not in html
+
+    with application.app_context():
+        archived_id = db.query(
+            "SELECT id FROM feedback_forms WHERE title='ARCHIVED_FORM'", one=True)['id']
+        active_id = db.query(
+            "SELECT id FROM feedback_forms WHERE title='ACTIVE_FORM'", one=True)['id']
+        archived_teacher_id = db.query(
+            "SELECT id FROM users WHERE username='ARCHIVED_TEACHER'", one=True)['id']
+        active_teacher_id = db.query(
+            "SELECT id FROM users WHERE username='ACTIVE_TEACHER'", one=True)['id']
+        monkeypatch.setattr(scoring, 'faculty_scores_for_branches',
+                            lambda *_args, **_kwargs: [
+                                {'form_id': active_id, 'teacher_user_id': active_teacher_id,
+                                 'overall_score': 82.0},
+                                {'form_id': archived_id, 'teacher_user_id': archived_teacher_id,
+                                 'overall_score': 61.0},
+                            ])
+        bands = hod._band_data([branch_id], None, None, None, None)
+        visible_ids = {
+            row['teacher_user_id']
+            for band in bands for row in band['rows']
+        }
+    assert visible_ids == {active_teacher_id}
+    assert client.get(f'/hod/results/{archived_id}/detail').status_code == 404
+
+
+def test_archived_teachers_are_hidden_from_hod_comparisons_and_teacher_reports(app, monkeypatch):
+    application, branch_id, _hod_id, _sem3, _sem4 = app
+    with application.app_context():
+        from feedback_system import analytics, scoring, teacher_report
+
+        archived_id = db.query(
+            "SELECT id FROM feedback_forms WHERE title='ARCHIVED_FORM'", one=True)['id']
+        active_id = db.query(
+            "SELECT id FROM feedback_forms WHERE title='ACTIVE_FORM'", one=True)['id']
+        archived_teacher_id = db.query(
+            "SELECT id FROM users WHERE username='ARCHIVED_TEACHER'", one=True)['id']
+        active_teacher_id = db.query(
+            "SELECT id FROM users WHERE username='ACTIVE_TEACHER'", one=True)['id']
+        monkeypatch.setattr(scoring, 'faculty_scores_for_branches',
+                            lambda *_args, **_kwargs: [
+                                {'form_id': active_id, 'teacher_user_id': active_teacher_id,
+                                 'teacher_name': 'ACTIVE TEACHER', 'teacher_emp_code': 'ACTIVE',
+                                 'subject_code': 'ACTIVE_TT', 'subject_name': 'ACTIVE_TT',
+                                 'status': 'closed', 'overall_score': 82.0, 'title': 'Active',
+                                 'valid_responses': 1},
+                                {'form_id': archived_id, 'teacher_user_id': archived_teacher_id,
+                                 'teacher_name': 'ARCHIVED TEACHER', 'teacher_emp_code': 'ARCHIVED',
+                                 'subject_code': 'ARCHIVED_TT', 'subject_name': 'ARCHIVED_TT',
+                                 'status': 'closed', 'overall_score': 61.0, 'title': 'Archived',
+                                 'valid_responses': 1},
+                            ])
+        profiles = analytics.build_teacher_profiles(
+            [branch_id], exclude_archived=True)
+        assert [profile['teacher_user_id'] for profile in profiles] == [active_teacher_id]
+
+        archived_reports = teacher_report.teachers_with_reports([branch_id])
+        active_reports = teacher_report.teachers_with_reports(
+            [branch_id], exclude_archived=True)
+        assert {teacher['id'] for teacher in archived_reports} == {archived_teacher_id}
+        assert active_reports == []
+        assert teacher_report.report_forms(
+            archived_teacher_id, [branch_id], exclude_archived=True) == []
