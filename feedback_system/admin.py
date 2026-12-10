@@ -2151,6 +2151,7 @@ def hod_dean_delete_confirm(uid):
             'DELETE FROM user_department_scopes WHERE user_id=?',
             'DELETE FROM hod_allocations WHERE hod_user_id=?',
             'DELETE FROM dean_hod_assignments WHERE dean_user_id=? OR hod_user_id=?',
+            'DELETE FROM dean_hod_exclusions WHERE dean_user_id=? OR hod_user_id=?',
             # private question sets owned by this account (items first, so it
             # works whether or not the DB enforces ON DELETE CASCADE)
             'DELETE FROM question_set_items WHERE set_id IN '
