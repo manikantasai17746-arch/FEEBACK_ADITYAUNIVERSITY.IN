@@ -64,8 +64,8 @@
       <tr>
         <td>{{ h.emp_code }}</td><td>{{ h.name }}</td><td>{{ h.email or '—' }}</td>
         <td>{{ h.departments or '—' }}</td><td>{{ 'Yes' if h.onboarding_complete else 'No' }}</td>
-        <td><form method="post" action="{{ url_for('dean.remove_hod', hod_id=h.id) }}" data-name="{{ h.name or '' }}"
-                  onsubmit="var want=this.getAttribute('data-name'); var n=prompt('To remove this HOD, type their name exactly as shown: ' + want); if(n===null) return false; if(n.trim().toLowerCase()!==want.trim().toLowerCase()){ alert('The name does not match. The HOD was not removed.'); return false; } this.elements['confirm_name'].value=n; return true;">
+        <td><form method="post" action="{{ url_for('dean.remove_hod', hod_id=h.id) }}"
+                  data-hod-removal data-name="{{ h.name or '' }}">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
           <input type="hidden" name="confirm_name" value="">
           <button type="submit" class="btn">Remove</button></form></td>
@@ -77,4 +77,7 @@
     </table>
   </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dean_hods.js') }}"></script>
 {% endblock %}
