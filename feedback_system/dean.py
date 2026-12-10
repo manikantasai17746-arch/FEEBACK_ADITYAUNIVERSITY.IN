@@ -800,6 +800,20 @@ def hod_template():
         'Content-Disposition': 'attachment; filename=hod_import_template.csv'})
 
 
+def _removed_hod_finder(user):
+    """emp_code -> id of a HOD THIS Dean removed earlier (and has not re-linked), else None."""
+    def find(emp):
+        row = db.query(
+            """SELECT u.id FROM users u
+               JOIN dean_hod_exclusions e ON e.hod_user_id=u.id AND e.dean_user_id=?
+               WHERE u.role='hod' AND UPPER(TRIM(u.emp_code))=UPPER(TRIM(?))
+                 AND NOT EXISTS (SELECT 1 FROM dean_hod_assignments d
+                                 WHERE d.dean_user_id=? AND d.hod_user_id=u.id)
+               ORDER BY u.id LIMIT 1""", (user['id'], emp, user['id']), one=True)
+        return row['id'] if row else None
+    return find
+
+
 @bp.route('/hods/import', methods=['POST'])
 @role_required('dean')
 def import_hods():
@@ -814,7 +828,8 @@ def import_hods():
     school = ({'code': user['school_code'], 'name': user['school_name'], 'dean_id': user['id']}
               if user['school_code'] else None)
     return run_account_import('hod', _importable_branches(user), url_for('dean.my_hods'),
-                              'dean_hod_creds', after_create=link, school=school)
+                              'dean_hod_creds', after_create=link, school=school,
+                              reuse_existing=_removed_hod_finder(user))
 
 
 @bp.route('/hods/add-one', methods=['POST'])
@@ -845,7 +860,8 @@ def add_one_hod():
               if user['school_code'] else None)
     return run_account_import('hod', _importable_branches(user), url_for('dean.my_hods'),
                               'dean_hod_creds', after_create=link, school=school,
-                              csv_text=buf.getvalue())
+                              csv_text=buf.getvalue(),
+                              reuse_existing=_removed_hod_finder(user))
 
 
 @bp.route('/hods/<int:hod_id>/remove', methods=['POST'])

@@ -1681,13 +1681,17 @@ def hod_dean_import():
 
 
 def run_account_import(want_role, branches, back, creds_key, preview_page=None, after_create=None,
-                       school=None, csv_text=None):
+                       school=None, csv_text=None, reuse_existing=None):
     """Secure CSV import for accounts of one role, limited to ``branches``.
 
     Admin -> Dean: the CSV carries ``school_code`` + ``school_name`` (no departments).
     Dean -> HOD (``school`` = {'code','name','dean_id'}): any department code may be
     given; a department that does not exist yet is created under the Dean's school and
     added to the Dean's scope.  Legacy CSVs with ``department_codes`` for a Dean still work.
+
+    ``reuse_existing(emp_code)`` (optional) returns the id of an existing account that
+    the caller may re-link instead of rejecting the row as a duplicate (a HOD the Dean
+    removed earlier); that account is reactivated and ``after_create`` re-links it.
 
     Validate all rows first, then write accounts + department scopes in one
     transaction. Temporary passwords are generated per account, stored only as
@@ -1777,6 +1781,8 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
     seen_email = set()
 
     for i, row in enumerate(rows_in, start=2):
+        if not any((v or '').strip() for v in row.values() if isinstance(v, str)):
+            continue                              # a fully blank line is not a row
         role = (cell(row, 'role').lower() if 'role' in field_map else '') or want_role
         emp = cell(row, 'employee_id').upper()
         name = cell(row, 'full_name')
@@ -1794,16 +1800,19 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         if emp in seen_emp:
             errors.append(f'Row {i}: duplicate employee_id in file ({emp})')
             continue
+        reuse_id = None
         if emp in existing_emps or emp in existing_usernames:
-            errors.append(f'Row {i}: employee_id/username already exists ({emp})')
-            continue
+            reuse_id = reuse_existing(emp) if reuse_existing else None
+            if not reuse_id:
+                errors.append(f'Row {i}: employee_id/username already exists ({emp})')
+                continue
         if not name or len(name) > 120:
             errors.append(f'Row {i}: invalid full_name')
             continue
         if not email or '@' not in email or len(email) > 120:
             errors.append(f'Row {i}: invalid official_email')
             continue
-        if email in seen_email or email in existing_emails:
+        if email in seen_email or (email in existing_emails and not reuse_id):
             errors.append(f'Row {i}: email already used ({email})')
             continue
         if active_raw not in ('0', '1', 'true', 'false', 'yes', 'no', ''):
@@ -1869,7 +1878,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             'designation': (designation[:80] if designation else None),
             'dept_codes': dept_codes, 'is_active': is_active,
             'school_code': item_school_code, 'school_name': item_school_name,
-            'dept_names': dept_names,
+            'dept_names': dept_names, 'reuse_id': reuse_id,
         })
 
     if mode == 'preview':           # same checks as the import; nothing is saved
@@ -1891,9 +1900,26 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         return redirect(back)
 
     created = []
+    relinked = []
     conn = db.get_db()
     try:
         for item in valid:
+            if item.get('reuse_id'):
+                # A HOD this Dean removed earlier: switch the same account back on and
+                # re-link it.  Password and history are kept; no new credentials.
+                uid = item['reuse_id']
+                conn.execute("UPDATE users SET is_active=1 WHERE id=? AND role='hod'", (uid,))
+                for code in item['dept_codes']:
+                    bid = branches.get(code)
+                    if bid is not None:
+                        conn.execute(
+                            """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
+                               VALUES(?,?,0) ON CONFLICT(user_id, branch_id) DO NOTHING""",
+                            (uid, bid))
+                if after_create:
+                    after_create(conn, uid)
+                relinked.append(item['emp'])
+                continue
             temp_pw = _secrets.token_urlsafe(12)
             pw_hash = hash_password(temp_pw)
             # Portable insert: SQLite lastrowid / Postgres RETURNING via db.insert_id.
@@ -1946,6 +1972,8 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         for c in created:
             audit('admin.hod_dean_create', 'users', None,
                   f"Created {c['role']} {c['employee_id']}")
+        for emp in relinked:
+            audit('dean.hod_readded', 'users', None, f'Re-added removed HOD {emp}')
     except Exception as exc:
         try:
             conn.rollback()
@@ -1975,6 +2003,10 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
     failed = [c for c in created if not c['emailed']]
 
     summary = f'Created {len(created)} account(s); credentials e-mailed to {len(sent)}.'
+    if relinked:
+        summary = (f'Re-added {len(relinked)} previously removed HOD(s): '
+                   f'{", ".join(relinked)} (they sign in with their existing password). ') + \
+            (summary if created else '')
     if failed:
         summary += f' {len(failed)} e-mail(s) could not be sent - see the list below.'
     if errors:

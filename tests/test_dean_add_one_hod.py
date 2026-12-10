@@ -141,3 +141,68 @@ def test_removed_shared_hod_does_not_reappear_on_dean_dashboard(monkeypatch):
     token = get_csrf(client.get('/dean/hods').get_data(as_text=True))
     client.post('/dean/hods', data={'_csrf': token, 'hod_id': str(hod_id)})
     assert client.get('/dean/hods').get_data(as_text=True).count('<td>Single Hod</td>') == 1
+
+
+def _remove_hod(client, hod_id, name='single hod'):
+    tok = get_csrf(client.get('/dean/hods').get_data(as_text=True))
+    r = client.post(f'/dean/hods/{hod_id}/remove', data={'_csrf': tok, 'confirm_name': name})
+    assert r.status_code == 302
+
+
+def test_removed_hod_can_be_added_again_with_add_one(monkeypatch):
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    _form(dean)
+    with app.app_context():
+        hod_id = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
+        dean_id = db.query("SELECT id FROM users WHERE emp_code='SD001'", one=True)['id']
+    _remove_hod(dean, hod_id)
+    with app.app_context():
+        assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active'] == 0
+
+    _form(dean)                       # same employee id and e-mail again
+    with app.app_context():
+        assert db.query("SELECT COUNT(*) AS n FROM users WHERE emp_code='SH010'",
+                        one=True)['n'] == 1                      # same account, no duplicate
+        assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active'] == 1
+        assert db.query('SELECT 1 FROM dean_hod_assignments WHERE dean_user_id=? AND hod_user_id=?',
+                        (dean_id, hod_id), one=True)
+        assert not db.query('SELECT 1 FROM dean_hod_exclusions WHERE dean_user_id=? '
+                            'AND hod_user_id=?', (dean_id, hod_id), one=True)
+    assert '<td>Single Hod</td>' in dean.get('/dean/hods').get_data(as_text=True)
+
+
+def test_removed_hod_can_be_added_again_with_csv_and_blank_line_is_ignored(monkeypatch):
+    import io
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    _form(dean)
+    with app.app_context():
+        hod_id = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
+    _remove_hod(dean, hod_id)
+    csv_text = ('employee_id,full_name,official_email,designation,department_codes,'
+                'department_names,active\n'
+                'SH010,Single Hod,single@college.edu,Head of Department,CSE,Computer Science,1\n'
+                ',,,,,,\n')
+    tok = get_csrf(dean.get('/dean/hods').get_data(as_text=True))
+    r = dean.post('/dean/hods/import', data={
+        '_csrf': tok, 'csv_file': (io.BytesIO(csv_text.encode()), 'hods.csv')},
+        content_type='multipart/form-data')
+    assert r.status_code == 302
+    with app.app_context():
+        assert db.query("SELECT is_active FROM users WHERE emp_code='SH010'",
+                        one=True)['is_active'] == 1
+    assert '<td>Single Hod</td>' in dean.get('/dean/hods').get_data(as_text=True)
+
+
+def test_hod_removed_by_another_dean_cannot_be_taken_over(monkeypatch):
+    app = _setup(monkeypatch)
+    first = _dean_client(app, 'SD001')
+    _form(first)
+    with app.app_context():
+        hod_id = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
+    _remove_hod(first, hod_id)
+    second = _dean_client(app, 'SD002')
+    _form(second)                      # SD002 never had this HOD
+    with app.app_context():
+        assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active'] == 0
