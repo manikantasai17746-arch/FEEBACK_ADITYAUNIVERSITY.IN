@@ -59,7 +59,6 @@ Deployment: deploy with the existing migration runner enabled; it applies schema
 The Dean-specific exclusion now takes precedence over any lingering assignment row in both My HODs and the dashboard roster. Removing an HOD deletes assignments and upserts exclusions in one transaction for all HOD account rows sharing that employee ID, preventing duplicate legacy accounts from leaving the same HOD visible. Explicit re-add clears the exclusion and restores visibility. This does not delete the HOD accounts or their feedback.
 
 Verification: the focused Dean/HOD suite passed (**88 passed**); after adding duplicate-account, stale-assignment, rendered-page, and re-add assertions, `python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` passed (**6 passed**). PostgreSQL and browser checks were not performed.
-
 ### Follow-up — CSP-safe removal confirmation
 
 The My HODs removal form now loads `static/js/dean_hods.js` from the same origin. This replaces the inline `onsubmit` handler, which is not permitted by the app's CSP (`script-src 'self' 'nonce-…'`) when CSP enforcement is enabled. The external handler retains the typed-name prompt and only submits the confirmation when the entered name matches; the route still performs its existing server-side check.
