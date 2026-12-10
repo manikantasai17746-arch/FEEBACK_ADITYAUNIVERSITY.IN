@@ -733,7 +733,7 @@ def _load_scoped_branches(uid, role):
         primary = "SELECT branch_id FROM hod_allocations WHERE hod_user_id=?"
     # One round trip: use the primary source when it has rows, else the
     # department-scope table.
-    return db.query(
+    rows = db.query(
         f"""SELECT id, code, name FROM branches
             WHERE id IN ({primary})
                OR (NOT EXISTS ({primary})
@@ -741,6 +741,53 @@ def _load_scoped_branches(uid, role):
                               WHERE user_id=?))
             ORDER BY code""",
         (uid, uid, uid))
+    if role == 'dean' and rows:
+        rows = _only_departments_with_active_hod(uid, rows)
+    return rows
+
+
+def _only_departments_with_active_hod(dean_id, rows):
+    """For a Dean who has added/removed HODs, keep departments that still have one.
+
+    Removing an HOD must not leave their department in the Dean's picker (or on
+    any Dean page) through the Dean's own department scopes.  A Dean who never
+    managed HODs keeps every department.
+    """
+    if not db.query(
+            """SELECT 1 AS x FROM dean_hod_assignments WHERE dean_user_id=?
+               UNION SELECT 1 FROM dean_hod_exclusions WHERE dean_user_id=? LIMIT 1""",
+            (dean_id, dean_id), one=True):
+        return rows
+    not_excluded = """NOT EXISTS (
+        SELECT 1 FROM dean_hod_exclusions e
+        JOIN users x ON x.id=e.hod_user_id
+        WHERE e.dean_user_id=? AND (e.hod_user_id=u.id OR (
+              NULLIF(TRIM(x.emp_code),'') IS NOT NULL
+              AND UPPER(TRIM(x.emp_code))=UPPER(TRIM(u.emp_code)))))"""
+    assigned = db.query(
+        f"""SELECT u.id FROM dean_hod_assignments dha
+            JOIN users u ON u.id=dha.hod_user_id AND u.role='hod' AND u.is_active=1
+            WHERE dha.dean_user_id=? AND {not_excluded}""", (dean_id, dean_id))
+    if assigned:
+        hod_ids = [r['id'] for r in assigned]
+        ph = ','.join('?' * len(hod_ids))
+        have = {r['branch_id'] for r in db.query(
+            f"""SELECT branch_id FROM hod_allocations WHERE hod_user_id IN ({ph})
+                UNION SELECT branch_id FROM user_department_scopes
+                      WHERE user_id IN ({ph})""", tuple(hod_ids) * 2)}
+    else:
+        # No assigned HOD left: same branch-based fallback the dashboard uses.
+        ids = [r['id'] for r in rows]
+        ph = ','.join('?' * len(ids))
+        have = {r['branch_id'] for r in db.query(
+            f"""SELECT ha.branch_id FROM hod_allocations ha
+                JOIN users u ON u.id=ha.hod_user_id AND u.role='hod' AND u.is_active=1
+                WHERE ha.branch_id IN ({ph}) AND {not_excluded}
+                UNION SELECT s.branch_id FROM user_department_scopes s
+                JOIN users u ON u.id=s.user_id AND u.role='hod' AND u.is_active=1
+                WHERE s.branch_id IN ({ph}) AND {not_excluded}""",
+            tuple(ids) + (dean_id,) + tuple(ids) + (dean_id,))}
+    return [r for r in rows if r['id'] in have]
 
 
 def hod_allocation_keys(hod_user_id):

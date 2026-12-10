@@ -101,4 +101,40 @@ def test_dean_with_no_hods_left_sees_empty_state_not_a_crash(app):
     for url in ('/dean/', '/dean/publication'):
         r = c.get(url)
         assert r.status_code == 200
-    assert 'No HODs to show' in c.get('/dean/').get_data(as_text=True)
+    assert 'No departments to show' in c.get('/dean/').get_data(as_text=True)
+
+
+def test_picker_options_drop_removed_hod_departments(app):
+    from feedback_system.security import scoped_branches
+    with app.test_request_context():
+        dean_id = db_module.query("SELECT id FROM users WHERE username='RDEAN'", one=True)['id']
+        user = {'id': dean_id, 'role': 'dean'}
+        assert [b['code'] for b in scoped_branches(user, all_departments=True)] == []
+
+def test_publication_page_lists_no_removed_departments(app):
+    from helpers import login
+    c = app.test_client()
+    login(c, '/dean/login', {'emp_code': 'RDEAN', 'password': 'pass12345'})
+    html = c.get('/dean/publication').get_data(as_text=True)
+    assert 'Dept RA' not in html and 'Dept RB' not in html and 'Dept RC' not in html
+
+
+def test_publication_and_teacher_reports_lists_hide_removed_departments(app):
+    """Publish-phase list, summary and Teacher Reports picker use the same scope."""
+    from helpers import login
+    with app.app_context():
+        dean_id = db_module.query("SELECT id FROM users WHERE username='RDEAN'", one=True)['id']
+        hid = db_module.query("SELECT id FROM users WHERE username='HRC'", one=True)['id']
+        # bring RC's HOD back so exactly one department is in scope
+        db_module.execute('DELETE FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
+                          (dean_id, hid))
+        db_module.execute('UPDATE users SET is_active=1 WHERE id=?', (hid,))
+        db_module.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id, '
+                          'created_by) VALUES(?,?,?)', (dean_id, hid, dean_id))
+    c = app.test_client()
+    login(c, '/dean/login', {'emp_code': 'RDEAN', 'password': 'pass12345'})
+    for url in ('/dean/publication', '/dean/teacher-reports', '/dean/'):
+        html = c.get(url).get_data(as_text=True)
+        if url != '/dean/teacher-reports':     # no picker with a single department
+            assert 'Dept RC' in html, url
+        assert 'Dept RA' not in html and 'Dept RB' not in html, url
