@@ -2,7 +2,7 @@
 
 ## 2026-12-10 — Make Dean HOD removals authoritative
 
-HOD removal now commits the assignment deletion and Dean-specific exclusion together. Both the My HODs list and dashboard roster treat an exclusion as authoritative even if a stale assignment row remains; the excluded HOD can still be explicitly re-added. Focused Dean/HOD regressions passed (88 tests); after adding stale-assignment and re-add assertions, `python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` passed (6 tests). No schema change.
+HOD removal now commits assignment deletion and Dean-specific exclusions together. It excludes all HOD account rows sharing the selected employee ID, so a duplicate legacy account cannot leave the same HOD visible; both the My HODs list and dashboard also honor exclusions over stale assignment rows. The HOD can still be explicitly re-added. Focused Dean/HOD regressions passed (88 tests); the duplicate-account, stale-assignment, and re-add test file passed (`python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` — 6 passed). No schema change.
 
 ## 2026-12-10 — Exclude archived data and removed HODs from Dean dashboard
 

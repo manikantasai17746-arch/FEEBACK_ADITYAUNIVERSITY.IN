@@ -56,6 +56,6 @@ Deployment: deploy with the existing migration runner enabled; it applies schema
 
 ## Follow-up — exclusion precedence for HOD removal
 
-The Dean-specific exclusion now takes precedence over any lingering assignment row in both My HODs and the dashboard roster. Removing an HOD deletes the assignment and upserts the exclusion in one transaction. Explicit re-add clears the exclusion and restores visibility. This is defensive against a stale assignment coexisting with a successful removal; it does not delete the HOD account or their feedback.
+The Dean-specific exclusion now takes precedence over any lingering assignment row in both My HODs and the dashboard roster. Removing an HOD deletes assignments and upserts exclusions in one transaction for all HOD account rows sharing that employee ID, preventing duplicate legacy accounts from leaving the same HOD visible. Explicit re-add clears the exclusion and restores visibility. This does not delete the HOD accounts or their feedback.
 
-Verification: the focused Dean/HOD suite passed (**88 passed**); after adding the stale-assignment, rendered-page, and re-add assertions, `python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` passed (**6 passed**). PostgreSQL and browser checks were not performed.
+Verification: the focused Dean/HOD suite passed (**88 passed**); after adding duplicate-account, stale-assignment, rendered-page, and re-add assertions, `python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` passed (**6 passed**). PostgreSQL and browser checks were not performed.
