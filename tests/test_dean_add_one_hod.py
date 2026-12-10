@@ -1,5 +1,5 @@
 """Dean adds a single HOD from the form (same checks as the CSV import)."""
-from feedback_system import db, mailer
+from feedback_system import db, dean as dean_module, mailer
 from helpers import get_csrf
 from test_dean_school_import import _dean_client, _setup
 
@@ -74,3 +74,32 @@ def test_remove_form_carries_name_for_prompt(monkeypatch):
     assert 'confirm_name' in html
     # The name must not be written into the onsubmit attribute, where quotes break the script.
     assert 'var want="' not in html
+
+
+def test_removed_shared_hod_does_not_reappear_on_dean_dashboard(monkeypatch):
+    app = _setup(monkeypatch)
+    client = _dean_client(app, 'SD001')
+    _form(client)
+    with app.app_context():
+        hod_id = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
+        other_dean_id = db.query("SELECT id FROM users WHERE emp_code='SD002'", one=True)['id']
+        db.execute(
+            'INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id) VALUES(?,?)',
+            (other_dean_id, hod_id))
+
+    token = get_csrf(client.get('/dean/hods').get_data(as_text=True))
+    result = client.post(f'/dean/hods/{hod_id}/remove',
+                         data={'_csrf': token, 'confirm_name': 'Single Hod'})
+    assert result.status_code == 302
+
+    with app.app_context():
+        dean = db.query("SELECT id, role FROM users WHERE emp_code='SD001'", one=True)
+        assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active']
+        branches = dean_module._dean_branches(dean, all_departments=True)
+        data = dean_module._dashboard_data(
+            dean, branches, None, None, None)
+        assert data['hod_count'] == 0
+        assert all(row['hod_id'] is None for row in data['rows'])
+        assert db.query(
+            'SELECT 1 FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
+            (dean['id'], hod_id), one=True)

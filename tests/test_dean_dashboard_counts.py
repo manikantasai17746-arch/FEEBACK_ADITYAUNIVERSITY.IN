@@ -82,6 +82,74 @@ def test_students_not_multiplied_by_number_of_forms(app):
         assert len(set(labels)) == len(labels)
 
 
+def test_archived_term_data_is_excluded_from_dean_dashboard(app):
+    from datetime import date, timedelta
+
+    with app.app_context():
+        branch_id = db_module.insert_id(
+            "INSERT INTO branches(code, name) VALUES('DARC','Dean Archive Test')")
+        academic_year_id = db_module.insert_id(
+            "INSERT INTO academic_years(name,is_active) VALUES('2099-2100',0)")
+        active_semester_id = db_module.insert_id(
+            "INSERT INTO semesters(number,label) VALUES(71,'Active test semester')")
+        archived_semester_id = db_module.insert_id(
+            "INSERT INTO semesters(number,label) VALUES(72,'Archived test semester')")
+        branches = [dict(id=branch_id, code='DARC', name='Dean Archive Test')]
+        teacher = _user('teacher', 'DARC_T')
+        active_student = _user('student', 'DARC_S1')
+        archived_student = _user('student', 'DARC_S2')
+
+        forms = {}
+        for sem_id, code, status, student in (
+                (active_semester_id, 'DARC_ACTIVE', 'open', active_student),
+                (archived_semester_id, 'DARC_ARCHIVED', 'closed', archived_student)):
+            timetable_id = db_module.insert_id(
+                """INSERT INTO timetables(branch_id,academic_year_id,semester_id,code,name)
+                   VALUES(?,?,?,?,?)""",
+                (branch_id, academic_year_id, sem_id, code, code))
+            session_id = db_module.insert_id(
+                """INSERT INTO class_sessions(timetable_id,subject_code,subject_name,
+                                              teacher_user_id)
+                   VALUES(?,?,?,?)""", (timetable_id, code, code, teacher))
+            form_id = db_module.insert_id(
+                """INSERT INTO feedback_forms(title,academic_year_id,semester_id,branch_id,
+                                              timetable_id,session_id,status,category)
+                   VALUES(?,?,?,?,?,?,?,'main')""",
+                (code, academic_year_id, sem_id, branch_id, timetable_id, session_id, status))
+            db_module.execute('INSERT INTO form_sessions(form_id,session_id) VALUES(?,?)',
+                              (form_id, session_id))
+            db_module.execute('INSERT INTO session_students(session_id,student_user_id) '
+                              'VALUES(?,?)', (session_id, student))
+            forms[code] = form_id
+
+        db_module.execute(
+            """INSERT INTO semester_lifecycle(academic_year_id,semester_id,branch_id,status)
+               VALUES(?,?,?,'archived')""",
+            (academic_year_id, archived_semester_id, branch_id))
+        db_module.execute(
+            """INSERT INTO feedback_requirements
+               (academic_year_id,semester_id,branch_id,title,deadline,status)
+               VALUES(?,?,?,?,?,'required')""",
+            (academic_year_id, archived_semester_id, branch_id, 'Archived requirement',
+             (date.today() + timedelta(days=1)).isoformat()))
+        db_module.execute(
+            'INSERT INTO submissions(form_id,student_user_id) VALUES(?,?)',
+            (forms['DARC_ARCHIVED'], archived_student))
+
+        data = dean._dashboard_data({'id': 0}, branches, None, None, None)
+
+    assert data['form_options'] == [{
+        'id': forms['DARC_ACTIVE'], 'title': 'DARC_T (DARC) DARC_ACTIVE'}]
+    assert data['eligible'] == 1
+    assert data['submitted'] == 0
+    assert data['pending'] == 1
+    assert data['active_forms'] == 1
+    assert data['rows'][0]['form_total'] == 1
+    assert not data['rows'][0]['configured']
+    assert data['alerts'][-1]['count'] == 0
+    assert data['alerts'][1]['count'] == 0
+
+
 def test_publication_page_shows_live_summary_without_requirements(app):
     """/dean/publication lists real forms/students even with no requirements."""
     from helpers import login

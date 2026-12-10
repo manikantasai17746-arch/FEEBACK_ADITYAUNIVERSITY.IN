@@ -6,6 +6,7 @@ import re
 from datetime import datetime, timezone
 from . import hod_release
 from . import complaints, db, dean_requests
+from . import semester_lifecycle as lifecycle
 from .security import (audit, current_user, dean_working_department, role_required,
                        scoped_branch_ids_or_none, scoped_branches,
                        set_dean_working_department)
@@ -99,7 +100,10 @@ def _dean_hods(user, branch_ids):
                            WHERE branch_id IN ({ph}))
                OR u.id IN (SELECT user_id FROM user_department_scopes
                            WHERE branch_id IN ({ph})))
-            ORDER BY u.name""", tuple(branch_ids) * 2)
+              AND NOT EXISTS (
+                  SELECT 1 FROM dean_hod_exclusions e
+                  WHERE e.dean_user_id=? AND e.hod_user_id=u.id)
+            ORDER BY u.name""", tuple(branch_ids) * 2 + (user['id'],))
 
 
 def _dashboard_data(user, branches, ay_id, sem_id, form_id):
@@ -140,6 +144,7 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
                      ff.academic_year_id, ff.semester_id, ff.timetable_id
               FROM feedback_forms ff
               WHERE ff.branch_id IN ({ph}) AND ff.is_deleted=0
+                AND NOT {lifecycle.archived_form_clause('ff')}
                 AND ff.status IN ('open','closed','archived')"""
     args = list(branch_ids)
     if ay_id:
@@ -233,7 +238,8 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
                      fr.matched_form_id, ff.status AS form_status
               FROM feedback_requirements fr
               LEFT JOIN feedback_forms ff ON ff.id=fr.matched_form_id
-              WHERE fr.branch_id IN ({ph}) AND fr.status != 'cancelled'"""
+              WHERE fr.branch_id IN ({ph}) AND fr.status != 'cancelled'
+                AND NOT {lifecycle.archived_term_clause('fr')}"""
     args = list(branch_ids)
     if ay_id:
         sql += ' AND fr.academic_year_id=?'
@@ -737,6 +743,8 @@ def import_hods():
     user = current_user()
 
     def link(conn, hod_id):
+        conn.execute('DELETE FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
+                     (user['id'], hod_id))
         conn.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id, created_by) '
                      'VALUES(?,?,?)', (user['id'], hod_id, user['id']))
 
@@ -756,6 +764,8 @@ def add_one_hod():
     user = current_user()
 
     def link(conn, hod_id):
+        conn.execute('DELETE FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
+                     (user['id'], hod_id))
         conn.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id, created_by) '
                      'VALUES(?,?,?)', (user['id'], hod_id, user['id']))
 
@@ -797,6 +807,12 @@ def remove_hod(hod_id):
                       (hod_id, user['id']), one=True)
     db.execute('DELETE FROM dean_hod_assignments WHERE dean_user_id=? AND hod_user_id=?',
                (user['id'], hod_id))
+    db.execute(
+        """INSERT INTO dean_hod_exclusions(dean_user_id, hod_user_id)
+           VALUES(?,?)
+           ON CONFLICT(dean_user_id, hod_user_id)
+           DO UPDATE SET removed_at=CURRENT_TIMESTAMP""",
+        (user['id'], hod_id))
     if not shared and theirs <= mine:
         db.execute("UPDATE users SET is_active=0 WHERE id=? AND role='hod'", (hod_id,))
         flash('HOD removed and their login disabled.', 'success')
@@ -818,6 +834,9 @@ def my_hods():
             flash('Select at least one HOD to add.', 'error')
         else:
             for hid in chosen:
+                db.execute(
+                    'DELETE FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
+                    (user['id'], hid))
                 db.execute(
                     """INSERT INTO dean_hod_assignments
                        (dean_user_id, hod_user_id, created_by)
