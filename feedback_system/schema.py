@@ -1032,4 +1032,24 @@ MIGRATIONS = [
         "CREATE INDEX IF NOT EXISTS ix_dean_hod_phase_releases_phase "
         "ON dean_hod_phase_releases(phase)",
     ]),
+    (45, "Preserve Dean HOD removals and exclude archived dashboard data", [
+        """CREATE TABLE IF NOT EXISTS dean_hod_exclusions(
+            dean_user_id INTEGER NOT NULL REFERENCES users(id),
+            hod_user_id INTEGER NOT NULL REFERENCES users(id),
+            removed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(dean_user_id, hod_user_id))""",
+        "CREATE INDEX IF NOT EXISTS ix_dean_hod_exclusions_hod "
+        "ON dean_hod_exclusions(hod_user_id)",
+        """INSERT INTO dean_hod_exclusions(dean_user_id, hod_user_id, removed_at)
+           SELECT a.actor_user_id, a.entity_id, MAX(a.created_at)
+           FROM audit_log a
+           JOIN users d ON d.id=a.actor_user_id AND d.role='dean'
+           JOIN users h ON h.id=a.entity_id AND h.role='hod'
+           WHERE a.action='dean.hod_removed'
+             AND NOT EXISTS (
+                 SELECT 1 FROM dean_hod_assignments dha
+                 WHERE dha.dean_user_id=a.actor_user_id
+                   AND dha.hod_user_id=a.entity_id)
+           GROUP BY a.actor_user_id, a.entity_id""",
+    ]),
 ]

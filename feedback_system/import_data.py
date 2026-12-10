@@ -337,6 +337,7 @@ USER_REFERENCES = (
     ('class_sessions', 'teacher_user_id'),
     ('dean_hod_assignments', 'created_by'), ('dean_hod_assignments', 'hod_user_id'),
     ('dean_hod_assignments', 'dean_user_id'),
+    ('dean_hod_exclusions', 'dean_user_id'), ('dean_hod_exclusions', 'hod_user_id'),
     ('email_codes', 'user_id'), ('employee_photos', 'uploaded_by'),
     ('enrollments', 'student_user_id'), ('feedback_forms', 'created_by'),
     ('feedback_requirements', 'created_by'), ('form_drafts', 'student_user_id'),

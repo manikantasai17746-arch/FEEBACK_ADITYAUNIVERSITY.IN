@@ -45,3 +45,11 @@ Static CSS/templates/Python only. No migration.
 The Dean's Publication and department Performance pages now publish or unpublish Phase 1 and Phase 2 independently. Migration 44 copies each existing department release to the phases whose forms were already published at that release time. HOD result tables, score bands, teacher reports, comparisons, history, PDFs, and direct result-detail links are limited to the phases published for each department; opening a new form after a phase release revokes that phase's release until the Dean publishes it again.
 
 Focused SQLite checks: `tests/test_dean_hod_scope.py::test_phase_publications_are_independent_and_gate_hod_results`, `tests/test_release_new_phase.py`, `tests/test_hod_department_selector.py`, `tests/test_hod_access_switch_gate.py`, and `tests/test_hod_feedback_second_and_results.py`.
+
+## 2026-12-10 — Dean dashboard active data and removed HODs
+
+The Dean dashboard now excludes archived forms and archived-term requirements from active counts and dependent dashboard summaries. When a Dean removes an HOD, a Dean-specific exclusion persists that choice even when the roster falls back to branch-based discovery; re-adding the HOD clears the exclusion. Migration 45 creates `dean_hod_exclusions` and backfills prior removals from `audit_log`. Admin deletion removes related exclusion rows, and both user foreign keys are included in `import_data.USER_REFERENCES`. The app factory applies the additive migration through the existing migration runner. No feedback or HOD account data is deleted by dashboard filtering or exclusion.
+
+Verification: `python -m pytest -o addopts="" -r s tests/test_dean_dashboard_counts.py tests/test_dean_add_one_hod.py tests/test_dean_hod_scope.py tests/test_dean_school_import.py tests/test_dean_action_assignment.py tests/test_dean_bulk_result_popup.py tests/test_dean_request_tracking.py tests/test_hod_dean_delete_references.py tests/test_import_delete.py` — **88 passed**. `git diff --check` passed. PostgreSQL, browser, and production-database checks were not performed.
+
+Deployment: deploy with the existing migration runner enabled; it applies schema migration 45 at application startup. Review the migration backfill and confirm the hosted database backup/restore procedure before deployment.
