@@ -51,3 +51,9 @@ Verification:
 The HOD Import page no longer shows the archived feedback summary cards/table, archive filters, or archived-report link. The archived-feedback query/helper was removed as it had no other callers. Stored feedback and reports were not changed or deleted. Imported-term status and archive controls remain available for import management. No schema change.
 
 Verification: `python -m pytest -o addopts="" -r s tests/test_hod_archived_overview.py tests/test_hod_semester_import.py tests/test_hod_timetable_scope.py` — **27 passed**. `git diff --check` passed.
+
+## Follow-up — exclude archived forms from Form Management
+
+HOD Form Management now applies the archived-form lifecycle predicate to the form list, summary counts, and subject options. This hides archived-semester forms (including forms associated through session links) from the active list while preserving all stored records.
+
+Verification: `python -m pytest -o addopts="" -r s tests/test_hod_archived_overview.py tests/test_recent_forms_filters.py tests/test_recent_forms_search_close.py tests/test_form_deadline_change.py` — **22 passed**. No schema change.

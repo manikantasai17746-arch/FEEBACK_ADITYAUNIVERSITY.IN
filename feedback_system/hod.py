@@ -354,7 +354,11 @@ def forms():
 
     if branch_ids:
         ph = ','.join('?' * len(branch_ids))
-        where = [f'branch_id IN ({ph})', 'is_deleted=0']
+        where = [
+            f'branch_id IN ({ph})',
+            'is_deleted=0',
+            'NOT ' + lifecycle.archived_form_clause('feedback_forms'),
+        ]
         args = list(branch_ids)
         if academic_year_id:
             where.append('academic_year_id=?'); args.append(academic_year_id)
@@ -393,7 +397,8 @@ def forms():
                        COALESCE(SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END), 0) AS draft_n,
                        COALESCE(SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END), 0) AS closed_n
                 FROM feedback_forms
-                WHERE branch_id IN ({ph}) AND is_deleted=0""",
+                WHERE branch_id IN ({ph}) AND is_deleted=0
+                  AND NOT {lifecycle.archived_form_clause('feedback_forms')}""",
             tuple(branch_ids), one=True)
         counts['total'] = c['total']
         counts['open'] = c['open_n']
@@ -404,6 +409,7 @@ def forms():
                        COALESCE(subject_name, snapshot_subject_name) AS name
                 FROM feedback_forms
                 WHERE branch_id IN ({ph}) AND is_deleted=0
+                  AND NOT {lifecycle.archived_form_clause('feedback_forms')}
                   AND COALESCE(subject_code, snapshot_subject_code) IS NOT NULL
                 ORDER BY code""", tuple(branch_ids))
 
