@@ -119,6 +119,15 @@ def _dean_hods(user, branch_ids):
             ORDER BY u.name""", tuple(branch_ids) * 2 + (user['id'],))
 
 
+def _dean_manages_hods(user):
+    """True once this Dean has added (or removed) at least one HOD of their own."""
+    row = db.query(
+        """SELECT 1 AS x FROM dean_hod_assignments WHERE dean_user_id=?
+           UNION SELECT 1 FROM dean_hod_exclusions WHERE dean_user_id=? LIMIT 1""",
+        (user['id'], user['id']), one=True)
+    return row is not None
+
+
 def _dashboard_data(user, branches, ay_id, sem_id, form_id):
     """Every number on the Dean dashboard, computed from real rows only."""
     from datetime import date, timedelta
@@ -151,6 +160,17 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
             lst = branch_hods.get(p['branch_id'])
             if lst is not None and p['hod_user_id'] not in lst:
                 lst.append(p['hod_user_id'])
+
+    # A Dean who manages HODs only sees departments that still have an active
+    # HOD.  Without this, removing a HOD leaves their department behind (the
+    # Dean's own department scopes still list it) as a row with no HOD.
+    if _dean_manages_hods(user):
+        branches = [b for b in branches if branch_hods[b['id']]]
+        if not branches:
+            return None
+        branch_ids = [b['id'] for b in branches]
+        ph = _in_clause(branch_ids)
+        data['branch_count'] = len(branches)
 
     # ---- Forms (published ones only: open / closed / archived) ------------
     sql = f"""SELECT ff.id, ff.title, ff.status, ff.branch_id,
@@ -568,7 +588,7 @@ def publication():
     summary = []
     if branch_ids:
         dash = _dashboard_data(user, branches, None, None, None)
-        summary = list(dash['rows'])
+        summary = list(dash['rows']) if dash else []
     return render_template('dean_publication.html', rows=rows, summary=summary,
                            requirements_configured=requirements_configured,
                            branches=branches, phase_options=_phase_options(branch_ids),

@@ -62,3 +62,7 @@ Verification: the focused Dean/HOD suite passed (**88 passed**); after adding du
 ### Follow-up — CSP-safe removal confirmation
 
 The My HODs removal form now loads `static/js/dean_hods.js` from the same origin. This replaces the inline `onsubmit` handler, which is not permitted by the app's CSP (`script-src 'self' 'nonce-…'`) when CSP enforcement is enabled. The external handler retains the typed-name prompt and only submits the confirmation when the entered name matches; the route still performs its existing server-side check.
+
+### Follow-up — departments of removed HODs leave the dashboard
+
+`dean._dashboard_data` now drops departments that have no active HOD when the Dean manages HODs (`_dean_manages_hods`), and returns `None` when none remain; `dashboard()` and `publication()` handle that. Open item: the working-department picker still lists those departments.
