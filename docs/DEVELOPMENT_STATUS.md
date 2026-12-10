@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-10 — Make Dean HOD removals authoritative
+
+HOD removal now commits the assignment deletion and Dean-specific exclusion together. Both the My HODs list and dashboard roster treat an exclusion as authoritative even if a stale assignment row remains; the excluded HOD can still be explicitly re-added. Focused Dean/HOD regressions passed (88 tests); after adding stale-assignment and re-add assertions, `python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` passed (6 tests). No schema change.
+
 ## 2026-12-10 — Exclude archived data and removed HODs from Dean dashboard
 
 Dean dashboard data now omits archived forms and archived-term requirements from its active metrics and related summaries. A Dean's explicit HOD removal is persisted per Dean so the legacy branch-scope fallback does not re-add that HOD; historical `dean.hod_removed` audit records backfill the exclusions, and adding the HOD again clears the exclusion. Admin account deletion cleans up exclusion rows. Migration 45 adds the exclusion table; the app factory applies it through the existing migration runner. The user-reference inventory includes both exclusion-table foreign keys. Verified with `python -m pytest -o addopts="" -r s tests/test_dean_dashboard_counts.py tests/test_dean_add_one_hod.py tests/test_dean_hod_scope.py tests/test_dean_school_import.py tests/test_dean_action_assignment.py tests/test_dean_bulk_result_popup.py tests/test_dean_request_tracking.py tests/test_hod_dean_delete_references.py tests/test_import_delete.py` — 88 passed; `git diff --check` passed. PostgreSQL and browser checks were not performed.
