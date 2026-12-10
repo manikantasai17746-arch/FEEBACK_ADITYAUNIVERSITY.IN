@@ -46,7 +46,11 @@
 
   {% if not branches or not dash %}
   <div class="card">
+    {% if branches %}
+    <strong>No HODs to show.</strong> Departments appear here once they have an active HOD. Use <em>My HODs</em> to add one.
+    {% else %}
     <strong>No authorised scope.</strong> Ask Admin to assign school/department scopes to this Dean account.
+    {% endif %}
   </div>
   {% else %}
 

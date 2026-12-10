@@ -124,8 +124,9 @@ def test_removed_shared_hod_does_not_reappear_on_dean_dashboard(monkeypatch):
         branches = dean_module._dean_branches(dean, all_departments=True)
         data = dean_module._dashboard_data(
             dean, branches, None, None, None)
-        assert data['hod_count'] == 0
-        assert all(row['hod_id'] is None for row in data['rows'])
+        # No active HOD is left, so no department rows are built at all
+        # (departments of removed HODs no longer linger with a blank HOD).
+        assert data is None
         assert db.query(
             'SELECT 1 FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
             (dean['id'], hod_id), one=True)
