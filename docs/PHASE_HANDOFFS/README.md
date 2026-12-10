@@ -6,7 +6,7 @@ All 40 dedicated admin templates now mark their page heading. Forms, reports, pe
 
 ## HOD Active and Archived Data
 
-Active dashboard counts exclude archived semesters. The read-only archived-semester summary is embedded on the HOD Import page; there is no separate Archived Data page or navigation item. See `HOD_ARCHIVED_DATA_HANDOFF.md` for scope, behavior, and verification.
+Active dashboard counts and active result views exclude archived semesters. The separate archived-feedback summary was removed from the HOD Import page; imported-term status and archive controls remain. There is no separate Archived Data page or navigation item. See `HOD_ARCHIVED_DATA_HANDOFF.md` for scope, behavior, and verification.
 
 This directory indexes phase documentation. Existing handoff files remain in their historical locations; do not move, rename, or delete them without approval.
 

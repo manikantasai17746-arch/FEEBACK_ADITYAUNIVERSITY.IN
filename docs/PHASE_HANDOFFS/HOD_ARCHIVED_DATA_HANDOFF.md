@@ -45,3 +45,9 @@ Verification:
 - `python -m pytest -o addopts="" -r s tests/test_hod_archived_overview.py tests/test_hod_band_downloads.py tests/test_hod_category_pdf.py tests/test_hod_hides_archived_terms.py tests/test_hod_timetable_scope.py tests/test_hod_feedback_second_and_results.py tests/test_comparison.py tests/test_dean_bulk_result_popup.py` — **54 passed, 1 skipped** (`pdfplumber` unavailable).
 - `python -m pytest -o addopts="" -r s tests/test_teacher_report.py tests/test_dean_teacher_reports.py tests/test_hod_archived_overview.py` — **45 passed, 16 skipped, 1 failed**. The failure is `test_student_form_shows_marks_for_the_new_scale`, which expects a template comment absent from `student_form.html`; that template is unchanged by this follow-up.
 - Browser and PostgreSQL checks were not performed.
+
+## Follow-up — remove archived feedback summary from HOD Import
+
+The HOD Import page no longer shows the archived feedback summary cards/table, archive filters, or archived-report link. The archived-feedback query/helper was removed as it had no other callers. Stored feedback and reports were not changed or deleted. Imported-term status and archive controls remain available for import management. No schema change.
+
+Verification: `python -m pytest -o addopts="" -r s tests/test_hod_archived_overview.py tests/test_hod_semester_import.py tests/test_hod_timetable_scope.py` — **27 passed**. `git diff --check` passed.
