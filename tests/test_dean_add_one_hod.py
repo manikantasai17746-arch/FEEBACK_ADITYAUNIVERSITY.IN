@@ -95,6 +95,10 @@ def test_removed_shared_hod_does_not_reappear_on_dean_dashboard(monkeypatch):
     with app.app_context():
         dean = db.query("SELECT id, role FROM users WHERE emp_code='SD001'", one=True)
         assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active']
+        # A stale assignment must not override an explicit removal exclusion.
+        db.execute(
+            'INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id) VALUES(?,?)',
+            (dean['id'], hod_id))
         branches = dean_module._dean_branches(dean, all_departments=True)
         data = dean_module._dashboard_data(
             dean, branches, None, None, None)
@@ -103,3 +107,10 @@ def test_removed_shared_hod_does_not_reappear_on_dean_dashboard(monkeypatch):
         assert db.query(
             'SELECT 1 FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
             (dean['id'], hod_id), one=True)
+
+    assert 'Single Hod' not in client.get('/dean/hods').get_data(as_text=True)
+    assert 'Single Hod' not in client.get('/dean/').get_data(as_text=True)
+
+    token = get_csrf(client.get('/dean/hods').get_data(as_text=True))
+    client.post('/dean/hods', data={'_csrf': token, 'hod_id': str(hod_id)})
+    assert 'Single Hod' in client.get('/dean/hods').get_data(as_text=True)
