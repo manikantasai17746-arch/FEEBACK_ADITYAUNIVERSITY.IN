@@ -30,6 +30,10 @@ def test_request_goes_only_to_this_deans_hods(app, world, dated_timetables, monk
     assert 'Select all HODs' in page and 'Students give feedback by' in page
     with c.session_transaction() as s:
         token = s.get('token')
+    r = c.post(URL, data={'_csrf': token, 'phase': 'phase1', 'term': 'all',
+                          'hod_id': [world['hodA']]})
+    assert r.status_code == 302
+    sent.clear()
     r = c.post(URL, data={'_csrf': token, 'phase': 'phase2', 'term': 'all',
                           'due_date': '2027-01-10', 'student_due_date': '2027-01-20',
                           'hod_id': [world['hodA'], world['hodM']]})
@@ -38,6 +42,40 @@ def test_request_goes_only_to_this_deans_hods(app, world, dated_timetables, monk
     body = sent[0][2][0]
     assert 'by 10 Jan 2027' in body
     assert 'Students must submit their feedback by 20 Jan 2027.' in body
+
+
+def test_phase2_requires_a_sent_phase1_request_first(app, world, dated_timetables, monkeypatch):
+    sent = []
+    monkeypatch.setattr(mailer, 'send_email', lambda to, subject, *a, **k: sent.append((to, subject)) or True)
+    with app.app_context():
+        db.execute('UPDATE users SET email=? WHERE id=?', ('b@example.com', world['hodB']))
+    c = _login(app, 'PDEAN1')
+    c.get(URL)
+    with c.session_transaction() as s:
+        token = s.get('token')
+
+    r = c.post(URL, data={'_csrf': token, 'phase': 'phase2', 'term': 'all',
+                          'hod_id': [world['hodB']]}, follow_redirects=True)
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    with c.session_transaction() as s:
+        flashes = s.get('_flashes', [])
+    assert 'Please create the Phase-I request first' in body, (
+        f"final_path={r.request.path}; redirects={[x.location for x in r.history]}; "
+        f"flashes={flashes}")
+    assert sent == []
+    with app.app_context():
+        assert db.query(
+            "SELECT COUNT(*) c FROM dean_request_mails WHERE dean_id=? AND hod_id=? "
+            "AND phase='phase2'", (world['dean'], world['hodB']), one=True)['c'] == 0
+
+    c.post(URL, data={'_csrf': token, 'phase': 'phase1', 'term': 'all',
+                      'hod_id': [world['hodB']]})
+    sent.clear()
+    r = c.post(URL, data={'_csrf': token, 'phase': 'phase2', 'term': 'all',
+                          'hod_id': [world['hodB']]})
+    assert r.status_code == 302
+    assert sent == [('b@example.com', 'Request: create the Phase-II feedback form')]
 
 
 

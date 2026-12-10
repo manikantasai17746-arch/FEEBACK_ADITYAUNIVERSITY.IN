@@ -2189,6 +2189,28 @@ def request_feedback_form():
     term_labels = ', '.join(t['label'] for t in targets)
     # One record per (year, semester) for each HOD, even when two departments share it.
     pairs = list(dict.fromkeys(t['ids'] for t in targets))
+    if request.form.get('phase') == 'phase2':
+        chosen_ids = [h['id'] for h in chosen]
+        placeholders = ','.join('?' for _ in chosen_ids)
+        phase1_rows = db.query(
+            f"""SELECT DISTINCT hod_id, academic_year_id, semester_id
+                FROM dean_request_mails
+                WHERE dean_id=? AND phase='phase1' AND status='sent'
+                  AND hod_id IN ({placeholders})""",
+            (user['id'], *chosen_ids))
+        phase1_sent = {
+            (r['hod_id'], r['academic_year_id'], r['semester_id'])
+            for r in phase1_rows
+        }
+        missing_phase1 = any(
+            (h['id'], ay_id, sem_id) not in phase1_sent
+            for h in chosen for ay_id, sem_id in pairs)
+        if missing_phase1:
+            flash(
+                'Please create the Phase-I request first for every selected HOD and semester '
+                'before requesting Phase-II.',
+                'error')
+            return redirect(url_for('dean.request_feedback_form'))
     def _pretty(field):
         try:
             return date.fromisoformat(request.form.get(field) or '').strftime('%d %b %Y')
