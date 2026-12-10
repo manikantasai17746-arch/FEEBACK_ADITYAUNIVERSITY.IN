@@ -119,6 +119,13 @@ def _dean_hods(user, branch_ids):
             ORDER BY u.name""", tuple(branch_ids) * 2 + (user['id'],))
 
 
+def _active_scores(*args, **kwargs):
+    """Faculty score rows minus forms of archived terms (history the HOD archived)."""
+    from . import scoring
+    from .hod import _hod_active_score_rows
+    return _hod_active_score_rows(scoring.faculty_scores_for_branches(*args, **kwargs))
+
+
 def _dean_manages_hods(user):
     """True once this Dean has added (or removed) at least one HOD of their own."""
     row = db.query(
@@ -1275,7 +1282,7 @@ def _action_prefill(user, branch_ids, teacher_id, form_id):
     from . import scoring
     if not teacher_id or not branch_ids:
         return None
-    rows = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=teacher_id)
+    rows = _active_scores(branch_ids, teacher_user_id=teacher_id)
     row = next((r for r in rows if r.get('form_id') == form_id), None) or (rows[0] if rows else None)
     if not row:
         return None
@@ -1525,7 +1532,7 @@ def performance():
         scope_ids = [b for b in scope_ids if b in hod_pick['branch_ids']]
     rows = []
     if branch_ids:
-        rows = scoring.faculty_scores_for_branches(
+        rows = _active_scores(
             scope_ids,
             academic_year_id=academic_year_id,
             semester_id=semester_id, category=category, phase=phase)
@@ -1776,7 +1783,7 @@ def _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, cate
         scope_ids = [b for b in scope_ids if b in hod_pick['branch_ids']]
     rows = []
     if scope_ids:
-        rows = scoring.faculty_scores_for_branches(
+        rows = _active_scores(
             scope_ids, academic_year_id=academic_year_id,
             semester_id=semester_id, min_responses=1, category=category, phase=phase)
     rows = [dict(r) for r in rows if r.get('overall_score') is not None]
@@ -2378,9 +2385,15 @@ def _dean_result_report(teacher_id, form_id=None):
     if not branch_ids:
         abort(403)
     if form_id:
+        active_form_ids = {
+            row['form_id'] for row in _active_scores(
+                branch_ids, teacher_user_id=teacher_id)
+        }
+        if form_id not in active_form_ids:
+            abort(404)
         form_ids = [form_id]
     else:
-        rows = scoring.faculty_scores_for_branches(
+        rows = _active_scores(
             branch_ids, teacher_user_id=teacher_id, min_responses=1)
         form_ids = list(dict.fromkeys(r['form_id'] for r in rows))
         if not form_ids:
@@ -2444,7 +2457,7 @@ def performance_detail(teacher_id):
     branch_ids = [b['id'] for b in branches]
     if not branch_ids:
         abort(403)
-    rows = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=teacher_id)
+    rows = _active_scores(branch_ids, teacher_user_id=teacher_id)
     teacher = db.query(
         "SELECT id, name, emp_code FROM users WHERE id=? AND role IN ('teacher','hod')",
         (teacher_id,), one=True)
@@ -2557,12 +2570,13 @@ def teacher_stats(uid):
     branch_ids = [b['id'] for b in _dean_branches(user)]
     if not branch_ids:
         abort(403)
-    if not scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid):
+    if not _active_scores(branch_ids, teacher_user_id=uid):
         abort(404)
     teacher = db.query("SELECT * FROM users WHERE id=? AND role='teacher'", (uid,), one=True)
     if not teacher:
         abort(404)
     return _teacher_stats_page(teacher, is_admin=False, branch_ids=branch_ids,
+                               exclude_archived=True,
                                back_url=url_for('dean.performance'), back_label='Performance')
 
 
@@ -2593,7 +2607,8 @@ def comparison():
     if hod_pick:
         scope_ids = [b for b in scope_ids if b in hod_pick['branch_ids']]
     profiles = analytics.build_teacher_profiles(
-        scope_ids, academic_year_id=ay, semester_id=sem, q=q) if scope_ids else []
+        scope_ids, academic_year_id=ay, semester_id=sem, q=q,
+        exclude_archived=True) if scope_ids else []
     bands, _b, _h = _dean_band_data(user, branch_id, hod_id, ay, sem, category)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
@@ -2651,7 +2666,8 @@ def comparison_teacher(teacher_id):
         abort(403)
     ay, sem, _q = _comparison_args()
     profile = analytics.profile_for_teacher(
-        branch_ids, teacher_id, academic_year_id=ay, semester_id=sem)
+        branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
+        exclude_archived=True)
     if not profile:
         abort(404)
     return render_template('dean_comparison_teacher.html', user=user, profile=profile)
@@ -2674,7 +2690,8 @@ def comparison_pdf(kind):
         if not teacher_id:
             abort(400)
         profile = analytics.profile_for_teacher(
-            branch_ids, teacher_id, academic_year_id=ay, semester_id=sem)
+            branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
+            exclude_archived=True)
         if not profile:
             abort(404)
         profiles = [profile]
@@ -2682,7 +2699,8 @@ def comparison_pdf(kind):
         fname = f'comparison_teacher_{teacher_id}.pdf'
     elif kind == 'all':
         profiles = analytics.build_teacher_profiles(
-            branch_ids, academic_year_id=ay, semester_id=sem, q=q)
+            branch_ids, academic_year_id=ay, semester_id=sem, q=q,
+            exclude_archived=True)
         title = 'Subject-wise feedback comparison - all teachers'
         fname = 'comparison_all_teachers.pdf'
     else:
@@ -2705,7 +2723,7 @@ def _report_teachers(user):
     branches = _dean_branches(user)
     branch_ids = [b['id'] for b in branches]
     codes = {b['id']: b['code'] for b in branches}
-    teachers = teacher_report.teachers_with_reports(branch_ids)
+    teachers = teacher_report.teachers_with_reports(branch_ids, exclude_archived=True)
     for t in teachers:
         t['branch_ids'] = branch_ids
         t['access_code'] = (
@@ -2757,7 +2775,8 @@ def _report_for(teacher, categories=None, phases=None):
     from . import teacher_report
     return {'name': teacher['name'], 'emp_code': teacher['emp_code'] or '—',
             'entries': teacher_report.report_entries(
-                teacher['id'], teacher['branch_ids'], categories, phases)}
+                teacher['id'], teacher['branch_ids'], categories, phases,
+                exclude_archived=True)}
 
 
 def _report_teacher_or_404(teacher_id):

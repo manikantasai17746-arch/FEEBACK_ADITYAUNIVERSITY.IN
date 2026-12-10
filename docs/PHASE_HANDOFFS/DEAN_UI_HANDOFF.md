@@ -66,3 +66,9 @@ The My HODs removal form now loads `static/js/dean_hods.js` from the same origin
 ### Follow-up — departments of removed HODs leave the dashboard
 
 `dean._dashboard_data` now drops departments that have no active HOD when the Dean manages HODs (`_dean_manages_hods`), and returns `None` when none remain; `dashboard()` and `publication()` handle that. Open item: the working-department picker still lists those departments.
+
+## 2026-12-10 — Dean active views exclude archived-term feedback
+
+Dean Performance rows and bands, result/detail routes (including direct `form_id` links), current live scores on teacher stats, action pre-fill, Comparison and its PDFs, and Teacher Reports now exclude forms whose terms are archived. The implementation reuses `hod._hod_active_score_rows` and the existing `exclude_archived` options. Admin stats and the Dean Historical page retain their existing behavior. No schema change.
+
+Verification: `python -m pytest -o addopts="" -r s tests/test_dean_hides_archived_performance.py tests/test_comparison.py` — **11 passed**. The wider Dean/HOD/band suite was started but stopped before completion. PostgreSQL, browser and production checks were not run.

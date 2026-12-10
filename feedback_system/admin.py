@@ -190,7 +190,8 @@ def teacher_detail(uid):
                            teacher=teacher, sessions=sessions, eligible=eligible)
 
 
-def _teacher_stats_page(teacher, *, is_admin, back_url, back_label, branch_ids=None):
+def _teacher_stats_page(teacher, *, is_admin, back_url, back_label, branch_ids=None,
+                        exclude_archived=False):
     """The teacher stats page, shared by Admin and Dean. branch_ids limits live scores."""
     uid = teacher['id']
     rows = db.query('SELECT * FROM historical_scores WHERE emp_code=? '
@@ -201,7 +202,8 @@ def _teacher_stats_page(teacher, *, is_admin, back_url, back_label, branch_ids=N
     for phase in ('phase1', 'phase2'):
         values = [r[phase] for r in rows if r[phase] is not None]
         averages[phase] = round(sum(values) / len(values), 1) if values else None
-    current = _current_phase_scores(uid, branch_ids=branch_ids)
+    current = _current_phase_scores(
+        uid, branch_ids=branch_ids, exclude_archived=exclude_archived)
     return render_template('admin_teacher_stats.html', user=current_user(),
                            teacher=teacher, rows=rows, averages=averages,
                            current=current, cards=_phase_cards(current, rows),
@@ -347,7 +349,7 @@ def _phase_cards(current, previous):
     return cards
 
 
-def _current_phase_scores(uid, branch_ids=None):
+def _current_phase_scores(uid, branch_ids=None, exclude_archived=False):
     """Live scores, one row per academic year and subject for this teacher.
 
     All classes, timetables, Main / Second Faculty / Lab forms of the same subject
@@ -359,6 +361,9 @@ def _current_phase_scores(uid, branch_ids=None):
     if branch_ids is None:
         branch_ids = [b['id'] for b in db.query('SELECT id FROM branches')]
     forms = scoring.faculty_scores_for_branches(branch_ids, teacher_user_id=uid)
+    if exclude_archived:
+        from .hod import _hod_active_score_rows
+        forms = _hod_active_score_rows(forms)
     if not forms:
         return []
     marks = ','.join('?' * len(forms))

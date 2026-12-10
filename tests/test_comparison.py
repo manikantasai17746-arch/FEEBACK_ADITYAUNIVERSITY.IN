@@ -41,6 +41,7 @@ def fake_scores(monkeypatch):
     monkeypatch.setattr(scoring, 'faculty_scores_for_branches', fake)
     # These synthetic score rows have no matching feedback_forms records.
     monkeypatch.setattr(analytics, '_without_archived_scores', lambda rows: rows)
+    monkeypatch.setattr(hod, '_hod_active_score_rows', lambda rows: rows)   # used by the Dean pages
 
 
 def test_subjects_are_kept_separate_and_ordered_by_date(fake_scores):
