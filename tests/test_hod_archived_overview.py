@@ -109,10 +109,10 @@ def app(tmp_path):
 
 
 def test_archived_terms_are_separate_from_active_overview(app):
-    application, branch_id, _hod_id, sem3, sem4 = app
+    application, branch_id, _hod_id, _sem3, sem4 = app
     with application.app_context():
-        from feedback_system.hod import (_archived_overview, _band_filter_options,
-                                         _category_overview, _form_name_options,
+        from feedback_system.hod import (_band_filter_options, _category_overview,
+                                         _form_name_options,
                                          _semesters_with_data, _timetable_code_options)
         from feedback_system.semester_lifecycle import archived_form_clause
 
@@ -130,18 +130,6 @@ def test_archived_terms_are_separate_from_active_overview(app):
         assert {'ARCHIVED_FORM', 'ARCHIVED_LEGACY_SESSION',
                 'ARCHIVED_LEGACY_NO_BRANCH', 'ARCHIVED_LEGACY_COVERED'} <= archived_titles
 
-        rows, semesters = _archived_overview([branch_id])
-        assert len(semesters) == 1 and semesters[0]['number'] == 3
-        archived = [row for row in rows if row['category'] == 'main']
-        assert sum(row['assignments'] for row in archived) == 1
-        assert sum(row['published'] for row in archived) == 4
-        assert sum(row['eligible'] for row in archived) == 2
-        assert sum(row['submitted'] for row in archived) == 1
-        assert sum(row['pending'] for row in archived) == 1
-        filtered_rows, _ = _archived_overview([branch_id], semester_id=sem4)
-        assert filtered_rows == []
-        filtered_rows, _ = _archived_overview([branch_id], semester_id=sem3)
-        assert len(filtered_rows) == 2
         assert [row['id'] for row in _semesters_with_data([branch_id])] == [sem4]
         assert _timetable_code_options([branch_id]) == ['ACTIVE_TT']
         assert _form_name_options([branch_id]) == ['ACTIVE_FORM']
@@ -149,8 +137,8 @@ def test_archived_terms_are_separate_from_active_overview(app):
         assert {row['code'] for row in band_timetables} == {'ACTIVE_TT'}
 
 
-def test_hod_import_contains_read_only_archive_summary_without_separate_page(app):
-    application, _branch_id, _hod_id, _sem3, sem4 = app
+def test_hod_import_does_not_show_archived_feedback_summary(app):
+    application, _branch_id, _hod_id, _sem3, _sem4 = app
     client = application.test_client()
     assert login(client, '/hod/login', {
         'emp_code': 'ARCHOD', 'password': 'hodpass123'}).status_code == 302
@@ -163,13 +151,11 @@ def test_hod_import_contains_read_only_archive_summary_without_separate_page(app
     archived = client.get('/hod/import')
     assert archived.status_code == 200
     html = archived.get_data(as_text=True)
-    assert 'Archived Data' in html and 'Read-only' in html
-    assert 'ARCHIVED TEACHER' in html
-    assert 'ACTIVE TEACHER' not in html
+    assert 'Archived Data' not in html
+    assert 'ARCHIVED TEACHER' not in html
     assert 'Publish to students' not in html
-    assert 'View archived semester reports' in html
-    filtered = client.get(f'/hod/import?archive_semester_id={sem4}').get_data(as_text=True)
-    assert 'No archived semester data' in filtered
+    filtered = client.get('/hod/import?archive_semester_id=1').get_data(as_text=True)
+    assert 'Archived Data' not in filtered
     assert client.get('/hod/archive').status_code == 404
 
 
