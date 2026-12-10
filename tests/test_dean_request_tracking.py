@@ -138,25 +138,67 @@ def test_score_review_mail_is_logged(app, w, dean):
             for x in _rows(app)] == [(w['hodA'], 'sent', w['ay'], w['sem'])]
 
 
-def test_archived_semester_is_view_only(app, w, dean):
+def test_archived_semester_is_hidden_from_count_check(app, w, dean):
     _send(dean, w)
     with app.app_context():
         db.execute("INSERT INTO semester_lifecycle(academic_year_id, semester_id, branch_id, status) "
                    "VALUES(?,?,?,'archived')", (w['ay'], w['sem'], w['br']))
     before = _rows(app)
     page = dean.get(f"/dean/actions?term={w['ay']}-{w['sem']}").get_data(as_text=True)
-    assert 'Archived — view only' in page and 'Teacher T2' in page
+    assert 'Form count check' not in page
+    assert 'Archived — view only' not in page
+    assert 'Teacher T2' not in page
+    assert _report(app, w) == []
     _send(dean, w, f"{w['ay']}-{w['sem']}")                    # refused: nothing new is written
     assert _rows(app) == before
+
+
+def test_archived_term_is_excluded_when_active_term_remains(app, w, dean):
+    _send(dean, w)
+    with app.app_context():
+        sem4 = db.insert_id("INSERT INTO semesters(number, label) VALUES(4,'Semester 4')")
+        tt = db.insert_id(
+            'INSERT INTO timetables(branch_id, semester_id, academic_year_id, code, name) '
+            'VALUES(?,?,?,?,?)', (w['br'], sem4, w['ay'], 'hodA-S4', 'Semester 4'))
+        db.execute(
+            'INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id, '
+            'semester_id, timetable_id) VALUES(?,?,?,?,?)',
+            (w['hodA'], w['ay'], w['br'], sem4, tt))
+        dean_requests.record(w['dean'], w['hodA'], 'phase1', w['ay'], sem4, 'sent')
+        db.execute(
+            "INSERT INTO semester_lifecycle(academic_year_id, semester_id, branch_id, status) "
+            "VALUES(?,?,?,'archived')", (w['ay'], w['sem'], w['br']))
+
+    terms, selected, rows = None, None, None
+    with app.app_context():
+        hods = [{'id': w['hodA'], 'name': 'Dr. Alpha'}, {'id': w['hodB'], 'name': 'Dr. Beta'}]
+        terms, selected, rows = dean_requests.report(w['dean'], hods, None)
+    assert [term['ids'] for term in terms] == [(w['ay'], sem4)]
+    assert selected['ids'] == (w['ay'], sem4)
+    assert [row['name'] for row in rows] == ['Dr. Alpha']
+    page = dean.get('/dean/actions').get_data(as_text=True)
+    assert 'Semester 4' in page and 'Semester 3' not in page
+    assert 'Archived — view only' not in page
+
+
+def test_archived_form_is_not_counted_as_published(app, w, dean):
+    _send(dean, w)
+    with app.app_context():
+        _form(w, 'main', 'phase1', 'archived', 's1')
+        _form(w, 'main', 'phase1', 'closed', 's2')
+
+    main = _report(app, w)[0]['phases'][0]['types'][0]
+    assert (main['published'], main['total']) == (1, 2)
+    assert [missing['teacher'] for missing in main['missing']] == ['Teacher T1']
 
 
 def test_working_department_limits_the_counts(app, w, dean):
     _send(dean, w)
     with app.app_context():
         hods = [{'id': w['hodA'], 'name': 'Dr. Alpha'}]
-        other = dean_requests.report(w['dean'], hods, None, w['br'] + 1)[2][0]
+        other = dean_requests.report(w['dean'], hods, None, w['br'] + 1)
         own = dean_requests.report(w['dean'], hods, None, w['br'])[2][0]
-    assert [t['total'] for t in other['phases'][0]['types']] == [0, 0, 0]
+    assert other == ([], None, [])
     assert [t['total'] for t in own['phases'][0]['types']] == [2, 1, 1]
 
 

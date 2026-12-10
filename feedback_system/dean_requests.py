@@ -1,7 +1,7 @@
 """Dean -> HOD request mails and the "were all the forms created?" count check.
 
-Only ``record()`` writes (one log row).  Everything else is read-only, so archived
-semesters can be viewed but never changed from here.
+Only ``record()`` writes (one log row). Everything else is read-only. The count
+check shows active-term data only; archived records remain stored.
 
 What a HOD is expected to create follows ``feedback_categories``:
 Main = every taught timetable session; Lab = sessions marked Lab Available (keyed
@@ -81,15 +81,16 @@ def active_term_options(branch_ids):
 
 
 def _hod_timetables(hod_id, ay, sem, branch_id=None):
-    """The HOD's sections in one term: claimed timetables, else whole departments."""
+    """The HOD's active sections in one term: claims, else whole departments."""
     if db.query('SELECT 1 FROM hod_allocations WHERE hod_user_id=? LIMIT 1', (hod_id,), one=True):
         own = 't.id IN (SELECT timetable_id FROM hod_allocations WHERE hod_user_id=?)'
     else:
         own = 't.branch_id IN (SELECT branch_id FROM user_department_scopes WHERE user_id=?)'
     rows = db.query(
-        f"""SELECT t.id, t.branch_id, CASE WHEN {lifecycle.archived_term_clause('t')} THEN 1 ELSE 0 END AS archived
+        f"""SELECT t.id, t.branch_id
             FROM timetables t
-            WHERE t.is_deleted=0 AND t.academic_year_id=? AND t.semester_id=? AND {own}""",
+            WHERE t.is_deleted=0 AND t.academic_year_id=? AND t.semester_id=? AND {own}
+              AND NOT {lifecycle.archived_term_clause('t')}""",
         (ay, sem, hod_id))
     return [r for r in rows if branch_id is None or r['branch_id'] == branch_id]
 
@@ -139,8 +140,10 @@ def _published(tt_ids):
             FROM feedback_forms f
             JOIN form_sessions fs ON fs.form_id = f.id
             JOIN class_sessions cs ON cs.id = fs.session_id
-            WHERE f.is_deleted=0 AND f.status IN ('open','closed','archived')
+            JOIN timetables t ON t.id = cs.timetable_id
+            WHERE f.is_deleted=0 AND f.status IN ('open','closed')
               AND f.phase IN ('phase1','phase2') AND f.category IN ('main','second','lab')
+              AND NOT {lifecycle.archived_term_clause('t')}
               AND cs.timetable_id IN ({_in(tt_ids)})""", tuple(tt_ids))
     return {(r['phase'], r['category'],
              r['sfa'] if r['category'] == 'second' else r['session_id']) for r in rows}
@@ -177,7 +180,7 @@ def _requested_phases(mails):
 
 
 def report(dean_id, hods, raw_term, branch_id=None):
-    """(terms, selected term, rows) for the HODs this Dean mailed.  Read-only."""
+    """(active terms, selected term, active rows) for the HODs this Dean mailed."""
     names = {h['id']: h['name'] for h in hods}
     if not names:
         return [], None, []
@@ -189,6 +192,18 @@ def report(dean_id, hods, raw_term, branch_id=None):
             JOIN semesters s ON s.id = m.semester_id
             WHERE m.dean_id=? AND m.hod_id IN ({_in(list(names))})
             ORDER BY m.id DESC""", (dean_id, *names))
+    if not mails:
+        return [], None, []
+    active_timetables = {}
+    active_mails = []
+    for m in mails:
+        key = (m['hod_id'], m['ay'], m['sem'])
+        if key not in active_timetables:
+            active_timetables[key] = _hod_timetables(
+                m['hod_id'], m['ay'], m['sem'], branch_id)
+        if active_timetables[key]:
+            active_mails.append(m)
+    mails = active_mails
     if not mails:
         return [], None, []
     terms = {}
@@ -207,14 +222,13 @@ def report(dean_id, hods, raw_term, branch_id=None):
                 if (m['ay'], m['sem']) in done_terms:
                     continue
                 done_terms.add((m['ay'], m['sem']))
-                tts += _hod_timetables(hod_id, m['ay'], m['sem'], branch_id)
+                tts += active_timetables[(hod_id, m['ay'], m['sem'])]
             tt_ids = list(dict.fromkeys(t['id'] for t in tts))
             wanted = _requested_phases(hod_mails)
             latest = hod_mails[0]
             rows.append({'name': names[hod_id],
                          'status': MAIL_STATUS.get(latest['status'], latest['status']),
                          'sent_at': str(latest['sent_at'])[:10],
-                         'archived': bool(tts) and all(t['archived'] for t in tts),
                          'phases': _check(tt_ids, wanted)})
         rows.sort(key=lambda r: (r['name'] or '').lower())
         return offered, {'key': 'all', 'ids': None, 'label': 'All semesters'}, rows
@@ -224,12 +238,11 @@ def report(dean_id, hods, raw_term, branch_id=None):
         if (m['ay'], m['sem']) != picked['ids'] or m['hod_id'] in seen:
             continue
         seen.add(m['hod_id'])
-        timetables = _hod_timetables(m['hod_id'], *picked['ids'], branch_id)
+        timetables = active_timetables[(m['hod_id'], *picked['ids'])]
         term_mails = [x for x in mails if x['hod_id'] == m['hod_id']
                       and (x['ay'], x['sem']) == picked['ids']]
         rows.append({'name': names[m['hod_id']], 'status': MAIL_STATUS.get(m['status'], m['status']),
                      'sent_at': str(m['sent_at'])[:10],
-                     'archived': bool(timetables) and all(t['archived'] for t in timetables),
                      'phases': _check([t['id'] for t in timetables], _requested_phases(term_mails))})
     rows.sort(key=lambda r: (r['name'] or '').lower())
     return offered, picked, rows

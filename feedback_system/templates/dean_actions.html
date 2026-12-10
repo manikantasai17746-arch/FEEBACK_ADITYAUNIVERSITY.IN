@@ -32,8 +32,7 @@
     </form>
     <p class="sub">Assignments that have a published form, out of all assignments. Drafts do not count.</p>
     {% for h in checks %}
-    <h3>{{ h.name }} <span class="badge">{{ h.status }} {{ h.sent_at }}</span>
-      {% if h.archived %}<span class="badge">Archived — view only</span>{% endif %}</h3>
+    <h3>{{ h.name }} <span class="badge">{{ h.status }} {{ h.sent_at }}</span></h3>
     <div style="overflow-x:auto">
     <table class="data">
       <thead><tr><th>Phase</th><th>Type</th><th>Published / Total</th><th>Status</th></tr></thead>

@@ -54,6 +54,10 @@ Verification: `python -m pytest -o addopts="" -r s tests/test_dean_dashboard_cou
 
 Deployment: deploy with the existing migration runner enabled; it applies schema migration 45 at application startup. Review the migration backfill and confirm the hosted database backup/restore procedure before deployment.
 
+## 2026-12-10 — Dean Actions count check hides archived data
+
+The Form count check on `/dean/actions` now offers and counts only active terms. Archived terms are omitted even when their request-mail records remain, and forms with archived status no longer count as published. Archived records are retained; no schema change. Verified with `python -m pytest -o addopts="" -r s tests/test_dean_request_tracking.py tests/test_dean_action_assignment.py tests/test_dean_dashboard_counts.py` — 26 passed; `git diff --check` passed. PostgreSQL, browser, and production checks were not run.
+
 ## Follow-up — exclusion precedence for HOD removal
 
 The Dean-specific exclusion now takes precedence over any lingering assignment row in both My HODs and the dashboard roster. Removing an HOD deletes assignments and upserts exclusions in one transaction for all HOD account rows sharing that employee ID, preventing duplicate legacy accounts from leaving the same HOD visible. Explicit re-add clears the exclusion and restores visibility. This does not delete the HOD accounts or their feedback.
