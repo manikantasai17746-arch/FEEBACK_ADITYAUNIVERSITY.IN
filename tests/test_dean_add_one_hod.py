@@ -66,14 +66,19 @@ def test_remove_requires_typed_hod_name(monkeypatch):
 
 
 def test_remove_form_carries_name_for_prompt(monkeypatch):
+    monkeypatch.setenv('CSP_ENFORCE', '1')
     app = _setup(monkeypatch)
     dean = _dean_client(app, 'SD001')
     _form(dean)
-    html = dean.get('/dean/hods').get_data(as_text=True)
+    response = dean.get('/dean/hods')
+    html = response.get_data(as_text=True)
+    assert 'Content-Security-Policy' in response.headers
+    assert "script-src 'self' 'nonce-" in response.headers['Content-Security-Policy']
     assert 'data-name="Single Hod"' in html
+    assert 'data-hod-removal' in html
+    assert '/static/js/dean_hods.js' in html
+    assert 'onsubmit=' not in html
     assert 'confirm_name' in html
-    # The name must not be written into the onsubmit attribute, where quotes break the script.
-    assert 'var want="' not in html
 
 
 def test_removed_shared_hod_does_not_reappear_on_dean_dashboard(monkeypatch):

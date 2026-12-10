@@ -4,6 +4,10 @@
 
 HOD removal now commits assignment deletion and Dean-specific exclusions together. It excludes all HOD account rows sharing the selected employee ID, so a duplicate legacy account cannot leave the same HOD visible; both the My HODs list and dashboard also honor exclusions over stale assignment rows. The HOD can still be explicitly re-added. Focused Dean/HOD regressions passed (88 tests); the duplicate-account, stale-assignment, and re-add test file passed (`python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` — 6 passed). No schema change.
 
+### Follow-up — CSP-safe HOD removal confirmation
+
+The My HODs Remove form now uses a same-origin external script instead of an inline `onsubmit` handler. The app's CSP allows scripts from `'self'` but not inline event handlers, so the prior name-confirmation code could be blocked when CSP enforcement is enabled; the server then rejected the empty confirmation and kept the HOD listed. Existing typed-name confirmation and server-side validation are preserved. Verified with `python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` and `node --check feedback_system/static/js/dean_hods.js`.
+
 ## 2026-12-10 — Exclude archived data and removed HODs from Dean dashboard
 
 Dean dashboard data now omits archived forms and archived-term requirements from its active metrics and related summaries. A Dean's explicit HOD removal is persisted per Dean so the legacy branch-scope fallback does not re-add that HOD; historical `dean.hod_removed` audit records backfill the exclusions, and adding the HOD again clears the exclusion. Admin account deletion cleans up exclusion rows. Migration 45 adds the exclusion table; the app factory applies it through the existing migration runner. The user-reference inventory includes both exclusion-table foreign keys. Verified with `python -m pytest -o addopts="" -r s tests/test_dean_dashboard_counts.py tests/test_dean_add_one_hod.py tests/test_dean_hod_scope.py tests/test_dean_school_import.py tests/test_dean_action_assignment.py tests/test_dean_bulk_result_popup.py tests/test_dean_request_tracking.py tests/test_hod_dean_delete_references.py tests/test_import_delete.py` — 88 passed; `git diff --check` passed. PostgreSQL and browser checks were not performed.
@@ -32,8 +36,7 @@ The HOD navigation now separates Active Data from a read-only Archived Data page
 
 All 40 dedicated admin templates now mark their page heading. Forms, reports, people and academic pages link directly to related screens. The signed-in admin pages use the shared university typography, navigation, cards and tables. Chromium opened 24 admin destinations at 1440 px with a local SQLite database. All 17 tests in the admin login, recovery, student complaints and pagination checks passed.
 
-<<<<<<< HEAD
-**Last updated:** 2026-12-08
+**Last updated:** 2026-12-10
 
 ## 2026-12-08 — Quick Actions follow the dashboard department
 
@@ -46,15 +49,12 @@ The Admin dashboard can be narrowed by Dean and department. Tiles, Recent forms 
 ## 2026-12-08 — Dean dashboard duplicate button
 
 Removed the Suggestions to Management button from the Dean dashboard. The top navigation link remains. Template-only change.
-=======
-**Last updated:** 2026-12-09
 
 ## 2026-12-09 — Full-suite test repair and verification
 
 The full SQLite suite completed with **1,256 passed, 247 skipped, 0 failed, and 0 errors** (1,503 collected; 992.03 seconds). Command, environment, verified causes of the previous failures, and skip categories are recorded in the [test baseline handoff](PHASE_HANDOFFS/TEST_BASELINE_HANDOFF.md).
 
 The fixes align test helpers and fixtures with the current Microsoft sign-in flow, disabled teacher portal, Dean release/publication gates, and existing report/export output. Retired email-reminder and automatic-publish tests are explicitly skipped; active routes and authorization checks remain tested. `requirements-dev.txt` includes the `pypdf` dependency used by PDF tests. No production authentication, authorization, schema, or migration behavior changed. PostgreSQL and live external identity-provider/mail flows were not exercised in this SQLite run.
->>>>>>> origin/hod-import-delete-before-phase1
 
 Follow-up test cleanup replaced the obsolete skipped cases in `tests/test_account_setup.py` with active recovery-role and routing tests. Focused regression command: `py -m pytest --tb=short tests\test_account_setup.py tests\test_admin_recovery.py tests\test_forgot_password_authenticator.py tests\test_disabled_sign_in.py tests\test_student_email_code_login.py tests\test_student_microsoft_login.py` — **109 passed, 2 skipped** in 126.29 seconds. The full suite was not rerun after this focused test-only update.
 
