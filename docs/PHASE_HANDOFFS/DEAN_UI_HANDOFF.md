@@ -53,3 +53,9 @@ The Dean dashboard now excludes archived forms and archived-term requirements fr
 Verification: `python -m pytest -o addopts="" -r s tests/test_dean_dashboard_counts.py tests/test_dean_add_one_hod.py tests/test_dean_hod_scope.py tests/test_dean_school_import.py tests/test_dean_action_assignment.py tests/test_dean_bulk_result_popup.py tests/test_dean_request_tracking.py tests/test_hod_dean_delete_references.py tests/test_import_delete.py` — **88 passed**. `git diff --check` passed. PostgreSQL, browser, and production-database checks were not performed.
 
 Deployment: deploy with the existing migration runner enabled; it applies schema migration 45 at application startup. Review the migration backfill and confirm the hosted database backup/restore procedure before deployment.
+
+## Follow-up — exclusion precedence for HOD removal
+
+The Dean-specific exclusion now takes precedence over any lingering assignment row in both My HODs and the dashboard roster. Removing an HOD deletes the assignment and upserts the exclusion in one transaction. Explicit re-add clears the exclusion and restores visibility. This is defensive against a stale assignment coexisting with a successful removal; it does not delete the HOD account or their feedback.
+
+Verification: the focused Dean/HOD suite passed (**88 passed**); after adding the stale-assignment, rendered-page, and re-add assertions, `python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` passed (**6 passed**). PostgreSQL and browser checks were not performed.

@@ -86,6 +86,9 @@ def _dean_hods(user, branch_ids):
            FROM dean_hod_assignments dha
            JOIN users u ON u.id = dha.hod_user_id
            WHERE dha.dean_user_id=? AND u.role='hod' AND u.is_active=1
+             AND NOT EXISTS (
+                 SELECT 1 FROM dean_hod_exclusions e
+                 WHERE e.dean_user_id=dha.dean_user_id AND e.hod_user_id=u.id)
            ORDER BY u.name""", (user['id'],))
     if rows:
         return _limit_hods_to_working_dept(user, rows)
@@ -686,6 +689,9 @@ def _assigned_hods(user):
            FROM dean_hod_assignments dha
            JOIN users u ON u.id = dha.hod_user_id
            WHERE dha.dean_user_id=? AND u.role='hod' AND u.is_active=1
+             AND NOT EXISTS (
+                 SELECT 1 FROM dean_hod_exclusions e
+                 WHERE e.dean_user_id=dha.dean_user_id AND e.hod_user_id=u.id)
            ORDER BY u.name""", (user['id'],))
     rows = _limit_hods_to_working_dept(user, [dict(r) for r in rows])
     for r in rows:
@@ -699,9 +705,12 @@ def _available_hods(user, with_departments=False):
         """SELECT u.id, u.name, u.emp_code, u.email, u.onboarding_complete
            FROM users u
            WHERE u.role='hod' AND u.is_active=1
-             AND u.id NOT IN (SELECT hod_user_id FROM dean_hod_assignments
-                              WHERE dean_user_id=?)
-           ORDER BY u.name""", (user['id'],))
+             AND (
+                 NOT EXISTS (SELECT 1 FROM dean_hod_assignments dha
+                             WHERE dha.dean_user_id=? AND dha.hod_user_id=u.id)
+                 OR EXISTS (SELECT 1 FROM dean_hod_exclusions e
+                            WHERE e.dean_user_id=? AND e.hod_user_id=u.id))
+           ORDER BY u.name""", (user['id'], user['id']))
     if with_departments:
         rows = [dict(r) for r in rows]
         for r in rows:
@@ -805,14 +814,20 @@ def remove_hod(hod_id):
         'UNION SELECT branch_id FROM hod_allocations WHERE hod_user_id=?', (hod_id, hod_id))}
     shared = db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=? AND dean_user_id<>?',
                       (hod_id, user['id']), one=True)
-    db.execute('DELETE FROM dean_hod_assignments WHERE dean_user_id=? AND hod_user_id=?',
-               (user['id'], hod_id))
-    db.execute(
-        """INSERT INTO dean_hod_exclusions(dean_user_id, hod_user_id)
-           VALUES(?,?)
-           ON CONFLICT(dean_user_id, hod_user_id)
-           DO UPDATE SET removed_at=CURRENT_TIMESTAMP""",
-        (user['id'], hod_id))
+    conn = db.get_db()
+    try:
+        conn.execute('DELETE FROM dean_hod_assignments WHERE dean_user_id=? AND hod_user_id=?',
+                     (user['id'], hod_id))
+        conn.execute(
+            """INSERT INTO dean_hod_exclusions(dean_user_id, hod_user_id)
+               VALUES(?,?)
+               ON CONFLICT(dean_user_id, hod_user_id)
+               DO UPDATE SET removed_at=CURRENT_TIMESTAMP""",
+            (user['id'], hod_id))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     if not shared and theirs <= mine:
         db.execute("UPDATE users SET is_active=0 WHERE id=? AND role='hod'", (hod_id,))
         flash('HOD removed and their login disabled.', 'success')
