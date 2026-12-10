@@ -88,7 +88,12 @@ def _dean_hods(user, branch_ids):
            WHERE dha.dean_user_id=? AND u.role='hod' AND u.is_active=1
              AND NOT EXISTS (
                  SELECT 1 FROM dean_hod_exclusions e
-                 WHERE e.dean_user_id=dha.dean_user_id AND e.hod_user_id=u.id)
+                 JOIN users excluded_hod ON excluded_hod.id=e.hod_user_id
+                 WHERE e.dean_user_id=dha.dean_user_id
+                   AND (e.hod_user_id=u.id OR (
+                       NULLIF(TRIM(excluded_hod.emp_code),'') IS NOT NULL
+                       AND UPPER(TRIM(excluded_hod.emp_code))=UPPER(TRIM(u.emp_code))))
+             )
            ORDER BY u.name""", (user['id'],))
     if rows:
         return _limit_hods_to_working_dept(user, rows)
@@ -105,7 +110,12 @@ def _dean_hods(user, branch_ids):
                            WHERE branch_id IN ({ph})))
               AND NOT EXISTS (
                   SELECT 1 FROM dean_hod_exclusions e
-                  WHERE e.dean_user_id=? AND e.hod_user_id=u.id)
+                  JOIN users excluded_hod ON excluded_hod.id=e.hod_user_id
+                  WHERE e.dean_user_id=?
+                    AND (e.hod_user_id=u.id OR (
+                        NULLIF(TRIM(excluded_hod.emp_code),'') IS NOT NULL
+                        AND UPPER(TRIM(excluded_hod.emp_code))=UPPER(TRIM(u.emp_code))))
+              )
             ORDER BY u.name""", tuple(branch_ids) * 2 + (user['id'],))
 
 
@@ -691,7 +701,12 @@ def _assigned_hods(user):
            WHERE dha.dean_user_id=? AND u.role='hod' AND u.is_active=1
              AND NOT EXISTS (
                  SELECT 1 FROM dean_hod_exclusions e
-                 WHERE e.dean_user_id=dha.dean_user_id AND e.hod_user_id=u.id)
+                 JOIN users excluded_hod ON excluded_hod.id=e.hod_user_id
+                 WHERE e.dean_user_id=dha.dean_user_id
+                   AND (e.hod_user_id=u.id OR (
+                       NULLIF(TRIM(excluded_hod.emp_code),'') IS NOT NULL
+                       AND UPPER(TRIM(excluded_hod.emp_code))=UPPER(TRIM(u.emp_code))))
+             )
            ORDER BY u.name""", (user['id'],))
     rows = _limit_hods_to_working_dept(user, [dict(r) for r in rows])
     for r in rows:
@@ -708,14 +723,34 @@ def _available_hods(user, with_departments=False):
              AND (
                  NOT EXISTS (SELECT 1 FROM dean_hod_assignments dha
                              WHERE dha.dean_user_id=? AND dha.hod_user_id=u.id)
-                 OR EXISTS (SELECT 1 FROM dean_hod_exclusions e
-                            WHERE e.dean_user_id=? AND e.hod_user_id=u.id))
+                 OR EXISTS (
+                     SELECT 1 FROM dean_hod_exclusions e
+                     JOIN users excluded_hod ON excluded_hod.id=e.hod_user_id
+                     WHERE e.dean_user_id=? AND (e.hod_user_id=u.id OR (
+                         NULLIF(TRIM(excluded_hod.emp_code),'') IS NOT NULL
+                         AND UPPER(TRIM(excluded_hod.emp_code))=UPPER(TRIM(u.emp_code))))
+                 ))
            ORDER BY u.name""", (user['id'], user['id']))
     if with_departments:
         rows = [dict(r) for r in rows]
         for r in rows:
             r['departments'] = _hod_departments(r['id'])
     return rows
+
+
+def _clear_hod_exclusions(conn, dean_id, hod_id):
+    conn.execute(
+        """DELETE FROM dean_hod_exclusions
+           WHERE dean_user_id=? AND hod_user_id IN (
+               SELECT candidate.id FROM users candidate
+               JOIN users target ON target.id=?
+               WHERE candidate.role='hod' AND (
+                   candidate.id=target.id OR (
+                       NULLIF(TRIM(target.emp_code),'') IS NOT NULL
+                       AND UPPER(TRIM(candidate.emp_code))=UPPER(TRIM(target.emp_code))
+                   )
+               )
+           )""", (dean_id, hod_id))
 
 
 def _importable_branches(user):
@@ -752,8 +787,7 @@ def import_hods():
     user = current_user()
 
     def link(conn, hod_id):
-        conn.execute('DELETE FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
-                     (user['id'], hod_id))
+        _clear_hod_exclusions(conn, user['id'], hod_id)
         conn.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id, created_by) '
                      'VALUES(?,?,?)', (user['id'], hod_id, user['id']))
 
@@ -773,8 +807,7 @@ def add_one_hod():
     user = current_user()
 
     def link(conn, hod_id):
-        conn.execute('DELETE FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
-                     (user['id'], hod_id))
+        _clear_hod_exclusions(conn, user['id'], hod_id)
         conn.execute('INSERT INTO dean_hod_assignments(dean_user_id, hod_user_id, created_by) '
                      'VALUES(?,?,?)', (user['id'], hod_id, user['id']))
 
@@ -803,11 +836,20 @@ def remove_hod(hod_id):
     user = current_user()
     if hod_id not in {h['id'] for h in _assigned_hods(user)}:
         abort(404)
-    hod = db.query('SELECT name FROM users WHERE id=?', (hod_id,), one=True)
+    hod = db.query('SELECT name, emp_code FROM users WHERE id=? AND role=\'hod\'',
+                   (hod_id,), one=True)
     typed = (request.form.get('confirm_name') or '').strip().lower()
     if not hod or typed != (hod['name'] or '').strip().lower():
         flash('The name did not match. The HOD was not removed.', 'error')
         return redirect(url_for('dean.my_hods'))
+    removed_hod_ids = [hod_id]
+    if hod['emp_code']:
+        removed_hod_ids = [r['id'] for r in db.query(
+            """SELECT id FROM users
+               WHERE role='hod' AND UPPER(TRIM(emp_code))=UPPER(TRIM(?))""",
+            (hod['emp_code'],))]
+    if hod_id not in removed_hod_ids:
+        removed_hod_ids.append(hod_id)
     mine = set(_importable_branches(user).values())
     theirs = {r['branch_id'] for r in db.query(
         'SELECT branch_id FROM user_department_scopes WHERE user_id=? '
@@ -815,15 +857,16 @@ def remove_hod(hod_id):
     shared = db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=? AND dean_user_id<>?',
                       (hod_id, user['id']), one=True)
     conn = db.get_db()
+    exclusions = [(user['id'], removed_id) for removed_id in removed_hod_ids]
     try:
-        conn.execute('DELETE FROM dean_hod_assignments WHERE dean_user_id=? AND hod_user_id=?',
-                     (user['id'], hod_id))
-        conn.execute(
+        conn.executemany('DELETE FROM dean_hod_assignments '
+                         'WHERE dean_user_id=? AND hod_user_id=?', exclusions)
+        conn.executemany(
             """INSERT INTO dean_hod_exclusions(dean_user_id, hod_user_id)
                VALUES(?,?)
                ON CONFLICT(dean_user_id, hod_user_id)
                DO UPDATE SET removed_at=CURRENT_TIMESTAMP""",
-            (user['id'], hod_id))
+            exclusions)
         conn.commit()
     except Exception:
         conn.rollback()
@@ -849,9 +892,7 @@ def my_hods():
             flash('Select at least one HOD to add.', 'error')
         else:
             for hid in chosen:
-                db.execute(
-                    'DELETE FROM dean_hod_exclusions WHERE dean_user_id=? AND hod_user_id=?',
-                    (user['id'], hid))
+                _clear_hod_exclusions(db.get_db(), user['id'], hid)
                 db.execute(
                     """INSERT INTO dean_hod_assignments
                        (dean_user_id, hod_user_id, created_by)
