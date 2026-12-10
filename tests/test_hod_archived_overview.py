@@ -159,6 +159,24 @@ def test_hod_import_does_not_show_archived_feedback_summary(app):
     assert client.get('/hod/archive').status_code == 404
 
 
+def test_hod_form_management_hides_archived_forms_and_counts(app):
+    application, _branch_id, _hod_id, _sem3, _sem4 = app
+    client = application.test_client()
+    assert login(client, '/hod/login', {
+        'emp_code': 'ARCHOD', 'password': 'hodpass123'}).status_code == 302
+
+    response = client.get('/hod/forms')
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert 'ACTIVE_FORM' in html
+    for archived_title in (
+            'ARCHIVED_FORM', 'ARCHIVED_LEGACY_SESSION',
+            'ARCHIVED_LEGACY_NO_BRANCH', 'ARCHIVED_LEGACY_COVERED'):
+        assert archived_title not in html
+    assert '>1</div><div class="lbl">Total Forms' in html
+    assert '>0</div><div class="lbl">Closed' in html
+
+
 def test_archived_teachers_are_hidden_from_active_hod_results_and_score_bands(app, monkeypatch):
     application, branch_id, _hod_id, _sem3, _sem4 = app
     client = application.test_client()
