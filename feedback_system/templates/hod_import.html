@@ -12,6 +12,7 @@
   A file containing any other department is rejected and nothing is saved.
   Existing records, forms and feedback are kept.</p>
 
+<div id="check-area">
 {% if problems %}
 <div class="flash flash-error" role="alert"><strong>Cannot import this file:</strong>
   <ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
@@ -41,10 +42,11 @@
     {% if data.claimed %}<p class="sub">Added to your allocations: {{ data.claimed|join(', ') }}.</p>{% endif %}
     <p><a class="btn btn-primary btn-sm" href="{{ url_for('hod.form_new') }}">Create feedback forms</a></p>
   {% else %}
-    <p class="sub">Looks right? Choose the file again below and press <strong>Import</strong>.</p>
+    <p class="sub" id="recheck-note">Looks right? Choose the file again below and press <strong>Import</strong>.</p>
   {% endif %}
 </div>
 {% endfor %}
+</div>
 
 <div class="card">
   <form method="post" enctype="multipart/form-data" id="import-form">
@@ -68,10 +70,12 @@
       Optional: <em>Lab</em> (YES/NO), <em>Second Emp.Code</em>, <em>Second Emp.Name</em>,
       <em>Room No</em>.</p>
     <p>
-      <button class="btn btn-ghost" type="submit" name="action" value="check">Check file</button>
+      <button class="btn btn-ghost" type="submit" name="action" value="check"
+              id="check-submit">Check file</button>
       <button class="btn btn-primary" type="submit" name="action" value="import"
               id="import-submit">Import</button>
     </p>
+    <p id="check-status" class="sub" role="status" aria-live="polite" hidden></p>
     <p id="import-progress" class="sub" role="status" aria-live="polite" hidden>
       <strong>Import in progress.</strong> Keep this page open and do not submit again.</p>
   </form>
@@ -166,8 +170,58 @@
 </script>
 <script nonce="{{ csp_nonce }}">
 (function () {
+  // The file is checked as soon as it is picked; the picked file stays in the page,
+  // so Import needs no second choice. Without JavaScript the Check / Import buttons work as before.
   var form = document.getElementById('import-form');
-  var button = document.getElementById('import-submit');
+  var area = document.getElementById('check-area');
+  var checkBtn = document.getElementById('check-submit');
+  var importBtn = document.getElementById('import-submit');
+  var status = document.getElementById('check-status');
+  var fileInput = form.elements['workbook'];
+  var semester = form.elements['semester'];
+  var year = form.elements['academic_year'];
+  var seq = 0;
+
+  function setStatus(text) { status.textContent = text; status.hidden = !text; }
+  function hideImport() { importBtn.hidden = true; }
+
+  function runCheck() {
+    hideImport();
+    if (!fileInput.files.length) { setStatus(''); return; }
+    if (!semester.value || !/^\d{4}-\d{2}$/.test(year.value)) {
+      setStatus('Select the semester and academic year; the file is then checked automatically.');
+      return;
+    }
+    var mine = ++seq;
+    var data = new FormData(form);
+    data.set('action', 'check');
+    setStatus('Checking ' + fileInput.files[0].name + '…');
+    fetch(form.getAttribute('action') || window.location.pathname, {
+      method: 'POST', body: data, credentials: 'same-origin', headers: {'X-Requested-With': 'fetch'}
+    }).then(function (r) { return r.text(); }).then(function (html) {
+      if (mine !== seq) return;                       // a newer pick replaced this check
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var fresh = doc.getElementById('check-area');
+      if (!fresh) { setStatus('Could not check the file. Reload the page and try again.'); return; }
+      area.innerHTML = fresh.innerHTML;
+      var accepted = !!area.querySelector('table.data') && !area.querySelector('.flash-error');
+      var note = document.getElementById('recheck-note');
+      if (note) note.textContent = 'Looks right? Press Import below.';
+      importBtn.hidden = !accepted;
+      setStatus(accepted ? '' : 'This file cannot be imported. Fix it and choose it again.');
+      area.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }).catch(function () {
+      if (mine === seq) setStatus('Could not check the file. Check your connection and try again.');
+    });
+  }
+
+  checkBtn.hidden = true;
+  hideImport();
+  fileInput.addEventListener('change', runCheck);
+  semester.addEventListener('change', runCheck);
+  year.addEventListener('change', runCheck);
+
+  var button = importBtn;
   var sent = false;
   form.addEventListener('submit', function (event) {
     if (event.submitter !== button) return;

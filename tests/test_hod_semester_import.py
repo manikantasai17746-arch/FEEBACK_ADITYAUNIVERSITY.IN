@@ -209,3 +209,18 @@ def test_unexpected_errors_do_not_leak_details(app, monkeypatch):
     r = _send(client, _book(CSE))
     assert r.status_code == 500 and b'secret_table' not in r.data
     assert _count(app, 'timetable_imports') == 0
+
+
+def test_check_result_sits_in_replaceable_area_and_page_auto_checks(app):
+    """The page checks a picked file by itself and keeps it, so Import needs no re-choosing."""
+    _uid, client = _hod(app)
+    page = client.get('/hod/import').data.decode()
+    assert 'id="check-area"' in page and "addEventListener('change', runCheck)" in page
+    r = _send(client, _book(CSE), action='check')
+    body = r.data.decode()
+    # the fetch-based check reads this block out of the normal response
+    assert 'id="check-area"' in body and 'nothing saved yet' in body
+    assert _count(app, 'timetables') == 0
+    bad = _send(client, _book({'ECE': [('T1', '9001', '26E001')]}), action='check').data.decode()
+    assert 'id="check-area"' in bad and 'Cannot import this file' in bad
+    assert 'table class="data"' not in bad.split('id="check-area"')[1].split('id="import-form"')[0]
