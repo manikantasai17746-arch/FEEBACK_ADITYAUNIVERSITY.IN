@@ -9,6 +9,9 @@
 .pd-row[hidden]{display:none}
 .pd-row mark{background:#fff0a8;color:inherit;border-radius:3px;padding:0 1px}
 
+.pd-link{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
+.pd-link input{flex:1 1 240px;min-width:0;max-width:620px;padding:8px 12px;border:1px solid var(--line,#dfe5ef);border-radius:8px;font:.9rem ui-monospace,Consolas,monospace;background:var(--card,#fff);color:var(--ink,#1f2733)}
+
 .pd-rolls summary { cursor: pointer; color: var(--tt-link); font-weight: 600; }
 .pd-roll-list {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));

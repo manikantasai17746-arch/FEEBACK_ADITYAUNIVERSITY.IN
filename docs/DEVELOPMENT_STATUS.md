@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-11 — Copy button for the teacher pending link
+
+On the HOD Pending page the teacher pending-list link now sits in its own read-only box with a **Copy link** button, and is no longer repeated inside the explanatory sentence. The click handler is in the existing `static/js/hod_pending_search.js` (CSP-safe, no inline script). No route, authorization or schema change.
+
 ## 2026-12-10 — Make Dean HOD removals authoritative
 
 HOD removal now commits assignment deletion and Dean-specific exclusions together. It excludes all HOD account rows sharing the selected employee ID, so a duplicate legacy account cannot leave the same HOD visible; both the My HODs list and dashboard also honor exclusions over stale assignment rows. The HOD can still be explicitly re-added. Focused Dean/HOD regressions passed (88 tests); the duplicate-account, stale-assignment, and re-add test file passed (`python -m pytest -o addopts="" -r s tests/test_dean_add_one_hod.py` — 6 passed). No schema change.

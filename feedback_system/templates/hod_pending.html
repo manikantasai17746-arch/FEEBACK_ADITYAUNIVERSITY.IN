@@ -45,9 +45,14 @@
     {% endif %}
     <noscript><button class="btn" type="submit">Show</button></noscript>
   </form>
-  <p class="sub" style="margin-top:.75rem">Teachers can see their own pending students at
-    <strong>{{ public_url }}</strong> with their Emp ID and access code. It is the <strong>same access code</strong>
+  <p class="sub" style="margin-top:.75rem">Teachers can see their own pending students with the link below,
+    using their Emp ID and access code. It is the <strong>same access code</strong>
     as the teacher report, and the same ON/OFF switch controls both links. Share each code only with that teacher.</p>
+  <div class="pd-link">
+    <input type="text" id="pdUrl" value="{{ public_url }}" readonly aria-label="Teacher pending list link">
+    <button class="btn btn-sm" type="button" id="pdCopy">Copy link</button>
+    <span class="sub" id="pdCopyMsg" role="status" aria-live="polite"></span>
+  </div>
   <form method="post" action="{{ url_for('hod.teacher_reports_access') }}" style="margin:.4rem 0">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="back" value="pending">

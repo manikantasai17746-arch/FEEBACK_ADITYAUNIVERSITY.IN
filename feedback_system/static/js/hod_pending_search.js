@@ -35,6 +35,33 @@
     }
     if (clr) clr.hidden = !term;
   }
+  function copyLink(btn) {
+    var url = document.getElementById('pdUrl'), msg = document.getElementById('pdCopyMsg');
+    if (!url) return;
+    function done(ok) {
+      btn.textContent = ok ? 'Copied ✓' : 'Copy link';
+      if (msg) msg.textContent = ok ? 'Link copied' : 'Copy failed: press Ctrl+C or long-press to copy';
+      clearTimeout(btn.pdTimer);
+      if (ok) btn.pdTimer = setTimeout(function () {
+        btn.textContent = 'Copy link';
+        if (msg) msg.textContent = '';
+      }, 1800);
+    }
+    function legacy() {
+      url.focus();
+      url.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      done(ok);
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(url.value).then(function () { done(true); }, legacy);
+    } else legacy();
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('#pdCopy') : null;
+    if (btn) copyLink(btn);
+  });
   document.addEventListener('input', function (e) {
     if (e.target && e.target.id === 'pdQ') apply(e.target);
   });
