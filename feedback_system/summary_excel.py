@@ -37,7 +37,7 @@ from xml.sax.saxutils import escape
 from flask import (Blueprint, Response, flash, jsonify, redirect, render_template,
                    request, url_for)
 
-from . import db, scoring, services
+from . import db, hod_release, scoring, services
 from .analytics import band_for
 from .security import audit, current_user, pick_department, role_required, scoped_branches
 from .teacher_report import CATEGORY_KEYS, _CATEGORY, _ROMAN, overall_average
@@ -74,20 +74,33 @@ def report_label(ay, semester, phase):
 # --------------------------------------------------------------------------- #
 # Data
 # --------------------------------------------------------------------------- #
-def available_reports(branch_ids):
+def _released(releases, branch_id, phase):
+    """``releases`` is None for the Dean (everything); for an HOD only published phases."""
+    if releases is None:
+        return True
+    phases = releases.get(branch_id, ())
+    return '*' in phases or phase in phases
+
+
+def available_reports(branch_ids, releases=None):
     """[{key, label, ay, semester, phase}]: academic year / semester / phase
     combinations that have at least one closed form in these departments."""
     ids = [int(b) for b in branch_ids]
     if not ids:
         return []
     rows = db.query(
-        f"""SELECT DISTINCT {_AY_SQL} AS ay, {_SEM_SQL} AS semester,
+        f"""SELECT DISTINCT f.branch_id, {_AY_SQL} AS ay, {_SEM_SQL} AS semester,
                    COALESCE(f.phase, '') AS phase
               FROM feedback_forms f {_JOIN_SQL}
              WHERE {_CLOSED} AND f.branch_id IN ({','.join('?' * len(ids))})""",
         tuple(ids))
-    out = []
+    out, seen = [], set()
     for r in rows:
+        term = (r['ay'], r['semester'], r['phase'])
+        if term in seen or (releases is not None
+                            and not _released(releases, r['branch_id'], r['phase'])):
+            continue
+        seen.add(term)
         out.append({'key': f"{r['ay']}|{r['semester'] or 0}|{r['phase']}",
                     'ay': r['ay'], 'semester': r['semester'] or 0, 'phase': r['phase'],
                     'label': report_label(r['ay'], r['semester'], r['phase']) or 'All forms'})
@@ -109,7 +122,8 @@ def _clean(text):
     return re.sub(r'\s+', ' ', str(text or '')).strip()
 
 
-def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=False):
+def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=False,
+                 releases=None):
     """{branch_id: [row, ...]} for one report (an item of :func:`available_reports`).
 
     A row is one teacher + subject + section: {teacher_id, teacher, emp_code,
@@ -123,7 +137,8 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
     if not ids:
         return {}
     if report['phase'] == _BOTH:
-        return _combined_rows(ids, report, categories)
+        return (_combined_rows(ids, report, categories) if releases is None
+                else _combined_rows(ids, report, categories, releases))
     wanted = set(categories)
     pairs = db.query(
         f"""SELECT DISTINCT u.id AS teacher_id, u.name AS teacher, u.emp_code,
@@ -142,7 +157,8 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
         tuple(ids) + (report['ay'], int(report['semester']), report['phase']))
     by_branch = {}
     for p in pairs:
-        if (p['category'] or 'main') not in wanted:
+        if ((p['category'] or 'main') not in wanted
+                or not _released(releases, p['branch_id'], report['phase'])):
             continue
         session_ids = services.teacher_form_session_ids(p['teacher_id'], p['form_id'])
         subject = _clean(p['subject_name'] or p['subject_code']
@@ -184,7 +200,7 @@ def _mean2(values):
     return float((sum(nums) / len(nums)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
 
 
-def _combined_rows(ids, report, categories):
+def _combined_rows(ids, report, categories, releases=None):
     """Rows of the Phase-I & II report: the Phase-I and Phase-II rows of the same teacher,
     feedback type, subject and section side by side.  ``p1`` / ``p2`` are the phase
     scores (None = no responses or no form in that phase) and ``percent`` the Subject
@@ -193,7 +209,8 @@ def _combined_rows(ids, report, categories):
     only that phase has the row)."""
     slots = {}
     for phase in ('phase1', 'phase2'):
-        found = summary_rows(ids, dict(report, phase=phase), categories)
+        extra = {} if releases is None else {'releases': releases}
+        found = summary_rows(ids, dict(report, phase=phase), categories, **extra)
         for branch_id, rows in found.items():
             for r in rows:
                 key = (r['teacher_id'], r['type'], r['subject'].lower(), r['section'])
@@ -573,12 +590,16 @@ def _insert_after(columns, key, extra):
     return tuple(col for c in columns for col in ((c,) + tuple(extra) if c[0] == key else (c,)))
 
 
+def _releases(role):
+    return hod_release.released_phase_map() if role == 'hod' else None
+
+
 def _context(role):
     user = current_user()
     branches = [dict(b) for b in scoped_branches(user)]
     picked = pick_department(branches, request.args.get('branch_id'))
     scope = [b for b in branches if picked is None or b['id'] == picked]
-    reports = available_reports([b['id'] for b in scope])
+    reports = available_reports([b['id'] for b in scope], _releases(role))
     return branches, picked, scope, reports
 
 
@@ -611,8 +632,8 @@ def _preview(role):
     cols = request.args.getlist('cols')
     payload = {'headings': [], 'rows': [], 'department': '', 'total': 0}
     for b in scope if report and cols else ():
-        rows = summary_rows([b['id']], report, types,
-                            with_questions='questions' in cols).get(b['id'])
+        rows = summary_rows([b['id']], report, types, with_questions='questions' in cols,
+                            releases=_releases(role)).get(b['id'])
         if rows:
             ws = load_workbook(BytesIO(
                 build_workbook([(b['code'], b['name'], rows)], report, cols))).worksheets[0]
@@ -635,7 +656,7 @@ def _download(role, kind='xlsx'):
     types = [t for t in request.args.getlist('types') if t in CATEGORY_KEYS] or list(CATEGORY_KEYS)
     cols = request.args.getlist('cols')
     rows = summary_rows([b['id'] for b in scope], report, types,
-                        with_questions='questions' in cols)
+                        with_questions='questions' in cols, releases=_releases(role))
     sheets = [(b['code'], b['name'], rows[b['id']]) for b in scope if rows.get(b['id'])]
     if not sheets:
         flash('No feedback data to export for this choice.', 'error')

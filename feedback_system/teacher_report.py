@@ -623,8 +623,16 @@ def download():
         if branches:
             branches = [b for b in branches if b in enabled]
             clear_login_failures(limits[0][0])
+            # Only phases the Dean has published to the department.
+            from . import hod_release
+            entries = report_entries(user['id'], branches,
+                                     phase_releases=hod_release.released_phase_map())
+            if not entries:
+                flash('Your results are not published yet. Please try again after the '
+                      'Dean publishes them.', 'error')
+                return _page(403)
             data = build_pdf([{'name': user['name'], 'emp_code': user['emp_code'],
-                               'entries': report_entries(user['id'], branches)}])
+                               'entries': entries}])
             audit('teacher_report.download', 'users', user['id'],
                   'Report downloaded with access code')
             return pdf_response(data, user['emp_code'])
