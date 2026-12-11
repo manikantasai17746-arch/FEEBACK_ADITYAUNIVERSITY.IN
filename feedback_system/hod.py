@@ -2319,6 +2319,48 @@ def teacher_reports_all():
     return teacher_report.pdf_response(data, f'all_teachers_{_types_label(types)}')
 
 
+@bp.route('/teacher-reports/all.xlsx')
+@role_required('hod')
+def teacher_reports_all_xlsx():
+    from . import teacher_report_excel
+    reports, types, back = _filtered_reports()
+    if back:
+        return back
+    audit('hod.teacher_report.download_all_xlsx', 'users', None,
+          f'HOD downloaded Excel reports of {len(reports)} teacher(s) [{_types_label(types)}]')
+    return teacher_report_excel.xlsx_response(
+        teacher_report_excel.build_reports_xlsx(reports),
+        f'all_teachers_{_types_label(types)}')
+
+
+@bp.route('/teacher-reports/all-averages.xlsx')
+@role_required('hod')
+def teacher_report_averages_all_xlsx():
+    from . import teacher_report_excel
+    reports, types, back = _filtered_reports()
+    if back:
+        return back
+    audit('hod.teacher_report.average_all_xlsx', 'users', None,
+          f'HOD downloaded Excel average summaries of {len(reports)} teacher(s) [{_types_label(types)}]')
+    return teacher_report_excel.xlsx_response(
+        teacher_report_excel.build_average_xlsx(*reports),
+        f'all_teachers_average_{_types_label(types)}')
+
+
+@bp.route('/teacher-reports/all-with-average.xlsx')
+@role_required('hod')
+def teacher_reports_all_with_average_xlsx():
+    from . import teacher_report_excel
+    reports, types, back = _filtered_reports()
+    if back:
+        return back
+    audit('hod.teacher_report.download_all_with_average_xlsx', 'users', None,
+          f'HOD downloaded Excel reports with averages of {len(reports)} teacher(s) [{_types_label(types)}]')
+    return teacher_report_excel.xlsx_response(
+        teacher_report_excel.build_reports_xlsx(reports, with_average=True),
+        f'all_teachers_with_average_{_types_label(types)}')
+
+
 @bp.route('/teacher-reports/all-comments.pdf')
 @role_required('hod')
 def teacher_reports_all_comments():
