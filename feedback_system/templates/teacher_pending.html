@@ -1,56 +1,96 @@
 {% extends 'base.html' %}
 {% block title %}Pending Students{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher_pending.css') }}">
+{% endblock %}
+{% block bodyclass %}landing-page pending-page{% endblock %}
 {# Public faculty page: logo only, no portal menu (Reports, Form Management, Logout ...). #}
 {% block topbar %}
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="{{ url_for('teacher_report.pending') }}">
-      <img class="brand-logo" src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
-      <span class="brand-text">Faculty Feedback<small>Feedback Portal</small></span>
+<header class="lp-header">
+  <div class="lp-header-inner">
+    <a class="lp-brand" href="{{ url_for('teacher_report.pending') }}">
+      <img src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
+      <span>Faculty Feedback</span>
     </a>
   </div>
 </header>
 {% endblock %}
 {% block body %}
+<div class="hero-sun" aria-hidden="true">{% include 'partials/sun_anim.svg' %}</div>
 {% if teacher is defined %}
-<div class="container page">
-  <h1 style="margin-top:0">Pending students — {{ teacher.name }}</h1>
-  <p class="sub">Students who have <strong>not</strong> submitted feedback yet (roll numbers only), for every open form.</p>
-  {% if sections %}
-  <form method="post" style="margin-bottom:1rem">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <input type="hidden" name="emp_code" value="{{ emp_code }}">
-    <input type="hidden" name="access_code" value="{{ access_code }}">
-    <button class="btn btn-primary" type="submit" name="download" value="1">Download PDF</button>
-  </form>
-  {% for s in sections %}
-  <div class="card">
-    <h3 style="margin-top:0">{{ s.label }} · {{ s.form.title }}</h3>
-    <p class="sub"><strong>{{ s.entry.pending }}</strong> of {{ s.entry.eligible }} pending{% if s.form.deadline_at %} · closes {{ s.form.deadline_at|deadline }}{% endif %}</p>
-    <p>{% for r in s.entry.pending_rolls %}<span class="badge">{{ r }}</span> {% endfor %}</p>
+<section class="tp-band">
+  <div class="tp-wrap">
+    <h1>Pending students — <span class="tp-hl">{{ teacher.name }}</span></h1>
+    <p class="hero-lead">Students who have <strong>not</strong> submitted feedback yet (roll numbers only), for every open form.</p>
+    <div class="tp-actions">
+      {% if sections %}
+      <form method="post">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="emp_code" value="{{ emp_code }}">
+        <input type="hidden" name="access_code" value="{{ access_code }}">
+        <button class="lp-btn lp-btn-primary lp-btn-lg" type="submit" name="download" value="1">Download PDF</button>
+      </form>
+      {% endif %}
+      <a class="hero-link" href="{{ url_for('teacher_report.pending') }}">Sign out</a>
+    </div>
   </div>
-  {% endfor %}
+</section>
+<div class="tp-wrap tp-list">
+  {% for s in sections %}
+  <div class="tp-card">
+    <h2>{{ s.label }} · {{ s.form.title }}</h2>
+    <p class="tp-meta"><strong>{{ s.entry.pending }}</strong> of {{ s.entry.eligible }} pending{% if s.form.deadline_at %} · closes {{ s.form.deadline_at|deadline }}{% endif %}</p>
+    <p class="tp-rolls">{% for r in s.entry.pending_rolls %}<span class="badge">{{ r }}</span> {% endfor %}</p>
+  </div>
   {% else %}
-  <div class="card"><p>All your students have submitted ✓ (or no feedback form is open).</p></div>
-  {% endif %}
-  <p><a href="{{ url_for('teacher_report.pending') }}">Sign out</a></p>
+  <div class="tp-card"><p>All your students have submitted ✓ (or no feedback form is open).</p></div>
+  {% endfor %}
 </div>
 {% else %}
-<div class="card" style="max-width:420px;margin:40px auto">
-  <h1 style="margin-top:0">Pending Students</h1>
-  {% if closed %}
-  <p class="sub">Access is not open right now. Please ask your HOD to enable it.</p>
-  {% else %}
-  <p class="sub">For faculty only. Enter your Emp ID and the access code given by your HOD.</p>
-  <form method="post" autocomplete="off">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <div class="field"><label for="emp_code">Emp ID</label>
-      <input id="emp_code" name="emp_code" maxlength="40" required></div>
-    <div class="field"><label for="access_code">Access code</label>
-      <input id="access_code" name="access_code" maxlength="40" required placeholder="XXXXX-XXXXX"></div>
-    <button class="btn btn-primary" type="submit">View pending students</button>
-  </form>
-  {% endif %}
-</div>
+<section class="hero tp-hero">
+  <div class="hero-inner">
+    <div>
+      <h1>See who is <span class="tp-hl">still to submit.</span></h1>
+      <p class="hero-lead">Your pending students for every open feedback form, by roll number only. Answers stay anonymous.</p>
+    </div>
+    <div class="sheet">
+      <span class="sheet-fold" aria-hidden="true"><i></i></span>
+      <p class="sheet-tag">For faculty only</p>
+      <h2 class="sheet-q">Pending Students</h2>
+      {% if closed %}
+      <p class="tp-meta">Access is not open right now. Please ask your HOD to enable it.</p>
+      {% else %}
+      <p class="tp-meta">Enter your Emp ID and the access code given by your HOD.</p>
+      <form method="post" autocomplete="off">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="field"><label for="emp_code">Emp ID</label>
+          <input id="emp_code" name="emp_code" maxlength="40" required></div>
+        <div class="field"><label for="access_code">Access code</label>
+          <input id="access_code" name="access_code" maxlength="40" required placeholder="XXXXX-XXXXX"></div>
+        <button class="lp-btn lp-btn-primary lp-btn-lg lp-btn-block" type="submit">View pending students</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
 {% endif %}
+{% set landing_url = url_for('auth.landing') %}
+{% include 'partials/landing_footer.html' %}
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+// Footer logo: same entrance as the landing page.
+(function () {
+  var logo = document.querySelector('.lp-foot-logo-svg');
+  if (!logo || typeof IntersectionObserver !== 'function') return;
+  logo.classList.add('is-animated');
+  var observer = new IntersectionObserver(function (entries) {
+    if (!entries[0].isIntersecting) return;
+    logo.classList.add('is-in');
+    observer.disconnect();
+  });
+  observer.observe(logo);
+})();
+</script>
 {% endblock %}

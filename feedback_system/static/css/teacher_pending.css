@@ -1,0 +1,27 @@
+/* Public /teacher-pending page: same look as the landing page (landing.css). */
+.pending-page{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--paper)}
+.pending-page main.container{max-width:none;width:100%;margin:0;padding:0;flex:1;display:flex;flex-direction:column}
+.pending-page .flashes{width:min(1180px,100% - 2.5rem);margin:1rem auto 0}
+.pending-page .tp-hero{flex:1;border-bottom:0;display:flex;align-items:center}
+.pending-page .tp-hero .hero-inner{box-sizing:border-box;width:100%;padding-block:3.5rem}
+.pending-page .tp-hl{color:var(--orange)}
+.pending-page .sheet-q{margin-bottom:.4rem}
+.pending-page .field{margin:0 0 1rem}
+.pending-page .field label{display:block;margin-bottom:.3rem;font-size:.85rem;font-weight:600;color:var(--muted)}
+.pending-page .field input{box-sizing:border-box;width:100%;padding:.75rem .9rem;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font:500 1rem var(--text)}
+.pending-page .field input:focus{outline:3px solid var(--blue);outline-offset:1px;border-color:var(--blue)}
+.pending-page .tp-meta{margin:0 0 1rem;color:var(--muted)}
+.pending-page .tp-wrap{box-sizing:border-box;width:100%;max-width:980px;margin:0 auto;padding-inline:1.25rem}
+.pending-page .tp-band{background:#fff;border-bottom:1px solid var(--line);padding:2.5rem 0}
+.pending-page .tp-band h1{margin:0 0 .75rem;font:700 clamp(1.8rem,4vw,2.8rem)/1.1 var(--display);letter-spacing:-.02em;overflow-wrap:anywhere}
+.pending-page .tp-band .hero-lead{margin-bottom:1.4rem}
+.pending-page .tp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:1rem 1.8rem}
+.pending-page .tp-actions form{margin:0}
+.pending-page .tp-list{padding-block:1.75rem}
+.pending-page .tp-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:1.25rem 1.4rem;margin-bottom:1rem}
+.pending-page .tp-card h2{margin:0 0 .35rem;font:600 1.2rem/1.3 var(--display)}
+.pending-page .tp-rolls{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:.5rem;margin:0}
+.pending-page .tp-rolls .badge{margin:0;padding:.45rem .25rem;text-align:center;font:600 .82rem/1.2 var(--text);font-variant-numeric:tabular-nums;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+@media (max-width:980px){.pending-page .tp-hero .hero-inner{grid-template-columns:minmax(0,1fr);max-width:600px;gap:2rem;padding-block:2.25rem}}
+/* Content sits above the fixed sun, as on the landing page. */
+.pending-page .flashes,.pending-page .tp-wrap{position:relative;z-index:2}

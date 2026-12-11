@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-11 — Teacher pending page matches the landing page
+
+`/teacher-pending` (sign-in, closed and results views) now uses the landing page header, fonts, colours and answer-sheet card, with roll numbers in a grid. It also shows the landing page's rotating sun and footer; the footer now lives in `templates/partials/landing_footer.html` and is shared by both pages. Styles are in `static/css/teacher_pending.css`; routes, form fields and authorization are unchanged. Teacher-report and pending tests: 57 passed, 5 skipped, 1 failed (`test_student_form_shows_marks_for_the_new_scale`, a student-form template assertion already noted below).
+
 ## 2026-12-11 — Copy button for the teacher pending link
 
 On the HOD Pending page the teacher pending-list link now sits in its own read-only box with a **Copy link** button, and is no longer repeated inside the explanatory sentence. The click handler is in the existing `static/js/hod_pending_search.js` (CSP-safe, no inline script). No route, authorization or schema change.
