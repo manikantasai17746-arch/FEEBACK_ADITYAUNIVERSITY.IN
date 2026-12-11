@@ -653,3 +653,17 @@ def test_pending_link_switches_off_when_the_last_open_form_closes(app, data, how
         teacher_report.set_pending_enabled([data['a']], True)       # HOD can allow again
         assert data['a'] in teacher_report.pending_enabled_branch_ids()
         assert data['a'] in teacher_report.enabled_branch_ids()      # report link untouched
+
+
+@pytest.mark.parametrize('phase,stays_on', [('phase1', False), ('phase2', False), (None, True)])
+def test_new_phase_form_switches_the_report_link_off(app, data, phase, stays_on):
+    with app.app_context():
+        teacher_report.set_download_enabled([data['a'], data['b']], True)
+        old = db.query('SELECT * FROM feedback_forms WHERE branch_id=? LIMIT 1', (data['a'],), one=True)
+        payload = {k: old[k] for k in ('academic_year_id', 'semester_id', 'branch_id',
+                                       'timetable_id', 'session_id')}
+        payload.update(title='New form', phase=phase)
+        services.save_form(payload, [], None)
+        enabled = teacher_report.enabled_branch_ids()
+        assert (data['a'] in enabled) is stays_on
+        assert data['b'] in enabled                      # other department untouched

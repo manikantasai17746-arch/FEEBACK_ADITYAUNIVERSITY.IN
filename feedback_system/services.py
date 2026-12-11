@@ -593,10 +593,15 @@ def save_form(payload, questions, admin_id, form_id=None, session_ids=None):
         lifecycle.lock_lifecycle(conn)
         saved_id = _write_form(conn, payload, questions, admin_id, form_id, session_ids)
         conn.commit()
-        return saved_id
     except Exception:
         conn.rollback()
         raise
+    # A new Phase 1 / Phase 2 form switches the department's teacher report link OFF.
+    phase = payload.get('phase') or phase_from_title(payload.get('title'))
+    if not form_id and phase in PHASE_LABELS and payload.get('branch_id'):
+        from . import teacher_report
+        teacher_report.set_download_enabled([payload['branch_id']], False)
+    return saved_id
 
 
 def _write_form(conn, payload, questions, admin_id, form_id, session_ids):
