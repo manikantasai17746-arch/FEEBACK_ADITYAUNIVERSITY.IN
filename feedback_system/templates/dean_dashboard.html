@@ -23,6 +23,16 @@
 </svg>
 {%- endmacro %}
 
+<style>
+  .dd-import{display:flex;gap:18px;align-items:flex-start;padding:26px}
+  .dd-import-ic{flex:none;width:64px;height:64px;border-radius:50%;background:#eef3fc;color:#1d5fd8;display:grid;place-items:center}
+  .dd-import-t strong{display:block;margin-bottom:4px}
+  .dd-import-t h2{margin:0 0 6px;font-size:1.35rem;font-weight:800}
+  .dd-import-t p{margin:0 0 16px;color:#4b5a74}
+  html.dark-mode .dd-import-ic{background:#1e2b49;color:#8db4ff}
+  html.dark-mode .dd-import-t p{color:#a9b8d6}
+  @media (max-width:640px){.dd-import{flex-direction:column}}
+</style>
 {% block body %}
 <div class="dd">
   {% if new_hod_count %}
@@ -45,9 +55,21 @@
   {% if dean_scope and dean_scope.options|length > 1 %}{% include 'partials/dean_dept_picker.html' %}{% endif %}
 
   {% if not branches or not dash %}
+  {% if not has_hods %}
+  <div class="card dd-import">
+    <div class="dd-import-ic" aria-hidden="true">{{ ico('people', 34) }}</div>
+    <div class="dd-import-t">
+      <strong>No departments to show.</strong>
+      <h2>Please import your HODs to get started</h2>
+      <p>Your dashboard fills in once the heads of department you oversee are linked to your account. Import them from an Excel or CSV file on <em>My HODs</em>, or add them one by one.</p>
+      <a class="btn btn-accent" href="{{ url_for('dean.my_hods') }}">Import HODs →</a>
+    </div>
+  </div>
+  {% else %}
   <div class="card">
     <strong>No departments to show.</strong> A department appears here once it has an active HOD. Use <em>My HODs</em> to add one, or ask Admin to assign school/department scopes to this Dean account.
   </div>
+  {% endif %}
   {% else %}
 
   <!-- ============ STATS BAND ============ -->

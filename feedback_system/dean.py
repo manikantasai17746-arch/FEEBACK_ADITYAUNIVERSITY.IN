@@ -500,9 +500,14 @@ def dashboard():
         if form_id and form_id not in {f['id'] for f in dash['form_options']}:
             form_id = None  # stale selection after changing year/semester
 
+    # First login / nothing linked yet: guide the Dean to import their HODs.
+    has_hods = bool(db.query('SELECT 1 FROM dean_hod_assignments WHERE dean_user_id=? LIMIT 1',
+                             (user['id'],), one=True))
+
     return render_template(
         'dean_dashboard.html', user=user, branches=branches, dash=dash,
         years=years, semesters=semesters, new_hod_count=len(_available_hods(user)),
+        has_hods=has_hods,
         filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id})
 
 
