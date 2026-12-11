@@ -701,3 +701,8 @@ body.role-dean .rel-dialog form { margin: 0; }
 body.role-dean .dz-btn.rel-btn { background: var(--tt-ink); border-color: var(--tt-ink); color: var(--tt-card) !important; font-weight: 700; }
 body.role-dean .dz-btn.rel-btn-danger { background: #b42318; border-color: #b42318; color: #fff !important; font-weight: 700; }
 body.role-dean .dz-btn.rel-btn:hover, body.role-dean .dz-btn.rel-btn-danger:hover { opacity: .9; }
+
+/* Publish phase results to HOD — table layout */
+body.role-dean .dz-rel-t { min-width: 680px; }
+body.role-dean .dz-rel-t td { vertical-align: middle; }
+body.role-dean .dz-rel-cell { display: inline-flex; align-items: center; gap: .5rem; }
