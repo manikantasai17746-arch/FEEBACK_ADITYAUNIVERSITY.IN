@@ -309,8 +309,11 @@ def view_form(form_id):
                 forward_url = url_for('student.anonymous_submitted')
             else:
                 forward_url = url_for('student.dashboard')
+    # Every open form is anonymous now (the ID is shown first), so hide the name and roll number
+    # in the top bar. The flow variable `anon` above is unchanged.
+    show_anon = anon or (not already and form['status'] == 'open')
     return render_template('student_form.html', user=user, form=form, questions=questions,
-                           default_instructions=services.DEFAULT_INSTRUCTIONS, anon=anon,
+                           default_instructions=services.DEFAULT_INSTRUCTIONS, anon=show_anon,
                            prev_form_id=prev_form_id, review=review, forward_url=forward_url,
                            has_next=has_next, already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
                            feedback_arrival=request.args.get('from_feedback') == '1')
@@ -380,8 +383,9 @@ def _render_phase(user, phase_key, items, form_data=None, start=0):
     panels = [{'form': f, 'questions': services.form_questions(f['id']),
                'has_photo': photos.has_any_photo(f.get('teacher_emp'))} for f in items]
     anon = any(_needs_code(f['id']) for f in items)
+    # Phase forms are always anonymous (ID first), so the top bar never shows the roll number.
     return render_template('student_phase.html', user=user, phase_key=phase_key,
-                           title=PHASE_TITLES[phase_key], panels=panels, anon=anon,
+                           title=PHASE_TITLES[phase_key], panels=panels, anon=True,
                            default_instructions=services.DEFAULT_INSTRUCTIONS,
                            form_data=form_data, start=start)
 
