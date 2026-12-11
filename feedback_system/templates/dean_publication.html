@@ -7,18 +7,23 @@
 
   <div class="dz-card">
     <div class="dz-card-h"><h2>Publish phase results to HOD</h2></div>
-    {% if branches %}
+    {% if groups %}
     <div class="dz-tw">
       <table class="dz-t dz-rel-t">
-        <thead><tr><th>#</th><th>Code</th><th>Department</th><th>Phase 1</th><th>Phase 2</th></tr></thead>
+        <thead><tr><th>Semester</th><th>Phase 1</th><th>Phase 2</th></tr></thead>
         <tbody>
-        {% for b in branches %}
+        {% for g in groups %}
+          <tr>
+            <td colspan="3" style="background: var(--bg-neutral);">
+              <b>{{ g.name }}</b>
+              <span class="muted" style="margin-left: 8px;">HOD: {{ g.hods|join(', ') if g.hods else 'Not assigned' }}</span>
+            </td>
+          </tr>
+          {% for b in g.branches %}
           {% set opts = phase_options.get(b.id, []) %}
           {% set rel = released_phases.get(b.id, []) %}
           <tr>
-            <td>{{ loop.index }}</td>
-            <td><b>{{ b.code }}</b></td>
-            <td>{{ b.name }}</td>
+            <td><b>{{ b.sem_label }}</b></td>
             {% for phase in ['phase1', 'phase2'] %}
               {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
               <td>
@@ -38,10 +43,15 @@
               </td>
             {% endfor %}
           </tr>
+          {% endfor %}
         {% endfor %}
         </tbody>
       </table>
     </div>
+    {% else %}
+    <p class="muted">No departments to publish.</p>
+    {% endif %}
+
     {% for b in branches %}
       {% for phase in phase_options.get(b.id, []) %}
         {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
@@ -67,9 +77,6 @@
         </dialog>
       {% endfor %}
     {% endfor %}
-    {% else %}
-    <p class="muted">No departments to publish.</p>
-    {% endif %}
   </div>
 
   <div class="dz-card">

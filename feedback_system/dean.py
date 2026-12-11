@@ -713,10 +713,38 @@ def publication():
     if branch_ids:
         dash = _dashboard_data(user, branches, None, None, None)
         summary = list(dash['rows']) if dash else []
+    groups = _department_groups(branches)
     return render_template('dean_publication.html', rows=rows, summary=summary,
                            requirements_configured=requirements_configured,
-                           branches=branches, phase_options=_phase_options(branch_ids),
+                           branches=branches, groups=groups,
+                           phase_options=_phase_options(branch_ids),
                            released_phases=hod_release.released_phase_map())
+
+
+def _department_groups(branches):
+    """Group semester rows by department name, with the HOD name(s) once per group."""
+    groups, by_name = [], {}
+    for b in branches:
+        item = dict(b)
+        parts = item['code'].split()
+        item['sem_label'] = ' '.join(parts[1:]) if len(parts) > 1 else item['code']
+        group = by_name.get(item['name'])
+        if group is None:
+            group = {'name': item['name'], 'branches': [], 'hods': []}
+            by_name[item['name']] = group
+            groups.append(group)
+        group['branches'].append(item)
+    for group in groups:
+        ids = [x['id'] for x in group['branches']]
+        ph = _in_clause(ids)
+        group['hods'] = [r['name'] for r in db.query(
+            f"""SELECT DISTINCT u.name FROM users u
+                WHERE u.role='hod' AND u.is_active=1 AND u.id IN (
+                    SELECT hod_user_id FROM hod_allocations WHERE branch_id IN ({ph})
+                    UNION
+                    SELECT user_id FROM user_department_scopes WHERE branch_id IN ({ph}))
+                ORDER BY u.name""", tuple(ids + ids))]
+    return groups
 
 
 @bp.route('/analytics')
