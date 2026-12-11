@@ -358,7 +358,9 @@ def submit(form_id):
             flash(message, 'success')
             return redirect(url_for('student.completed_complaint'))
         if not any(f['status'] == 'open' and not f['submission_id'] for f in forms):
-            return finish_session()          # everything done and no complaint to offer
+            # Everything done and no complaint to offer: log out of the anonymous ID, then dashboard.
+            flash(message, 'success')
+            return redirect(url_for('student.anonymous_logout_page'))
         flash(message, 'success')
         return redirect(url_for('student.dashboard'))
     flash(message, 'error')
@@ -468,7 +470,8 @@ def _after_phase_submit(user, anon, message):
         flash(message, 'success')
         return redirect(url_for('student.completed_complaint'))
     if not waiting:
-        return finish_session()
+        flash(message, 'success')
+        return redirect(url_for('student.anonymous_logout_page'))
     flash(message, 'success')
     return redirect(url_for('student.dashboard'))
 

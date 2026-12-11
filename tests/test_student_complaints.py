@@ -226,14 +226,16 @@ def test_phase_two_allows_one_more_complaint(complaint_app):
         assert len(db.query('SELECT id FROM student_complaints')) == 2
 
 
-def test_finishing_without_a_complaint_to_offer_logs_the_student_out(complaint_app):
+def test_finishing_without_a_complaint_to_offer_opens_the_anonymous_id_logout(complaint_app):
     app = complaint_app
     student = _portal(app, 'student', 'STUDENT-A')
-    # A form with no phase never unlocks a complaint, so finishing ends the login straight away.
+    # A form with no phase never unlocks a complaint: finishing goes to the anonymous-ID logout.
     response = _complete(app, student, _publish(app, 1, phase=None))
-    assert response.location.endswith('/')
-    assert student.get('/student/').status_code == 302
-    assert b'logged out' in student.get('/').data
+    assert response.location.endswith('/student/anonymous/logout-id')
+    page = student.get(response.location)
+    assert b'Log out of anonymous ID' in page.data
+    out = student.post('/student/anonymous/logout', data={'_csrf': get_csrf(page.get_data(as_text=True))})
+    assert out.location.endswith('/student/') and student.get('/student/').status_code == 200
 
 
 def test_skip_on_the_complaint_step_opens_the_anonymous_id_logout_then_the_dashboard(complaint_app):
