@@ -74,7 +74,11 @@
         action="{{ url_for('hod.teacher_reports_all') }}" aria-label="Download filter">
     <input type="hidden" name="filtered" value="1">
     <input type="hidden" name="phase_filtered" value="1">
-    <div id="trp-dl-panel">
+    <div class="trp-actions">
+      <button class="btn btn-primary" type="button" id="trp-dl-toggle" aria-expanded="false"
+              aria-controls="trp-dl-panel">⬇ Download</button>
+    </div>
+    <div id="trp-dl-panel" hidden>
       <fieldset>
         <legend>Phase</legend>
         <label class="trp-chip"><input type="checkbox" name="phases" value="phase1" checked> Phase 1</label>
@@ -197,9 +201,14 @@
     boxes.forEach(function (b) { b.addEventListener('change', sync); });
     sync();
   }
-  var panel = document.getElementById('trp-dl-panel');
-  if (panel) {
+  var dl = document.getElementById('trp-dl-toggle');
+  if (dl) {
+    var panel = document.getElementById('trp-dl-panel');
     var picks = [].slice.call(panel.querySelectorAll('.trp-dl-pick'));
+    dl.addEventListener('click', function () {
+      panel.hidden = !panel.hidden;
+      dl.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+    });
     picks.forEach(function (btn) {          // a download button reveals its own Excel / PDF choice
       btn.addEventListener('click', function () {
         picks.forEach(function (other) {
