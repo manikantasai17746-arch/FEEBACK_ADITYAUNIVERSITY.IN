@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-11 — Show student progress after anonymous-ID logout
+
+After a student selects **Log out of anonymous ID**, the app clears the temporary anonymous-mode state and opens the existing progress page instead of the dashboard. The student remains signed in; progress counts and pending feedback are read from the existing student form status. No schema or answer-data changes. The focused end-to-end regression `python -m pytest -o addopts="" -q tests/test_feedback_gate_stepc.py::test_submit_then_log_out_of_the_anonymous_id` passed (1 passed). The broader `python -m pytest -o addopts="" -r s tests/test_feedback_gate_stepc.py tests/test_student_complaints.py` run had 23 failures, 17 passed, and 1 skipped; failures occurred in student form setup/access, redirecting to `/student/anonymous-id` before the logout assertions. `git diff --check` passed.
+
 ## 2026-12-11 — Label the HOD import page for archiving
 
 The HOD navigation item and page heading now read **Import and Archive**. Import behavior and existing per-department archive controls are unchanged; no archived feedback summary, route, or navigation page was added. Verified with `python -m pytest -o addopts="" -r s tests/test_hod_import_listing.py tests/test_hod_semester_import.py tests/test_hod_timetable_scope.py`.
