@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-11 — Label the HOD import page for archiving
+
+The HOD navigation item and page heading now read **Import and Archive**. Import behavior and existing per-department archive controls are unchanged; no archived feedback summary, route, or navigation page was added. Verified with `python -m pytest -o addopts="" -r s tests/test_hod_import_listing.py tests/test_hod_semester_import.py tests/test_hod_timetable_scope.py`.
+
 ## 2026-12-11 — Use dynamic Dean details in the HOD email signature
 
 The phase-publication email signature now uses the publishing Dean's profile name and email instead of the hard-coded name from the supplied image. It displays “Dean-Student Activities,” the Aditya University logo, the five supplied accreditation marks, and a generated QR code linked to `https://www.adityauniversity.in`. The old fixed signature image is no longer used; QR generation uses the already-declared `segno` dependency. Verified with `python -m pytest -o addopts="" -r s tests/test_mailer.py tests/test_dean_hod_scope.py` — 22 passed; `git diff --check` passed.

@@ -66,7 +66,7 @@
         <a class="{{ 'active' if ep in ('hod.forms', 'hod.form_new', 'hod.question_sets', 'hod.pick_teachers') }}" href="{{ url_for('hod.forms') }}">Form Management</a>
         <a class="{{ 'active' if ep.startswith('hod.comparison') }}" href="{{ url_for('hod.comparison') }}">Comparison</a>
         <a class="{{ 'active' if ep.startswith('hod.my_action') }}" href="{{ url_for('hod.my_actions') }}">My Actions</a>
-        <a class="{{ 'active' if ep == 'hod.import_semester' }}" href="{{ url_for('hod.import_semester') }}">Import</a>
+        <a class="{{ 'active' if ep == 'hod.import_semester' }}" href="{{ url_for('hod.import_semester') }}">Import and Archive</a>
         <a class="{{ 'active' if ep.startswith('photos.') }}" href="{{ url_for('photos.profile') }}">Profile</a>
       {% elif current_user and current_user.role == 'dean' %}
         {% set ep = request.endpoint or '' %}

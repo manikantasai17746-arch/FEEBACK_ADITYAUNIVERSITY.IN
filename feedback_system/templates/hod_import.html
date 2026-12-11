@@ -1,12 +1,12 @@
 {% extends 'base.html' %}
-{% block title %}Import semester data — HOD{% endblock %}
+{% block title %}Import and Archive — HOD{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_import.css') }}">
 {% endblock %}
 {% block body %}
 {% set codes = branches|map(attribute='code')|join(', ') %}
 <div class="hod-import">
-<h1>Import semester data</h1>
+<h1>Import and Archive</h1>
 <p class="sub">Your department(s):
   {% for b in branches %}<strong>{{ b.code }} — {{ b.name }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}.
   A file containing any other department is rejected and nothing is saved.
