@@ -2,7 +2,7 @@
 <div id="score-bands" class="card" style="margin-top:1.25rem">
   <h2 style="margin-top:0">🎯 Teachers by Score Band</h2>
   <p class="sub" style="margin:-.4rem 0 1rem">Click a band to see the teachers whose feedback score falls in that range, lowest first.
-    {% if mode == 'compare' %}Use <strong>Compare performance</strong> to see that teacher's performance across rounds.{% else %}Use <strong>View result</strong> to open a teacher's full result.{% endif %}</p>
+    {% if mode == 'compare' %}Use <strong>Compare performance</strong> to see that teacher's performance across phases.{% else %}Use <strong>View result</strong> to open a teacher's full result.{% endif %}</p>
   <div class="band-tabs">
     {% for b in bands %}
     <a class="band-tab band-{{ loop.index }} {{ 'active' if b.key == band_default }}" href="#" data-band="{{ b.key }}">
@@ -34,7 +34,7 @@
         onsubmit="return confirm('Send this email to the ticked teachers?');">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="band" value="{{ b.key }}">
-    {% for k in ('branch_id', 'semester_id', 'category', 'timetable', 'form_name') %}{% if dl_args and dl_args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ dl_args.get(k) }}">{% endif %}{% endfor %}
+    {% for k in ('branch_id', 'semester_id', 'category', 'timetable', 'form_name', 'overall') %}{% if dl_args and dl_args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ dl_args.get(k) }}">{% endif %}{% endfor %}
     <label class="band-selectall"><input type="checkbox" class="band-all" checked> Select all teachers in this band</label>
     <div class="band-grid">
       {% for r in b.rows %}
@@ -51,7 +51,7 @@
         <div class="band-info">
           <div class="band-name">{{ tname }}</div>
           <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}</div>
-          <div class="band-sub">{{ r.valid_responses or r.response_count or 0 }} response(s)</div>
+          <div class="band-sub">{{ r.valid_responses or r.response_count or 0 }} response(s){% if r.phase_count %} · Overall of {{ r.phase_count }} phase{{ '' if r.phase_count == 1 else 's' }}{% endif %}</div>
         </div>
         <div class="band-score">{{ '%.2f'|format(r.overall_score) }}%</div>
         <label class="band-pick">

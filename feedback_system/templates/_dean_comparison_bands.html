@@ -5,7 +5,7 @@
 <div id="score-bands" class="card" style="margin-top:1.25rem">
   <h2 style="margin-top:0">🎯 Teachers by Score Band</h2>
   <p class="sub" style="margin:-.4rem 0 1rem">Click a band to see the teachers whose feedback score falls in that range, lowest first.
-    Use <strong>Compare performance</strong> to see that teacher's performance across rounds.</p>
+    Use <strong>Compare performance</strong> to see that teacher's performance across phases.</p>
   <div class="band-tabs">
     {% for b in bands %}
     <a class="band-tab band-{{ loop.index }} {{ 'active' if b.key == band_default }}" href="#" data-band="{{ b.key }}">

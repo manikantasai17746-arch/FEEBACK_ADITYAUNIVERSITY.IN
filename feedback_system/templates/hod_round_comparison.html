@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Round comparison — {{ teacher.name }} — {{ 'Dean' if request.blueprint == 'dean' else 'HOD' }}{% endblock %}
+{% block title %}Phase comparison — {{ teacher.name }} — {{ 'Dean' if request.blueprint == 'dean' else 'HOD' }}{% endblock %}
 {% block head %}
 <style>
   .rc-wrap{max-width:1100px;margin:0 auto;padding:1rem}
@@ -49,20 +49,20 @@
   <p class="rc-meta">Each card is one subject, one class and one category (Main, Second or Lab). Different subjects, classes and categories are never combined.</p>
 
   {% if not cards %}
-  <div class="rc-card"><p class="rc-meta" style="margin:0">No closed feedback rounds with responses for this teacher in your scope.</p></div>
+  <div class="rc-card"><p class="rc-meta" style="margin:0">No closed feedback phases with responses for this teacher in your scope.</p></div>
   {% endif %}
 
   {% for c in cards %}
   {% set s = c.series %}{% set h = c.headline %}{% set rk = c.rank %}
   <section class="rc-card">
     <h2>{{ s.subject_name }} <span class="muted">· {{ s.subject_code }}</span></h2>
-    <p class="rc-meta"><span class="rc-tag">{{ s.category_label }}</span> Class {{ s.timetable_id or '—' }} · {{ s.rounds|length }} round{{ '' if s.rounds|length == 1 else 's' }}</p>
+    <p class="rc-meta"><span class="rc-tag">{{ s.category_label }}</span> Class {{ s.timetable_id or '—' }} · {{ s.rounds|length }} phase{{ '' if s.rounds|length == 1 else 's' }}</p>
 
     <div class="rc-stats">
-      <div class="rc-stat"><div class="n">{{ '%.2f'|format(h.latest_score) }}%</div><div class="l">Latest completed round (Round {{ h.latest_round_no }})</div></div>
-      <div class="rc-stat"><div class="n">{% if h.previous_score is not none %}{{ '%.2f'|format(h.previous_score) }}%{% else %}—{% endif %}</div><div class="l">Previous round{% if h.previous_round_no %} (Round {{ h.previous_round_no }}){% endif %}</div></div>
+      <div class="rc-stat"><div class="n">{{ '%.2f'|format(h.latest_score) }}%</div><div class="l">Latest completed phase (Phase {{ h.latest_round_no }})</div></div>
+      <div class="rc-stat"><div class="n">{% if h.previous_score is not none %}{{ '%.2f'|format(h.previous_score) }}%{% else %}—{% endif %}</div><div class="l">Previous phase{% if h.previous_round_no %} (Phase {{ h.previous_round_no }}){% endif %}</div></div>
       <div class="rc-stat"><div class="n {{ h.trend }}">{% if h.change is not none %}{{ '%+.2f'|format(h.change) }} pts{% else %}—{% endif %}</div><div class="l">Change ({{ {'improved':'improved','declined':'declined','nochange':'no change'}.get(h.trend, '') }})</div></div>
-      <div class="rc-stat"><div class="n">{{ '%.2f'|format(h.average) }}%</div><div class="l">Average across {{ s.rounds|length }} round{{ '' if s.rounds|length == 1 else 's' }}</div></div>
+      <div class="rc-stat"><div class="n">{{ '%.2f'|format(h.average) }}%</div><div class="l">Average across {{ s.rounds|length }} phase{{ '' if s.rounds|length == 1 else 's' }}</div></div>
       <div class="rc-stat"><div class="n">{% if rk.rank %}#{{ rk.rank }} of {{ rk.of }}{% else %}—{% endif %}</div><div class="l">Rank by latest score<br><span style="font-size:.7rem">{{ rk.scope }}</span></div></div>
     </div>
     {% if h.message %}<p class="rc-note">{{ h.message }}</p>{% endif %}
@@ -72,7 +72,7 @@
       <span><i style="background:#0b2f6b"></i>{{ teacher.name }}</span>
       {% if ch.dept_dots %}<span><i style="background:#f97316;border-top:2px dashed #f97316;height:0"></i>Department average (same subject, class and category)</span>{% endif %}
     </div>
-    <svg class="rc-chart" viewBox="0 0 {{ ch.width }} {{ ch.height }}" role="img" aria-label="Score trend across rounds">
+    <svg class="rc-chart" viewBox="0 0 {{ ch.width }} {{ ch.height }}" role="img" aria-label="Score trend across phases">
       {% for t in ch.ticks %}
         <line x1="{{ ch.pad_l }}" x2="{{ ch.width - ch.pad_r }}" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#e2e8f0"/>
         <text x="{{ ch.pad_l - 8 }}" y="{{ t.y + 4 }}" text-anchor="end" font-size="11" fill="#64748b">{{ t.value }}%</text>
@@ -87,14 +87,14 @@
       {% for d in ch.dept_dots %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="4" fill="#f97316"/>{% endfor %}
     </svg>
 
-    <h3 style="font-size:.95rem;margin:1rem 0 .3rem">Round-by-round</h3>
+    <h3 style="font-size:.95rem;margin:1rem 0 .3rem">Phase-by-phase</h3>
     <div class="rc-scroll">
       <table class="rc-table">
-        <thead><tr><th>Round</th><th>Published</th><th>Score</th><th>Change</th><th>Department average</th><th>Responses</th></tr></thead>
+        <thead><tr><th>Phase</th><th>Published</th><th>Score</th><th>Change</th><th>Department average</th><th>Responses</th></tr></thead>
         <tbody>
         {% for r in s.rounds %}
           <tr>
-            <td><strong>Round {{ r.round_no }}</strong></td>
+            <td><strong>Phase {{ r.round_no }}</strong></td>
             <td>{{ r.published_at or '—' }}</td>
             <td><strong>{{ '%.2f'|format(r.score) }}%</strong></td>
             <td class="{{ r.trend }}">{% if r.change is not none %}{{ '%+.2f'|format(r.change) }}{% else %}—{% endif %}</td>
@@ -106,11 +106,11 @@
       </table>
     </div>
 
-    <h3 style="font-size:.95rem;margin:1rem 0 .3rem">Question-wise comparison{% if c.questions.from_round %} (Round {{ c.questions.from_round }} → Round {{ c.questions.to_round }}){% endif %}</h3>
+    <h3 style="font-size:.95rem;margin:1rem 0 .3rem">Question-wise comparison{% if c.questions.from_round %} (Phase {{ c.questions.from_round }} → Phase {{ c.questions.to_round }}){% endif %}</h3>
     {% if c.questions.rows %}
     <div class="rc-scroll">
       <table class="rc-table">
-        <thead><tr><th>Question</th><th>Round {{ c.questions.from_round }}</th><th>Round {{ c.questions.to_round }}</th><th>Change</th></tr></thead>
+        <thead><tr><th>Question</th><th>Phase {{ c.questions.from_round }}</th><th>Phase {{ c.questions.to_round }}</th><th>Change</th></tr></thead>
         <tbody>
         {% for q in c.questions.rows %}
           <tr>
@@ -124,7 +124,7 @@
       </table>
     </div>
     {% else %}
-    <p class="rc-note">{{ 'No matching questions between the last two rounds.' if s.rounds|length >= 2 else 'Question-wise comparison appears when a second round is completed.' }}</p>
+    <p class="rc-note">{{ 'No matching questions between the last two phases.' if s.rounds|length >= 2 else 'Question-wise comparison appears when a second phase is completed.' }}</p>
     {% endif %}
   </section>
   {% endfor %}

@@ -53,7 +53,7 @@ def test_single_round_says_no_previous_round():
     hs = rc.headline(single)
     assert hs['latest_score'] == 66.0
     assert hs['previous_score'] is None
-    assert hs['message'] == 'No previous round to compare.'
+    assert hs['message'] == 'No previous phase to compare.'
     assert [r['round_no'] for r in single['rounds']] == [1]
 
 

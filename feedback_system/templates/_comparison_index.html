@@ -5,13 +5,13 @@
 {% set fargs = {'academic_year_id': filters.academic_year_id, 'semester_id': filters.semester_id, 'q': filters.q} %}
 <div class="container page">
   <div class="page-header">
-    <h1>📈 Multi-round Comparison</h1>
+    <h1>📈 Multi-phase Comparison</h1>
     <nav class="subnav">
       <a href="{{ url_for(bpn ~ '.performance') }}">← Performance</a>
       <a href="{{ url_for(bpn ~ '.comparison_pdf', kind='all', **fargs) }}">Download PDF (all)</a>
     </nav>
   </div>
-  <p class="sub">Each teacher's closed feedback rounds, grouped by subject. Subject averages are listed
+  <p class="sub">Each teacher's closed feedback phases, grouped by subject. Subject averages are listed
     separately; unrelated subjects are never combined into one percentage.</p>
 
   {% block cmp_top %}{% endblock %}

@@ -3733,10 +3733,38 @@ def _restrict_rows_to_timetable(rows, timetable_ids):
     return out
 
 
+def _overall_rows(rows):
+    """One row per teacher + subject + class + category, scored as the overall
+    (average) of all that teacher's phases, instead of one row per phase form.
+
+    The row keeps the latest phase's form data (so links and e-mails still work) and
+    gains ``phase_count``.  Different subjects, classes and categories stay separate.
+    """
+    groups = {}
+    for r in rows:
+        key = (r.get('teacher_user_id'), r.get('subject_code') or '',
+               r.get('timetable_id'), r.get('category') or '')
+        groups.setdefault(key, []).append(r)
+    out = []
+    for forms in groups.values():
+        forms.sort(key=lambda f: (str(f.get('published_at') or ''), f['form_id']))
+        row = dict(forms[-1])
+        row['overall_score'] = round(
+            sum(float(f['overall_score']) for f in forms) / len(forms), 2)
+        row['valid_responses'] = sum(
+            (f.get('valid_responses') or f.get('response_count') or 0) for f in forms)
+        row['phase_count'] = len(forms)
+        out.append(row)
+    return out
+
+
 def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
                timetable_id=None, subject_code=None, category=None, timetable_code=None,
-               form_name=None, phase_releases=None):
-    """All score bands with their rows (each row carries the teacher's email)."""
+               form_name=None, phase_releases=None, overall=False):
+    """All score bands with their rows (each row carries the teacher's email).
+
+    With ``overall=True`` each teacher + subject + class + category is one row scored
+    on the overall percentage across phases (used by the Comparison page)."""
     scope_ids = [branch_id] if branch_id else branch_ids
     rows = []
     if scope_ids:
@@ -3754,6 +3782,8 @@ def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
     if timetable_code:
         rows = _restrict_rows_to_timetable(
             rows, _timetable_ids_for_code(scope_ids, semester_id, timetable_code))
+    if overall:
+        rows = _overall_rows(rows)
     ids = sorted({r['teacher_user_id'] for r in rows if r.get('teacher_user_id')})
     emails = {}
     if ids:
@@ -3905,13 +3935,15 @@ def performance_bands_download(fmt):
     form_name = (request.args.get('form_name') or '').strip()
     if form_name not in _form_name_options(branch_ids, semester_id, category or None):
         form_name = ''
+    overall = request.args.get('overall') == '1'     # Comparison page: overall % per subject
 
     bands = _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
                        timetable_id=timetable_id, subject_code=subject_code,
                        category=category or None,
                        timetable_code=timetable or None,
                        form_name=form_name or None,
-                       phase_releases=hod_release.released_phase_map()) if branch_ids else []
+                       phase_releases=hod_release.released_phase_map(),
+                       overall=overall) if branch_ids else []
     if fmt == 'scope':
         # What the "what do you want to download?" dialog offers: the bands, and the
         # departments inside this person's scope.  Nothing about teachers or students.
@@ -4089,7 +4121,8 @@ def performance_bands_send():
                        timetable_id=timetable_id, subject_code=subject_code,
                        category=category or None, timetable_code=timetable or None,
                        form_name=form_name or None,
-                       phase_releases=hod_release.released_phase_map())
+                       phase_releases=hod_release.released_phase_map(),
+                       overall=f.get('overall') == '1')
     band = next((b for b in bands if b['key'] == band_key), None)
     if not band:
         flash('Unknown score band.', 'error')
@@ -4352,7 +4385,7 @@ def comparison():
         category = ''
     phase_releases = hod_release.released_phase_map()
     bands = _band_data(branch_ids, None, ay, sem, None, category=category or None,
-                       phase_releases=phase_releases) if branch_ids else []
+                       phase_releases=phase_releases, overall=True) if branch_ids else []
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
@@ -4416,7 +4449,7 @@ def _chart_geometry(series):
         'ticks': ticks,
         'teacher_line': ' '.join(f'{x:.1f},{y:.1f}' for x, y, _ in teacher_pts),
         'dept_line': ' '.join(f'{x:.1f},{y:.1f}' for x, y in dept_pts),
-        'dots': [{'x': round(x, 1), 'y': round(y, 1), 'label': f"Round {r['round_no']}",
+        'dots': [{'x': round(x, 1), 'y': round(y, 1), 'label': f"Phase {r['round_no']}",
                   'score': r['score']} for x, y, r in teacher_pts],
         'dept_dots': [{'x': round(x, 1), 'y': round(y, 1)} for x, y in dept_pts],
     }

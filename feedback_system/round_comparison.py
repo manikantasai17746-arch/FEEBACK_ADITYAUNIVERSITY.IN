@@ -97,7 +97,7 @@ def headline(series: Dict[str, Any]) -> Dict[str, Any]:
         'change': change,
         'trend': trend(change),
         'average': avg,
-        'message': None if previous else 'No previous round to compare.',
+        'message': None if previous else 'No previous phase to compare.',
     }
 
 
