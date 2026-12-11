@@ -492,9 +492,12 @@ def anonymous_submitted():
 @bp.route('/anonymous/logout-id', methods=['GET', 'POST'])
 @role_required('student')
 def anonymous_logout_page():
-    """Page 2: log out of the anonymous ID (reached after the complaint is sent or skipped)."""
-    if not session.get(FEEDBACK_CODE_KEY):
-        return redirect(url_for('student.progress'))
+    """Page 2: log out of the anonymous ID (reached after the complaint is sent or skipped).
+
+    Open both for a code-protected session and for one that only showed the anonymous ID.
+    """
+    if not (session.get(FEEDBACK_CODE_KEY) or session.get(ID_SEEN_KEY)):
+        return redirect(url_for('student.dashboard'))
     return render_template('anonymous_logout.html')
 
 
@@ -510,15 +513,16 @@ def completed_complaint():
 @bp.post('/anonymous/logout')
 @role_required('student')
 def anonymous_logout():
-    """Leave anonymous mode and show the student's feedback progress.
+    """Leave anonymous mode and open the student dashboard.
 
-    The student stays logged in to their account. The next protected form asks for a new code.
+    The student stays logged in to their account. The next form asks for a new code or ID.
     """
     session.pop('final_complaint_key', None)
     session.pop(FEEDBACK_CODE_KEY, None)
+    session.pop(ID_SEEN_KEY, None)
     session.pop(DONE_FORMS_KEY, None)
     flash('You have logged out of your anonymous ID.', 'success')
-    return redirect(url_for('student.progress'))
+    return redirect(url_for('student.dashboard'))
 
 
 @bp.post('/finish')

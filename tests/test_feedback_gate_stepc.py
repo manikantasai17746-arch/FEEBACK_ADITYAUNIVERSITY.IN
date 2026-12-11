@@ -289,13 +289,10 @@ def test_submit_then_log_out_of_the_anonymous_id(app, admin, client, gate_setup)
         assert gate_setup['roll'] not in done and 'class="topnav"' not in done
         tok = token_from(client, '/student/anonymous/logout-id')
         r = client.post('/student/anonymous/logout', data={'_csrf': tok})
-        # Ending the anonymous ID opens progress; the account stays logged in.
-        assert r.status_code == 302 and r.headers['Location'].endswith('/student/progress')
-        progress = client.get(r.headers['Location']).get_data(as_text=True)
-        assert 'Your progress' in progress and 'as-progress' in progress
-        assert 'Submitted' in progress and 'Pending' in progress
-        assert client.get('/student/').status_code == 200
-        assert gate_setup['roll'] in progress and 'Submitted' in progress
+        # Ending the anonymous ID opens the dashboard; the account stays logged in.
+        assert r.status_code == 302 and r.headers['Location'].endswith('/student/')
+        dashboard = client.get(r.headers['Location'])
+        assert dashboard.status_code == 200
         # `admin` and `client` are the same test client, now logged in as the student, so a
         # separate admin client creates the next form.
         admin2 = app.test_client()

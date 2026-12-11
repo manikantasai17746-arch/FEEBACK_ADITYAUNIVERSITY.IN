@@ -1,9 +1,11 @@
-{# Top bar without navigation, name or account links. #}
+{# Top bar without navigation, name or account links; only a plain Logout (no name or roll number). #}
+{% from '_logout_form.html' import logout_form with context %}
 <header class="topbar">
   <div class="topbar-inner">
     <span class="brand">
       <img class="brand-logo" src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
       <span class="brand-text">Faculty Feedback<small>Anonymous feedback</small></span>
     </span>
+    <span class="as-topbar-logout">{{ logout_form('Logout', 'nav-user') }}</span>
   </div>
 </header>

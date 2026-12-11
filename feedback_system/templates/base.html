@@ -55,8 +55,11 @@
         <a class="{{ 'active' if ep.startswith('photos.') }}" href="{{ url_for('photos.profile') }}">Profile</a>
       {% elif current_user and current_user.role == 'student' %}
         {% set ep = request.endpoint or '' %}
+        {# While the student is giving feedback (feedback_flow) the only action offered is Logout. #}
+        {% if not feedback_flow %}
         <a class="{{ 'active' if ep in ('student.dashboard', 'student.view_form', 'student.submit') }}" href="{{ url_for('student.dashboard') }}">My Feedback</a>
         <a class="{{ 'active' if ep.startswith('student.notification') }}" href="{{ url_for('student.notifications') }}">Notifications</a>
+        {% endif %}
       {% elif current_user and current_user.role == 'hod' %}
         {% set ep = request.endpoint or '' %}
         <a class="{{ 'active' if ep == 'hod.dashboard' }}" href="{{ url_for('hod.dashboard') }}">Overview</a>
@@ -111,11 +114,13 @@
         {% if current_user.role == 'admin' %}<a href="{{ url_for('auth.admin_setup_emails') }}">Recovery emails</a>{% endif %}
         {% set ep2 = request.endpoint or '' %}
         {% if current_user.role not in ('teacher', 'hod', 'student') %}<a href="{{ url_for('auth.change_password') }}">Password</a>{% endif %}
+        {% if not (current_user.role == 'student' and feedback_flow) %}
         <a{% if current_user.role == 'student' and ep2.startswith('account_security.') %} class="active" aria-current="page"{% endif %} href="{{ url_for('account_security.index') }}">Security</a>
+        {% endif %}
       {% endif %}
       {% if current_user %}
         {% from '_logout_form.html' import logout_form with context %}
-        {{ logout_form('Logout (' ~ current_user.name ~ ')', 'nav-user') }}
+        {{ logout_form('Logout' if (current_user.role == 'student' and feedback_flow) else 'Logout (' ~ current_user.name ~ ')', 'nav-user') }}
       {% endif %}
     </nav>
   </div>

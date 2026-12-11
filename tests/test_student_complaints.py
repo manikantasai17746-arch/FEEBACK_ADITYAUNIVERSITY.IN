@@ -81,7 +81,8 @@ def _portal(app, role, username):
         with app.app_context():
             uid = db.query('SELECT id FROM users WHERE username=?', (username,), one=True)['id']
         with client.session_transaction() as session:
-            session.update(uid=uid, role=role)
+            # As after a real login that has shown the anonymous ID (the gate before a form).
+            session.update(uid=uid, role=role, feedback_id_ok=True)
         return client
     response = login(client, f'/{role}/login', {'emp_code': username, 'password': 'Test-account-password'})
     assert response.status_code == 302
@@ -154,14 +155,15 @@ def test_complaint_only_after_finishing_a_phase_and_once_per_phase(complaint_app
     # One form is still pending, so the phase is not finished and no form is offered.
     assert student.get('/student/completed/complaint').status_code == 302
     assert b'Report a College Issue' not in student.get('/student/').data
-    with app.app_context():
-        db.execute('UPDATE feedback_forms SET auth_required=1 WHERE id=?', (last,))
-    with student.session_transaction() as state:
-        state['feedback_code_ok'] = True
     response = _complete(app, student, last)
     page = student.get(response.location)
     assert b'Report a College Issue' in page.data and b'issue-code' not in page.data
+    # Only "Skip for now" is offered (no "and log out"), and the top bar is just Logout.
     assert b'Phase 1' in page.data and b'Skip for now' in page.data
+    assert b'Skip for now and log out' not in page.data
+    assert b'>My Feedback<' not in page.data and b'>Notifications<' not in page.data
+    assert b'>Security<' not in page.data and b'>Logout<' in page.data
+    assert b'STUDENT-A' not in page.data
     with app.app_context():
         assert db.query('SELECT id FROM student_complaints') == []
     payload = _report_payload(student, '  Lights flicker.  ')
@@ -171,17 +173,16 @@ def test_complaint_only_after_finishing_a_phase_and_once_per_phase(complaint_app
     assert invalid.status_code == 422 and b'Lights flicker.' in invalid.data
     payload.update(branch_id=2, semester_id=2, status='resolved', student_user_id=12)
     sent = student.post('/student/complaints', data=payload)
-    # Inside an anonymous ID session the next page is the anonymous-ID logout (page 2) ...
+    # After the complaint the next page is the anonymous-ID logout (page 2) ...
     assert sent.status_code == 302 and sent.location.endswith('/student/anonymous/logout-id')
     page2 = student.get(sent.location)
     assert b'Log out of anonymous ID' in page2.data
-    # ... and logging out of the anonymous ID opens progress (still logged in).
+    # ... and logging out of the anonymous ID opens the dashboard (still logged in).
     out = student.post('/student/anonymous/logout', data={'_csrf': get_csrf(page2.get_data(as_text=True))})
-    assert out.status_code == 302 and out.location.endswith('/student/progress')
-    progress = student.get(out.location).get_data(as_text=True)
-    assert 'Your progress' in progress and 'as-progress' in progress
-    assert 'Submitted' in progress and 'Pending' in progress
-    assert student.get('/student/').status_code == 200
+    assert out.status_code == 302 and out.location.endswith('/student/')
+    assert student.get(out.location).status_code == 200
+    with student.session_transaction() as state:
+        assert 'feedback_id_ok' not in state and 'feedback_code_ok' not in state
     student = _portal(app, 'student', 'STUDENT-A')
     with app.app_context():
         complaint, = db.query('SELECT * FROM student_complaints')
@@ -235,16 +236,20 @@ def test_finishing_without_a_complaint_to_offer_logs_the_student_out(complaint_a
     assert b'logged out' in student.get('/').data
 
 
-def test_skip_on_the_complaint_step_logs_out_without_saving(complaint_app):
+def test_skip_on_the_complaint_step_opens_the_anonymous_id_logout_then_the_dashboard(complaint_app):
     app = complaint_app
     student = _ready(app, 'STUDENT-A', 1)
     page = student.get('/student/completed/complaint')
-    assert b'Skip for now and log out' in page.data
-    skipped = student.post('/student/finish', data={'_csrf': get_csrf(page.get_data(as_text=True))})
-    assert skipped.status_code == 302 and skipped.location.endswith('/')
-    assert student.get('/student/').status_code == 302
+    assert b'Skip for now' in page.data and b'Skip for now and log out' not in page.data
+    token = get_csrf(page.get_data(as_text=True))
+    # Skipping saves nothing and shows the anonymous-ID logout page, without logging out.
+    skipped = student.post('/student/anonymous/logout-id', data={'_csrf': token})
+    assert skipped.status_code == 200 and b'Log out of anonymous ID' in skipped.data
     with app.app_context():
         assert db.query('SELECT id FROM student_complaints') == []
+    out = student.post('/student/anonymous/logout', data={'_csrf': get_csrf(skipped.get_data(as_text=True))})
+    assert out.status_code == 302 and out.location.endswith('/student/')
+    assert student.get('/student/').status_code == 200
 
 
 def test_finish_and_anonymous_logout_keep_the_student_in_while_feedback_is_pending(complaint_app):
@@ -256,13 +261,15 @@ def test_finish_and_anonymous_logout_keep_the_student_in_while_feedback_is_pendi
         response = student.post(path, data={'_csrf': token})
         assert response.status_code == 302 and '/student' in response.location
     assert student.get('/student/').status_code == 200
+    # Logging out of the anonymous ID means the next form shows a fresh anonymous ID first.
+    assert student.get(f'/student/form/{first}').status_code == 302
+    assert student.get('/student/anonymous-id').status_code == 200
     _complete(app, student, first)
     done = _complete(app, student, last)
-    # Everything is finished: leaving anonymous mode opens progress, still logged in.
+    # Everything is finished: leaving anonymous mode opens the dashboard, still logged in.
     token = get_csrf(student.get(done.location).get_data(as_text=True))
     out = student.post('/student/anonymous/logout', data={'_csrf': token})
-    assert out.status_code == 302 and out.location.endswith('/student/progress')
-    assert b'as-progress' in student.get(out.location).data
+    assert out.status_code == 302 and out.location.endswith('/student/')
     assert student.get('/student/').status_code == 200
 
 
@@ -584,8 +591,11 @@ def test_skip_leads_to_the_logout_id_page(complaint_app):
 
 def test_logout_id_page_needs_an_anonymous_session(complaint_app):
     student = _ready(complaint_app, 'STUDENT-A', 1)
+    with student.session_transaction() as state:
+        state.pop('feedback_id_ok', None)
+        state.pop('feedback_code_ok', None)
     r = student.get('/student/anonymous/logout-id')
-    assert r.status_code == 302 and '/student/progress' in r.headers['Location']
+    assert r.status_code == 302 and r.headers['Location'].endswith('/student/')
 
 
 def test_form_has_previous_on_the_left_and_no_cancel_button(complaint_app):
@@ -630,3 +640,33 @@ def test_previous_opens_the_submitted_form_read_only(complaint_app):
     assert f'href="/student/form/{second}' in page and 'Continue' in page
     # Without ?review=1 the dashboard's View still shows the plain "already submitted" card.
     assert 'Feedback already submitted' in student.get(f'/student/form/{first}').get_data(as_text=True)
+
+
+def test_top_bar_is_only_logout_while_giving_feedback(complaint_app):
+    """While answering a form the nav links and the ID in the Logout button are hidden."""
+    app = complaint_app
+    student = _portal(app, 'student', 'STUDENT-A')
+    form_id = _publish(app, 1)
+    # The dashboard keeps the full navigation and the signed-in name.
+    dashboard = student.get('/student/').get_data(as_text=True)
+    assert '>My Feedback<' in dashboard and '>Notifications<' in dashboard
+    assert '>Security<' in dashboard and 'Logout (' in dashboard
+    # The open form: only Logout, with no name or roll number.
+    page = student.get(f'/student/form/{form_id}').get_data(as_text=True)
+    assert '>My Feedback<' not in page and '>Notifications<' not in page
+    assert '>Security<' not in page
+    assert '>Logout<' in page and 'Logout (' not in page
+    # The anonymous-ID page before the form is the same: only Logout, no roll number.
+    idpage = student.get('/student/anonymous-id').get_data(as_text=True)
+    assert '>My Feedback<' not in idpage and '>Security<' not in idpage
+    assert '>Logout<' in idpage and 'Logout (' not in idpage
+    # The anonymous-ID page before a form is the same: only Logout.
+    ident = student.get('/student/anonymous-id').get_data(as_text=True)
+    assert '>My Feedback<' not in ident and '>Security<' not in ident
+    assert '>Logout<' in ident and 'Logout (' not in ident
+    # Reviewing a submitted form is not "giving feedback": the navigation is back.
+    _complete(app, student, form_id)
+    with student.session_transaction() as state:
+        state['feedback_id_ok'] = True
+    done = student.get(f'/student/form/{form_id}').get_data(as_text=True)
+    assert '>My Feedback<' in done and 'Logout (' in done
