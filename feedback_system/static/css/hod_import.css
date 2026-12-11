@@ -14,6 +14,9 @@
 .hod-import #imported-data { margin-top: 1.25rem; }
 .hod-import .imp-term { margin-top: 1rem; }
 .hod-import .imp-term h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
+.hod-import .imp-term-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.hod-import .imp-term-head .imp-badge { margin-left: 0; }
+.hod-import .imp-branch { font-weight: 700; margin-left: .5rem; }
 .hod-import .imp-badge {
   display: inline-block; margin-left: .5rem; padding: .1rem .55rem;
   border-radius: 999px; font-size: .75rem; font-weight: 600; vertical-align: middle;

@@ -7,7 +7,7 @@ def test_empty_state_then_listing_after_import(app):  # noqa: F811
     _uid, client = _hod(app)
     r = client.get('/hod/import')
     assert b'Imported data' in r.data and b'Nothing has been imported' in r.data
-    assert b'>Import and Archive</a>' in r.data
+    assert b'>Import &amp; Archive Sem</a>' in r.data
     assert b'<h1>Import and Archive</h1>' in r.data
 
     r = _send(client, _book(CSE))                      # import form's own response

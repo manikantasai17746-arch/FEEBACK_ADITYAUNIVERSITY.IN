@@ -18,11 +18,9 @@ def _csrf(client):
     return token_from(client, '/hod/import')
 
 
-def test_delete_button_shown_and_delete_removes_only_that_department(app):  # noqa: F811
+def test_delete_removes_only_that_department(app):  # noqa: F811
     _uid, client = _hod(app)
     _send(client, _book(CSE))
-    page = client.get('/hod/import').data.decode()
-    assert 'imp-delete-btn' in page
     with app.app_context():
         assert _count('SELECT COUNT(*) FROM timetables') > 0
         token = _term_token(app)
@@ -47,9 +45,6 @@ def test_delete_refused_once_phase1_form_exists(app):  # noqa: F811
                      (r['ay'], r['sem'], r['br'], r['tt'], r['sid']))
         db.get_db().commit()
         token = _term_token(app)
-    page = client.get('/hod/import').data.decode()
-    assert 'imp-delete-btn' not in page
-    assert 'can be deleted only before Phase 1 is created' in page
     _delete(client, token)
     with app.app_context():
         assert _count('SELECT COUNT(*) FROM timetables') > 0

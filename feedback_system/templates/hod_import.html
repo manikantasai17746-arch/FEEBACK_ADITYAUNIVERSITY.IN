@@ -90,9 +90,16 @@
     Archived semesters are read-only; their saved reports stay as they were.</p>
   {% for term in imported %}
   <div class="imp-term">
-    <h3>Semester {{ term.semester }} · {{ term.academic_year }}
+    <h3 class="imp-term-head">
+      <span>Semester {{ term.semester }} · {{ term.academic_year }}</span>
       <span class="imp-badge {{ 'imp-archived' if term.archived else 'imp-active' }}">
-        {{ 'Archived' if term.archived else 'Active' }}</span></h3>
+        {{ 'Archived' if term.archived else 'Active' }}</span>
+      {% for b in term.branches %}
+      <span class="imp-branch">{{ b.branch_code }}</span>
+      <span class="imp-chip {{ 'imp-ok' if b.phase1 else 'imp-todo' }}">Phase 1 {{ 'completed' if b.phase1 else 'pending' }}</span>
+      <span class="imp-chip {{ 'imp-ok' if b.phase2 else 'imp-todo' }}">Phase 2 {{ 'completed' if b.phase2 else 'pending' }}</span>
+      {% endfor %}
+    </h3>
     <div class="table-wrap"><table class="data">
       <thead><tr><th>Department</th><th>Timetable</th><th>Subjects</th>
         <th>Teachers</th><th>Students</th><th>Status</th></tr></thead>
@@ -108,11 +115,6 @@
     </table></div>
     {% for b in term.branches %}
     <div class="imp-archive">
-      <div class="imp-phases">
-        <strong>{{ b.branch_code }}</strong>
-        <span class="imp-chip {{ 'imp-ok' if b.phase1 else 'imp-todo' }}">Phase 1 {{ 'completed' if b.phase1 else 'pending' }}</span>
-        <span class="imp-chip {{ 'imp-ok' if b.phase2 else 'imp-todo' }}">Phase 2 {{ 'completed' if b.phase2 else 'pending' }}</span>
-      </div>
       {% if b.archived %}
       <p class="sub">Archived — read-only. Its feedback and saved reports are kept.</p>
       {% else %}
@@ -126,16 +128,6 @@
       </form>
       {% if not b.can %}
       <ul class="sub imp-reasons">{% for r in b.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
-      {% endif %}
-      {% if b.delete.can_delete %}
-      <form method="post" action="{{ url_for('hod.delete_import_term') }}" class="imp-delete-form"
-            data-label="{{ b.label }}">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input type="hidden" name="term" value="{{ b.token }}">
-        <button class="btn btn-ghost imp-delete-btn" type="submit">Delete imported data</button>
-      </form>
-      {% elif b.delete.phase1_created %}
-      <p class="sub">Imported data can be deleted only before Phase 1 is created.</p>
       {% endif %}
       {% endif %}
     </div>
