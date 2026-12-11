@@ -2,7 +2,7 @@
 {% block title %}Your progress — Faculty Feedback{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/anonymous_session.css') }}">{% endblock %}
 {% block body %}
-{% set step = 3 %}{% include '_anon_steps.html' %}
+{% set step = 4 %}{% include '_anon_steps.html' %}
 <div class="card as-panel">
   <h1 class="as-name">{{ user.name }}</h1>
   <p class="sub">{{ user.roll or user.username }}</p>

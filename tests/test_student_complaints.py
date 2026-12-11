@@ -581,6 +581,7 @@ def test_submitted_page_is_the_complaint_form_and_logout_id_is_the_next_page(com
         session['feedback_code_ok'] = True          # inside an anonymous ID session
     page1 = student.get('/student/anonymous/submitted').get_data(as_text=True)
     assert 'Report a College Issue' in page1
+    assert '3 Report college issue' in page1      # the stepper shows it between 2 and 4
     assert 'Log out of anonymous ID' not in page1
     assert '/student/progress' in page1        # Skip leads to the progress page
     page2 = student.get('/student/anonymous/logout-id').get_data(as_text=True)
