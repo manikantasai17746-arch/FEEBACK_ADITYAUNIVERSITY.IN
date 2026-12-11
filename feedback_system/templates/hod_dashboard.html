@@ -21,14 +21,29 @@
   </div>
 </div>
 
+{% if all_branches %}
+<form method="get" action="{{ url_for('hod.dashboard') }}" class="card dept-pick" style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin:0 0 1rem">
+  <label for="deptPick" style="font-weight:600;font-size:.85rem;display:inline;margin:0">Department</label>
+  <select id="deptPick" name="branch_id" aria-label="Show data for one of my departments" style="width:auto;max-width:100%;min-width:260px;margin:0">
+    {% if all_branches|length > 1 %}<option value="" {{ 'selected' if not branch_id }}>All my departments</option>{% endif %}
+    {% for b in all_branches %}
+    <option value="{{ b.id }}" {{ 'selected' if branch_id == b.id or all_branches|length == 1 }}>{{ b.name }} ({{ b.code }})</option>
+    {% endfor %}
+  </select>
+  <label for="semPick" style="font-weight:600;font-size:.85rem;display:inline;margin:0">Semester</label>
+  <select id="semPick" name="semester_id" aria-label="Show data for one semester" style="width:auto;max-width:100%;min-width:160px;margin:0">
+    <option value="" {{ 'selected' if not semester_id }}>All semesters</option>
+    {% for sem in semesters %}
+    <option value="{{ sem.id }}" {{ 'selected' if semester_id == sem.id }}>{{ sem.label or ('Sem ' ~ sem.number) }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-sm btn-accent" type="submit">Apply filter</button>
+  <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.dashboard') }}">Reset</a>
+  <span class="muted" style="font-size:.85rem;margin:0">Department applies to the whole page; semester narrows the cards and score bands.</span>
+</form>
+{% endif %}
+
 {% if stats.category_overview %}
-<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .75rem;align-items:center">
-  <span class="muted" style="font-size:.85rem">Semester:</span>
-  <a class="btn btn-sm {{ 'btn-accent' if not stats.overview_semester_id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard') }}">All semesters</a>
-  {% for sem in semesters %}
-  <a class="btn btn-sm {{ 'btn-accent' if stats.overview_semester_id == sem.id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', semester_id=sem.id) }}">{{ sem.label or ('Sem ' ~ sem.number) }}</a>
-  {% endfor %}
-</div>
 <div class="nb-grid">
   {% for c in stats.category_overview %}
   <div class="nb-sheet nb-{{ c.key }}">
@@ -105,18 +120,6 @@
     <div><div class="num">{{ stats.sfa_unresolved }}</div><div class="lbl">Second-faculty unresolved</div></div>
   </div>
 </div>
-
-<form method="get" action="{{ url_for('hod.dashboard') }}" class="card dept-pick" style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin:1rem 0">
-  <label for="deptPick" style="font-weight:600;font-size:.85rem;display:inline;margin:0">Department</label>
-  <select id="deptPick" name="branch_id" onchange="this.form.submit()" aria-label="Show data for one of my departments" style="width:auto;max-width:100%;min-width:260px;margin:0">
-    {% if all_branches|length > 1 %}<option value="" {{ 'selected' if not branch_id }}>All my departments</option>{% endif %}
-    {% for b in all_branches %}
-    <option value="{{ b.id }}" {{ 'selected' if branch_id == b.id or all_branches|length == 1 }}>{{ b.name }} ({{ b.code }})</option>
-    {% endfor %}
-  </select>
-  <span class="muted" style="font-size:.85rem;margin:0">Applies to all four tabs below.</span>
-  <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
-</form>
 
 {% include '_hod_progress_chart.html' %}
 
