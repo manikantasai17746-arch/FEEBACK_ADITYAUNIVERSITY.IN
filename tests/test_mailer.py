@@ -29,14 +29,19 @@ def test_send_email_embeds_inline_images_in_html_alternative(monkeypatch):
 
     assert mailer.send_email(
         'hod@example.com', 'Results published', 'Read the results',
-        '<img src="cid:dean-signature">',
-        inline_images=[('dean-signature', b'fake-png-bytes', 'image/png')])
+        '<img src="cid:dean-signature"><img src="cid:university-qr">',
+        inline_images=[
+            ('dean-signature', b'fake-png-bytes', 'image/png'),
+            ('university-qr', b'fake-qr-bytes', 'image/png'),
+        ])
 
     message = sent[0]
     assert isinstance(message, EmailMessage)
-    assert '<img src="cid:dean-signature">' in message.get_body(
-        preferencelist=('html',)).get_content()
-    image = next(part for part in message.walk()
-                 if part.get_content_type() == 'image/png')
-    assert image['Content-ID'] == '<dean-signature>'
-    assert image.get_content() == b'fake-png-bytes'
+    html_part = message.get_body(preferencelist=('html',))
+    assert '<img src="cid:dean-signature">' in html_part.get_content()
+    assert '<img src="cid:university-qr">' in html_part.get_content()
+    images = [part for part in message.walk() if part.get_content_type() == 'image/png']
+    assert {image['Content-ID'] for image in images} == {
+        '<dean-signature>', '<university-qr>'}
+    assert {image.get_content() for image in images} == {
+        b'fake-png-bytes', b'fake-qr-bytes'}

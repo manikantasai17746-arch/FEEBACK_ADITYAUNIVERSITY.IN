@@ -562,6 +562,7 @@ def release_phase_to_hod(branch_id, phase):
 
 def _notify_hods_of_phase_release(user, branch, phase_label):
     from html import escape
+    from io import BytesIO
     from pathlib import Path
     from . import mailer
 
@@ -578,9 +579,21 @@ def _notify_hods_of_phase_release(user, branch, phase_label):
 
     link = url_for('hod.results', _external=True, branch_id=branch['id'])
     dean_name = dict(user).get('name') or 'Dean'
+    dean_email = (dict(user).get('email') or '').strip()
+    if not mailer.is_valid_email(dean_email):
+        dean_email = ''
+    website_url = 'https://www.adityauniversity.in'
     subject = f'{phase_label} teacher feedback results published — {branch["code"]}'
-    signature_image = (Path(__file__).parent / 'static' / 'img' /
-                       'dean-email-signature.png').read_bytes()
+    import segno
+    qr_image = BytesIO()
+    segno.make(website_url, error='l').save(
+        qr_image, kind='png', scale=4, border=3, dark='#222222', light='#ffffff')
+    university_logo = (Path(__file__).parent / 'static' / 'img' /
+                       'aditya-logo.png').read_bytes()
+    signature_images = [
+        ('website-qr', qr_image.getvalue(), 'image/png'),
+        ('aditya-university-logo', university_logo, 'image/png'),
+    ]
     sent, not_sent = 0, []
     for hod in hods:
         account = db.query(
@@ -592,7 +605,10 @@ def _notify_hods_of_phase_release(user, branch, phase_label):
             f"{phase_label} teacher feedback results for {branch['code']} — "
             f"{branch['name']} have been published by {dean_name} and are now available "
             "in the HOD portal.\n\n"
-            f"Review the results: {link}\n\nThanks & Regards,")
+            f"Review the results: {link}\n\nThanks & Regards,\n{dean_name}\n"
+            "Dean-Student Activities\nAditya University\n"
+            f"{dean_email or 'Dean email not available'}\n"
+            "+91 70951 76662\nwww.adityauniversity.in")
         if not mailer.is_valid_email(recipient):
             not_sent.append(hod['name'])
             continue
@@ -604,13 +620,32 @@ def _notify_hods_of_phase_release(user, branch, phase_label):
             f'{escape(dean_name)} and are now available in the HOD portal.</p>'
             f'<p>Review the results: <a href="{escape(link)}">Open HOD results</a></p>'
             '<p>Thanks &amp; Regards,</p>'
-            '<img src="cid:dean-signature" alt="Dean Student Activities email signature" '
-            'width="680" style="display:block;width:100%;max-width:680px;height:auto;border:0">'
+            '<table role="presentation" cellpadding="0" cellspacing="0" border="0" '
+            'style="font-family:Arial,sans-serif;color:#252525">'
+            '<tr><td style="vertical-align:top;padding:8px 22px 8px 0;'
+            'border-right:3px solid #f47721">'
+            f'<div style="font-size:30px;font-weight:700;border-bottom:2px solid #999;'
+            f'padding-bottom:8px;margin-bottom:12px">{escape(dean_name)}</div>'
+            '<div style="font-size:19px;font-weight:700">Dean-Student Activities</div>'
+            '<div style="font-size:17px;margin:6px 0 12px">Aditya University</div>'
+            '<div style="margin:5px 0">☎ +91 70951 76662</div>'
+            + (f'<div style="margin:5px 0">✉ <a href="mailto:{escape(dean_email)}" '
+               f'style="color:#252525;text-decoration:none">{escape(dean_email)}</a></div>'
+               if dean_email else '')
+            + f'<div style="margin:5px 0">🌐 <a href="{website_url}" '
+            'style="color:#252525;text-decoration:none">www.adityauniversity.in</a></div>'
+            '</td><td style="vertical-align:middle;padding:8px 18px">'
+            f'<a href="{website_url}"><img src="cid:website-qr" '
+            'alt="QR code opens the Aditya University website" width="140" height="140" '
+            'style="display:block;border:0"></a></td>'
+            '<td style="vertical-align:middle;padding:8px">'
+            '<img src="cid:aditya-university-logo" alt="Aditya University" width="160" '
+            'style="display:block;width:160px;height:auto;border:0"></td></tr></table>'
             '</div>')
         try:
             delivered = mailer.send_email(
                 recipient, subject, body, html,
-                inline_images=[('dean-signature', signature_image, 'image/png')])
+                inline_images=signature_images)
         except Exception:
             delivered = False
         if delivered:

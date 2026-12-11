@@ -303,8 +303,17 @@ def test_phase_publications_are_independent_and_gate_hod_results(app, world):
 
 def test_publishing_phase_emails_its_hods_once(app, world, monkeypatch):
     from feedback_system import mailer
+    import segno
 
     sent = []
+    qr_targets = []
+    make_qr = segno.make
+
+    def record_qr_target(value, *args, **kwargs):
+        qr_targets.append(value)
+        return make_qr(value, *args, **kwargs)
+
+    monkeypatch.setattr(segno, 'make', record_qr_target)
     monkeypatch.setattr(
         mailer, 'send_email',
         lambda to, subject, text, html=None, attachments=None, inline_images=None: sent.append(
@@ -325,8 +334,16 @@ def test_publishing_phase_emails_its_hods_once(app, world, monkeypatch):
     assert all('Phase 1' in message['subject'] for message in sent)
     assert all(f'/hod/results?branch_id={world["CSE"]}' in message['text']
                for message in sent)
-    assert all('src="cid:dean-signature"' in message['html'] for message in sent)
-    assert all(message['inline_images'][0][0] == 'dean-signature' for message in sent)
+    assert all('Dean One' in message['html'] for message in sent)
+    assert all('dean1@t.edu' in message['html'] for message in sent)
+    assert all('Dean-Student Activities' in message['html'] for message in sent)
+    assert all('Dr. D. Kishore' not in message['html'] for message in sent)
+    assert all('src="cid:website-qr"' in message['html'] for message in sent)
+    assert all('href="https://www.adityauniversity.in"' in message['html']
+               for message in sent)
+    assert all([image[0] for image in message['inline_images']] ==
+               ['website-qr', 'aditya-university-logo'] for message in sent)
+    assert qr_targets == ['https://www.adityauniversity.in']
     assert 'Automatic result notice emailed to 2 HOD(s).' in first.get_data(as_text=True)
 
     repeated = dean.post(path, data={'_csrf': csrf}, follow_redirects=True)
