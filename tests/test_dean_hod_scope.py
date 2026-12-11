@@ -307,8 +307,9 @@ def test_publishing_phase_emails_its_hods_once(app, world, monkeypatch):
     sent = []
     monkeypatch.setattr(
         mailer, 'send_email',
-        lambda to, subject, text, html=None: sent.append(
-            {'to': to, 'subject': subject, 'text': text}) or True)
+        lambda to, subject, text, html=None, attachments=None, inline_images=None: sent.append(
+            {'to': to, 'subject': subject, 'text': text, 'html': html,
+             'inline_images': inline_images}) or True)
     with app.app_context():
         db_module.execute(
             'DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (world['CSE'],))
@@ -324,6 +325,8 @@ def test_publishing_phase_emails_its_hods_once(app, world, monkeypatch):
     assert all('Phase 1' in message['subject'] for message in sent)
     assert all(f'/hod/results?branch_id={world["CSE"]}' in message['text']
                for message in sent)
+    assert all('src="cid:dean-signature"' in message['html'] for message in sent)
+    assert all(message['inline_images'][0][0] == 'dean-signature' for message in sent)
     assert 'Automatic result notice emailed to 2 HOD(s).' in first.get_data(as_text=True)
 
     repeated = dean.post(path, data={'_csrf': csrf}, follow_redirects=True)
@@ -339,7 +342,7 @@ def test_phase_release_reports_hod_email_failure(app, world, monkeypatch):
 
     sent = []
 
-    def fake_send(to, subject, text, html=None):
+    def fake_send(to, subject, text, html=None, attachments=None, inline_images=None):
         if to == 'hoda@t.edu':
             return False
         sent.append(to)

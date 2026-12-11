@@ -562,6 +562,7 @@ def release_phase_to_hod(branch_id, phase):
 
 def _notify_hods_of_phase_release(user, branch, phase_label):
     from html import escape
+    from pathlib import Path
     from . import mailer
 
     hods = _dean_hods(user, [branch['id']])
@@ -578,6 +579,8 @@ def _notify_hods_of_phase_release(user, branch, phase_label):
     link = url_for('hod.results', _external=True, branch_id=branch['id'])
     dean_name = dict(user).get('name') or 'Dean'
     subject = f'{phase_label} teacher feedback results published — {branch["code"]}'
+    signature_image = (Path(__file__).parent / 'static' / 'img' /
+                       'dean-email-signature.png').read_bytes()
     sent, not_sent = 0, []
     for hod in hods:
         account = db.query(
@@ -589,16 +592,25 @@ def _notify_hods_of_phase_release(user, branch, phase_label):
             f"{phase_label} teacher feedback results for {branch['code']} — "
             f"{branch['name']} have been published by {dean_name} and are now available "
             "in the HOD portal.\n\n"
-            f"Review the results: {link}\n\nRegards,\n{dean_name}")
+            f"Review the results: {link}\n\nThanks & Regards,")
         if not mailer.is_valid_email(recipient):
             not_sent.append(hod['name'])
             continue
         html = (
-            '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">'
-            f'<div style="white-space:pre-wrap">{escape(body)}</div>'
-            f'<p><a href="{escape(link)}">Review results in the HOD portal</a></p></div>')
+            '<div style="font-family:Arial,sans-serif;max-width:680px;margin:auto">'
+            f'<p>Dear {escape(hod["name"])},</p>'
+            f'<p>{escape(phase_label)} teacher feedback results for '
+            f'{escape(branch["code"])} — {escape(branch["name"])} have been published by '
+            f'{escape(dean_name)} and are now available in the HOD portal.</p>'
+            f'<p>Review the results: <a href="{escape(link)}">Open HOD results</a></p>'
+            '<p>Thanks &amp; Regards,</p>'
+            '<img src="cid:dean-signature" alt="Dean Student Activities email signature" '
+            'width="680" style="display:block;width:100%;max-width:680px;height:auto;border:0">'
+            '</div>')
         try:
-            delivered = mailer.send_email(recipient, subject, body, html)
+            delivered = mailer.send_email(
+                recipient, subject, body, html,
+                inline_images=[('dean-signature', signature_image, 'image/png')])
         except Exception:
             delivered = False
         if delivered:

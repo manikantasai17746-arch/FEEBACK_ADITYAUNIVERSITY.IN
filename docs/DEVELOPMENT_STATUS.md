@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-11 — Add Dean signature image to phase-release email
+
+The automatic HOD publication notice now includes the supplied Dean signature graphic inline below the results link, using a CID-related PNG so mail clients do not need to fetch an external image URL. Shared SMTP mail support accepts optional inline images; existing attachments and text-only messages are unchanged. Verified with `python -m pytest -o addopts="" -r s tests/test_mailer.py tests/test_dean_hod_scope.py` — 22 passed; `git diff --check` passed. Live SMTP and mail-client rendering were not tested.
+
 ## 2026-12-11 — Email HODs when Dean publishes phase results
 
 Publishing a department phase now sends each active HOD assigned to that department an email notice with a link to HOD results. The notice contains no teacher scores; missing/failed deliveries are reported to the Dean while publication remains in effect, and repeat publish submissions do not resend notices. No schema change. Verified with `python -m pytest -o addopts="" -r s tests/test_dean_hod_scope.py tests/test_release_new_phase.py::test_new_phase_removes_release_and_old_phase_does_not tests/test_release_new_phase.py::test_new_form_revokes_only_its_phase_release` — 23 passed; `git diff --check` passed. SMTP delivery, PostgreSQL, and production behavior were not tested. The full `tests/test_release_new_phase.py` run has a pre-existing migration fixture error: its synthetic v43 database lacks `audit_log`, required by migration 45.

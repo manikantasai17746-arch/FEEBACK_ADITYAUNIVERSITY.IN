@@ -2,6 +2,12 @@
 
 Status: implemented through checkpoint 4 (2026-11-22); **needs review and a run against the real timetable data before merge**. No schema change, no new dependency, no push or deploy. Checkpoint 4's source was never attached by the previous agent: the HOD-notification warning and the browser harness were **rebuilt from its notes**, then verified against the actual source.
 
+## 2026-12-11 — Add Dean signature image to phase-release email
+
+The HOD result-publication notice now embeds the provided Dean signature image after the results link and sign-off. The PNG is attached as a CID-related inline image, rather than loaded from a public URL. `mailer.send_email` accepts optional inline images while retaining the existing attachment and text-only behavior. No database or dependency changes.
+
+Verification: `python -m pytest -o addopts="" -r s tests/test_mailer.py tests/test_dean_hod_scope.py` — **22 passed**; `git diff --check` passed. Mail-client rendering and live SMTP delivery were not tested.
+
 ## 2026-12-11 — Email HODs when Dean publishes phase results
 
 The Dean's phase Publish action now emails each active HOD assigned to that department after the phase is newly published. Each notice links to the HOD results page and identifies the published department and phase without including teacher scores. HOD scope honors Dean assignments/removals and department allocations/scopes. Failed or missing email addresses are shown to the Dean; the result remains published, and duplicate publish submissions do not resend notices. Unpublishing then publishing again sends a fresh notice. No schema or dependency change.

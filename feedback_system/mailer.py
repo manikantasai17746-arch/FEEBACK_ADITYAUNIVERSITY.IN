@@ -86,15 +86,20 @@ def _smtp_target():
     return host, port
 
 
-def send_email(to, subject, text, html=None, attachments=None):
+def send_email(to, subject, text, html=None, attachments=None, inline_images=None):
     """Send one message. Returns True on success, False otherwise (never raises).
 
     ``attachments`` is an optional list of ``(filename, bytes, mimetype)``,
     e.g. ``('pending.pdf', pdf_bytes, 'application/pdf')``.
+    ``inline_images`` is an optional list of ``(content_id, bytes, mimetype)``
+    related to the HTML body.
     """
     recipient = clean_email(to)
     if not recipient:
         log.warning('Refusing to send mail: invalid recipient address %r', to)
+        return False
+    if inline_images and not html:
+        log.error('Refusing to send inline images without an HTML e-mail body.')
         return False
     subject = ' '.join(str(subject or '').split())      # no header injection
     user = os.environ.get('MAIL_USER')
@@ -116,6 +121,16 @@ def send_email(to, subject, text, html=None, attachments=None):
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype='html')
+    if inline_images:
+        html_part = msg.get_body(preferencelist=('html',))
+        if html_part is None:
+            log.error('Refusing to send inline images without an HTML e-mail body.')
+            return False
+        for content_id, data, mimetype in inline_images:
+            maintype, _, subtype = (mimetype or 'application/octet-stream').partition('/')
+            html_part.add_related(data, maintype=maintype,
+                                  subtype=subtype or 'octet-stream',
+                                  cid=f'<{content_id}>')
     for filename, data, mimetype in (attachments or []):
         maintype, _, subtype = (mimetype or 'application/octet-stream').partition('/')
         msg.add_attachment(data, maintype=maintype, subtype=subtype or 'octet-stream',

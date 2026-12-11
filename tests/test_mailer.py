@@ -1,0 +1,42 @@
+from email.message import EmailMessage
+
+from feedback_system import mailer
+
+
+def test_send_email_embeds_inline_images_in_html_alternative(monkeypatch):
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def login(self, *args):
+            pass
+
+        def send_message(self, message):
+            sent.append(message)
+
+    monkeypatch.setenv('MAIL_USER', 'sender@example.com')
+    monkeypatch.setenv('MAIL_APP_PASSWORD', 'app-password')
+    monkeypatch.setenv('SMTP_PORT', '465')
+    monkeypatch.setattr(mailer.smtplib, 'SMTP_SSL', FakeSMTP)
+
+    assert mailer.send_email(
+        'hod@example.com', 'Results published', 'Read the results',
+        '<img src="cid:dean-signature">',
+        inline_images=[('dean-signature', b'fake-png-bytes', 'image/png')])
+
+    message = sent[0]
+    assert isinstance(message, EmailMessage)
+    assert '<img src="cid:dean-signature">' in message.get_body(
+        preferencelist=('html',)).get_content()
+    image = next(part for part in message.walk()
+                 if part.get_content_type() == 'image/png')
+    assert image['Content-ID'] == '<dean-signature>'
+    assert image.get_content() == b'fake-png-bytes'
