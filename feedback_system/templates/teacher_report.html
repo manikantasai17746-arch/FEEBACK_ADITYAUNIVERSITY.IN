@@ -1,20 +1,30 @@
-{% extends 'base.html' %}
+{% extends 'partials/faculty_public_base.html' %}
 {% block title %}Teacher Feedback Report{% endblock %}
-{% block body %}
-<div class="card" style="max-width:420px;margin:40px auto">
-  <h1 style="margin-top:0">My Feedback Report</h1>
-  {% if closed %}
-  <p class="sub">Downloads are not open right now. Please ask your HOD to enable them.</p>
-  {% else %}
-  <p class="sub">For faculty only. Enter your Emp ID and the access code printed on the report from your HOD.</p>
-  <form method="post" autocomplete="off">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <div class="field"><label for="emp_code">Emp ID</label>
-      <input id="emp_code" name="emp_code" maxlength="40" required></div>
-    <div class="field"><label for="access_code">Access code</label>
-      <input id="access_code" name="access_code" maxlength="40" required placeholder="XXXXX-XXXXX"></div>
-    <button class="btn btn-primary" type="submit">Download PDF</button>
-  </form>
-  {% endif %}
-</div>
+{% block faculty %}
+<section class="hero tp-hero">
+  <div class="hero-inner">
+    <div>
+      <h1>Your feedback, <span class="tp-hl">in one report.</span></h1>
+      <p class="hero-lead">Download your own feedback report as a PDF. Student answers stay anonymous.</p>
+    </div>
+    <div class="sheet">
+      <span class="sheet-fold" aria-hidden="true"><i></i></span>
+      <p class="sheet-tag">For faculty only</p>
+      <h2 class="sheet-q">My Feedback Report</h2>
+      {% if closed %}
+      <p class="tp-meta">Downloads are not open right now. Please ask your HOD to enable them.</p>
+      {% else %}
+      <p class="tp-meta">Enter your Emp ID and the access code printed on the report from your HOD.</p>
+      <form method="post" autocomplete="off">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="field"><label for="emp_code">Emp ID</label>
+          <input id="emp_code" name="emp_code" maxlength="40" required></div>
+        <div class="field"><label for="access_code">Access code</label>
+          <input id="access_code" name="access_code" maxlength="40" required placeholder="XXXXX-XXXXX"></div>
+        <button class="lp-btn lp-btn-primary lp-btn-lg lp-btn-block" type="submit">Download PDF</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
 {% endblock %}

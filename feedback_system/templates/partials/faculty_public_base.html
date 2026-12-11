@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{# Shared shell of the public faculty pages: landing page header, sun and footer. #}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher_pending.css') }}">
+{% endblock %}
+{% block bodyclass %}landing-page pending-page{% endblock %}
+{# Public faculty page: logo only, no portal menu (Reports, Form Management, Logout ...). #}
+{% block topbar %}
+<header class="lp-header">
+  <div class="lp-header-inner">
+    <a class="lp-brand" href="{{ url_for(request.endpoint) }}">
+      <img src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
+      <span>Faculty Feedback</span>
+    </a>
+  </div>
+</header>
+{% endblock %}
+{% block body %}
+<div class="hero-sun" aria-hidden="true">{% include 'partials/sun_anim.svg' %}</div>
+{% block faculty %}{% endblock %}
+{% set landing_url = url_for('auth.landing') %}
+{% include 'partials/landing_footer.html' %}
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+// Footer logo: same entrance as the landing page.
+(function () {
+  var logo = document.querySelector('.lp-foot-logo-svg');
+  if (!logo || typeof IntersectionObserver !== 'function') return;
+  logo.classList.add('is-animated');
+  var observer = new IntersectionObserver(function (entries) {
+    if (!entries[0].isIntersecting) return;
+    logo.classList.add('is-in');
+    observer.disconnect();
+  });
+  observer.observe(logo);
+})();
+</script>
+{% endblock %}

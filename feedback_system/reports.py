@@ -175,6 +175,12 @@ def build_student_report(rows, meta_lines, title, subtitle=None, generated_at=''
 _PENDING_LOGO = os.path.join(os.path.dirname(__file__), 'static', 'img', 'aditya-logo.png')
 
 
+_PENDING_STUDENT_NOTE = (
+    'Note for students: if you have not created your anonymous ID and submitted your '
+    'feedback for this teacher, your roll number is shown in this list. Your feedback '
+    'is anonymous: the teacher cannot see which answers are yours.')
+
+
 def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name=''):
     """Shared layout of the pending-students PDFs.
 
@@ -219,7 +225,7 @@ def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name='')
         return Paragraph(escape(str(text)), st)
 
     logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
-    faculty = (teacher_name or 'Faculty') + (f' ({emp_code})' if emp_code else '')
+    faculty = teacher_name or 'Faculty'     # name only: no Emp ID on this PDF
     story = []
     for block in blocks:
         rolls = block.get('rolls') or []
@@ -246,8 +252,16 @@ def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name='')
             rows = [[p(r, roll) for r in rolls[i:i + cols]] + [''] * (cols - len(rolls[i:i + cols]))
                     for i in range(0, len(rolls), cols)]
             table = Table(rows, colWidths=[width / cols] * cols)
-            table.setStyle(TableStyle(grid))
+            # Borders only round real roll numbers: no empty boxes after the last one.
+            used = len(rolls) % cols
+            box = [c for c in grid if c[0] != 'GRID']
+            if len(rolls) >= cols:
+                box.append(('GRID', (0, 0), (-1, len(rolls) // cols - 1), 0.6, colors.black))
+            if used:
+                box.append(('GRID', (0, len(rows) - 1), (used - 1, len(rows) - 1), 0.6, colors.black))
+            table.setStyle(TableStyle(box))
             story.append(table)
+            story += [Spacer(1, 4 * mm), p(_PENDING_STUDENT_NOTE, bold)]
         notes = [f'Sent by: {hod_name}' if hod_name else '',
                  f'Generated: {generated_at}' if generated_at else '']
         notes = '    '.join(n for n in notes if n)
