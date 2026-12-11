@@ -8,7 +8,7 @@
   var form = document.querySelector('form[data-fv-form]');
   var card = document.getElementById('fvCard');
   var stage = document.getElementById('fvStage');
-  if (!form || !card || !stage || !window.fetch || !window.FormData) return;   // plain form post still works
+  if (!card || !stage) return;
 
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var busy = false;
@@ -82,6 +82,7 @@
   window.addEventListener('pageshow', function (e) { if (e.persisted) reset(); });   // Back button
 
   /* ---- submit ---- */
+  if (form && window.fetch && window.FormData) {           // plain form post still works otherwise
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     if (busy) return;
@@ -127,4 +128,17 @@
       showFlash('Could not reach the server. Check your connection and try again.', 'flash flash-error');
     });
   });
+  }
+
+  /* ---- ID-only page (no authenticator code needed): show the ID, then continue ---- */
+  function pickCode() {
+    try {
+      var o = JSON.parse(sessionStorage.getItem('ffs_anon') || 'null');
+      if (o && /^\d{6}$/.test(String(o.code)) && String(o.uid) === String(stage.getAttribute('data-uid') || '')) return String(o.code);
+    } catch (err) {}
+    var r = new Uint32Array(1);
+    window.crypto.getRandomValues(r);
+    return String(r[0] % 1000000).padStart(6, '0');
+  }
+  if (stage.hasAttribute('data-auto')) play(pickCode(), stage.getAttribute('data-next') || '/');
 })();

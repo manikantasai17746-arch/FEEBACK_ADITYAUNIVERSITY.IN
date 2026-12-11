@@ -155,6 +155,7 @@ def report_issue():
 # logout, a new login, the idle timeout (30 min) or the session maximum (8 h) clear it.
 FEEDBACK_CODE_KEY = 'feedback_code_ok'
 DONE_FORMS_KEY = 'feedback_done_forms'     # forms submitted in this sitting, in order
+ID_SEEN_KEY = 'feedback_id_ok'            # the anonymous ID was shown in this login session
 
 
 def _needs_code(form_id):
@@ -163,14 +164,33 @@ def _needs_code(form_id):
 
 
 def _feedback_gate(user, form_id, next_url=None):
-    """A redirect if this form needs the authenticator code and it has not been given."""
-    if not _needs_code(form_id) or session.get(FEEDBACK_CODE_KEY):
+    """A redirect before a feedback form: the authenticator code if the form needs it,
+    otherwise the anonymous ID reveal (once per login session, like the code)."""
+    if _needs_code(form_id):
+        if session.get(FEEDBACK_CODE_KEY):
+            return None
+        if not authenticator.is_active(user['id']):
+            flash('Set up your authenticator app before giving this feedback.', 'warning')
+            return redirect(url_for('auth.setup_authenticator'))
+        return redirect(url_for('student.verify_code',
+                                next=next_url or url_for('student.view_form', form_id=form_id)))
+    if session.get(ID_SEEN_KEY):
         return None
-    if not authenticator.is_active(user['id']):
-        flash('Set up your authenticator app before giving this feedback.', 'warning')
-        return redirect(url_for('auth.setup_authenticator'))
-    return redirect(url_for('student.verify_code',
+    return redirect(url_for('student.anonymous_id',
                             next=next_url or url_for('student.view_form', form_id=form_id)))
+
+
+@bp.route('/anonymous-id')
+@role_required('student')
+def anonymous_id():
+    """Show the random anonymous ID before a feedback form that needs no authenticator code."""
+    user = current_user()
+    nxt = request.args.get('next') or url_for('student.dashboard')
+    if not is_safe_next(nxt):
+        nxt = url_for('student.dashboard')
+    session[ID_SEEN_KEY] = True
+    return render_template('feedback_verify.html', user=user, next=nxt,
+                           can_email=False, email_mode=False, id_only=True)
 
 
 @bp.route('/verify-code', methods=['GET', 'POST'])
@@ -289,8 +309,11 @@ def view_form(form_id):
                 forward_url = url_for('student.anonymous_submitted')
             else:
                 forward_url = url_for('student.dashboard')
+    # Every open form is anonymous now (the ID is shown first), so hide the name and roll number
+    # in the top bar. The flow variable `anon` above is unchanged.
+    show_anon = anon or (not already and form['status'] == 'open')
     return render_template('student_form.html', user=user, form=form, questions=questions,
-                           default_instructions=services.DEFAULT_INSTRUCTIONS, anon=anon,
+                           default_instructions=services.DEFAULT_INSTRUCTIONS, anon=show_anon,
                            prev_form_id=prev_form_id, review=review, forward_url=forward_url,
                            has_next=has_next, already=already, teacher_has_photo=photos.has_any_photo(form.get('teacher_emp')),
                            feedback_arrival=request.args.get('from_feedback') == '1')
@@ -360,8 +383,9 @@ def _render_phase(user, phase_key, items, form_data=None, start=0):
     panels = [{'form': f, 'questions': services.form_questions(f['id']),
                'has_photo': photos.has_any_photo(f.get('teacher_emp'))} for f in items]
     anon = any(_needs_code(f['id']) for f in items)
+    # Phase forms are always anonymous (ID first), so the top bar never shows the roll number.
     return render_template('student_phase.html', user=user, phase_key=phase_key,
-                           title=PHASE_TITLES[phase_key], panels=panels, anon=anon,
+                           title=PHASE_TITLES[phase_key], panels=panels, anon=True,
                            default_instructions=services.DEFAULT_INSTRUCTIONS,
                            form_data=form_data, start=start)
 

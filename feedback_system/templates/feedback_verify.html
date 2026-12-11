@@ -4,6 +4,7 @@
 {% block body %}
 <div class="auth-page">
   <div class="auth-card fv-card" id="fvCard">
+    {% if not id_only %}
     <div class="fv-form-part">
       <div class="eyebrow">Feedback · Confirm it is you</div>
       <h2>{{ 'Enter your email code' if email_mode else 'Enter your authenticator code' }}</h2>
@@ -33,10 +34,11 @@
       {% endif %}
     </div>
 
-    <div class="fv-stage" id="fvStage" data-uid="{{ user.id }}" role="status" aria-live="polite" hidden>
+    {% endif %}
+    <div class="fv-stage" id="fvStage" data-uid="{{ user.id }}" role="status" aria-live="polite" hidden{% if id_only %} data-auto="1" data-next="{{ next }}"{% endif %}>
       <div class="fv-ok">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
-        Code accepted
+        {{ 'Your feedback ID is ready' if id_only else 'Code accepted' }}
       </div>
       <div class="fv-idbox">
         <p class="fv-idlabel">Your anonymous feedback ID</p>
