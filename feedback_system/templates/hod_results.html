@@ -34,8 +34,6 @@
     <a class="{{ 'active' if tab=='main' }}" href="{{ url_for('hod.results', tab='main', branch_id=filters.branch_id or None) }}">Main Faculty Results</a>
     <a class="{{ 'active' if tab=='second' }}" href="{{ url_for('hod.results', tab='second', branch_id=filters.branch_id or None) }}">Second Faculty Results</a>
     <a class="{{ 'active' if tab=='lab' }}" href="{{ url_for('hod.results', tab='lab', branch_id=filters.branch_id or None) }}">Lab Faculty Results</a>
-    <a class="btn btn-sm" style="margin-left:auto"
-       href="{{ url_for('hod.results_category_pdf', category=tab, year_id=filters.year_id, semester_id=filters.semester_id, branch_id=filters.branch_id, section=filters.section, subject=filters.subject, faculty=filters.faculty) }}">Download {{ tab|capitalize }} PDF</a>
   </nav>
   <form class="card hr-filters" method="get" action="{{ url_for('hod.results') }}">
     <input type="hidden" name="tab" value="{{ tab }}">

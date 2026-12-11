@@ -173,3 +173,11 @@ def test_result_pdf_prints_the_teacher_photo(app):
     assert with_photo[:4] == b'%PDF' and without[:4] == b'%PDF'
     # Two pages each: the photo adds exactly one more embedded image (reused on page 2).
     assert with_photo.count(b'/Subtype /Image') == without.count(b'/Subtype /Image') + 1
+
+
+def test_results_page_has_no_download_category_pdf_button(app, hod_client):
+    client, _bid = hod_client
+    for tab in ('main', 'second', 'lab'):
+        html = client.get(f'/hod/results?tab={tab}').get_data(as_text=True)
+        assert 'Teacher Reports' in html
+        assert f'Download {tab.capitalize()} PDF' not in html
