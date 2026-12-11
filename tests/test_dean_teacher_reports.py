@@ -272,3 +272,24 @@ def test_only_deans_can_set_a_department(app, data):
         session['uid'] = data['hod']
         session['role'] = 'hod'
     assert hod_client.post('/dean/department', data={'branch_id': str(data['a'])}).status_code != 200
+
+
+def test_hod_page_download_options_are_tucked_away_until_clicked(app, data, monkeypatch):
+    from feedback_system import hod
+    monkeypatch.setattr(hod, '_hod_branches',
+                        lambda user: [{'id': data['b'], 'code': 'BBB', 'name': 'B'}])
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = data['hod']
+        session['role'] = 'hod'
+    page = client.get('/hod/teacher-reports').get_data(as_text=True)
+    # no "Back to results", and one "Faculty list" button whose dialog offers PDF and Excel
+    assert 'Back to results' not in page
+    assert page.count('js-faculty-list') == 1
+    assert 'Faculty list (PDF)' not in page and 'Faculty list (Excel)' not in page
+    assert 'data-download-xlsx=' in page and 'data-download-pdf=' in page
+    # one Download button; Excel / PDF choices and the PDF options start hidden
+    assert 'id="trp-dl-toggle"' in page
+    assert 'id="trp-dl-options" hidden' in page and 'id="trp-dl-pdf"' in page
+    assert 'id="trp-dl-pdfs" hidden' in page
+    assert 'Download all teachers (PDF)' in page      # still there, just revealed by the PDF choice
