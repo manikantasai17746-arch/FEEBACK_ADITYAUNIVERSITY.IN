@@ -16,7 +16,7 @@
         {% for n in (5, 4, 3, 2, 1) %}
         <input type="radio" id="qs_{{ q.id }}_{{ n }}" name="qs_{{ q.id }}" value="{{ n }}"
                {% if saved_stars == n|string %}checked{% endif %}>
-        <label for="qs_{{ q.id }}_{{ n }}" title="{{ n }} star{{ 's' if n > 1 }}"><span aria-hidden="true">★</span><span class="sr-only">{{ n }} star{{ 's' if n > 1 }}</span></label>
+        <label for="qs_{{ q.id }}_{{ n }}" data-star="{{ n }}" title="{{ n }} star{{ 's' if n > 1 }}"><span aria-hidden="true">★</span><span class="sr-only">{{ n }} star{{ 's' if n > 1 }}</span></label>
         {% endfor %}
       </div>
       <p class="hint">1 = poor · 5 = excellent</p>

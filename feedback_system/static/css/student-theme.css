@@ -347,7 +347,13 @@ body.role-student .comment-stars legend { font-weight: 650; font-size: .92rem; p
 body.role-student .star-row { display: inline-flex; flex-direction: row-reverse; gap: .15rem; }
 body.role-student .star-row input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 body.role-student .star-row label { font-size: 2rem; line-height: 1; cursor: pointer; color: var(--st-line); padding: 0 .1rem; transition: color .12s, transform .12s; }
-body.role-student .star-row label:hover, body.role-student .star-row label:hover ~ label, body.role-student .star-row input:checked ~ label { color: var(--st-orange); }
+/* each star has its own colour: 1 red, 2 orange, 3 amber, 4 light green, 5 green */
+body.role-student .star-row label[data-star="1"] { --star-c: #e5484d; }
+body.role-student .star-row label[data-star="2"] { --star-c: #f76b15; }
+body.role-student .star-row label[data-star="3"] { --star-c: #f5b400; }
+body.role-student .star-row label[data-star="4"] { --star-c: #8bc34a; }
+body.role-student .star-row label[data-star="5"] { --star-c: #2e9e44; }
+body.role-student .star-row label:hover, body.role-student .star-row label:hover ~ label, body.role-student .star-row input:checked ~ label { color: var(--star-c, var(--st-orange)); }
 body.role-student .star-row label:hover { transform: scale(1.12); }
 body.role-student .star-row input:focus-visible + label { outline: 3px solid var(--st-link); outline-offset: 2px; border-radius: 6px; }
 body.role-student .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
