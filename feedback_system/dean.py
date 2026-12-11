@@ -590,9 +590,12 @@ def _notify_hods_of_phase_release(user, branch, phase_label):
         qr_image, kind='png', scale=4, border=3, dark='#222222', light='#ffffff')
     university_logo = (Path(__file__).parent / 'static' / 'img' /
                        'aditya-logo.png').read_bytes()
+    accreditation_strip = (Path(__file__).parent / 'static' / 'img' /
+                           'aditya-accreditation-strip.png').read_bytes()
     signature_images = [
         ('website-qr', qr_image.getvalue(), 'image/png'),
         ('aditya-university-logo', university_logo, 'image/png'),
+        ('aditya-accreditations', accreditation_strip, 'image/png'),
     ]
     sent, not_sent = 0, []
     for hod in hods:
@@ -641,6 +644,9 @@ def _notify_hods_of_phase_release(user, branch, phase_label):
             '<td style="vertical-align:middle;padding:8px">'
             '<img src="cid:aditya-university-logo" alt="Aditya University" width="160" '
             'style="display:block;width:160px;height:auto;border:0"></td></tr></table>'
+            '<img src="cid:aditya-accreditations" alt="University accreditations" '
+            'width="680" style="display:block;width:100%;max-width:680px;height:auto;'
+            'border:0;margin-top:12px">'
             '</div>')
         try:
             delivered = mailer.send_email(

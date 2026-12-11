@@ -341,8 +341,11 @@ def test_publishing_phase_emails_its_hods_once(app, world, monkeypatch):
     assert all('src="cid:website-qr"' in message['html'] for message in sent)
     assert all('href="https://www.adityauniversity.in"' in message['html']
                for message in sent)
+    assert all('src="cid:aditya-accreditations"' in message['html']
+               for message in sent)
     assert all([image[0] for image in message['inline_images']] ==
-               ['website-qr', 'aditya-university-logo'] for message in sent)
+               ['website-qr', 'aditya-university-logo', 'aditya-accreditations']
+               for message in sent)
     assert qr_targets == ['https://www.adityauniversity.in']
     assert 'Automatic result notice emailed to 2 HOD(s).' in first.get_data(as_text=True)
 

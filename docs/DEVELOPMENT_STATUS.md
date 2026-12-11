@@ -2,7 +2,7 @@
 
 ## 2026-12-11 — Use dynamic Dean details in the HOD email signature
 
-The phase-publication email signature now uses the publishing Dean's profile name and email instead of the hard-coded name from the supplied image. It displays “Dean-Student Activities,” uses the existing Aditya University logo, and embeds a generated QR code linked to `https://www.adityauniversity.in`. The old fixed signature image is no longer used; QR generation uses the already-declared `segno` dependency. Verified with `python -m pytest -o addopts="" -r s tests/test_mailer.py tests/test_dean_hod_scope.py` — 22 passed; `git diff --check` passed.
+The phase-publication email signature now uses the publishing Dean's profile name and email instead of the hard-coded name from the supplied image. It displays “Dean-Student Activities,” the Aditya University logo, the five supplied accreditation marks, and a generated QR code linked to `https://www.adityauniversity.in`. The old fixed signature image is no longer used; QR generation uses the already-declared `segno` dependency. Verified with `python -m pytest -o addopts="" -r s tests/test_mailer.py tests/test_dean_hod_scope.py` — 22 passed; `git diff --check` passed.
 
 ## 2026-12-11 — Add Dean signature image to phase-release email
 
