@@ -3,7 +3,7 @@
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/anonymous_session.css') }}">{% endblock %}
 {% block topbar %}{% include '_anon_topbar.html' %}{% endblock %}
 {% block body %}
-{% set step = 3 %}{% include '_anon_steps.html' %}
+{% set step = 4 %}{% include '_anon_steps.html' %}
 <div class="card as-panel as-center">
   <h1 class="as-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg> Feedback submitted</h1>
   <p id="asDoneLead">Your answers were saved without your name or roll number.</p>

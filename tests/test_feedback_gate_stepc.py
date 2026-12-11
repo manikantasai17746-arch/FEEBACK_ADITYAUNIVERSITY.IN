@@ -283,8 +283,11 @@ def test_submit_then_log_out_of_the_anonymous_id(app, admin, client, gate_setup)
         r = client.post(f'/student/form/{other}/submit', data=_answers(client, other))
         # Nothing left to fill in: the "submitted" page is shown.
         assert r.status_code == 302 and r.headers['Location'].endswith('/student/anonymous/submitted')
-        # No complaint to offer, so the "submitted" URL passes on to the anonymous-ID logout page.
-        done = client.get(r.headers['Location'], follow_redirects=True).get_data(as_text=True)
+        # No complaint to offer, so the "submitted" URL passes on to the progress page ...
+        progress = client.get(r.headers['Location'], follow_redirects=True).get_data(as_text=True)
+        assert 'Your progress' in progress and 'Continue to log out of anonymous ID' in progress
+        # ... and from there to the anonymous-ID logout page.
+        done = client.get('/student/anonymous/logout-id').get_data(as_text=True)
         assert 'Feedback submitted' in done and 'Log out of anonymous ID' in done
         assert gate_setup['roll'] not in done and 'class="topnav"' not in done
         tok = token_from(client, '/student/anonymous/logout-id')

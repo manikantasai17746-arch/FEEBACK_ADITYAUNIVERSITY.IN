@@ -2,7 +2,7 @@
 {% block title %}Your progress — Faculty Feedback{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/anonymous_session.css') }}">{% endblock %}
 {% block body %}
-{% set step = 4 %}{% include '_anon_steps.html' %}
+{% set step = 3 %}{% include '_anon_steps.html' %}
 <div class="card as-panel">
   <h1 class="as-name">{{ user.name }}</h1>
   <p class="sub">{{ user.roll or user.username }}</p>
@@ -24,7 +24,11 @@
   </ul>
   <div class="btn-row as-actions">
     {% if next_form %}<a class="btn btn-accent" href="{{ url_for('student.view_form', form_id=next_form.id, from_feedback=1) }}">Give next feedback →</a>{% endif %}
+    {% if to_logout %}
+    <a class="btn btn-accent" href="{{ url_for('student.anonymous_logout_page') }}">Continue to log out of anonymous ID →</a>
+    {% else %}
     <a class="btn btn-ghost" href="{{ url_for('student.dashboard') }}">Go to my dashboard</a>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

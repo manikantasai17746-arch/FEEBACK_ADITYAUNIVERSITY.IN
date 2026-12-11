@@ -187,9 +187,9 @@ def submit(student_id):
     session.pop('final_complaint_key', None)
     if db.query('SELECT id FROM student_complaints WHERE student_user_id=? AND submission_key=?',
                 (student_id, key), one=True):
-        # The next page is the anonymous-ID logout; from there the student opens the dashboard.
+        # Next: the student's progress page, then the anonymous-ID logout, then the dashboard.
         flash('Your college issue was submitted. Thank you!', 'success')
-        return redirect(url_for('student.anonymous_logout_page'))
+        return redirect(url_for('student.progress'))
     flash('You have already reported a college issue for this phase.', 'warning')
     return redirect(url_for('student.dashboard'))
 

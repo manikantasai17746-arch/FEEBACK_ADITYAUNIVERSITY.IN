@@ -358,9 +358,9 @@ def submit(form_id):
             flash(message, 'success')
             return redirect(url_for('student.completed_complaint'))
         if not any(f['status'] == 'open' and not f['submission_id'] for f in forms):
-            # Everything done and no complaint to offer: log out of the anonymous ID, then dashboard.
+            # Everything done and no complaint to offer: progress, then the anonymous-ID logout.
             flash(message, 'success')
-            return redirect(url_for('student.anonymous_logout_page'))
+            return redirect(url_for('student.progress'))
         flash(message, 'success')
         return redirect(url_for('student.dashboard'))
     flash(message, 'error')
@@ -471,7 +471,7 @@ def _after_phase_submit(user, anon, message):
         return redirect(url_for('student.completed_complaint'))
     if not waiting:
         flash(message, 'success')
-        return redirect(url_for('student.anonymous_logout_page'))
+        return redirect(url_for('student.progress'))
     flash(message, 'success')
     return redirect(url_for('student.dashboard'))
 
@@ -482,20 +482,20 @@ def anonymous_submitted():
     """Page 1 after the last anonymous form: the optional college-issue complaint.
 
     Holds no student, form or answer details. With no complaint to offer, go straight to the
-    anonymous-ID logout page.
+    progress page (which leads on to the anonymous-ID logout page).
     """
     if not session.get(FEEDBACK_CODE_KEY):
         return redirect(url_for('student.progress'))
     report = complaints.final_report(current_user()['id'])
     if not report:
-        return redirect(url_for('student.anonymous_logout_page'))
+        return redirect(url_for('student.progress'))
     return render_template('anonymous_submitted.html', report=report)
 
 
 @bp.route('/anonymous/logout-id', methods=['GET', 'POST'])
 @role_required('student')
 def anonymous_logout_page():
-    """Page 2: log out of the anonymous ID (reached after the complaint is sent or skipped).
+    """Last page: log out of the anonymous ID (reached from the progress page).
 
     Open both for a code-protected session and for one that only showed the anonymous ID.
     """
@@ -538,17 +538,23 @@ def finish():
     return finish_session()
 
 
-@bp.route('/progress')
+@bp.route('/progress', methods=['GET', 'POST'])
 @role_required('student')
 def progress():
-    """How many feedback forms are submitted and how many are still pending."""
+    """How many feedback forms are submitted and how many are still pending.
+
+    After the last form (and the optional complaint, sent or skipped) this is the step before the
+    anonymous-ID logout, for a session with the authenticator code and one that only showed the ID.
+    """
     user = current_user()
     forms = services.student_forms(user['id'])
     submitted = [f for f in forms if f['submission_id']]
     pending = [f for f in forms if f['status'] == 'open' and not f['submission_id']]
     next_form = next((f for f in pending if not f.get('locked')), None)
+    to_logout = (not pending
+                 and bool(session.get(FEEDBACK_CODE_KEY) or session.get(ID_SEEN_KEY)))
     return render_template('student_progress.html', user=user, submitted=submitted,
-                           pending=pending, next_form=next_form)
+                           pending=pending, next_form=next_form, to_logout=to_logout)
 
 
 @bp.route('/notifications')
