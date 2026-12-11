@@ -155,6 +155,7 @@ def report_issue():
 # logout, a new login, the idle timeout (30 min) or the session maximum (8 h) clear it.
 FEEDBACK_CODE_KEY = 'feedback_code_ok'
 DONE_FORMS_KEY = 'feedback_done_forms'     # forms submitted in this sitting, in order
+ID_SEEN_KEY = 'feedback_id_ok'            # the anonymous ID was shown in this login session
 
 
 def _needs_code(form_id):
@@ -163,14 +164,33 @@ def _needs_code(form_id):
 
 
 def _feedback_gate(user, form_id, next_url=None):
-    """A redirect if this form needs the authenticator code and it has not been given."""
-    if not _needs_code(form_id) or session.get(FEEDBACK_CODE_KEY):
+    """A redirect before a feedback form: the authenticator code if the form needs it,
+    otherwise the anonymous ID reveal (once per login session, like the code)."""
+    if _needs_code(form_id):
+        if session.get(FEEDBACK_CODE_KEY):
+            return None
+        if not authenticator.is_active(user['id']):
+            flash('Set up your authenticator app before giving this feedback.', 'warning')
+            return redirect(url_for('auth.setup_authenticator'))
+        return redirect(url_for('student.verify_code',
+                                next=next_url or url_for('student.view_form', form_id=form_id)))
+    if session.get(ID_SEEN_KEY):
         return None
-    if not authenticator.is_active(user['id']):
-        flash('Set up your authenticator app before giving this feedback.', 'warning')
-        return redirect(url_for('auth.setup_authenticator'))
-    return redirect(url_for('student.verify_code',
+    return redirect(url_for('student.anonymous_id',
                             next=next_url or url_for('student.view_form', form_id=form_id)))
+
+
+@bp.route('/anonymous-id')
+@role_required('student')
+def anonymous_id():
+    """Show the random anonymous ID before a feedback form that needs no authenticator code."""
+    user = current_user()
+    nxt = request.args.get('next') or url_for('student.dashboard')
+    if not is_safe_next(nxt):
+        nxt = url_for('student.dashboard')
+    session[ID_SEEN_KEY] = True
+    return render_template('feedback_verify.html', user=user, next=nxt,
+                           can_email=False, email_mode=False, id_only=True)
 
 
 @bp.route('/verify-code', methods=['GET', 'POST'])
