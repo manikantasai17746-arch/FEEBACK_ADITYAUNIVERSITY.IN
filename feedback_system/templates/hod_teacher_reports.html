@@ -14,7 +14,9 @@
   .trp-filter .sub{margin:0}.trp-filter .sub.warn{color:#991b1b;font-weight:600}
   .trp-filter .btn[disabled]{opacity:.5;cursor:not-allowed}
   .trp-filter [hidden]{display:none}
-  #trp-dl-pdfs{display:flex;flex-direction:column;gap:.7rem}
+  #trp-dl-panel{display:flex;flex-direction:column;gap:.7rem}
+  .trp-dl-row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+  .trp-dl-row strong{flex:1 1 220px;color:var(--navy-dark)}
   .trp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:1rem}
   .trp-stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
   .trp-stat small{display:block;color:var(--muted)}.trp-stat strong{font-size:1.6rem;color:var(--navy-dark)}
@@ -74,14 +76,9 @@
     <input type="hidden" name="phase_filtered" value="1">
     <div class="trp-actions">
       <button class="btn btn-primary" type="button" id="trp-dl-toggle" aria-expanded="false"
-              aria-controls="trp-dl-options">⬇ Download</button>
+              aria-controls="trp-dl-panel">⬇ Download</button>
     </div>
-    <div class="trp-actions" id="trp-dl-options" hidden>
-      <a class="btn btn-ghost" href="{{ url_for('summary_excel.hod_page') }}">📊 Excel</a>
-      <button class="btn btn-ghost" type="button" id="trp-dl-pdf" aria-expanded="false"
-              aria-controls="trp-dl-pdfs">📄 PDF</button>
-    </div>
-    <div id="trp-dl-pdfs" hidden>
+    <div id="trp-dl-panel" hidden>
       <fieldset>
         <legend>Phase</legend>
         <label class="trp-chip"><input type="checkbox" name="phases" value="phase1" checked> Phase 1</label>
@@ -93,11 +90,16 @@
         <label class="trp-chip"><input type="checkbox" name="types" value="second" checked> Second</label>
         <label class="trp-chip"><input type="checkbox" name="types" value="lab" checked> Lab</label>
       </fieldset>
-      <div class="trp-actions">
-        <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all') }}">⬇ Download all teachers (PDF)</button>
-        <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_report_averages_all') }}">⬇ Download all averages (PDF)</button>
-        <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all_with_average') }}">⬇ Full reports + overall average (PDF)</button>
+      {% for label, pdf, xlsx in (
+           ('All teachers', 'hod.teacher_reports_all', 'hod.teacher_reports_all_xlsx'),
+           ('All averages', 'hod.teacher_report_averages_all', 'hod.teacher_report_averages_all_xlsx'),
+           ('Full reports + overall average', 'hod.teacher_reports_all_with_average', 'hod.teacher_reports_all_with_average_xlsx')) %}
+      <div class="trp-dl-row">
+        <strong>{{ label }}</strong>
+        <button class="btn btn-primary" type="submit" formaction="{{ url_for(xlsx) }}">⬇ Excel</button>
+        <button class="btn btn-primary" type="submit" formaction="{{ url_for(pdf) }}">⬇ PDF</button>
       </div>
+      {% endfor %}
       <p class="sub" id="trp-filter-note" role="status">Only the ticked phases and feedback types go into these
         downloads, including the averages.</p>
     </div>
@@ -193,18 +195,11 @@
   }
   var dl = document.getElementById('trp-dl-toggle');
   if (dl) {
-    var opts = document.getElementById('trp-dl-options'), pdfBtn = document.getElementById('trp-dl-pdf'),
-        pdfs = document.getElementById('trp-dl-pdfs');
-    var flip = function (btn, box) {
-      var open = box.hidden;
-      box.hidden = !open;
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      return open;
-    };
+    var panel = document.getElementById('trp-dl-panel');
     dl.addEventListener('click', function () {
-      if (!flip(dl, opts) && !pdfs.hidden) flip(pdfBtn, pdfs);   // closing Download also closes the PDF options
+      panel.hidden = !panel.hidden;
+      dl.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
     });
-    pdfBtn.addEventListener('click', function () { flip(pdfBtn, pdfs); });
   }
   var copy = document.getElementById('trp-copy'), url = document.getElementById('trp-url');
   copy.addEventListener('click', function () {
