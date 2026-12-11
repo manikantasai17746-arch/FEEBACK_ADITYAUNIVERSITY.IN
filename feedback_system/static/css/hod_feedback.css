@@ -87,6 +87,10 @@
 .hfc-box input[type=search], .hfc-select-input, #hfTitle { width: 100%; box-sizing: border-box; padding: .5rem .65rem; border: 1px solid rgba(60,90,150,.45); border-radius: 8px; font: inherit; background: transparent; color: inherit; }
 .hfc-subjects #hfSubjectList { margin-top: .6rem; display: flex; flex-direction: column; gap: .4rem; max-height: 560px; overflow: auto; }
 .hfc-subj { display: flex; justify-content: space-between; align-items: center; gap: .4rem; text-align: left; padding: .55rem .65rem; border: 1px solid rgba(60,90,150,.3); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.hfc-subj-wrap { display: flex; align-items: center; gap: .45rem; }
+.hfc-subj-wrap .hfc-subj { flex: 1 1 auto; min-width: 0; }
+.hfc-subj-cb { width: 1rem; height: 1rem; flex: 0 0 auto; margin: 0; cursor: pointer; }
+.hfc-subj-cb:disabled { cursor: not-allowed; opacity: .4; }
 .hfc-subj small { display: block; font-size: .72rem; opacity: .75; margin-top: .1rem; }
 .hfc-subj.is-active { background: #e8f1fd; border-color: #5b8bd6; color: #12315f; }
 .hfc-badge { min-width: 1.4rem; height: 1.4rem; padding: 0 .35rem; border-radius: 999px; background: #0b4f9e; color: #fff; font-size: .75rem; display: inline-grid; place-items: center; }
