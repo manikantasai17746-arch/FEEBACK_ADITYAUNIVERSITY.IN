@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-11 — Email HODs when Dean publishes phase results
+
+Publishing a department phase now sends each active HOD assigned to that department an email notice with a link to HOD results. The notice contains no teacher scores; missing/failed deliveries are reported to the Dean while publication remains in effect, and repeat publish submissions do not resend notices. No schema change. Verified with `python -m pytest -o addopts="" -r s tests/test_dean_hod_scope.py tests/test_release_new_phase.py::test_new_phase_removes_release_and_old_phase_does_not tests/test_release_new_phase.py::test_new_form_revokes_only_its_phase_release` — 23 passed; `git diff --check` passed. SMTP delivery, PostgreSQL, and production behavior were not tested. The full `tests/test_release_new_phase.py` run has a pre-existing migration fixture error: its synthetic v43 database lacks `audit_log`, required by migration 45.
+
 ## 2026-12-11 — Department-wise Feedback Progress chart on the HOD Overview
 
 The HOD Overview now has the same Eligible / Submitted / Pending bar chart the Dean dashboard shows, in a compact card with Semester and Feedback Form filters (`pg_sem`, `pg_form`, kept separate from the Overview's own filters; all academic years are included). It follows the HOD's own departments, timetable scope and the Department selector. Counting rules match the Dean chart: published forms only, each student counted once per bar, submissions from students who were not eligible are ignored, and answers are never read. New files: `_hod_progress_chart.html`, `css/hod_progress_chart.css`, `js/hod_progress_chart.js` (external script because the CSP blocks inline handlers). Code: `_department_progress` in `hod.py`. No schema change. Tests: `tests/test_hod_department_progress.py` (5 passed). Known: `tests/test_hod_ready_to_publish.py` has 3 failures that also occur on unmodified main; root cause not investigated.

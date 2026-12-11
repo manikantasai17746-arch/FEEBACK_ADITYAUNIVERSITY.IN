@@ -537,16 +537,75 @@ def release_phase_to_hod(branch_id, phase):
     user = current_user()
     if phase not in ('phase1', 'phase2'):
         abort(404)
-    if branch_id not in {b['id'] for b in _dean_branches(user)}:
+    branch = next((b for b in _dean_branches(user) if b['id'] == branch_id), None)
+    if not branch:
         abort(403)
-    if not hod_release.is_phase_released(branch_id, phase):
-        db.execute(
-            """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_by, published_at)
-               VALUES(?,?,?,?) ON CONFLICT(branch_id, phase) DO NOTHING""",
-            (branch_id, phase, user['id'], datetime.now(timezone.utc).isoformat()))
-    flash(f'{phase.replace("phase", "Phase ").capitalize()} results published to the HOD.',
-          'success')
+    inserted = db.execute(
+        """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_by, published_at)
+           VALUES(?,?,?,?) ON CONFLICT(branch_id, phase) DO NOTHING""",
+        (branch_id, phase, user['id'], datetime.now(timezone.utc).isoformat())).rowcount
+    phase_label = phase.replace('phase', 'Phase ').capitalize()
+    if inserted:
+        sent, not_sent, eligible = _notify_hods_of_phase_release(user, branch, phase_label)
+        flash(f'{phase_label} results published to the HOD.', 'success')
+        if sent:
+            flash(f'Automatic result notice emailed to {sent} HOD(s).', 'success')
+        if not_sent:
+            flash('Could not email these HODs (missing or invalid email, or mail error): '
+                  + ', '.join(not_sent), 'warning')
+        if not eligible:
+            flash(f'No active HOD is assigned to {branch["code"]} to notify.', 'warning')
+    else:
+        flash(f'{phase_label} results are already published to the HOD.', 'success')
     return redirect(_release_back())
+
+
+def _notify_hods_of_phase_release(user, branch, phase_label):
+    from html import escape
+    from . import mailer
+
+    hods = _dean_hods(user, [branch['id']])
+    branch_hod_ids = {
+        row['hod'] for row in db.query(
+            """SELECT hod_user_id AS hod FROM hod_allocations WHERE branch_id=?
+               UNION SELECT user_id AS hod FROM user_department_scopes WHERE branch_id=?""",
+            (branch['id'], branch['id']))
+    }
+    hods = [hod for hod in hods if hod['id'] in branch_hod_ids]
+    if not hods:
+        return 0, [], 0
+
+    link = url_for('hod.results', _external=True, branch_id=branch['id'])
+    dean_name = dict(user).get('name') or 'Dean'
+    subject = f'{phase_label} teacher feedback results published — {branch["code"]}'
+    sent, not_sent = 0, []
+    for hod in hods:
+        account = db.query(
+            "SELECT email FROM users WHERE id=? AND role='hod' AND is_active=1",
+            (hod['id'],), one=True)
+        recipient = ((account['email'] if account else '') or '').strip()
+        body = (
+            f"Dear {hod['name']},\n\n"
+            f"{phase_label} teacher feedback results for {branch['code']} — "
+            f"{branch['name']} have been published by {dean_name} and are now available "
+            "in the HOD portal.\n\n"
+            f"Review the results: {link}\n\nRegards,\n{dean_name}")
+        if not mailer.is_valid_email(recipient):
+            not_sent.append(hod['name'])
+            continue
+        html = (
+            '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">'
+            f'<div style="white-space:pre-wrap">{escape(body)}</div>'
+            f'<p><a href="{escape(link)}">Review results in the HOD portal</a></p></div>')
+        try:
+            delivered = mailer.send_email(recipient, subject, body, html)
+        except Exception:
+            delivered = False
+        if delivered:
+            sent += 1
+        else:
+            not_sent.append(hod['name'])
+    return sent, not_sent, len(hods)
 
 
 @bp.route('/publication/<int:branch_id>/<phase>/unrelease', methods=['POST'])

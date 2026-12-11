@@ -301,6 +301,73 @@ def test_phase_publications_are_independent_and_gate_hod_results(app, world):
                           (phase1_form, phase2_form))
 
 
+def test_publishing_phase_emails_its_hods_once(app, world, monkeypatch):
+    from feedback_system import mailer
+
+    sent = []
+    monkeypatch.setattr(
+        mailer, 'send_email',
+        lambda to, subject, text, html=None: sent.append(
+            {'to': to, 'subject': subject, 'text': text}) or True)
+    with app.app_context():
+        db_module.execute(
+            'DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (world['CSE'],))
+
+    dean = _login(app, 'DEAN1')
+    publication = dean.get('/dean/publication')
+    csrf = get_csrf(publication.get_data(as_text=True))
+    path = f"/dean/publication/{world['CSE']}/phase1/release"
+    first = dean.post(path, data={'_csrf': csrf}, follow_redirects=True)
+
+    assert first.status_code == 200
+    assert {message['to'] for message in sent} == {'hoda@t.edu', 'hodb@t.edu'}
+    assert all('Phase 1' in message['subject'] for message in sent)
+    assert all(f'/hod/results?branch_id={world["CSE"]}' in message['text']
+               for message in sent)
+    assert 'Automatic result notice emailed to 2 HOD(s).' in first.get_data(as_text=True)
+
+    repeated = dean.post(path, data={'_csrf': csrf}, follow_redirects=True)
+    assert 'already published' in repeated.get_data(as_text=True)
+    assert len(sent) == 2
+    with app.app_context():
+        db_module.execute(
+            'DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (world['CSE'],))
+
+
+def test_phase_release_reports_hod_email_failure(app, world, monkeypatch):
+    from feedback_system import mailer
+
+    sent = []
+
+    def fake_send(to, subject, text, html=None):
+        if to == 'hoda@t.edu':
+            return False
+        sent.append(to)
+        return True
+
+    monkeypatch.setattr(mailer, 'send_email', fake_send)
+    with app.app_context():
+        db_module.execute(
+            'DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (world['CSE'],))
+
+    dean = _login(app, 'DEAN1')
+    publication = dean.get('/dean/publication')
+    csrf = get_csrf(publication.get_data(as_text=True))
+    response = dean.post(
+        f"/dean/publication/{world['CSE']}/phase2/release",
+        data={'_csrf': csrf}, follow_redirects=True)
+
+    assert response.status_code == 200
+    assert sent == ['hodb@t.edu']
+    assert 'Could not email these HODs' in response.get_data(as_text=True)
+    with app.app_context():
+        assert db_module.query(
+            'SELECT 1 FROM dean_hod_phase_releases WHERE branch_id=? AND phase=?',
+            (world['CSE'], 'phase2'), one=True)
+        db_module.execute(
+            'DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (world['CSE'],))
+
+
 @pytest.mark.parametrize('path', ['/dean/', '/dean/performance', '/dean/comparison',
                                   '/dean/actions', '/dean/publication', '/dean/hods',
                                   '/dean/analytics', '/dean/historical'])

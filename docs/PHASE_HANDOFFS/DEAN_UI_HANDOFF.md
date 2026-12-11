@@ -2,6 +2,12 @@
 
 Status: implemented through checkpoint 4 (2026-11-22); **needs review and a run against the real timetable data before merge**. No schema change, no new dependency, no push or deploy. Checkpoint 4's source was never attached by the previous agent: the HOD-notification warning and the browser harness were **rebuilt from its notes**, then verified against the actual source.
 
+## 2026-12-11 — Email HODs when Dean publishes phase results
+
+The Dean's phase Publish action now emails each active HOD assigned to that department after the phase is newly published. Each notice links to the HOD results page and identifies the published department and phase without including teacher scores. HOD scope honors Dean assignments/removals and department allocations/scopes. Failed or missing email addresses are shown to the Dean; the result remains published, and duplicate publish submissions do not resend notices. Unpublishing then publishing again sends a fresh notice. No schema or dependency change.
+
+Verification: `python -m pytest -o addopts="" -r s tests/test_dean_hod_scope.py tests/test_release_new_phase.py::test_new_phase_removes_release_and_old_phase_does_not tests/test_release_new_phase.py::test_new_form_revokes_only_its_phase_release` — **23 passed**; `git diff --check` passed. A prior full `tests/test_release_new_phase.py` invocation exposed a pre-existing migration-fixture error: the synthetic v43 database lacks `audit_log`, required by migration 45. SMTP delivery, PostgreSQL, browser, and production behavior were not tested.
+
 ## Scope delivered
 
 The Dean Performance category selector works with the department, HOD, year, semester and score band filters. Category-specific mail and review requests use the same scope. Verified with the 50 Dean Performance interaction and HOD scope tests.
