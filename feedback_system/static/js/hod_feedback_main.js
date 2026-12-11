@@ -106,21 +106,51 @@
       return (r.section + ' ' + r.teacher_name + ' ' + r.emp + ' ' + (r.main_name || '') + ' ' + (r.main_emp || '')).toLowerCase().indexOf(q) !== -1;
     });
   }
+  // Rows a subject-level or select-all tick may touch: the department already locked
+  // (else the first row's), exactly like "Select all" for sections.
+  function subjectPool(list) {
+    var b = lockedBranch();
+    if (b === null && list.length) b = list[0].branch_id;
+    return list.filter(function (r) { return r.branch_id === b; });
+  }
+  function setRows(list, on) {
+    list.forEach(function (r) { if (on) selected[r.sid] = r; else delete selected[r.sid]; });
+  }
   function renderSubjects() {
     var q = ($('hfSubjectSearch').value || '').trim().toLowerCase();
     var html = '';
     subjectsOf(baseRows()).forEach(function (s) {
       if (q && (s.code + ' ' + s.name).toLowerCase().indexOf(q) === -1) return;
+      var pool = subjectPool(s.rows);
+      var nOn = pool.filter(function (r) { return selected[r.sid]; }).length;
       var n = s.rows.filter(function (r) { return selected[r.sid]; }).length;
-      html += '<button type="button" class="hfc-subj' + (s.code === activeSubject ? ' is-active' : '') + '" data-code="' + esc(s.code) + '">' +
+      html += '<div class=\"hfc-subj-wrap\">' +
+        '<input type=\"checkbox\" class=\"hfc-subj-cb\" data-code=\"' + esc(s.code) + '\"' + (pool.length && nOn === pool.length ? ' checked' : '') +
+        (pool.length ? '' : ' disabled') + ' aria-label=\"Select all sections of ' + esc(s.code) + '\">' +
+        '<button type=\"button\" class=\"hfc-subj' + (s.code === activeSubject ? ' is-active' : '') + '\" data-code=\"' + esc(s.code) + '\">' +
         '<span><strong>' + esc(s.code) + '</strong><small>' + esc(s.name) +
         (s.rows[0] && s.rows[0].semester ? ' · ' + esc(s.rows[0].semester) : '') + '</small></span>' +
-        (n ? '<span class="hfc-badge">' + n + '</span>' : '') + '</button>';
+        (n ? '<span class=\"hfc-badge\">' + n + '</span>' : '') + '</button></div>';
     });
-    $('hfSubjectList').innerHTML = html || '<p class="sub">No subjects.</p>';
+    $('hfSubjectList').innerHTML = html || '<p class=\"sub\">No subjects.</p>';
+    $('hfSubjectList').querySelectorAll('.hfc-subj-cb').forEach(function (cb) {
+      var code = cb.getAttribute('data-code');
+      var s = subjectsOf(baseRows()).filter(function (x) { return x.code === code; })[0];
+      if (s) { var pool = subjectPool(s.rows); var nOn = pool.filter(function (r) { return selected[r.sid]; }).length;
+        cb.indeterminate = nOn > 0 && nOn < pool.length; }
+      cb.addEventListener('change', function () {
+        if (!s) return;
+        var p = subjectPool(s.rows);
+        setRows(p, cb.checked);
+        renderAll();
+      });
+    });
     $('hfSubjectList').querySelectorAll('.hfc-subj').forEach(function (b) {
       b.addEventListener('click', function () { activeSubject = b.getAttribute('data-code'); renderAll(); });
     });
+    var all = subjectPool(baseRows()), allOn = all.length && all.every(function (r) { return selected[r.sid]; });
+    var btn = $('hfSelectAllSubjects');
+    if (btn) { btn.textContent = allOn ? 'Unselect all subjects' : 'Select all subjects'; btn.disabled = !all.length; }
   }
   function secLabel(r) {
     return esc(r.section) + (r.semester ? ' <small>' + esc(r.semester) + '</small>' : '');
@@ -280,6 +310,12 @@
     goStep(1); alertBox('');
     rows = []; renderAll();
     loadSessions();
+  });
+  $('hfSelectAllSubjects').addEventListener('click', function () {
+    var pool = subjectPool(baseRows());
+    var allOn = pool.length && pool.every(function (r) { return selected[r.sid]; });
+    setRows(pool, !allOn);
+    renderAll();
   });
   $('hfToggleAll').addEventListener('click', function () {
     var pool = selectablePool(visibleRows());
