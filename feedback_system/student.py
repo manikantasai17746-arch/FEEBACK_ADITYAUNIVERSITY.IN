@@ -162,6 +162,11 @@ def _needs_code(form_id):
     return bool(row and row['auth_required'])
 
 
+def _offer_complaint(user_id, forms=None):
+    """The college-issue complaint is no longer offered after feedback is submitted."""
+    return False
+
+
 def _feedback_gate(user, form_id, next_url=None):
     """A redirect if this form needs the authenticator code and it has not been given."""
     if not _needs_code(form_id) or session.get(FEEDBACK_CODE_KEY):
@@ -317,7 +322,7 @@ def submit(form_id):
         # The complaint form is offered only once the student has finished a feedback phase
         # and has not yet used that phase's single complaint.
         if (not any(f['status'] == 'open' and not f['submission_id'] for f in forms)
-                and complaints.eligible_phase(user['id'], forms=forms)):
+                and _offer_complaint(user['id'], forms)):
             session['final_complaint_key'] = uuid4().hex
         else:
             session.pop('final_complaint_key', None)
@@ -432,7 +437,7 @@ def _after_phase_submit(user, anon, message):
     """Where the student goes once a whole phase is saved (same rules as submit())."""
     forms = services.student_forms(user['id'])
     waiting = any(f['status'] == 'open' and not f['submission_id'] for f in forms)
-    if not waiting and complaints.eligible_phase(user['id'], forms=forms):
+    if not waiting and _offer_complaint(user['id'], forms):
         session['final_complaint_key'] = uuid4().hex
     else:
         session.pop('final_complaint_key', None)
@@ -459,6 +464,8 @@ def anonymous_submitted():
     """
     if not session.get(FEEDBACK_CODE_KEY):
         return redirect(url_for('student.progress'))
+    if not _offer_complaint(current_user()['id']):
+        return redirect(url_for('student.anonymous_logout_page'))
     report = complaints.final_report(current_user()['id'])
     if not report:
         return redirect(url_for('student.anonymous_logout_page'))
@@ -477,6 +484,8 @@ def anonymous_logout_page():
 @bp.get('/completed/complaint')
 @role_required('student')
 def completed_complaint():
+    if not _offer_complaint(current_user()['id']):
+        return redirect(url_for('student.dashboard'))
     report = complaints.final_report(current_user()['id'])
     if not report:
         return redirect(url_for('student.dashboard'))
