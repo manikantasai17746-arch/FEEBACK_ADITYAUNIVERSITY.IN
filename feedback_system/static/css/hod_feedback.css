@@ -87,6 +87,7 @@
 .hfc-box input[type=search], .hfc-select-input, #hfTitle { width: 100%; box-sizing: border-box; padding: .5rem .65rem; border: 1px solid rgba(60,90,150,.45); border-radius: 8px; font: inherit; background: transparent; color: inherit; }
 .hfc-subjects #hfSubjectList { margin-top: .6rem; display: flex; flex-direction: column; gap: .4rem; max-height: 560px; overflow: auto; }
 .hfc-subj { display: flex; justify-content: space-between; align-items: center; gap: .4rem; text-align: left; padding: .55rem .65rem; border: 1px solid rgba(60,90,150,.3); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.hfc-sem-select { width: 100%; box-sizing: border-box; padding: .5rem .65rem; margin-bottom: .5rem; border: 1px solid rgba(60,90,150,.45); border-radius: 8px; font: inherit; background: transparent; color: inherit; }
 .hfc-subj-wrap { display: flex; align-items: center; gap: .45rem; }
 .hfc-subj-wrap .hfc-subj { flex: 1 1 auto; min-width: 0; }
 .hfc-subj-cb { width: 1rem; height: 1rem; flex: 0 0 auto; margin: 0; cursor: pointer; }

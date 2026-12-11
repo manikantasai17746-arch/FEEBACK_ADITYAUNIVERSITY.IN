@@ -26,6 +26,7 @@
   var selected = {};        // session_id -> row
   var mode = preselect ? 'single' : 'all';
   var activeSubject = null;
+  var semSel = null;         // selected semester label (null = not chosen yet)
   var previews = [];
   var excluded = {};        // question index -> true (this form only)
   var extras = [];          // [{text, qtype}] (this form only)
@@ -100,11 +101,33 @@
   }
   function visibleRows() {
     var q = ($('hfRowFilter').value || '').trim().toLowerCase();
-    return baseRows().filter(function (r) {
+    return activeRows().filter(function (r) {
       if (r.subject_code !== activeSubject) return false;
       if (!q) return true;
       return (r.section + ' ' + r.teacher_name + ' ' + r.emp + ' ' + (r.main_name || '') + ' ' + (r.main_emp || '')).toLowerCase().indexOf(q) !== -1;
     });
+  }
+  function semesterList() {
+    var seen = {}, out = [];
+    baseRows().forEach(function (r) {
+      var k = r.semester || '';
+      if (!seen[k]) { seen[k] = true; out.push(k); }
+    });
+    return out.sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+  }
+  // Rows of the chosen semester only: the subject list, the table and select-all all use these.
+  function activeRows() {
+    return baseRows().filter(function (r) { return (r.semester || '') === (semSel || ''); });
+  }
+  function renderSemester() {
+    var sel = $('hfSemSelect'); if (!sel) return;
+    var list = semesterList();
+    if (semSel === null || list.indexOf(semSel) === -1) semSel = list.length ? list[0] : '';
+    sel.innerHTML = list.map(function (s) {
+      return '<option value="' + esc(s) + '"' + (s === semSel ? ' selected' : '') + '>' + esc(s || 'No semester') + '</option>';
+    }).join('');
+    var codes = subjectsOf(activeRows()).map(function (c) { return c.code; });
+    if (codes.indexOf(activeSubject) === -1) activeSubject = codes.length ? codes[0] : null;
   }
   // Rows a subject-level or select-all tick may touch: the department already locked
   // (else the first row's), exactly like "Select all" for sections.
@@ -119,7 +142,7 @@
   function renderSubjects() {
     var q = ($('hfSubjectSearch').value || '').trim().toLowerCase();
     var html = '';
-    subjectsOf(baseRows()).forEach(function (s) {
+    subjectsOf(activeRows()).forEach(function (s) {
       if (q && (s.code + ' ' + s.name).toLowerCase().indexOf(q) === -1) return;
       var pool = subjectPool(s.rows);
       var nOn = pool.filter(function (r) { return selected[r.sid]; }).length;
@@ -135,7 +158,7 @@
     $('hfSubjectList').innerHTML = html || '<p class=\"sub\">No subjects.</p>';
     $('hfSubjectList').querySelectorAll('.hfc-subj-cb').forEach(function (cb) {
       var code = cb.getAttribute('data-code');
-      var s = subjectsOf(baseRows()).filter(function (x) { return x.code === code; })[0];
+      var s = subjectsOf(activeRows()).filter(function (x) { return x.code === code; })[0];
       if (s) { var pool = subjectPool(s.rows); var nOn = pool.filter(function (r) { return selected[r.sid]; }).length;
         cb.indeterminate = nOn > 0 && nOn < pool.length; }
       cb.addEventListener('change', function () {
@@ -148,7 +171,7 @@
     $('hfSubjectList').querySelectorAll('.hfc-subj').forEach(function (b) {
       b.addEventListener('click', function () { activeSubject = b.getAttribute('data-code'); renderAll(); });
     });
-    var all = subjectPool(baseRows()), allOn = all.length && all.every(function (r) { return selected[r.sid]; });
+    var all = subjectPool(activeRows()), allOn = all.length && all.every(function (r) { return selected[r.sid]; });
     var btn = $('hfSelectAllSubjects');
     if (btn) { btn.textContent = allOn ? 'Unselect all subjects' : 'Select all subjects'; btn.disabled = !all.length; }
   }
@@ -234,7 +257,7 @@
     var msg = (!deptId && multiDept) ? lockMessage() : '';
     n.hidden = !msg; n.textContent = msg;
   }
-  function renderAll() { renderBanner(); renderSubjects(); renderRows(); renderSelection(); renderLock(); }
+  function renderAll() { renderBanner(); renderSemester(); renderSubjects(); renderRows(); renderSelection(); renderLock(); }
 
   function loadSessions() {
     alertBox('Loading sessions…', 'loading');
@@ -275,7 +298,7 @@
         });
         var pre = preselect && rows.filter(function (r) { return r.sid === preselect; })[0];
         if (preselect && !pre) { mode = 'all'; preselect = null; }
-        if (pre) { selected[pre.sid] = pre; activeSubject = pre.subject_code; }
+        if (pre) { selected[pre.sid] = pre; activeSubject = pre.subject_code; semSel = pre.semester || ''; }
         else if (rows.length) { activeSubject = rows[0].subject_code; }
         renderAll();
       }).catch(function () { alertBox('Network error while loading sessions.', 'error'); });
@@ -290,7 +313,7 @@
   if (deptSel) deptSel.addEventListener('change', function () {
     deptId = parseInt(deptSel.value, 10) || null;      // new shared value
     // Changing department clears the selection and starts again from step 1.
-    selected = {}; previews = []; preselect = null; mode = 'all'; activeSubject = null;
+    selected = {}; previews = []; preselect = null; mode = 'all'; activeSubject = null; semSel = null;
     $('hfRowFilter').value = ''; $('hfSubjectSearch').value = '';
     var opt = deptSel.options[deptSel.selectedIndex], hint = $('hfDeptHint');
     if (hint) hint.textContent = deptId
@@ -312,7 +335,7 @@
     loadSessions();
   });
   $('hfSelectAllSubjects').addEventListener('click', function () {
-    var pool = subjectPool(baseRows());
+    var pool = subjectPool(activeRows());
     var allOn = pool.length && pool.every(function (r) { return selected[r.sid]; });
     setRows(pool, !allOn);
     renderAll();
@@ -326,6 +349,9 @@
   $('hfClear').addEventListener('click', function () { selected = {}; renderAll(); });
   $('hfRowFilter').addEventListener('input', renderRows);
   $('hfSubjectSearch').addEventListener('input', renderSubjects);
+  if ($('hfSemSelect')) $('hfSemSelect').addEventListener('change', function () {
+    semSel = this.value; activeSubject = null; renderAll();
+  });
 
   /* ------------------------------------------------------------------ Step 2 */
   function loadPreview() {
