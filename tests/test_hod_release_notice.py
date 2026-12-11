@@ -60,7 +60,8 @@ def test_notice_names_each_published_phase(app, hod_client):
     html = client.get('/hod/').get_data(as_text=True)
     assert 'The Dean has published results to you.' in html
     assert 'Phase 1 · 2026-12-11' in html and 'Phase 2 · 2026-12-12' in html
-    assert '/hod/performance' in html
+    assert 'href="/hod/?section=bands#tab-bands"' in html
+    assert 'release-notice-go' in html
 
 
 def test_notice_disappears_when_the_dean_unpublishes(app, hod_client):

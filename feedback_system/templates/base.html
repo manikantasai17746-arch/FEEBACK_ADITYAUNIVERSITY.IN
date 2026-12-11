@@ -145,7 +145,7 @@
         <span class="release-notice-chip">{{ n.label }}{% if hod_release_notices | map(attribute='branch_code') | unique | list | length > 1 %} · {{ n.branch_code }}{% endif %}{% if n.date %} · {{ n.date }}{% endif %}</span>
       {% endfor %}
     </div>
-    <a class="btn btn-sm btn-accent" href="{{ url_for('hod.performance') }}">View results</a>
+    <a class="btn btn-sm btn-accent release-notice-go" href="{{ url_for('hod.dashboard', section='bands') }}#tab-bands">View results</a>
     <button type="button" class="release-notice-close" aria-label="Dismiss notification">×</button>
   </div>
   <script src="{{ url_for('static', filename='js/hod_release_notice.js') }}" defer></script>

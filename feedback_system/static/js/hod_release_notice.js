@@ -7,9 +7,13 @@
   var dismissed = false;
   try { dismissed = localStorage.getItem(key) === '1'; } catch (e) {}
   if (!dismissed) box.hidden = false;
-  var close = box.querySelector('.release-notice-close');
-  if (close) close.addEventListener('click', function () {
+  function dismiss() {
     box.hidden = true;
     try { localStorage.setItem(key, '1'); } catch (e) {}
-  });
+  }
+  var close = box.querySelector('.release-notice-close');
+  if (close) close.addEventListener('click', dismiss);
+  // Opening the results counts as reading the notice, so it goes away too.
+  var go = box.querySelector('.release-notice-go');
+  if (go) go.addEventListener('click', dismiss);
 })();
