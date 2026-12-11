@@ -290,6 +290,10 @@ def test_hod_page_download_options_are_tucked_away_until_clicked(app, data, monk
     assert 'data-download-xlsx=' in page and 'data-download-pdf=' in page
     # one Download button; the three downloads (each as Excel and PDF) start hidden
     assert 'id="trp-dl-toggle"' in page and 'id="trp-dl-panel" hidden' in page
+    for text in ('Download all teachers', 'Download all averages', 'Full reports + overall average'):
+        assert f'⬇ {text}</button>' in page            # the three buttons stay, without "(PDF)"
+    assert '(PDF)' not in page
+    assert page.count('id="trp-fmt-') == 3 and page.count('class="trp-dl-row" id="trp-fmt-all" hidden') == 1
     for stem in ('all', 'all-averages', 'all-with-average'):
         assert page.count(f'formaction="/hod/teacher-reports/{stem}.xlsx"') == 1
         assert page.count(f'formaction="/hod/teacher-reports/{stem}.pdf"') == 1

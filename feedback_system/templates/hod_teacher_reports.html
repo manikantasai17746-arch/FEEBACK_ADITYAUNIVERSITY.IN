@@ -16,7 +16,7 @@
   .trp-filter [hidden]{display:none}
   #trp-dl-panel{display:flex;flex-direction:column;gap:.7rem}
   .trp-dl-row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-  .trp-dl-row strong{flex:1 1 220px;color:var(--navy-dark)}
+  .trp-dl-row strong{color:var(--navy-dark)}
   .trp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:1rem}
   .trp-stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px}
   .trp-stat small{display:block;color:var(--muted)}.trp-stat strong{font-size:1.6rem;color:var(--navy-dark)}
@@ -90,14 +90,21 @@
         <label class="trp-chip"><input type="checkbox" name="types" value="second" checked> Second</label>
         <label class="trp-chip"><input type="checkbox" name="types" value="lab" checked> Lab</label>
       </fieldset>
-      {% for label, pdf, xlsx in (
-           ('All teachers', 'hod.teacher_reports_all', 'hod.teacher_reports_all_xlsx'),
-           ('All averages', 'hod.teacher_report_averages_all', 'hod.teacher_report_averages_all_xlsx'),
-           ('Full reports + overall average', 'hod.teacher_reports_all_with_average', 'hod.teacher_reports_all_with_average_xlsx')) %}
-      <div class="trp-dl-row">
-        <strong>{{ label }}</strong>
-        <button class="btn btn-primary" type="submit" formaction="{{ url_for(xlsx) }}">⬇ Excel</button>
-        <button class="btn btn-primary" type="submit" formaction="{{ url_for(pdf) }}">⬇ PDF</button>
+      {% set downloads = (
+           ('all', 'All teachers', 'Download all teachers', 'hod.teacher_reports_all', 'hod.teacher_reports_all_xlsx'),
+           ('averages', 'All averages', 'Download all averages', 'hod.teacher_report_averages_all', 'hod.teacher_report_averages_all_xlsx'),
+           ('full', 'Full reports + overall average', 'Full reports + overall average', 'hod.teacher_reports_all_with_average', 'hod.teacher_reports_all_with_average_xlsx')) %}
+      <div class="trp-actions">
+        {% for key, label, text, pdf, xlsx in downloads %}
+        <button class="btn btn-primary trp-dl-pick" type="button" data-pick="{{ key }}"
+                aria-expanded="false" aria-controls="trp-fmt-{{ key }}">⬇ {{ text }}</button>
+        {% endfor %}
+      </div>
+      {% for key, label, text, pdf, xlsx in downloads %}
+      <div class="trp-dl-row" id="trp-fmt-{{ key }}" hidden>
+        <strong>{{ label }}:</strong>
+        <button class="btn btn-ghost" type="submit" formaction="{{ url_for(xlsx) }}">⬇ Excel</button>
+        <button class="btn btn-ghost" type="submit" formaction="{{ url_for(pdf) }}">⬇ PDF</button>
       </div>
       {% endfor %}
       <p class="sub" id="trp-filter-note" role="status">Only the ticked phases and feedback types go into these
@@ -196,9 +203,20 @@
   var dl = document.getElementById('trp-dl-toggle');
   if (dl) {
     var panel = document.getElementById('trp-dl-panel');
+    var picks = [].slice.call(panel.querySelectorAll('.trp-dl-pick'));
     dl.addEventListener('click', function () {
       panel.hidden = !panel.hidden;
       dl.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+    });
+    picks.forEach(function (btn) {          // a download button reveals its own Excel / PDF choice
+      btn.addEventListener('click', function () {
+        picks.forEach(function (other) {
+          var box = document.getElementById('trp-fmt-' + other.getAttribute('data-pick')),
+              open = other === btn && box.hidden;
+          box.hidden = !open;
+          other.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+      });
     });
   }
   var copy = document.getElementById('trp-copy'), url = document.getElementById('trp-url');
