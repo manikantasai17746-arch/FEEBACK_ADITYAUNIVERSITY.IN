@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_pending_search.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod_progress_chart.css') }}">
 {% endblock %}
 {% block body %}
 {% from '_hod_bands.html' import hod_bands with context %}
@@ -117,6 +118,8 @@
   <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
 </form>
 
+{% include '_hod_progress_chart.html' %}
+
 <div class="sec-tabs" role="tablist" aria-label="Overview sections">
   <button type="button" class="sec-tab" role="tab" id="tab-recent" aria-controls="sec-recent" aria-selected="true" data-sec="recent">
     <span class="sec-t">📋 Recent Forms</span><span class="sec-s">Latest forms in your department</span></button>
@@ -202,6 +205,7 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/hod_overview.js') }}"></script>
+<script src="{{ url_for('static', filename='js/hod_progress_chart.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_scope_picker.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_pdf_notice.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_excel_picker.js') }}"></script>

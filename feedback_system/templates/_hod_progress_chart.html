@@ -1,0 +1,56 @@
+{# Department-wise Feedback Progress (HOD Overview). Needs: progress, progress_filters, branch_id, semester_id, category, timetable, form_name. #}
+<div class="card pg-card" id="progress">
+  <div class="pg-head">
+    <h2><span aria-hidden="true">📊</span> Department-wise Feedback Progress</h2>
+    <div class="pg-legend">
+      <span><i class="pg-e"></i>Eligible Students</span><span><i class="pg-s"></i>Submitted</span><span><i class="pg-p"></i>Pending</span>
+    </div>
+    <form method="get" action="{{ url_for('hod.dashboard') }}#progress" class="pg-filters" id="pgFilters">
+      {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
+      {% if semester_id %}<input type="hidden" name="semester_id" value="{{ semester_id }}">{% endif %}
+      {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+      {% if timetable %}<input type="hidden" name="timetable" value="{{ timetable }}">{% endif %}
+      {% if form_name %}<input type="hidden" name="form_name" value="{{ form_name }}">{% endif %}
+      <label>Semester
+        <select name="pg_sem" data-pg-autosubmit>
+          <option value="">All semesters</option>
+          {% for s in progress.semester_options %}<option value="{{ s.id }}" {{ 'selected' if progress_filters.semester == s.id }}>{{ s.label or ('Sem ' ~ s.number) }}</option>{% endfor %}
+        </select></label>
+      <label>Feedback Form
+        <select name="pg_form" data-pg-autosubmit>
+          <option value="">All Forms</option>
+          {% for f in progress.form_options %}<option value="{{ f.id }}" {{ 'selected' if progress_filters.form == f.id }}>{{ f.title }}</option>{% endfor %}
+        </select></label>
+      <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
+    </form>
+  </div>
+  {% if progress.chart %}
+  <div class="pg-chart">
+    <div class="pg-yax">
+      {% for t in progress.chart_ticks %}<span style="top:{{ (loop.index0 * 100 / (progress.chart_ticks|length - 1)) if progress.chart_ticks|length > 1 else 0 }}%">{{ t }}</span>{% endfor %}
+    </div>
+    <div class="pg-plot">
+      <div class="pg-grid">
+        {% for t in progress.chart_ticks %}<i style="top:{{ (loop.index0 * 100 / (progress.chart_ticks|length - 1)) if progress.chart_ticks|length > 1 else 0 }}%"></i>{% endfor %}
+        <div class="pg-groups">
+          {% for c in progress.chart %}
+          <div class="pg-group" title="{{ c.code }}: {{ c.eligible }} eligible, {{ c.submitted }} submitted, {{ c.pending }} pending">
+            <div class="pg-bar pg-e" style="height:{{ c.h_e }}%"><b>{{ c.eligible }}</b></div>
+            <div class="pg-bar pg-s" style="height:{{ c.h_s }}%"><b>{{ c.submitted }}</b></div>
+            <div class="pg-bar pg-p" style="height:{{ c.h_p }}%"><b>{{ c.pending }}</b></div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="pg-xl">{% for c in progress.chart %}<span>{{ c.code }}</span>{% endfor %}</div>
+    </div>
+  </div>
+  <table class="pg-sr">
+    <caption>Department-wise feedback progress</caption>
+    <thead><tr><th>Department</th><th>Eligible</th><th>Submitted</th><th>Pending</th></tr></thead>
+    <tbody>{% for c in progress.chart %}<tr><td>{{ c.code }}</td><td>{{ c.eligible }}</td><td>{{ c.submitted }}</td><td>{{ c.pending }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}
+  <div class="pg-empty">No published feedback forms with eligible students match these filters yet.</div>
+  {% endif %}
+</div>

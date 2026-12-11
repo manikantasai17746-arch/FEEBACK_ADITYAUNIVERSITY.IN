@@ -81,6 +81,122 @@ def _semesters_with_data(branch_ids):
             ORDER BY s.number""", tuple(branch_ids) * 2)
 
 
+_PROGRESS_CATEGORY_LABEL = {'main': 'Main', 'second': 'Second', 'lab': 'Lab'}
+
+
+def _progress_axis(peak):
+    """(top, ticks) for the progress chart: a tidy step so there are at most 5 gridlines."""
+    step = 10000
+    for nice in (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000):
+        if peak / nice <= 5:
+            step = nice
+            break
+    top = step * (-(-peak // step))
+    return top, [top - i * step for i in range(int(top // step) + 1)]
+
+
+def _department_progress(user, branches, sem_id, form_id):
+    """Department-wise feedback progress for the HOD Overview chart.
+
+    Same counting rules as the Dean dashboard chart: only published forms (open /
+    closed / archived-by-status), each student is counted ONCE per bar however many
+    forms they are eligible for, and "submitted" means the student has submitted at
+    least one in-scope form they are eligible for.  Completion only: answers are
+    never read, so anonymity is untouched.  Scope follows the HOD's own departments
+    and timetables (the same scope the Overview cards use).
+    """
+    branch_ids = [b['id'] for b in branches]
+    out = {'rows': [], 'chart': [], 'chart_ticks': [], 'form_options': [],
+           'semester_options': [], 'form_id': None}
+    out['semester_options'] = _semesters_with_data(branch_ids)
+    if not branch_ids:
+        return out
+
+    ph = ','.join('?' * len(branch_ids))
+    tts = scoped_timetable_ids(user)
+    if tts is None:
+        tt_clause, tt_args = '', ()
+    else:
+        tt_clause = f" AND ff.timetable_id IN ({','.join('?' * len(tts)) or 'NULL'})"
+        tt_args = tuple(tts)
+    sql = f"""SELECT ff.id, ff.title, ff.status, ff.branch_id, ff.category,
+                     ff.semester_id, ff.snapshot_semester, ff.snapshot_subject_code
+              FROM feedback_forms ff
+              WHERE ff.branch_id IN ({ph}) AND ff.is_deleted=0
+                AND NOT {lifecycle.archived_form_clause('ff')}
+                AND ff.status IN ('open','closed','archived'){tt_clause}"""
+    args = list(branch_ids) + list(tt_args)
+    if sem_id:
+        sql += ' AND ff.semester_id=?'
+        args.append(sem_id)
+    scope_forms = db.query(sql + ' ORDER BY ff.title, ff.id', tuple(args))
+
+    def _label(f):
+        bits = [f['title'] or 'Form']
+        if f['snapshot_subject_code']:
+            bits.append(f['snapshot_subject_code'])
+        cat = _PROGRESS_CATEGORY_LABEL.get(f['category'])
+        if cat:
+            bits.append(cat)
+        return ' \u00b7 '.join(bits)
+
+    out['form_options'] = [{'id': f['id'], 'title': _label(f)} for f in scope_forms]
+    out['form_id'] = form_id if form_id in {f['id'] for f in scope_forms} else None
+    forms = [f for f in scope_forms if not out['form_id'] or f['id'] == out['form_id']]
+    if not forms:
+        return out
+
+    fids = [f['id'] for f in forms]
+    fph = ','.join('?' * len(fids))
+    elig_pairs, sub_pairs = set(), set()
+    for r in db.query(
+            f"""SELECT DISTINCT fs.form_id, ss.student_user_id AS sid
+                FROM form_sessions fs
+                JOIN session_students ss ON ss.session_id=fs.session_id
+                JOIN users u ON u.id=ss.student_user_id AND u.is_active=1
+                WHERE fs.form_id IN ({fph})""", tuple(fids)):
+        elig_pairs.add((r['form_id'], r['sid']))
+    # Completion only - answers are never read.
+    for r in db.query(
+            f"SELECT form_id, student_user_id AS sid FROM submissions WHERE form_id IN ({fph})",
+            tuple(fids)):
+        if (r['form_id'], r['sid']) in elig_pairs:       # only students eligible for that form
+            sub_pairs.add((r['form_id'], r['sid']))
+
+    sem_no = {x['id']: x['number'] for x in db.query('SELECT id, number FROM semesters')}
+    code_of = {b['id']: b['code'] for b in branches}
+    group_of = {}                                        # form id -> (branch id, semester no)
+    for f in forms:
+        group_of[f['id']] = (f['branch_id'], sem_no.get(f['semester_id'], f['snapshot_semester']))
+    groups = {}
+    for (fid, sid) in elig_pairs:
+        groups.setdefault(group_of[fid], {'e': set(), 's': set()})['e'].add(sid)
+    for (fid, sid) in sub_pairs:
+        groups[group_of[fid]]['s'].add(sid)
+
+    per_branch = {}
+    for (bid, _sem) in groups:
+        per_branch[bid] = per_branch.get(bid, 0) + 1
+    rows = []
+    for (bid, sem), g in sorted(groups.items(), key=lambda kv: (code_of[kv[0][0]], kv[0][1] or 0)):
+        label = code_of[bid]
+        if per_branch[bid] > 1 and sem:                  # tell one department's semesters apart
+            label += f' \u00b7 Sem {sem}'
+        elig, subm = len(g['e']), len(g['s'])
+        rows.append({'label': label, 'eligible': elig, 'submitted': subm,
+                     'pending': max(elig - subm, 0)})
+    if not rows:
+        return out
+    top, ticks = _progress_axis(max([r['eligible'] for r in rows] + [1]))
+    out['rows'] = rows
+    out['chart_ticks'] = ticks
+    out['chart'] = [dict(r, code=r['label'],
+                         h_e=round(100.0 * r['eligible'] / top, 1),
+                         h_s=round(100.0 * r['submitted'] / top, 1),
+                         h_p=round(100.0 * r['pending'] / top, 1)) for r in rows]
+    return out
+
+
 @bp.route('/')
 @role_required('hod')
 def dashboard():
@@ -217,11 +333,19 @@ def dashboard():
                        form_name=form_name or None,
                        phase_releases=phase_releases) if result_ids else []
     semesters = _semesters_with_data(result_ids)
+    # Department-wise Feedback Progress chart (its own filters, so the Overview's
+    # semester / band filters keep working independently).
+    progress_filters = {'semester': request.args.get('pg_sem', type=int),
+                        'form': request.args.get('pg_form', type=int)}
+    progress = _department_progress(user, branches, progress_filters['semester'],
+                                    progress_filters['form'])
+    progress_filters['form'] = progress['form_id']
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
         'hod_dashboard.html', released=released, unpublished=unpublished, stats=stats, user=user, bands=bands, category=category,
         all_branches=all_branches, branch_id=branch_id,
+        progress=progress, progress_filters=progress_filters,
         semester_id=semester_id, semesters=semesters,
         timetable=timetable, timetable_codes=timetable_codes,
         form_name=form_name, form_names=form_names,

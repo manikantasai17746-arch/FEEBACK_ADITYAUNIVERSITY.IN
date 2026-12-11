@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-11 — Department-wise Feedback Progress chart on the HOD Overview
+
+The HOD Overview now has the same Eligible / Submitted / Pending bar chart the Dean dashboard shows, in a compact card with Semester and Feedback Form filters (`pg_sem`, `pg_form`, kept separate from the Overview's own filters; all academic years are included). It follows the HOD's own departments, timetable scope and the Department selector. Counting rules match the Dean chart: published forms only, each student counted once per bar, submissions from students who were not eligible are ignored, and answers are never read. New files: `_hod_progress_chart.html`, `css/hod_progress_chart.css`, `js/hod_progress_chart.js` (external script because the CSP blocks inline handlers). Code: `_department_progress` in `hod.py`. No schema change. Tests: `tests/test_hod_department_progress.py` (5 passed). Known: `tests/test_hod_ready_to_publish.py` has 3 failures that also occur on unmodified main; root cause not investigated.
+
 ## 2026-12-11 — Teacher report page matches the landing page
 
 The public teacher report page uses the same design as the pending page. Both extend `templates/partials/faculty_public_base.html`. Form fields and routes are unchanged.

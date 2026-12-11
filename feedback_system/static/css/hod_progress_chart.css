@@ -1,0 +1,29 @@
+/* HOD Overview: Department-wise Feedback Progress chart (compact).
+   Same look as the Dean dashboard chart, scoped to body.role-hod (class prefix pg-). */
+body.role-hod .pg-card { margin: .75rem 0 1rem; padding: .8rem 1rem; }
+body.role-hod .pg-head { display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; margin-bottom: .4rem; }
+body.role-hod .pg-head h2 { margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: .4rem; }
+body.role-hod .pg-legend { display: flex; gap: .9rem; flex-wrap: wrap; font-size: .78rem; color: var(--tt-muted); margin-left: auto; }
+body.role-hod .pg-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: .3rem; vertical-align: -1px; }
+body.role-hod .pg-filters { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; flex-basis: 100%; }
+body.role-hod .pg-filters label { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .75rem; font-weight: 600; color: var(--tt-muted); }
+body.role-hod .pg-filters select { margin: 0; min-width: 110px; max-width: 240px; width: auto; height: 32px; padding: 0 .6rem; border-radius: 999px; border: 1.5px solid var(--tt-line); background: var(--tt-card); color: var(--tt-ink); font: inherit; font-size: .8rem; }
+body.role-hod .pg-e { background: var(--tt-blue); }
+body.role-hod .pg-s { background: var(--tt-ok); }
+body.role-hod .pg-p { background: var(--tt-r3); }
+body.role-hod .pg-chart { display: flex; gap: 6px; overflow-x: auto; padding: 18px 0 2px; }
+body.role-hod .pg-yax { flex: none; width: 28px; height: 140px; position: relative; font-size: .7rem; color: var(--tt-muted); }
+body.role-hod .pg-yax span { position: absolute; right: 4px; transform: translateY(-50%); }
+body.role-hod .pg-plot { flex: 1; min-width: 0; position: relative; }
+body.role-hod .pg-grid { height: 140px; position: relative; border-bottom: 2px solid var(--tt-line); }
+body.role-hod .pg-grid > i { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--tt-line); }
+body.role-hod .pg-groups { position: absolute; inset: 0; display: flex; }
+body.role-hod .pg-group { flex: 1; min-width: 80px; display: flex; align-items: flex-end; justify-content: center; gap: 4px; padding: 0 4px; }
+body.role-hod .pg-bar { width: 22px; position: relative; border-radius: 5px 5px 0 0; min-height: 2px; }
+body.role-hod .pg-bar b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: .7rem; font-weight: 600; color: var(--tt-muted); padding-bottom: 1px; }
+body.role-hod .pg-xl { display: flex; }
+body.role-hod .pg-xl span { flex: 1; min-width: 80px; text-align: center; font-size: .8rem; font-weight: 600; color: var(--tt-ink); padding-top: 5px; }
+body.role-hod .pg-empty { padding: .9rem; text-align: center; font-size: .88rem; color: var(--tt-muted); border: 1.5px dashed var(--tt-line); border-radius: 12px; }
+/* Table twin of the chart for screen readers (visually hidden). */
+body.role-hod .pg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media print { body.role-hod .pg-filters { display: none !important; } }
