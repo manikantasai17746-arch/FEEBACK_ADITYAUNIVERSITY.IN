@@ -53,7 +53,8 @@
       .auth-more-input:checked + .auth-more-label::after{content:" \25B4"}
       .auth-more-input:focus-visible + .auth-more-label{outline:2px solid #2563eb;outline-offset:2px}
       .auth-qr{background:#fff!important;padding:.75rem}
-      .auth-qr svg{width:245px!important;height:auto!important;max-width:100%;display:block;margin:0 auto;shape-rendering:crispEdges;image-rendering:pixelated}
+      /* The QR keeps its natural size (a whole number of pixels per square); it only shrinks on a narrow phone. */
+      .auth-qr svg{height:auto;max-width:100%;display:block;margin:0 auto}
       /* Computer: fit the whole setup on one screen without scrolling. */
       .auth-card:has(.auth-scan) h2{font-size:1.6rem;line-height:1.15;margin:.1rem 0 .3rem}
       .auth-card:has(.auth-scan) .eyebrow{margin-bottom:.15rem}
@@ -63,8 +64,7 @@
       .auth-card:has(.auth-scan) .auth-open{margin-bottom:.5rem}
       .auth-card:has(.auth-scan) .auth-open-btn{padding:.6rem 1rem}
       .auth-card:has(.auth-scan) .auth-hint{margin:.2rem 0 0;font-size:.75rem}
-      .auth-card:has(.auth-scan) .auth-qr{padding:.35rem;margin-bottom:.5rem!important}
-      .auth-card:has(.auth-scan) .auth-qr svg{width:165px!important}
+      .auth-card:has(.auth-scan) .auth-qr{padding:.5rem;margin-bottom:.5rem!important}
       .auth-card:has(.auth-scan) .auth-manual .card{margin-bottom:0}
       .auth-card:has(.auth-scan) #setup-key{font-size:.85rem!important}
       .auth-card:has(.auth-scan) #code{font-size:1.2rem!important;padding:.35rem!important}

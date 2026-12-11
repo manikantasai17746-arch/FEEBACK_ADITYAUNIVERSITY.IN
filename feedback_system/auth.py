@@ -448,15 +448,33 @@ def render_backup_codes(codes, *, reason, user):
     return _no_store(resp)
 
 
-def _qr_svg(uri):
-    """QR code as inline SVG (segno). None if it cannot be drawn.
+QR_LOGO_FILE = 'img/qr-logo.png'        # the emblem shown in the middle of the authenticator QR code
 
-    The manual setup key is always shown, so a missing library or an unexpected
-    rendering error degrades to the key alone instead of breaking the page.
+
+def _qr_logo():
+    """(data URI, height/width) of the QR logo, or None if the file is missing."""
+    try:
+        import base64
+        import struct
+        path = os.path.join(current_app.static_folder, QR_LOGO_FILE)
+        with open(path, 'rb') as fh:
+            raw = fh.read()
+        img_w, img_h = struct.unpack('>II', raw[16:24])               # PNG header: width, height
+        return f"data:image/png;base64,{base64.b64encode(raw).decode('ascii')}", img_h / img_w
+    except Exception:
+        logger.warning('QR logo could not be loaded; drawing the QR code without it', exc_info=True)
+        return None
+
+
+def _qr_svg(uri):
+    """QR code as inline SVG: round dots, rounded eyes and the university emblem in the middle.
+
+    None if it cannot be drawn. The manual setup key is always shown, so a missing library or an
+    unexpected rendering error degrades to the key alone instead of breaking the page.
     """
     try:
-        import segno
-        return segno.make(uri, error='l').svg_inline(scale=5, border=4, dark='#000000', light='#ffffff')
+        from . import qr_art
+        return qr_art.styled_svg(uri, logo=_qr_logo(), scale=6)
     except Exception:
         logger.warning('QR code could not be rendered; showing the setup key only',
                        exc_info=True)
