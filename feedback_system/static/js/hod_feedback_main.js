@@ -427,13 +427,47 @@
 
   /* ------------------------------------------------------------------ Step 4 */
   var busy = false;
+  // While a create/publish request runs, the Publish button itself shows "Publishing…" with a
+  // spinner, the other Confirm buttons are locked, and a note says not to click again.
+  var publishNote = null;
+  function setBusyUi(on, publish, count) {
+    var pubBtn = $('hfPublish'), draftBtn = $('hfSaveDraft');
+    if (!pubBtn || !draftBtn) return;
+    var row = pubBtn.parentNode;
+    if (!publishNote) {
+      publishNote = document.createElement('p');
+      publishNote.id = 'hfPublishNote'; publishNote.className = 'hf-publish-note';
+      publishNote.setAttribute('role', 'status'); publishNote.setAttribute('aria-live', 'polite');
+      publishNote.hidden = true;
+      row.parentNode.insertBefore(publishNote, row.nextSibling);
+    }
+    if (pubBtn.getAttribute('data-label') === null) pubBtn.setAttribute('data-label', pubBtn.textContent);
+    if (draftBtn.getAttribute('data-label') === null) draftBtn.setAttribute('data-label', draftBtn.textContent);
+    row.querySelectorAll('button').forEach(function (b) {
+      if (b === pubBtn && publish) return;
+      if (b === draftBtn && !publish && on) return;
+      b.disabled = on;
+    });
+    var active = publish ? pubBtn : draftBtn, idle = publish ? draftBtn : pubBtn;
+    active.classList.toggle('is-working', on);
+    active.setAttribute('aria-busy', on ? 'true' : 'false');
+    active.innerHTML = '';
+    if (on) { var sp = document.createElement('span'); sp.className = 'hf-spin'; active.appendChild(sp); }
+    active.appendChild(document.createTextNode(on ? (publish ? ' Publishing…' : ' Saving…') : active.getAttribute('data-label')));
+    idle.classList.remove('is-working');
+    publishNote.hidden = !on;
+    publishNote.textContent = on ? ((publish ? 'Publishing ' : 'Saving ') + count + ' form' + (count === 1 ? '' : 's') +
+      '. Please wait and do not click again or close this page.') : '';
+  }
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { busy = false; setBusyUi(false, true, 0); setBusyUi(false, false, 0); } });
   function submitCreate(publish) {
     if (busy) return;
     var ids = selectedIds(); if (!ids.length) { alertBox('Select at least one section.', 'error'); return; }
     if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
     var deadline = ($('hfDeadline').value || '').trim();
     if (publish && !deadline) { alertBox('Set a deadline in the Questions step before publishing.', 'error'); return; }
-    busy = true; alertBox(publish ? 'Publishing…' : 'Saving draft…', 'loading');
+    busy = true; setBusyUi(true, publish, ids.length);
+    alertBox(publish ? 'Publishing…' : 'Saving draft…', 'loading');
     var phase = $('hfPhase').value;
     var payload = {
       question_set_id: curSet.id,
@@ -450,15 +484,18 @@
     if (deptId) payload.branch_id = deptId;
     post(apiCreate, payload).then(function (res) {
       busy = false; var d = res.data;
-      if (!d.ok) { alertBox(d.error || ((d.errors && d.errors[0] && d.errors[0].error) || 'Create failed.'), 'error'); return; }
+      if (!d.ok) { setBusyUi(false, publish, 0); alertBox(d.error || ((d.errors && d.errors[0] && d.errors[0].error) || 'Create failed.'), 'error'); return; }
       var n = (d.created || []).length, errs = d.errors || [];
       if (errs.length) {
+        setBusyUi(false, publish, 0);
         alertBox(n + ' form(s) ' + (publish ? 'published' : 'saved') + '; ' + errs.length + ' failed: ' + errs[0].error, 'error');
         return;
       }
+      // Success: stay locked until the next page opens, so a second click cannot repeat it.
+      busy = true;
       alertBox(n + ' form(s) ' + (publish ? 'published' : 'saved as draft') + '.', 'ok');
       window.setTimeout(function () { window.location.href = publish ? withDept(overviewUrl) : formsUrl; }, 700);
-    }).catch(function () { busy = false; alertBox('Network error while creating forms.', 'error'); });
+    }).catch(function () { busy = false; setBusyUi(false, publish, 0); alertBox('Network error while creating forms.', 'error'); });
   }
   $('hfSaveDraft').addEventListener('click', function () { submitCreate(false); });
   $('hfPublish').addEventListener('click', function () { submitCreate(true); });

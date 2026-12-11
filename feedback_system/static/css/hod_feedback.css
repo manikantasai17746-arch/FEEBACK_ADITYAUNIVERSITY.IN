@@ -197,3 +197,12 @@ body.role-hod .hfc-danger:hover:not(:disabled) { background: rgba(198,40,40,.08)
 .hfc-lock[hidden] { display: none; }
 .hfc-table tr.is-locked { opacity: .45; cursor: not-allowed; }
 .hfc-table tr.is-locked input { cursor: not-allowed; }
+
+/* Publish / Save-draft in progress (Confirm step). */
+.hf-panel-actions .btn.is-working { background: #e8590c; border-color: #e8590c; color: #fff; opacity: 1; cursor: progress; }
+.hf-panel-actions .btn[disabled]:not(.is-working) { opacity: .5; cursor: not-allowed; }
+.hf-spin { display: inline-block; width: 1em; height: 1em; margin-right: .2em; vertical-align: -0.15em; border: 3px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: hf-spin .8s linear infinite; }
+@keyframes hf-spin { to { transform: rotate(360deg); } }
+.hf-publish-note { margin: .75rem 0 0; padding: .6rem .9rem; border-radius: 8px; background: #fff4e6; border: 1px solid #ffd8a8; color: #7a4a00; text-align: right; }
+.hf-publish-note[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .hf-spin { animation-duration: 2.4s; } }
