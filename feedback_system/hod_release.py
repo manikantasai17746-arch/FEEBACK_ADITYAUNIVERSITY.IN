@@ -53,3 +53,33 @@ def limit_scope(user):
     published = [b for b in scoped_branches(user) if b['id'] in done]
     g.setdefault('_scoped_branches', {})[user['id']] = published
     return published
+
+
+_PHASE_LABELS = {'phase1': 'Phase 1', 'phase2': 'Phase 2'}
+
+
+def release_notices(user):
+    """Phase results the Dean has published to this HOD's departments, newest first.
+
+    Drives the top-of-page notification in the HOD portal.  Only the per-phase
+    release rows count; the legacy department-wide marker has no phase to name.
+    """
+    if not user or user['role'] != 'hod':
+        return []
+    mine = {b['id']: b for b in scoped_branches(user)}
+    if not mine:
+        return []
+    ph = ','.join('?' * len(mine))
+    rows = db.query(
+        f"""SELECT branch_id, phase, published_at FROM dean_hod_phase_releases
+            WHERE branch_id IN ({ph}) ORDER BY published_at DESC""", tuple(mine))
+    return [{
+        'branch_id': r['branch_id'],
+        'branch_code': mine[r['branch_id']]['code'],
+        'phase': r['phase'],
+        'label': _PHASE_LABELS.get(r['phase'], r['phase']),
+        'published_at': r['published_at'],
+        'date': (r['published_at'] or '')[:10],
+        # Changes when the Dean unpublishes and publishes again, so the banner returns.
+        'key': f"{r['branch_id']}:{r['phase']}:{r['published_at']}",
+    } for r in rows]

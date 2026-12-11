@@ -418,3 +418,15 @@ body.role-hod .nb-foot .btn { align-self: center; }
 body.role-hod .nb-stamp { width: 84px; height: 84px; flex: none; transform: rotate(-21deg); opacity: .88; mix-blend-mode: multiply; pointer-events: none; }
 body.role-hod .nb-stamp svg { width: 100%; height: 100%; display: block; overflow: visible; }
 html.dark-mode body.role-hod .nb-stamp { mix-blend-mode: normal; opacity: .7; }
+
+/* Dean -> HOD "results published" notification (top of every HOD page) */
+.release-notice{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin:0 0 12px;
+  padding:12px 16px;border-radius:10px;background:#fff4e5;border:1px solid #f5b971;
+  border-left:6px solid #f26b1d;color:#7a3b06;box-shadow:0 2px 8px rgba(242,107,29,.12)}
+.release-notice[hidden]{display:none}
+.release-notice-icon{font-size:1.2rem}
+.release-notice-text{flex:1 1 260px;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem}
+.release-notice-chip{background:#fff;border:1px solid #f5b971;border-radius:999px;
+  padding:2px 10px;font-size:.85rem;font-weight:600}
+.release-notice-close{background:transparent;border:0;font-size:1.5rem;line-height:1;
+  color:#7a3b06;cursor:pointer;padding:0 4px}

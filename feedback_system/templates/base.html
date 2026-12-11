@@ -136,6 +136,20 @@
     <a href="{{ url_for('dean.dashboard') }}">Change department</a>
   </div>
   {% endif %}
+  {% if hod_release_notices %}
+  <div class="release-notice" role="status" data-notice-key="{{ hod_release_notices | map(attribute='key') | join('|') }}" hidden>
+    <span class="release-notice-icon" aria-hidden="true">🔔</span>
+    <div class="release-notice-text">
+      <strong>The Dean has published results to you.</strong>
+      {% for n in hod_release_notices %}
+        <span class="release-notice-chip">{{ n.label }}{% if hod_release_notices | map(attribute='branch_code') | unique | list | length > 1 %} · {{ n.branch_code }}{% endif %}{% if n.date %} · {{ n.date }}{% endif %}</span>
+      {% endfor %}
+    </div>
+    <a class="btn btn-sm btn-accent" href="{{ url_for('hod.performance') }}">View results</a>
+    <button type="button" class="release-notice-close" aria-label="Dismiss notification">×</button>
+  </div>
+  <script src="{{ url_for('static', filename='js/hod_release_notice.js') }}" defer></script>
+  {% endif %}
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       <div class="flashes">

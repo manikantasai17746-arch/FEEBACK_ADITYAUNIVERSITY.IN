@@ -333,10 +333,18 @@ def _register_jinja(app):
                               'current': dean_working_department(user)}
             except Exception:       # never let the picker break a page (or an error page)
                 dean_scope = None
+        hod_release_notices = []
+        if user and user['role'] == 'hod':
+            try:
+                from . import hod_release
+                hod_release_notices = hod_release.release_notices(user)
+            except Exception:       # a notification must never break a page
+                hod_release_notices = []
         return {
             'csrf_token': csrf_token,
             'current_user': user,
             'dean_scope': dean_scope,
+            'hod_release_notices': hod_release_notices,
             'status_labels': {
                 'draft': 'Draft',
                 'open': 'Published / Open',
