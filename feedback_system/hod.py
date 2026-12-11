@@ -15,7 +15,7 @@ bp = Blueprint('hod', __name__, url_prefix='/hod')
 
 _GATED = ('result', 'teacher_report', 'performance', 'comparison', 'history')
 # Switches the HOD controls but shows no results, so they stay open before the Dean publishes.
-_GATE_EXEMPT = ('teacher_reports_access',)
+_GATE_EXEMPT = ('teacher_reports_access', 'pending_access')
 
 
 @bp.before_request
@@ -1824,7 +1824,7 @@ def pending():
                            teachers=teachers, totals=totals,
                            public_url=url_for('teacher_report.pending', _external=True),
                            download_open=bool({b['id'] for b in _hod_branches(user)}
-                                              & teacher_report.enabled_branch_ids()))
+                                              & teacher_report.pending_enabled_branch_ids()))
 
 
 def _access_code_teachers(user):
@@ -2221,9 +2221,23 @@ def teacher_reports_access():
     flash('Teachers can now download their reports at the public link.' if allow
           else 'The public link is switched off. Teachers can no longer download their reports.',
           'success')
-    if request.form.get('back') == 'pending':
-        return redirect(url_for('hod.dashboard') + '#pending')
     return redirect(url_for('hod.teacher_reports'))
+
+
+@bp.route('/pending/access', methods=['POST'])
+@role_required('hod')
+def pending_access():
+    """HOD switch for the public pending-students link only."""
+    from . import teacher_report
+    user = current_user()
+    branch_ids = [b['id'] for b in _hod_branches(user)]
+    allow = (request.form.get('enabled') or '') == '1'
+    teacher_report.set_pending_enabled(branch_ids, allow, user['id'])
+    audit('hod.teacher_pending.access', 'branches', None,
+          'Public pending-students link ' + ('enabled' if allow else 'disabled'))
+    flash('Teachers can now see their pending students at the public link.' if allow
+          else 'The pending students link is switched off.', 'success')
+    return redirect(url_for('hod.dashboard') + '#pending')
 
 
 @bp.route('/teacher-reports/<int:teacher_id>.pdf')

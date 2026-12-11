@@ -532,6 +532,8 @@ def close(actor, form_id):
     if cur.rowcount != 1:
         raise ScopeError('invalid_transition', 'Only an open form can be closed.', 409)
     audit('form.closed', 'feedback_forms', form_id, 'Closed', actor=actor)
+    from . import teacher_report
+    teacher_report.switch_off_if_all_closed(form_id)
 
 
 def change_status(actor, form_id, status):

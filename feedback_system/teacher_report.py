@@ -518,6 +518,36 @@ def set_download_enabled(branch_ids, enabled, user_id=None):
             (int(bid), 1 if enabled else 0, user_id))
 
 
+def pending_enabled_branch_ids():
+    """Departments whose HOD has switched the pending-students link ON.  Off by default."""
+    return {r['branch_id'] for r in db.query(
+        'SELECT branch_id FROM teacher_pending_access WHERE enabled=1')}
+
+
+def set_pending_enabled(branch_ids, enabled, user_id=None):
+    """Switch the pending-students link on / off (separate from the report link)."""
+    for bid in branch_ids:
+        db.execute(
+            """INSERT INTO teacher_pending_access(branch_id, enabled, changed_by, changed_at)
+               VALUES(?,?,?,CURRENT_TIMESTAMP)
+               ON CONFLICT(branch_id) DO UPDATE SET enabled=excluded.enabled,
+                   changed_by=excluded.changed_by, changed_at=excluded.changed_at""",
+            (int(bid), 1 if enabled else 0, user_id))
+
+
+def switch_off_if_all_closed(form_id):
+    """Call after a form closes: once its department has no open form left, turn the
+    pending-students link OFF (the report link is not touched).  The HOD can switch them on again."""
+    row = db.query(
+        """SELECT a.branch_id FROM feedback_forms f
+             JOIN teacher_pending_access a ON a.branch_id=f.branch_id AND a.enabled=1
+            WHERE f.id=? AND NOT EXISTS (SELECT 1 FROM feedback_forms o
+                  WHERE o.branch_id=f.branch_id AND o.status='open' AND o.is_deleted=0)""",
+        (form_id,), one=True)
+    if row:
+        set_pending_enabled([row['branch_id']], False)
+
+
 def teacher_branches(teacher_id, scope=None):
     """Departments where this teacher has a published form (open, closed or archived),
     limited to ``scope`` (an HOD's departments) when given."""
@@ -559,6 +589,10 @@ def _branches_for_code(teacher_id, emp_code, code):
 # --------------------------------------------------------------------------- #
 _CLOSED = ('Teacher report downloads are not open right now. '
            'Please ask your HOD to enable them.')
+
+
+_PENDING_CLOSED = ('The pending students page is not open right now. '
+                   'Please ask your HOD to enable it.')
 
 
 @bp.route('/teacher-report', methods=['GET', 'POST'])
@@ -634,10 +668,10 @@ def _pending_page(status, closed=False, **ctx):
 def pending():
     """Teacher sees which of their students have not submitted yet (roll numbers
     only) for every open form, and can download it as a PDF."""
-    # Same HOD switch as the report link: off (the default) means nobody can use it.
-    enabled = enabled_branch_ids()
+    # Its own HOD switch: off (the default) means nobody can use it.
+    enabled = pending_enabled_branch_ids()
     if not enabled:
-        flash(_CLOSED, 'error')
+        flash(_PENDING_CLOSED, 'error')
         return _pending_page(403, closed=True)
     if request.method != 'POST':
         return _pending_page(200)
@@ -660,7 +694,7 @@ def pending():
             user['id'], user['emp_code']).replace('-', '').encode())
         or bool(_branches_for_code(user['id'], user['emp_code'], code)))
     if ok and not enabled.intersection(teacher_branches(user['id'])):
-        flash(_CLOSED, 'error')                  # right code, department switched off
+        flash(_PENDING_CLOSED, 'error')          # right code, department switched off
         return _pending_page(403, closed=True)
     if not ok:
         for key, maximum in limits:

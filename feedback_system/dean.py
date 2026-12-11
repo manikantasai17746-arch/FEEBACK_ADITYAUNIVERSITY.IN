@@ -2900,8 +2900,8 @@ def teacher_reports():
 @role_required('dean')
 def teacher_reports_access():
     """Dean switch: allow / stop teachers downloading their own report at the public
-    link.  It covers every department in the Dean's scope (the HOD switch of each
-    of those departments is the same switch)."""
+    link.  It covers every department in the Dean's scope (the HOD report switch of
+    each of those departments is the same switch)."""
     from . import teacher_report
     user = current_user()
     branch_ids = [b['id'] for b in _dean_branches(user)]

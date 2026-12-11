@@ -1052,4 +1052,14 @@ MIGRATIONS = [
                    AND dha.hod_user_id=a.entity_id)
            GROUP BY a.actor_user_id, a.entity_id""",
     ]),
+    (46, "Separate HOD switch for the public pending-students link", [
+        """CREATE TABLE IF NOT EXISTS teacher_pending_access(
+            branch_id INTEGER PRIMARY KEY REFERENCES branches(id),
+            enabled INTEGER NOT NULL DEFAULT 0,
+            changed_by INTEGER REFERENCES users(id),
+            changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
+        # Departments that were ON under the shared switch stay ON.
+        """INSERT INTO teacher_pending_access(branch_id, enabled, changed_by, changed_at)
+           SELECT branch_id, enabled, changed_by, changed_at FROM teacher_report_access""",
+    ]),
 ]

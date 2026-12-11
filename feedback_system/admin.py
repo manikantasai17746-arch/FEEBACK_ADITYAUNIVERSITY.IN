@@ -2221,6 +2221,7 @@ def hod_dean_delete_confirm(uid):
             ('lab_faculty_assignments', 'created_by'),
             # Keeps the department's on/off setting; only the "changed by" link goes.
             # Who toggled it stays in the audit log (actor_label) of that action.
+            ('teacher_pending_access', 'changed_by'),
             ('teacher_report_access', 'changed_by'),
         ):
             cur = conn.execute(f'UPDATE {table} SET {col}=NULL WHERE {col}=?', (uid,))

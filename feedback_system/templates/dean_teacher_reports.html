@@ -111,7 +111,7 @@
 
   <div class="card trp-link {{ 'on' if download_open }}">
     <div class="trp-linktop">
-      <div><strong>Teacher links (report + pending students):</strong>
+      <div><strong>Teacher report link:</strong>
         {% if download_open %}<span class="badge" style="background:#dcfce7;color:#166534">ON</span>
         {% else %}<span class="badge" style="background:#fee2e2;color:#991b1b">OFF</span>{% endif %}</div>
       <form method="post" action="{{ url_for('dean.teacher_reports_access') }}">
@@ -126,9 +126,8 @@
       <button class="btn btn-ghost" type="button" id="trp-copy">Copy link</button>
     </div>
     <p class="sub" style="margin:0">Teachers sign in with their Emp ID and the access code printed on the report,
-      <strong>only while this is ON</strong>. The same access code and the same switch also open the Pending students page.
-      Switch it OFF and both links stop working for every teacher in your departments
-      (the HOD of each department sees the same switch).</p>
+      <strong>only while this is ON</strong>. Switch it OFF and this report link stops working for every teacher in your departments.
+      The Pending students page has its own switch.</p>
   </div>
 
   {% if teachers %}

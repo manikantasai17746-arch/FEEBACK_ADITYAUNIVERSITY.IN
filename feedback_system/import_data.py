@@ -359,6 +359,7 @@ USER_REFERENCES = (
     ('student_authenticators', 'user_id'), ('student_backup_codes', 'user_id'),
     ('student_complaints', 'student_user_id'), ('student_trusted_devices', 'user_id'),
     ('submissions', 'student_user_id'),
+    ('teacher_pending_access', 'changed_by'),
     ('teacher_report_access', 'changed_by'),
     ('teacher_subject_settings', 'updated_by'),
     ('teacher_subject_settings', 'teacher_user_id'),

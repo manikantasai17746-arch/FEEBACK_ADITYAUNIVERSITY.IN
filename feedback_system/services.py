@@ -919,6 +919,8 @@ def close_expired_forms(force=False):
         audit('form.auto_closed', 'feedback_forms', r['id'],
               'Closed automatically: deadline reached', actor={'id': None, 'name': 'system',
                                                                'username': 'system'})
+        from . import teacher_report
+        teacher_report.switch_off_if_all_closed(r['id'])
     return len(due)
 
 
@@ -984,6 +986,9 @@ def set_form_status(form_id, status, admin_id=None):
         conn.rollback()
         raise
     audit(f'form.{status}', 'feedback_forms', form_id, f'Status set to {status}')
+    if status in ('closed', 'archived'):
+        from . import teacher_report
+        teacher_report.switch_off_if_all_closed(form_id)
     if status == 'open':
         _freeze_category_eligibility(form_id)
         link_form_to_requirement(form_id)

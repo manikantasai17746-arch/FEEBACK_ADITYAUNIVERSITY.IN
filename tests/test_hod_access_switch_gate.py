@@ -27,3 +27,16 @@ def test_results_pages_are_still_gated_before_publish(app, world):
     r = c.get('/hod/teacher-reports')
     assert r.status_code == 403
     assert 'Results not published yet' in r.get_data(as_text=True)
+
+
+def test_pending_switch_is_separate_and_works_before_publish(app, world):
+    from feedback_system import teacher_report
+    with app.app_context():
+        db_module.execute('DELETE FROM dean_hod_releases')
+        before = teacher_report.enabled_branch_ids()
+    c = _client(app, 'HODX')
+    r = c.post('/hod/pending/access', data={'_csrf': _csrf(c), 'enabled': '1'})
+    assert r.status_code == 302
+    with app.app_context():
+        assert teacher_report.pending_enabled_branch_ids()
+        assert teacher_report.enabled_branch_ids() == before      # report switch unchanged

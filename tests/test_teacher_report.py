@@ -143,6 +143,7 @@ def _open_link(app, on=True):
     with app.app_context():
         ids = [r['id'] for r in db.query('SELECT id FROM branches')]
         teacher_report.set_download_enabled(ids, on)
+        teacher_report.set_pending_enabled(ids, on)
 
 
 def _post(app, emp, code):
@@ -625,3 +626,30 @@ def test_excel_text_is_never_a_formula():
         for row in ws.iter_rows():
             for cell in row:
                 assert cell.data_type != 'f', (ws.title, cell.coordinate)
+
+
+@pytest.mark.parametrize('how', ['manual', 'deadline'])
+def test_pending_link_switches_off_when_the_last_open_form_closes(app, data, how):
+    with app.app_context():
+        db.execute("UPDATE feedback_forms SET status='closed' WHERE branch_id=?", (data['a'],))
+        ids = [r['id'] for r in db.query(
+            'SELECT id FROM feedback_forms WHERE branch_id=? ORDER BY id LIMIT 2', (data['a'],))]
+        for fid in ids:
+            db.execute("UPDATE feedback_forms SET status='open', deadline_at=NULL WHERE id=?", (fid,))
+        teacher_report.set_pending_enabled([data['a']], True)
+        teacher_report.set_download_enabled([data['a']], True)
+
+        def close(fid):
+            if how == 'manual':
+                services.set_form_status(fid, 'closed')
+            else:
+                db.execute("UPDATE feedback_forms SET deadline_at='2000-01-01T00:00:00' WHERE id=?", (fid,))
+                services.close_expired_forms(force=True)
+
+        close(ids[0])
+        assert data['a'] in teacher_report.pending_enabled_branch_ids()      # one form still open
+        close(ids[1])
+        assert data['a'] not in teacher_report.pending_enabled_branch_ids()
+        teacher_report.set_pending_enabled([data['a']], True)       # HOD can allow again
+        assert data['a'] in teacher_report.pending_enabled_branch_ids()
+        assert data['a'] in teacher_report.enabled_branch_ids()      # report link untouched
