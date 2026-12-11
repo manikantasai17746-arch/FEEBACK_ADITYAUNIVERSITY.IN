@@ -183,7 +183,8 @@
   var seq = 0;
 
   function setStatus(text) { status.textContent = text; status.hidden = !text; }
-  function hideImport() { importBtn.hidden = true; }
+  function showImport(on) { importBtn.style.display = on ? '' : 'none'; }
+  function hideImport() { showImport(false); }
 
   function runCheck() {
     hideImport();
@@ -207,7 +208,7 @@
       var accepted = !!area.querySelector('table.data') && !area.querySelector('.flash-error');
       var note = document.getElementById('recheck-note');
       if (note) note.textContent = 'Looks right? Press Import below.';
-      importBtn.hidden = !accepted;
+      showImport(accepted);
       setStatus(accepted ? '' : 'This file cannot be imported. Fix it and choose it again.');
       area.scrollIntoView({behavior: 'smooth', block: 'start'});
     }).catch(function () {
@@ -215,7 +216,7 @@
     });
   }
 
-  checkBtn.hidden = true;
+  checkBtn.style.display = 'none';
   hideImport();
   fileInput.addEventListener('change', runCheck);
   semester.addEventListener('change', runCheck);
