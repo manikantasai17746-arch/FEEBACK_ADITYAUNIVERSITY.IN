@@ -43,3 +43,10 @@
 .hod-import .imp-request-status { margin: .5rem 0 0; padding: .5rem .75rem; border-radius: 8px; font-size: .9rem; }
 .hod-import .imp-request-pending { background: #fff4e5; border: 1px solid #f5b971; color: #7a3b06; }
 .hod-import .imp-request-rejected { background: #fdecea; border: 1px solid #f3c0b8; color: #a03123; }
+.hod-import .imp-bulk { margin: .75rem 0 1rem; padding: .75rem .9rem; border: 1.5px solid #c9d3e6; border-radius: 12px; }
+.hod-import .imp-bulk p { margin: 0 0 .5rem; }
+.hod-import .imp-bulk-select { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.hod-import .imp-check { display: inline-flex; flex-direction: row; align-items: center; gap: .5rem; font-weight: 600; cursor: pointer; }
+.hod-import .imp-check[hidden] { display: none; }
+.hod-import .imp-check input { width: 1.1rem; height: 1.1rem; margin: 0; flex: none; }
+.hod-import .imp-unarchive-btn:disabled { opacity: .5; cursor: not-allowed; }

@@ -277,6 +277,7 @@ def test_only_the_admin_can_open_or_decide_requests(app, world):
 # --------------------------------------------------------------------------- #
 def test_approving_unarchives_the_semester_and_emails_the_hods(app, world, outbox):
     _request(world['hod'], world['token'], reason='Reopen for re-evaluation')
+    outbox.clear()      # the "sent" / "received" mails are tested separately
     rid = _only_request(app)['id']
     r = _decide(world['admin'], rid, 'approve', note='Fine, go ahead')
     assert b'is active again. The HOD has been notified' in r.data
@@ -330,6 +331,7 @@ def test_after_approval_the_hod_can_archive_and_request_again(app, world):
 # --------------------------------------------------------------------------- #
 def test_rejecting_keeps_the_semester_archived_and_emails_the_requester(app, world, outbox):
     _request(world['hod'], world['token'], reason='Just because')
+    outbox.clear()      # the "sent" / "received" mails are tested separately
     r = _decide(world['admin'], _only_request(app)['id'], 'reject',
                 note='Phase 2 reports are final')
     assert b'rejected. The HOD has been notified' in r.data
@@ -407,6 +409,7 @@ def test_hod_without_an_email_address_is_reported_not_skipped_silently(app, worl
 
 def test_removed_requester_does_not_block_the_decision(app, world, outbox):
     _request(world['hod'], world['token'])
+    outbox.clear()      # the "sent" / "received" mails are tested separately
     with app.app_context():
         db.execute("UPDATE users SET is_active=0 WHERE emp_code='HOD1'")
     _decide(world['admin'], _only_request(app)['id'], 'reject')
@@ -418,6 +421,7 @@ def test_removed_requester_does_not_block_the_decision(app, world, outbox):
 # --------------------------------------------------------------------------- #
 def test_direct_admin_restore_emails_hods_and_closes_the_pending_request(app, world, outbox):
     _request(world['hod'], world['token'], reason='please')
+    outbox.clear()      # the "sent" / "received" mails are tested separately
     admin = world['admin']
     r = admin.post('/admin/semesters/restore', follow_redirects=True, data={
         '_csrf': token_from(admin, '/admin/semesters'), 'term': world['token'],
@@ -439,3 +443,36 @@ def test_approving_after_a_direct_restore_just_closes_the_request(app, world):
     r = _decide(world['admin'], rid, 'approve')
     assert r.status_code == 200 and _only_request(app)['status'] == 'approved'
     assert _term_status(app) == 'active'
+
+
+# --------------------------------------------------------------------------- #
+# Selecting several semesters
+# --------------------------------------------------------------------------- #
+def _second_archived_term(app, token):
+    ay, sem, br = (int(x) for x in token.split('-'))
+    with app.app_context():
+        other = db.query('SELECT id FROM semesters WHERE id<>? ORDER BY id', (sem,), one=True)['id']
+        db.execute("INSERT INTO semester_lifecycle(academic_year_id, semester_id, branch_id, "
+                   "status) VALUES(?,?,?, 'archived')", (ay, other, br))
+    return f'{ay}-{other}-{br}'
+
+
+def test_selected_semesters_share_one_email_to_the_hod_and_one_to_the_admin(app, world, outbox):
+    tokens = [world['token'], _second_archived_term(app, world['token'])]
+    _request(world['hod'], tokens, 'recheck')
+    assert len(_rows(app, 'SELECT * FROM semester_unarchive_requests')) == 2
+    assert _to(outbox) == ['HOD1@test.edu', 'admin@college.edu']
+    assert all('2 semesters' in m[1] for m in outbox)
+
+
+def test_only_the_selected_semester_is_requested(app, world, outbox):
+    second = _second_archived_term(app, world['token'])
+    _request(world['hod'], [second])
+    row = _only_request(app)
+    assert f"{row['academic_year_id']}-{row['semester_id']}-{row['branch_id']}" == second
+
+
+def test_nothing_selected_sends_nothing(app, world, outbox):
+    page = _request(world['hod'], [])
+    assert b'Select at least one' in page.data
+    assert not outbox and not _rows(app, 'SELECT * FROM semester_unarchive_requests')

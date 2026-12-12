@@ -472,3 +472,32 @@ def unarchive_decision_email(recipient, label, approved, admin_name, note=None, 
         paras.append(f'Administrator comment: {note}')
     text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive')
     return subject, text, html
+
+
+def unarchive_request_sent_email(recipient, labels, reason=None, link=None):
+    """Return (subject, text, html) confirming to a HOD that their request was sent."""
+    labels = list(labels)
+    what = labels[0] if len(labels) == 1 else f'{len(labels)} semesters'
+    subject = f'Unarchive request sent successfully - {what}'
+    paras = [f'Your request to unarchive {what} was sent successfully to the Administrator '
+             f'on {_stamp()}.', 'Semesters: ' + '; '.join(labels) + '.']
+    if reason:
+        paras.append(f'Your reason: {reason}')
+    paras.append('You will receive another e-mail when each request is approved or rejected.')
+    text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive')
+    return subject, text, html
+
+
+def unarchive_request_received_email(recipient, hod_name, labels, reason=None, link=None):
+    """Return (subject, text, html) telling the Administrator a HOD sent a request."""
+    labels = list(labels)
+    what = labels[0] if len(labels) == 1 else f'{len(labels)} semesters'
+    subject = f'Unarchive request from {hod_name} - {what}'
+    paras = [f'{hod_name} (HOD) asked you to unarchive {what} on {_stamp()}.',
+             'Semesters: ' + '; '.join(labels) + '.']
+    if reason:
+        paras.append(f'Reason: {reason}')
+    paras.append('Please sign in to approve or reject the request.')
+    text, html = _portal_mail(recipient or 'Administrator', paras, link,
+                              'Review unarchive requests')
+    return subject, text, html

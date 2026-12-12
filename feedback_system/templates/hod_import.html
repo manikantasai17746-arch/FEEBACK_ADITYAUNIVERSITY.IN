@@ -88,6 +88,27 @@
   {% else %}
   <p class="sub">What is currently stored for your department, newest semester first.
     Archived semesters are read-only; their saved reports stay as they were.</p>
+  {% set ns = namespace(open=0) %}
+  {% for term in imported %}{% for b in term.branches %}
+    {% if b.archived and not (b.unarchive_request and b.unarchive_request.status == 'pending') %}{% set ns.open = ns.open + 1 %}{% endif %}
+  {% endfor %}{% endfor %}
+  {% if ns.open %}
+  <form method="post" action="{{ url_for('hod.request_unarchive') }}" id="unarchive-form" class="imp-bulk">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <p class="sub">Only the Administrator can unarchive a semester. Tick the semesters you need,
+      then send one request.</p>
+    <p class="imp-bulk-select">
+      <label class="imp-check" id="select-all-wrap" hidden>
+        <input type="checkbox" id="select-all"> Select all</label>
+      <span id="selected-count" class="sub" aria-live="polite"></span></p>
+    <div class="imp-unarchive-form">
+      <label class="imp-unarchive-reason">Reason (optional)
+        <input type="text" name="reason" maxlength="500" autocomplete="off"
+               placeholder="Why do these semesters need to be reopened?"></label>
+      <button class="btn imp-unarchive-btn" type="submit" id="unarchive-submit">Request unarchive</button>
+    </div>
+  </form>
+  {% endif %}
   {% for term in imported %}
   <div class="imp-term">
     <h3 class="imp-term-head">
@@ -117,8 +138,7 @@
     <div class="imp-archive">
       {% if b.archived %}
       {% set ur = b.unarchive_request %}
-      <p class="sub">Archived — read-only. Its feedback and saved reports are kept.
-        Only the Administrator can unarchive a semester.</p>
+      <p class="sub">Archived — read-only. Its feedback and saved reports are kept.</p>
       {% if ur and ur.status == 'pending' %}
       <p class="imp-request-status imp-request-pending" role="status">
         Unarchive request sent on {{ (ur.requested_at or '')[:10] }} — waiting for the Administrator.
@@ -129,16 +149,10 @@
         Your last unarchive request was rejected on {{ (ur.decided_at or '')[:10] }}{% if ur.decided_by_name %} by {{ ur.decided_by_name }}{% endif %}.
         {% if ur.decision_note %}<br><small>Administrator's comment: {{ ur.decision_note }}</small>{% endif %}</p>
       {% endif %}
-      <form method="post" action="{{ url_for('hod.request_unarchive') }}" class="imp-unarchive-form"
-            data-label="{{ b.label }}">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input type="hidden" name="term" value="{{ b.token }}">
-        <label class="imp-unarchive-reason">Reason (optional)
-          <input type="text" name="reason" maxlength="500" autocomplete="off"
-                 placeholder="Why does this semester need to be reopened?"
-                 aria-label="Reason to unarchive {{ b.label }} (optional)"></label>
-        <button class="btn imp-unarchive-btn" type="submit">Request unarchive</button>
-      </form>
+      <label class="imp-check">
+        <input type="checkbox" name="term" value="{{ b.token }}" form="unarchive-form"
+               class="imp-term-check" data-label="{{ b.label }}">
+        Select {{ b.label }}</label>
       {% endif %}
       {% else %}
       <form method="post" action="{{ url_for('hod.archive_semester') }}" class="imp-archive-form"
@@ -173,13 +187,34 @@
       if (!window.confirm(msg)) event.preventDefault();
     });
   });
-  document.querySelectorAll('.imp-unarchive-form').forEach(function (f) {
-    f.addEventListener('submit', function (event) {
-      if (!window.confirm('Send the Administrator a request to unarchive ' + f.dataset.label + '?')) {
+  var bulk = document.getElementById('unarchive-form');
+  if (bulk) {
+    var checks = Array.prototype.slice.call(document.querySelectorAll('.imp-term-check'));
+    var all = document.getElementById('select-all');
+    var count = document.getElementById('selected-count');
+    var send = document.getElementById('unarchive-submit');
+    var picked = function () { return checks.filter(function (c) { return c.checked; }); };
+    var refresh = function () {
+      var n = picked().length;
+      all.checked = n === checks.length;
+      all.indeterminate = n > 0 && n < checks.length;
+      count.textContent = n + ' of ' + checks.length + ' selected';
+      send.disabled = n === 0;
+    };
+    document.getElementById('select-all-wrap').hidden = false;
+    all.addEventListener('change', function () {
+      checks.forEach(function (c) { c.checked = all.checked; });
+      refresh();
+    });
+    checks.forEach(function (c) { c.addEventListener('change', refresh); });
+    bulk.addEventListener('submit', function (event) {
+      var names = picked().map(function (c) { return c.dataset.label; }).join('\n');
+      if (!names || !window.confirm('Send the Administrator a request to unarchive:\n\n' + names)) {
         event.preventDefault();
       }
     });
-  });
+    refresh();
+  }
   document.querySelectorAll('.imp-delete-form').forEach(function (f) {
     f.addEventListener('submit', function (event) {
       var msg = 'Delete the imported timetable data for ' + f.dataset.label + '?\n\n' +

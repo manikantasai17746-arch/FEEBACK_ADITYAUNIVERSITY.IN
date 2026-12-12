@@ -113,40 +113,44 @@ def hods_for_branch(conn, branch_id):
 # --------------------------------------------------------------------------- #
 # HOD: file a request
 # --------------------------------------------------------------------------- #
-def create_request(conn, term_token, actor, reason=''):
-    """Record that ``actor`` (a HOD) asks the Administrator to unarchive a semester.
+def create_requests(conn, term_tokens, actor, reason=''):
+    """Record that ``actor`` (a HOD) asks to unarchive the selected semesters.
 
-    The caller has already checked that the semester belongs to the HOD's department.
-    Raises :class:`~semester_lifecycle.LifecycleError` with a message fit to show.
-    Returns ``(request_id, label)``.
+    The caller has already checked that every semester belongs to the HOD's department.
+    All requests commit together.  A semester that is not archived, or already has a
+    pending request, is left out and explained instead of blocking the others.
+    Returns ``(created, skipped)``: ``[{'id', 'label', 'key'}]`` and a list of messages.
     """
-    key = lifecycle.parse_term(term_token)
+    keys = list(dict.fromkeys(lifecycle.parse_term(t) for t in term_tokens))
     reason = _clean(reason)
+    created, skipped = [], []
     try:
         lifecycle.lock_lifecycle(conn)
-        label = lifecycle.term_label(conn, *key)
-        if not lifecycle.is_term_archived(conn, *key):
-            raise lifecycle.LifecycleError(
-                f'{label} is not archived, so there is nothing to unarchive.')
-        if conn.execute(
-                "SELECT 1 FROM semester_unarchive_requests WHERE status='pending' AND "
-                "academic_year_id=? AND semester_id=? AND branch_id=?", key).fetchone():
-            raise lifecycle.LifecycleError(
-                f'An unarchive request for {label} is already waiting for the '
-                'Administrator.')
-        request_id = db.insert_id(
-            """INSERT INTO semester_unarchive_requests(
-                   academic_year_id, semester_id, branch_id, requested_by,
-                   requested_by_name, reason) VALUES(?,?,?,?,?,?)""",
-            (*key, actor['id'], _actor_name(actor), reason or None))
-        insert_audit(conn, 'semester.unarchive_requested', 'semester_unarchive_requests',
-                     request_id, f'{label}: unarchive requested'
-                     + (f'. Reason: {reason}' if reason else ''), actor=actor)
+        for key in keys:
+            label = lifecycle.term_label(conn, *key)
+            if not lifecycle.is_term_archived(conn, *key):
+                skipped.append(f'{label} is not archived, so there is nothing to unarchive.')
+                continue
+            if conn.execute(
+                    "SELECT 1 FROM semester_unarchive_requests WHERE status='pending' AND "
+                    "academic_year_id=? AND semester_id=? AND branch_id=?", key).fetchone():
+                skipped.append(f'An unarchive request for {label} is already waiting for '
+                               'the Administrator.')
+                continue
+            request_id = db.insert_id(
+                """INSERT INTO semester_unarchive_requests(
+                       academic_year_id, semester_id, branch_id, requested_by,
+                       requested_by_name, reason) VALUES(?,?,?,?,?,?)""",
+                (*key, actor['id'], _actor_name(actor), reason or None))
+            insert_audit(conn, 'semester.unarchive_requested', 'semester_unarchive_requests',
+                         request_id, f'{label}: unarchive requested'
+                         + (f'. Reason: {reason}' if reason else ''), actor=actor)
+            created.append({'id': request_id, 'label': label, 'key': key})
         conn.commit()
     except Exception:
         conn.rollback()
         raise
-    return request_id, label
+    return created, skipped
 
 
 # --------------------------------------------------------------------------- #
@@ -238,8 +242,37 @@ def _deliver(recipient, build):
         subject, text, html = build()
         return bool(mailer.send_email(address, subject, text, html))
     except Exception:
-        log.exception('Could not send a semester notice to HOD %s', recipient['id'])
+        log.exception('Could not send a semester notice to user %s', recipient['id'])
         return False
+
+
+def notify_request(conn, labels, actor, reason='', hod_link=None, admin_link=None):
+    """E-mail the HOD a "request sent" confirmation and every active Administrator a
+    "request received" notice, each listing all the selected semesters.
+
+    Returns the names of the people who could not be reached.
+    """
+    reason = _clean(reason)
+    hod_name = _actor_name(actor) or 'HOD'
+    hod = conn.execute('SELECT id, name, email FROM users WHERE id=?',
+                       (actor['id'],)).fetchone()
+    failed = []
+    if hod is None or not _deliver(hod, lambda: mailer.unarchive_request_sent_email(
+            hod_name, labels, reason, hod_link)):
+        failed.append(hod_name)
+    admins = conn.execute("SELECT id, name, email, username FROM users "
+                          "WHERE role='admin' AND is_active=1 ORDER BY id").fetchall()
+    reached = False
+    for admin in admins:
+        # The bootstrap admin keeps its address in ``username`` as well as ``email``.
+        recipient = {'id': admin['id'], 'email': admin['email'] or admin['username']}
+        name = admin['name'] or 'Administrator'
+        if _deliver(recipient, lambda: mailer.unarchive_request_received_email(
+                name, hod_name, labels, reason, admin_link)):
+            reached = True
+    if not reached:
+        failed.append('the Administrator')
+    return failed
 
 
 def notify_status(conn, keys, action, actor, link=None, reason=None, exclude_ids=()):

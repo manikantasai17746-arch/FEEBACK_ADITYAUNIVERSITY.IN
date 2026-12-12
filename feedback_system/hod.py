@@ -4841,25 +4841,41 @@ def archive_semester():
 @bp.route('/import/unarchive-request', methods=['POST'])
 @role_required('hod')
 def request_unarchive():
-    """Ask the Administrator to unarchive one of the HOD's own archived semesters.
+    """Ask the Administrator to unarchive the selected semesters of the HOD's department.
 
-    A HOD can archive but never unarchive: this only records a request (the reason is
-    optional); the Administrator decides and the HOD is told by e-mail.
+    A HOD can archive but never unarchive: this only records the requests (one reason,
+    optional, for all of them). The HOD gets a "sent" e-mail, the Administrator a
+    "received" e-mail, and the Administrator decides each request.
     """
     user = current_user()
     ids = [b['id'] for b in _hod_branches(user)]
+    tokens = request.form.getlist('term')
+    reason = request.form.get('reason')
+    conn = db.get_db()
     try:
-        key = lifecycle.parse_term(request.form.get('term', ''))
-        if key[2] not in ids:
+        if not tokens:
+            raise lifecycle.LifecycleError('Select at least one archived semester.')
+        if any(lifecycle.parse_term(t)[2] not in ids for t in tokens):
             raise lifecycle.LifecycleError(
                 'You can only request this for semesters of your own department.')
-        _rid, label = unarchive_requests.create_request(
-            db.get_db(), request.form.get('term', ''), user, request.form.get('reason'))
+        created, skipped = unarchive_requests.create_requests(conn, tokens, user, reason)
     except lifecycle.LifecycleError as exc:
         flash(str(exc), 'error')
         return redirect(url_for('hod.import_semester'))
-    flash(f'Your request to unarchive {label} was sent to the Administrator. You will be '
-          'told by e-mail when it is approved or rejected.', 'success')
+    for message in skipped:
+        flash(message, 'warning' if created else 'error')
+    if not created:
+        return redirect(url_for('hod.import_semester'))
+    labels = [c['label'] for c in created]
+    flash(f'Your request to unarchive {"; ".join(labels)} was sent to the Administrator. '
+          'You will be told by e-mail when it is approved or rejected.', 'success')
+    unreached = unarchive_requests.notify_request(
+        conn, labels, user, reason,
+        hod_link=url_for('hod.import_semester', _external=True),
+        admin_link=url_for('admin.semester_requests', _external=True))
+    if unreached:
+        flash('The request was saved, but the e-mail could not be sent to: '
+              + ', '.join(unreached) + '.', 'warning')
     return redirect(url_for('hod.import_semester'))
 
 
