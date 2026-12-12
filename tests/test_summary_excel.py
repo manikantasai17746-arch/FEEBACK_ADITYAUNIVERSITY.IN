@@ -356,3 +356,39 @@ def test_preview_and_pdf_follow_the_chosen_order(app, data, monkeypatch, role, m
     pdf = client.get(f'/{role}/summary-excel.pdf' + query)
     assert pdf.status_code == 200 and pdf.mimetype == 'application/pdf'
     assert pdf.data.startswith(b'%PDF')
+
+
+def _archive_colleague_subject(monkeypatch):
+    """Treat the forms of one subject as belonging to an archived term."""
+    monkeypatch.setattr(summary_excel.lifecycle, 'archived_form_clause',
+                        lambda alias='f': f"({alias}.subject_name='ColleagueSubject')")
+
+
+def test_archived_and_current_summaries_are_kept_apart(app, data, monkeypatch):
+    _archive_colleague_subject(monkeypatch)
+    ids = [data['a']]
+    with app.app_context():
+        cur = summary_excel.available_reports(ids)[0]
+        arc = summary_excel.available_reports(ids, archived=True)[0]
+        current = summary_excel.summary_rows(ids, cur)[data['a']]
+        archived = summary_excel.summary_rows(ids, arc, archived=True)[data['a']]
+    assert {r['subject'] for r in archived} == {'ColleagueSubject'}
+    assert 'ColleagueSubject' not in {r['subject'] for r in current}
+    assert {r['subject'] for r in current}
+
+
+def test_archived_view_page_download_and_file_name(app, data, monkeypatch):
+    _archive_colleague_subject(monkeypatch)
+    client = _hod(app, data, monkeypatch)
+    page = client.get('/hod/summary-excel?data=archived').get_data(as_text=True)
+    assert 'ARCHIVED</span>' in page and 'name="data" value="archived"' in page
+    assert 'Download archived summary' in page
+    plain = client.get('/hod/summary-excel').get_data(as_text=True)
+    assert 'ARCHIVED</span>' not in plain and 'name="data" value="archived"' not in plain
+    response = client.get(f'/hod/summary-excel.xlsx?report={KEY}&data=archived&cols=teacher&cols=subject')
+    assert '_ARCHIVED.xlsx' in response.headers['Content-Disposition']
+    sheet = _book(response).worksheets[0]
+    assert 'ColleagueSubject' in {c.value for row in sheet.iter_rows() for c in row}
+    current = client.get(f'/hod/summary-excel.xlsx?report={KEY}&cols=teacher&cols=subject')
+    assert '_ARCHIVED' not in current.headers['Content-Disposition']
+    assert 'ColleagueSubject' not in {c.value for row in _book(current).worksheets[0].iter_rows() for c in row}

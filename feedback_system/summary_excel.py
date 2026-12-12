@@ -38,7 +38,7 @@ from xml.sax.saxutils import escape
 from flask import (Blueprint, Response, flash, jsonify, redirect, render_template,
                    request, url_for)
 
-from . import db, hod_release, scoring, services
+from . import db, hod_release, scoring, semester_lifecycle as lifecycle, services
 from .analytics import band_for
 from .security import audit, current_user, pick_department, role_required, scoped_branches
 from .teacher_report import CATEGORY_KEYS, _CATEGORY, _ROMAN, overall_average
@@ -50,6 +50,13 @@ _XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 _PHASE_TEXT = {'phase1': 'Phase-I', 'phase2': 'Phase-II', 'both': 'Phase-I & II'}
 _BOTH = 'both'
 _CLOSED = "f.status IN ('closed','archived') AND f.is_deleted=0"
+
+
+def _closed(archived=False):
+    """Closed forms of current terms, or (``archived``) of archived terms only, so the
+    two never mix in one summary."""
+    return f"{_CLOSED} AND {'' if archived else 'NOT '}{lifecycle.archived_form_clause('f')}"
+
 # Academic year / semester of a form: the live row, else the value saved on the form.
 _AY_SQL = "COALESCE(acy.name, f.snapshot_academic_year, '')"
 _SEM_SQL = 'COALESCE(sem.number, f.snapshot_semester)'
@@ -83,7 +90,7 @@ def _released(releases, branch_id, phase):
     return '*' in phases or phase in phases
 
 
-def available_reports(branch_ids, releases=None):
+def available_reports(branch_ids, releases=None, archived=False):
     """[{key, label, ay, semester, phase}]: academic year / semester / phase
     combinations that have at least one closed form in these departments."""
     ids = [int(b) for b in branch_ids]
@@ -93,7 +100,7 @@ def available_reports(branch_ids, releases=None):
         f"""SELECT DISTINCT f.branch_id, {_AY_SQL} AS ay, {_SEM_SQL} AS semester,
                    COALESCE(f.phase, '') AS phase
               FROM feedback_forms f {_JOIN_SQL}
-             WHERE {_CLOSED} AND f.branch_id IN ({','.join('?' * len(ids))})""",
+             WHERE {_closed(archived)} AND f.branch_id IN ({','.join('?' * len(ids))})""",
         tuple(ids))
     out, seen = [], set()
     for r in rows:
@@ -124,7 +131,7 @@ def _clean(text):
 
 
 def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=False,
-                 releases=None):
+                 releases=None, archived=False):
     """{branch_id: [row, ...]} for one report (an item of :func:`available_reports`).
 
     A row is one teacher + subject + section: {teacher_id, teacher, emp_code,
@@ -138,8 +145,8 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
     if not ids:
         return {}
     if report['phase'] == _BOTH:
-        return (_combined_rows(ids, report, categories) if releases is None
-                else _combined_rows(ids, report, categories, releases))
+        return (_combined_rows(ids, report, categories, archived=archived) if releases is None
+                else _combined_rows(ids, report, categories, releases, archived))
     wanted = set(categories)
     pairs = db.query(
         f"""SELECT DISTINCT u.id AS teacher_id, u.name AS teacher, u.emp_code,
@@ -151,7 +158,7 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
               {services.SFA_JOIN_SQL}
               {_JOIN_SQL}
               JOIN users u ON u.id={services.FACULTY_OF_FORM_SQL}
-             WHERE u.role='teacher' AND {_CLOSED}
+             WHERE u.role='teacher' AND {_closed(archived)}
                AND f.branch_id IN ({','.join('?' * len(ids))})
                AND {_AY_SQL}=? AND COALESCE({_SEM_SQL}, 0)=?
                AND COALESCE(f.phase, '')=?""",
@@ -201,7 +208,7 @@ def _mean2(values):
     return float((sum(nums) / len(nums)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
 
 
-def _combined_rows(ids, report, categories, releases=None):
+def _combined_rows(ids, report, categories, releases=None, archived=False):
     """Rows of the Phase-I & II report: the Phase-I and Phase-II rows of the same teacher,
     feedback type, subject and section side by side.  ``p1`` / ``p2`` are the phase
     scores (None = no responses or no form in that phase) and ``percent`` the Subject
@@ -211,6 +218,8 @@ def _combined_rows(ids, report, categories, releases=None):
     slots = {}
     for phase in ('phase1', 'phase2'):
         extra = {} if releases is None else {'releases': releases}
+        if archived:
+            extra['archived'] = True
         found = summary_rows(ids, dict(report, phase=phase), categories, **extra)
         for branch_id, rows in found.items():
             for r in rows:
@@ -599,12 +608,17 @@ def _releases(role):
     return hod_release.released_phase_map() if role == 'hod' else None
 
 
+def _archived():
+    """True on the Archived view (``?data=archived``); the default is current semesters."""
+    return request.args.get('data') == 'archived'
+
+
 def _context(role):
     user = current_user()
     branches = [dict(b) for b in scoped_branches(user)]
     picked = pick_department(branches, request.args.get('branch_id'))
     scope = [b for b in branches if picked is None or b['id'] == picked]
-    reports = available_reports([b['id'] for b in scope], _releases(role))
+    reports = available_reports([b['id'] for b in scope], _releases(role), _archived())
     return branches, picked, scope, reports
 
 
@@ -614,7 +628,7 @@ def _page(role, back_url):
     types = [t for t in request.args.getlist('types') if t in CATEGORY_KEYS] or list(CATEGORY_KEYS)
     return render_template(
         'summary_excel.html', role=role, back_url=back_url, branches=branches,
-        branch_id=picked, reports=reports, chosen=chosen, types=types,
+        branch_id=picked, reports=reports, chosen=chosen, types=types, archived=_archived(),
         categories=[(k, _CATEGORY[k][1]) for k in CATEGORY_KEYS],
         # (key, heading, which report it belongs to): '' = every report, 'both' = only the
         # Phase-I & II report, 'single' = every report except that one.  The three phase
@@ -638,7 +652,7 @@ def _preview(role):
     payload = {'headings': [], 'rows': [], 'department': '', 'total': 0}
     for b in scope if report and cols else ():
         rows = summary_rows([b['id']], report, types, with_questions='questions' in cols,
-                            releases=_releases(role)).get(b['id'])
+                            releases=_releases(role), archived=_archived()).get(b['id'])
         if rows:
             ws = load_workbook(BytesIO(
                 build_workbook([(b['code'], b['name'], rows)], report, cols))).worksheets[0]
@@ -653,15 +667,18 @@ def _preview(role):
 
 def _download(role, kind='xlsx'):
     branches, picked, scope, reports = _context(role)
-    page = url_for(f'summary_excel.{role}_page', **({'branch_id': picked} if picked else {}))
+    page = url_for(f'summary_excel.{role}_page', **({'branch_id': picked} if picked else {}),
+                   **({'data': 'archived'} if _archived() else {}))
     report = next((r for r in reports if r['key'] == request.args.get('report', '')), None)
     if not report:
-        flash('Choose a semester and phase that has closed feedback forms.', 'error')
+        flash('Choose a semester and phase that has closed feedback forms'
+              + (' in an archived semester.' if _archived() else '.'), 'error')
         return redirect(page)
     types = [t for t in request.args.getlist('types') if t in CATEGORY_KEYS] or list(CATEGORY_KEYS)
     cols = request.args.getlist('cols')
     rows = summary_rows([b['id'] for b in scope], report, types,
-                        with_questions='questions' in cols, releases=_releases(role))
+                        with_questions='questions' in cols, releases=_releases(role),
+                        archived=_archived())
     sheets = [(b['code'], b['name'], rows[b['id']]) for b in scope if rows.get(b['id'])]
     if not sheets:
         flash('No feedback data to export for this choice.', 'error')
@@ -673,7 +690,7 @@ def _download(role, kind='xlsx'):
           f"{role.upper()} downloaded the {'PDF' if kind == 'pdf' else 'Excel'} summary [{report['label']}] "
           f"for {len(sheets)} department(s)")
     scope_name = scope[0]['code'] if picked else 'ALL'
-    name = re.sub(r'[^A-Za-z0-9_-]+', '_', f"summary_{scope_name}_{report['label']}").strip('_')
+    name = re.sub(r'[^A-Za-z0-9_-]+', '_', f"summary_{scope_name}_{report['label']}{'_ARCHIVED' if _archived() else ''}").strip('_')
     return Response(data, mimetype='application/pdf' if kind == 'pdf' else _XLSX, headers={
         'Content-Disposition': f'attachment; filename={name}.{kind}',
         'Cache-Control': 'no-store'})

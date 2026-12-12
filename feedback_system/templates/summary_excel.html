@@ -14,6 +14,10 @@
   .sx-chip:has(input:checked){background:var(--navy-soft);border-color:var(--navy)}
   .sx-chip input{accent-color:var(--navy);width:16px;height:16px}
   .sx .sub{margin:0}
+  .sx-seg{display:inline-flex;border:2px solid var(--navy);border-radius:999px;overflow:hidden;margin-bottom:1rem}
+  .sx-seg a{padding:8px 20px;font-weight:700;color:var(--navy);background:#fff;text-decoration:none}
+  .sx-seg a[aria-current=page]{background:var(--navy);color:#fff}
+  .sx-badge{font-size:.8rem;vertical-align:middle;background:#fff4e6;color:#b45309;border:1px solid #f5c58a;border-radius:999px;padding:3px 12px;margin-left:.4rem}
   .sx-dialog{width:min(900px,calc(100vw - 32px));max-height:calc(100vh - 32px);border:1px solid var(--line);border-radius:14px;padding:20px;background:#fff;color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.3)}
   .sx-dialog::backdrop{background:rgba(7,22,48,.55)}
   .sx-dialog h2{margin:0 0 .3rem;font-size:1.2rem}
@@ -38,20 +42,27 @@
 <div class="container page sx">
   <div class="sx-head">
     <div>
-      <h1>Summary report</h1>
-      <p class="sub">One Excel file with a sheet for each department: staff name, employee ID, subject,
+      <h1>Summary report{% if archived %} <span class="sx-badge">ARCHIVED</span>{% endif %}</h1>
+      {% if archived %}<p class="sub">Archived semesters only. These are kept separate from the current summary. One Excel file with a sheet for each department.</p>{% else %}<p class="sub">One Excel file with a sheet for each department: staff name, employee ID, subject,
         semester, branch-section (for example CSE - Time Table-1), total eligible students, responded students,
-        total percentage and the teacher’s overall percentage. Only closed feedback forms are counted.</p>
+        total percentage and the teacher’s overall percentage. Only closed feedback forms are counted.</p>{% endif %}
     </div>
     <a class="btn btn-ghost" href="{{ back_url }}">← Back</a>
   </div>
 
+  {% if branches %}
+  <nav class="sx-seg" aria-label="Data">
+    <a href="{{ page_url }}{{ '?branch_id=' ~ branch_id if branch_id }}" {% if not archived %}aria-current="page"{% endif %}>Current semesters</a>
+    <a href="{{ page_url }}?data=archived{{ '&branch_id=' ~ branch_id if branch_id }}" {% if archived %}aria-current="page"{% endif %}>Archived semesters</a>
+  </nav>
+  {% endif %}
   {% if not branches %}
   <div class="card"><strong>No department scope assigned.</strong>
     Ask an Administrator to assign your departments.</div>
   {% elif not reports %}
   <div class="card">
     <form method="get" action="{{ page_url }}">
+      {% if archived %}<input type="hidden" name="data" value="archived">{% endif %}
       {% if branches|length > 1 %}
       <div><label class="sx-l" for="sx-dept">Department</label>
         <select id="sx-dept" name="branch_id" onchange="this.form.submit()">
@@ -60,13 +71,14 @@
         </select></div>
       {% endif %}
     </form>
-    <p class="sub" style="margin-top:.8rem">There are no closed feedback forms yet, so there is nothing to export.</p>
+    <p class="sub" style="margin-top:.8rem">{% if archived %}There are no archived semesters with closed feedback forms, so there is nothing to export.{% else %}There are no closed feedback forms yet, so there is nothing to export.{% endif %}</p>
   </div>
   {% else %}
   <div class="card">
     <form id="sx-form" method="get" action="{{ download_url }}" data-no-loader>
+      {% if archived %}<input type="hidden" name="data" value="archived">{% endif %}
       <div>
-        <label class="sx-l" for="sx-report">Semester, phase and academic year</label>
+        <label class="sx-l" for="sx-report">{{ 'Archived semester' if archived else 'Semester' }}, phase and academic year</label>
         <select id="sx-report" name="report" required>
           {% for r in reports %}<option value="{{ r.key }}" {{ 'selected' if r.key == chosen }}>{{ r.label }}</option>{% endfor %}
         </select>
@@ -89,7 +101,7 @@
         <label class="sx-chip"><input type="checkbox" name="types" value="{{ key }}" {{ 'checked' if key in types }}> {{ label.replace(' Faculty Feedback', '') }}</label>
         {% endfor %}
       </fieldset>
-      <div><button class="btn btn-primary" type="submit">⬇ Download summary</button></div>
+      <div><button class="btn btn-primary" type="submit">⬇ Download {{ 'archived ' if archived }}summary</button></div>
       <p class="sub">“Total eligible students” are the active students enrolled in that teacher’s class;
         “Responded students” are those who submitted the form. “Overall percentage” is the teacher’s average over the rows listed for them (rows without responses are
         left out). A teacher’s name, ID and overall percentage are merged over all of their subjects and sections.</p>
