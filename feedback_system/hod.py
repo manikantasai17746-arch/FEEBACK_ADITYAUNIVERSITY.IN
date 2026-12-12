@@ -229,13 +229,19 @@ def dashboard():
             tt_f = f' AND f.timetable_id IN ({_tph})'
             tt_a = tuple(_tts)
         # All seven counters in ONE round trip (was seven separate queries).
+        # Students are counted once per roll number and faculty once per employee ID
+        # (not per account row), however many sections or semesters they appear in.
         r = db.query(
             f"""SELECT
-                  (SELECT COUNT(DISTINCT e.student_user_id) FROM enrollments e
+                  (SELECT COUNT(DISTINCT UPPER(TRIM(COALESCE(NULLIF(TRIM(su.roll), ''), su.username))))
+                     FROM enrollments e
+                     JOIN users su ON su.id=e.student_user_id
                      JOIN timetables t ON t.id=e.timetable_id
                     WHERE t.branch_id IN ({ph}) AND e.is_deleted=0
                       AND NOT {lifecycle.archived_term_clause('t')}{tt_t}) AS student_count,
-                  (SELECT COUNT(DISTINCT cs.teacher_user_id) FROM class_sessions cs
+                  (SELECT COUNT(DISTINCT UPPER(TRIM(COALESCE(NULLIF(TRIM(tu.emp_code), ''), tu.username))))
+                     FROM class_sessions cs
+                     JOIN users tu ON tu.id=cs.teacher_user_id
                      JOIN timetables t ON t.id=cs.timetable_id
                     WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0
                       AND cs.teacher_user_id IS NOT NULL
