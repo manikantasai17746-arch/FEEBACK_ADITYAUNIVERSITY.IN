@@ -288,8 +288,9 @@ def test_hod_page_download_options_are_tucked_away_until_clicked(app, data, monk
     assert page.count('js-faculty-list') == 1
     assert 'Faculty list (PDF)' not in page and 'Faculty list (Excel)' not in page
     assert 'data-download-xlsx=' in page and 'data-download-pdf=' in page
-    # one Download button; the three PDF downloads start hidden
-    assert 'id="trp-dl-toggle"' in page and 'id="trp-dl-panel" hidden' in page
+    # no Download toggle; the three PDF downloads are always shown
+    assert 'id="trp-dl-toggle"' not in page          # the extra Download toggle button is gone
+    assert 'id="trp-dl-panel">' in page and 'id="trp-dl-panel" hidden' not in page   # panel always visible
     for text in ('Download all teachers', 'Download all averages', 'Full reports + overall average'):
         assert f'⬇ {text}</button>' in page            # three buttons, each a direct PDF download
     assert '/hod/teacher-reports/all' not in ''.join(l for l in page.splitlines() if '.xlsx' in l)
