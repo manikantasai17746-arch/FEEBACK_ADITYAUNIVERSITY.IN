@@ -149,37 +149,46 @@
 {% if timetable %}{% set _ = base_args.update({'timetable': timetable}) %}{% endif %}
 {% if form_name %}{% set _ = base_args.update({'form_name': form_name}) %}{% endif %}
 <div id="bands">
-<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0 .25rem;align-items:center">
-  <span class="muted" style="font-size:.85rem">Category:</span>
+<style>
+.bf-card{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);margin:1rem 0 .75rem;padding:0 1.1rem}
+.bf-row{display:grid;grid-template-columns:130px 1fr;gap:.5rem 1rem;align-items:center;padding:.7rem 0;border-bottom:1px solid var(--line)}
+.bf-row:last-child{border-bottom:0}
+.bf-label{font-size:.85rem;color:var(--muted)}
+.bf-chips{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.bf-row .field{margin:0;min-width:180px}
+.bf-row .field label{display:none}
+@media (max-width:600px){.bf-row{grid-template-columns:1fr}}
+</style>
+<div class="bf-card">
+<div class="bf-row"><span class="bf-label">Category</span><div class="bf-chips">
   <a class="btn btn-sm {{ 'btn-accent' if not category else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category='all', **base_args) }}#bands">All</a>
   <a class="btn btn-sm {{ 'btn-accent' if category == 'main' else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category='main', **base_args) }}#bands">Main Faculty</a>
   <a class="btn btn-sm {{ 'btn-accent' if category == 'second' else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category='second', **base_args) }}#bands">Second Faculty</a>
   <a class="btn btn-sm {{ 'btn-accent' if category == 'lab' else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category='lab', **base_args) }}#bands">Lab Faculty</a>
-</div>
-<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem;align-items:center">
-  <span class="muted" style="font-size:.85rem">Semester:</span>
-  <a class="btn btn-sm {{ 'btn-accent' if not semester_id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, timetable=timetable or None, form_name=form_name or None, branch_id=branch_id or None) }}#bands">All semesters</a>
+</div></div>
+<div class="bf-row"><span class="bf-label">Semester</span><div class="bf-chips">
+  <a class="btn btn-sm {{ 'btn-accent' if not semester_id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, branch_id=branch_id or None) }}#bands">All semesters</a>
   {% for sem in semesters %}
   <a class="btn btn-sm {{ 'btn-accent' if semester_id == sem.id else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', semester_id=sem.id, category=category or None, timetable=timetable or None, form_name=form_name or None, branch_id=branch_id or None) }}#bands">{{ sem.label or ('Sem ' ~ sem.number) }}</a>
   {% endfor %}
-</div>
-{% if timetable_codes %}
-<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem;align-items:center">
-  <span class="muted" style="font-size:.85rem">Time Table:</span>
+</div></div>
+{% if semester_id and timetable_codes %}
+<div class="bf-row"><span class="bf-label">Time Table</span><div class="bf-chips">
   <a class="btn btn-sm {{ 'btn-accent' if not timetable else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None, form_name=form_name or None, branch_id=branch_id or None) }}#bands">All time tables</a>
   {% for tt in timetable_codes %}
   <a class="btn btn-sm {{ 'btn-accent' if timetable == tt else 'btn-ghost' }}" href="{{ url_for('hod.dashboard', category=category or None, semester_id=semester_id or None, timetable=tt, form_name=form_name or None, branch_id=branch_id or None) }}#bands">{{ tt }}</a>
   {% endfor %}
-</div>
+</div></div>
 {% endif %}
-{% if form_names %}
-<form method="get" action="{{ url_for('hod.dashboard') }}#bands" class="band-filter-form js-band-filter" style="margin:.35rem 0 .5rem">
+{% if semester_id and form_names %}
+<div class="bf-row"><span class="bf-label">Form name</span><div class="bf-chips">
+<form method="get" action="{{ url_for('hod.dashboard') }}#bands" class="band-filter-form js-band-filter" style="margin:0">
   {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
   {% if semester_id %}<input type="hidden" name="semester_id" value="{{ semester_id }}">{% endif %}
   {% if timetable %}<input type="hidden" name="timetable" value="{{ timetable }}">{% endif %}
   {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
-  <div class="field" style="min-width:180px;margin:0;display:inline-block"><label for="bandFormName">Form name</label>
-    <select id="bandFormName" name="form_name">
+  <div class="field"><label for="bandFormName">Form name</label>
+    <select id="bandFormName" name="form_name" aria-label="Form name">
       <option value="" {{ 'selected' if not form_name }}>All form names</option>
       {% for n in form_names %}
       <option value="{{ n }}" {{ 'selected' if form_name == n }}>{{ n }}</option>
@@ -187,7 +196,9 @@
     </select></div>
   <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
 </form>
+</div></div>
 {% endif %}
+</div>
 </div>
 {{ hod_bands(bands, band_default, default_subject, band_messages, mail_ready, dl_args={'branch_id': branch_id or None, 'semester_id': semester_id, 'category': category or None, 'timetable': timetable or None, 'form_name': form_name or None}) }}
 </div>
