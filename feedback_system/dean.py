@@ -1850,6 +1850,9 @@ def performance_bands_download(fmt):
     dept_row = next((b for b in branches if b['id'] == branch_id), None)
     if dept_row and dept_row['code']:
         slug += '_' + ''.join(ch if ch.isalnum() else '_' for ch in dept_row['code'])
+    from .band_excel import phase_slug
+    if phase_slug(bands):                       # the file name says which phase it holds
+        slug += '_' + phase_slug(bands)
     rows_total = sum(len(b['rows']) for b in bands)
     audit('dean.band.download', 'users', 0, f'Band {band_key}: {fmt}, {rows_total} row(s)')
     return Response(data, mimetype=mime, headers={

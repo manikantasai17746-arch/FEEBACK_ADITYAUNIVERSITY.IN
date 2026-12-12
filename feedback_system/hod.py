@@ -4027,6 +4027,9 @@ def performance_bands_download(fmt):
     dept_row = next((b for b in branches if b['id'] == branch_id), None)
     if dept_row and dept_row['code']:
         slug += '_' + ''.join(ch if ch.isalnum() else '_' for ch in dept_row['code'])
+    from .band_excel import phase_slug
+    if phase_slug(bands):                       # the file name says which phase it holds
+        slug += '_' + phase_slug(bands)
     audit('hod.band.download', 'users', 0, f'Band {band_key}: {fmt}, {sum(len(b["rows"]) for b in bands)} row(s)')
     return Response(data, mimetype=mime, headers={
         'Content-Disposition': f'attachment; filename=score_band_{slug}_teachers.{fmt}',

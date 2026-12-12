@@ -272,6 +272,14 @@ def _form_details(form_ids):
     return out
 
 
+def phase_slug(bands):
+    """'phase1', 'phase2' or 'phase1_phase2': the phase(s) of the forms behind ``bands``,
+    for the downloaded file name ('' when no form carries a phase)."""
+    ids = [r['form_id'] for b in bands for r in b['rows'] if r.get('form_id')]
+    found = {d['phase'] for d in _form_details(ids).values() if d['phase']}
+    return '_'.join(k for k in ('phase1', 'phase2') if k in found)
+
+
 def enrich_band_rows(bands):
     """Copy of ``bands`` whose rows also carry what the summary layout needs:
     ``section`` ("BCA I SEM - Time Table-1"), ``eligible`` (active students enrolled in

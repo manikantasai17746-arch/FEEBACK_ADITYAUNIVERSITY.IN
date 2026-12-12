@@ -259,3 +259,13 @@ def test_optional_columns_in_the_file_and_preview(app, world):
         ws = _book(c.get(f'/{role}/performance/bands/download.xlsx?cols=staff,questions'))['All bands']
         assert {'Question of main', 'Question of lab'} <= {x.value for x in ws[3]}
         assert any('-' in r for r in ws.iter_rows(min_row=4, values_only=True))
+
+
+def test_phase_slug_names_the_phases_in_the_download_file_name(monkeypatch):
+    forms = {1: {'phase': 'phase2'}, 2: {'phase': 'phase1'}, 3: {'phase': ''}}
+    monkeypatch.setattr(band_excel, '_form_details', lambda ids: {i: forms[i] for i in ids})
+    rows = lambda *ids: [{'rows': [{'form_id': i} for i in ids]}]      # noqa: E731
+    assert band_excel.phase_slug(rows(1, 2)) == 'phase1_phase2'
+    assert band_excel.phase_slug(rows(2)) == 'phase1'
+    assert band_excel.phase_slug(rows(1)) == 'phase2'
+    assert band_excel.phase_slug(rows(3)) == '' and band_excel.phase_slug(rows()) == ''
