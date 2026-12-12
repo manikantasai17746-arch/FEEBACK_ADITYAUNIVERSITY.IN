@@ -5,8 +5,24 @@
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 
   /* ---- section tabs ---- */
-  var tabs = $$('.sec-tab[data-sec]');      /* the Teacher Reports card is a plain link */
+  var tabs = $$('.sec-tab[data-sec]');
+  /* Teacher Reports opens below the cards in a frame: the page has its own scripts and styles. */
+  function frame(m) {
+    var src = m.getAttribute('data-src');
+    m.innerHTML = '<iframe title="Teacher Reports" src="' + src + '?embed=1" style="width:100%;border:0;min-height:480px" scrolling="no"></iframe>' +
+      '<p class="sub" style="margin-top:1rem"><a href="' + src + '">Open full page</a></p>';
+    var f = m.querySelector('iframe');
+    function fit() { try { f.style.height = f.contentDocument.documentElement.scrollHeight + 'px'; } catch (e) {} }
+    f.addEventListener('load', function () {
+      fit(); try { new ResizeObserver(fit).observe(f.contentDocument.body); } catch (e) { setInterval(fit, 700); }
+    });
+  }
   function lazy(k) {
+    if (k === 'reports') {
+      var r = document.getElementById('rpMount');
+      if (r && !r.getAttribute('data-loaded')) { r.setAttribute('data-loaded', '1'); frame(r); }
+      return;
+    }
     var m = document.getElementById(k === 'pending' ? 'pdMount' : '');
     if (!m || m.getAttribute('data-loaded')) return;
     m.setAttribute('data-loaded', '1');
@@ -42,7 +58,7 @@
   });
   if (tabs.length) {
     var q = location.search + location.hash, k = 'recent';
-    if (/pending/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands';
+    if (/pending/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands'; else if (/reports/.test(q)) k = 'reports';
     else { try { k = sessionStorage.getItem('ov_sec') || k; } catch (e) {} }
     if (!document.getElementById('sec-' + k)) k = 'recent';
     show(k, true);

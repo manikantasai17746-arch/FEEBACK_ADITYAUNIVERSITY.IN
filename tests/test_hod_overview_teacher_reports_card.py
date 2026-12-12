@@ -1,4 +1,4 @@
-"""Teacher Reports is reached from the Overview card, not the top menu."""
+"""Teacher Reports opens from the Overview card (below the cards), not the top menu."""
 from test_teacher_report import _hod_client, app, data  # noqa: F401
 
 
@@ -12,5 +12,7 @@ def test_hod_menu_has_no_teacher_reports_link(app, data, monkeypatch):
 def test_overview_card_is_teacher_reports_not_feedback_results(app, data, monkeypatch):
     client = _hod_client(app, data, monkeypatch)
     page = client.get('/hod/').get_data(as_text=True)
-    assert 'class="sec-tab" href="/hod/teacher-reports"' in page
+    assert 'id="tab-reports"' in page and 'data-src="/hod/teacher-reports"' in page
+    embedded = client.get('/hod/teacher-reports?embed=1').get_data(as_text=True)
+    assert '<header' not in embedded and 'Teacher Reports' in embedded and '<base target="_top">' in embedded
     assert 'Feedback Results' not in page and 'id="sec-results"' not in page

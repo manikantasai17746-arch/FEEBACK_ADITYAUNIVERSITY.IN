@@ -2226,7 +2226,7 @@ def teacher_reports():
     teachers = _report_teachers(user)
     branch_options = _report_branch_options(user, teachers)
     response = make_response(render_template(
-        'hod_teacher_reports.html', teachers=teachers,
+        'hod_teacher_reports.html', teachers=teachers, embed=request.args.get('embed') == '1',
         semester_options=_report_semester_options(teachers),
         branch_options=branch_options if len(branch_options) > 1 else [],
         public_url=url_for('teacher_report.download', _external=True),

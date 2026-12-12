@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Teacher Reports — HOD{% endblock %}
 {% block head %}
+{% if embed %}<base target="_top">{% endif %}
 <style>
   .trp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
   .trp-head h1{margin:0}.trp-head .sub{margin:.3rem 0 0}
@@ -50,6 +51,7 @@
   }
 </style>
 {% endblock %}
+{% block topbar %}{% if not embed %}{{ super() }}{% endif %}{% endblock %}
 {% block body %}
 <div class="container page trp">
   <div class="trp-head">
