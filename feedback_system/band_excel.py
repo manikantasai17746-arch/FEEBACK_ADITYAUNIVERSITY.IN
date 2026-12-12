@@ -345,8 +345,37 @@ def enrich_band_rows(bands):
     return out
 
 
-def band_sheet_rows(band_rows):
-    """Band rows -> summary rows, teachers A-Z, then subject and section.
+def band_sheet_rows(band_rows, context_rows=None):
+    """Band rows -> summary rows (side by side when both phases exist; see
+    :func:`merge_phases`).  ``context_rows`` are the rows the band filter hid, from
+    :func:`context_sheet_rows`; they only fill in a phase the listed rows lack."""
+    return merge_phases(_plain_sheet_rows(band_rows), context_rows)
+
+
+def context_sheet_rows(bands, all_bands):
+    """Sheet rows of what the score-band filter hid, for the teachers that are listed.
+
+    ``bands`` are the picked bands, ``all_bands`` every band of the same query (same
+    department, semester and Form name filters).  A subject whose Phase-I score is in
+    another band than its Phase-II score must still show both scores, so the hidden
+    phase is read from here.  Never adds a subject to the list.  Counts only."""
+    if not all_bands:
+        return []
+    seen = {r.get('form_id') for b in bands for r in b['rows']}
+    teachers = {r.get('teacher_user_id') for b in bands for r in b['rows']}
+    hidden = []
+    for band in all_bands:
+        for r in band['rows']:
+            if r.get('form_id') not in seen and r.get('teacher_user_id') in teachers:
+                seen.add(r.get('form_id'))
+                hidden.append(r)
+    if not hidden:
+        return []
+    return _plain_sheet_rows([r for b in enrich_band_rows([{'rows': hidden}]) for r in b['rows']])
+
+
+def _plain_sheet_rows(band_rows):
+    """Band rows -> one summary row per form, teachers A-Z, then subject and section.
 
     The score is the band row's own overall score, so the file always agrees with the
     band list on screen.  Second and Lab faculty rows both read "<subject> Lab" (not added
@@ -383,7 +412,7 @@ def band_sheet_rows(band_rows):
             'department': _department_text([{'section': r.get('section') or ''}]),
             'academic_year': r.get('academic_year') or '',
             'phase': _phase_label(r.get('phase')), 'questions': questions})
-    return merge_phases(_sorted_rows(out))
+    return _sorted_rows(out)
 
 
 def _sorted_rows(rows):
@@ -394,7 +423,11 @@ def _sorted_rows(rows):
 _PHASE_SLOT = {'Phase-I': 'p1', 'Phase-II': 'p2'}
 
 
-def merge_phases(rows):
+def _merge_key(r):
+    return (r['teacher_id'], r['type'], r['subject'].lower(), r['section'])
+
+
+def merge_phases(rows, context=None):
     """Side-by-side Phase-I & II rows, when the data holds both phases.
 
     ``rows`` come from :func:`band_sheet_rows`.  If they hold Phase-I *and* Phase-II rows
@@ -405,8 +438,12 @@ def merge_phases(rows):
     as in the Summary Report), ``eligible`` and ``responded`` the larger of the two phases.
     Question-wise scores are not shown for it.  A row without a phase stays a row of its
     own.  With one phase only (or none) ``rows`` are returned untouched.
+
+    ``context`` are summary rows the score-band filter hid.  They count when deciding
+    whether the data holds both phases, and fill the phase a listed subject lacks (its
+    score is in another band), so a subject never shows "-" for a phase that exists.
     """
-    if not {'Phase-I', 'Phase-II'} <= {r.get('phase') for r in rows}:
+    if not {'Phase-I', 'Phase-II'} <= {r.get('phase') for r in list(rows) + list(context or [])}:
         return rows
     merged, loose = {}, []
     for r in rows:
@@ -414,7 +451,7 @@ def merge_phases(rows):
         if slot is None:                       # no / custom phase: keep it, as its own row
             loose.append(dict(r, both=True, p1=None, p2=None))
             continue
-        key = (r['teacher_id'], r['type'], r['subject'].lower(), r['section'])
+        key = _merge_key(r)
         row = merged.setdefault(key, dict(r, both=True, p1=None, p2=None, questions={},
                                           phase=_phase_label('both'),
                                           eligible=0, responded=0))
@@ -422,6 +459,17 @@ def merge_phases(rows):
         row[slot] = _mean2((row[slot], r['percent'])) if row[slot] is not None else r['percent']
         row['eligible'] = max(row['eligible'], r['eligible'])
         row['responded'] = max(row['responded'], r['responded'])
+    hidden = {}
+    for r in context or []:
+        if r.get('phase') in _PHASE_SLOT:
+            hidden.setdefault((_merge_key(r), _PHASE_SLOT[r['phase']]), r)
+    for key, row in merged.items():
+        for slot in ('p1', 'p2'):
+            other = hidden.get((key, slot)) if row[slot] is None else None
+            if other:
+                row[slot] = other['percent']
+                row['eligible'] = max(row['eligible'], other['eligible'])
+                row['responded'] = max(row['responded'], other['responded'])
     out = list(merged.values())
     for row in out:
         row['percent'] = _mean2((row['p1'], row['p2']))
@@ -442,7 +490,7 @@ def _department_text(rows):
     return ', '.join(codes).upper()
 
 
-def build_band_workbook(bands, title, filter_lines=None, columns=None):
+def build_band_workbook(bands, title, filter_lines=None, columns=None, context=None):
     """Excel for the Teachers by Score Band downloads, in the Feedback Summary Report
     layout: a single 'All bands' sheet (every band, one teacher group per teacher).
     ``bands`` rows should come from :func:`enrich_band_rows` (rows without it still work; section / eligible then fall back to blank / responses).
@@ -458,7 +506,8 @@ def build_band_workbook(bands, title, filter_lines=None, columns=None):
     everything = [r for b in bands for r in b['rows']]
     # One sheet only: 'All bands'.  The per-band sheets (Below 75% / Below 90% / Above 90%)
     # were duplicates of rows already in this sheet, so they are no longer written.
-    sheets.append(('All bands', 'All bands', title, band_sheet_rows(everything)))
+    sheets.append(('All bands', 'All bands', title,
+                   band_sheet_rows(everything, context_sheet_rows(bands, context))))
     wb = Workbook()
     wb.remove(wb.active)
     used = set()
@@ -475,7 +524,7 @@ def build_band_workbook(bands, title, filter_lines=None, columns=None):
 PREVIEW_MAX_TEACHERS = 25
 
 
-def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS):
+def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS, context=None):
     """What the Excel would contain, as JSON-ready data for the on-screen preview.
 
     Same rows, order, merged teacher cells and Overall Percentage as the file.  Only the
@@ -497,7 +546,8 @@ def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS):
             order.append(tkey(r))
     keep = set(order[:limit])
     limited = [dict(b, rows=[r for r in b['rows'] if tkey(r) in keep]) for b in bands]
-    rows = band_sheet_rows([r for b in enrich_band_rows(limited) for r in b['rows']])
+    rows = band_sheet_rows([r for b in enrich_band_rows(limited) for r in b['rows']],
+                           context_sheet_rows(limited, context))
     columns = _expand(columns, rows)
     groups = []
     for g in _group_rows(rows):
@@ -514,7 +564,7 @@ def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS):
 
 
 def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice='',
-                           generated_at='', footer=''):
+                           generated_at='', footer='', context=None):
     """The same table as the Excel's 'All bands' sheet, as a PDF: the chosen columns, one
     teacher group per teacher with S.no / Staff Name / Employee ID / Overall merged over the
     teacher's rows.  Always A4 portrait; the heading is the one-line report heading
@@ -532,7 +582,8 @@ def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice
 
     from .reports import _PENDING_LOGO
 
-    rows = band_sheet_rows([r for b in bands for r in b['rows']])
+    rows = band_sheet_rows([r for b in bands for r in b['rows']],
+                           context_sheet_rows(bands, context))
     columns = _expand(pick_columns(columns) if columns else DEFAULT_COLUMN_KEYS, rows)
     page = A4                                     # portrait, whatever the columns
     buffer = BytesIO()

@@ -105,8 +105,8 @@ def test_preview_and_pdf_use_the_same_side_by_side_rows(app, monkeypatch):
     assert pdf.startswith(b'%PDF')
 
 
-def test_download_route_merges_both_phases_but_one_phase_stays_as_is(app, world):
-    """End to end through /hod/performance/bands/download.xlsx with real forms."""
+def _add_phase2(app, world):
+    """A Phase-II (score 100) form on the same class as the seeded Phase-I 'Maths' form."""
     with app.app_context():
         a = world['a']
         db.execute("""INSERT INTO dean_hod_phase_releases(branch_id, phase, published_at)
@@ -131,6 +131,12 @@ def test_download_route_merges_both_phases_but_one_phase_stays_as_is(app, world)
             db.execute('INSERT INTO answers(submission_id, question_id, option_id) VALUES(?,?,?)',
                        (sub, qid, options[label]))
         fid1 = first['id']
+    return fid1, fid2
+
+
+def test_download_route_merges_both_phases_but_one_phase_stays_as_is(app, world):
+    """End to end through /hod/performance/bands/download.xlsx with real forms."""
+    fid1, fid2 = _add_phase2(app, world)
     client = _client(app, world['hod'], 'hod')
     url = '/hod/performance/bands/download.xlsx'
 
@@ -155,3 +161,43 @@ def test_download_route_merges_both_phases_but_one_phase_stays_as_is(app, world)
     # every other subject only has Phase-I data: dash for Phase-II, Subject Overall == Phase-I
     other = next(r for r in _data_rows(both) if r[3] != 'Maths')
     assert other[9] == '-' and other[10] == other[8]
+
+
+def test_a_band_filter_never_leaves_a_dash_for_a_phase_that_exists(app, world):
+    """Phase-I (73.33) is in 'Below 75%', Phase-II (100) in 'Above 90%': each band file lists
+    the subject in its own band but still shows BOTH phase scores."""
+    fid1, fid2 = _add_phase2(app, world)
+    client = _client(app, world['hod'], 'hod')
+    url = '/hod/performance/bands/download.xlsx'
+
+    low = client.get(url, query_string={'band': 'low'})
+    assert 'phase1_phase2' in low.headers['Content-Disposition']
+    ws = _book(low)['All bands']
+    assert [c.value for c in ws[3]] == BOTH_HEADINGS
+    maths = next(r for r in _data_rows(ws) if r[3] == 'Maths')
+    assert (maths[8], maths[9]) == (73.33, 100.0)           # Phase-II came from the other band
+    assert maths[10] == pytest.approx(86.67, abs=0.006)
+
+    ws = _book(client.get(url, query_string={'band': 'high'}))['All bands']
+    maths = next(r for r in _data_rows(ws) if r[3] == 'Maths')
+    assert (maths[8], maths[9]) == (73.33, 100.0)           # the screenshot case: Phase-I filled in
+    assert maths[10] == pytest.approx(86.67, abs=0.006)
+    # the band still decides which subjects are listed: the 62.5 'Maths Lab' row is not in 'high'
+    assert all(r[3] != 'Maths Lab' for r in _data_rows(ws))
+
+    one = _book(client.get(url, query_string={'band': 'low', 'form_id': fid1}))['All bands']
+    assert 'Subject Overall' not in [c.value for c in one[3]]   # one phase picked: unchanged
+
+
+def test_hidden_rows_only_fill_a_missing_phase_and_never_add_subjects():
+    phase1 = band_excel._plain_sheet_rows(
+        [r for r in _mockup_rows() if r['phase'] == 'phase1'])
+    listed = band_excel._plain_sheet_rows(
+        [r for r in _mockup_rows() if r['phase'] == 'phase2' and r['teacher_name'] != 'Kavya Patel'])
+    merged = band_excel.merge_phases(listed, phase1)
+    assert [m['teacher'] for m in merged] == ['Anitha Chowdhury', 'Karthik Iyer', 'Karthik Iyer']
+    assert [(m['p1'], m['p2'], m['percent']) for m in merged] == [
+        (94.17, 69.29, 81.73), (72.5, 89.29, 80.9), (70.0, 85.0, 77.5)]
+    # nothing to fill from: one phase stays the plain single-phase rows
+    assert band_excel.merge_phases(listed, []) is listed
+    assert band_excel.merge_phases(phase1, []) is phase1

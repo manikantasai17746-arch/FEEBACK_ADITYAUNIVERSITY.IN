@@ -1785,6 +1785,7 @@ def performance_bands_download(fmt):
         resp.headers['Cache-Control'] = 'no-store'
         return resp
     # ``band`` is "all", one key, or several keys separated by commas.
+    all_bands = bands                     # what the band filter below hides still fills a missing phase
     wanted = [k.strip() for k in (request.args.get('band') or 'all').split(',') if k.strip()]
     if not wanted or 'all' in wanted:
         band_key, band_name = 'all', 'All score bands'
@@ -1822,7 +1823,7 @@ def performance_bands_download(fmt):
         # Same filters, scope and rows as the Excel download; JSON for the column picker.
         from flask import jsonify
         from .band_excel import preview_payload
-        resp = jsonify(preview_payload(bands, title, request.args.getlist('cols')))
+        resp = jsonify(preview_payload(bands, title, request.args.getlist('cols'), context=all_bands))
         resp.headers['Cache-Control'] = 'no-store'
         return resp
     stamp = datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')
@@ -1831,14 +1832,14 @@ def performance_bands_download(fmt):
         from .band_excel import enrich_band_rows
         data = reports.build_band_list_xlsx(
             enrich_band_rows(bands), title, filter_lines + [f'Generated: {stamp}'],
-            columns=request.args.getlist('cols'))
+            columns=request.args.getlist('cols'), context=all_bands)
         mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     elif request.args.getlist('cols'):
         # Column picker used for the PDF: the same table as the Excel's "All bands" sheet.
         from .band_excel import build_band_summary_pdf, enrich_band_rows
         data = build_band_summary_pdf(
             enrich_band_rows(bands), title, filter_lines, request.args.getlist('cols'), notice,
-            stamp, 'Faculty Feedback System — score band list (Dean scope only; no student identities)')
+            stamp, 'Faculty Feedback System — score band list (Dean scope only; no student identities)', context=all_bands)
         mime = 'application/pdf'
     else:
         data = reports.build_band_list_pdf(
@@ -1851,8 +1852,8 @@ def performance_bands_download(fmt):
     if dept_row and dept_row['code']:
         slug += '_' + ''.join(ch if ch.isalnum() else '_' for ch in dept_row['code'])
     from .band_excel import phase_slug
-    if phase_slug(bands):                       # the file name says which phase it holds
-        slug += '_' + phase_slug(bands)
+    if phase_slug(all_bands):                       # the file name says which phase it holds
+        slug += '_' + phase_slug(all_bands)
     rows_total = sum(len(b['rows']) for b in bands)
     audit('dean.band.download', 'users', 0, f'Band {band_key}: {fmt}, {rows_total} row(s)')
     return Response(data, mimetype=mime, headers={
