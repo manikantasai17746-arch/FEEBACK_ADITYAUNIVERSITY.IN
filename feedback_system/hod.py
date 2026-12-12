@@ -3102,6 +3102,84 @@ def second_faculty():
 
 
 # --------------------------------------------------------------------------- #
+# HOD edits their own name and e-mail (Profile page pop-up)
+# --------------------------------------------------------------------------- #
+CHANGE_EMAIL = 'change_email'
+
+
+@bp.route('/profile/details', methods=['POST'])
+@role_required('hod')
+def profile_details():
+    """Save the name now; a new e-mail is used only after the HOD enters the code
+    sent to it."""
+    import re
+    from . import mailer, verification
+    user = current_user()
+    back = url_for('photos.profile')
+    name = (request.form.get('full_name') or '').strip()
+    email = (request.form.get('official_email') or '').strip().lower()
+    if not name:
+        flash('Enter your name. Nothing was changed.', 'error')
+        return redirect(back)
+    if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+        flash('Enter a valid email. Nothing was changed.', 'error')
+        return redirect(back)
+    changed = email != (user['email'] or '').strip().lower()
+    if changed and db.query('SELECT 1 FROM users WHERE id<>? AND LOWER(TRIM(email))=?',
+                            (user['id'], email), one=True):
+        flash('Another account already uses that email. Nothing was changed.', 'error')
+        return redirect(back)
+    if name != (user['name'] or ''):
+        db.execute('UPDATE users SET name=? WHERE id=?', (name, user['id']))
+        audit('hod.name_changed', 'users', user['id'], 'Edited by HOD')
+    if not changed:
+        verification.discard(user['id'], CHANGE_EMAIL)
+        flash('Your details were saved.', 'success')
+        return redirect(back)
+    try:
+        code = verification.issue(user['id'], CHANGE_EMAIL, email)
+        subject, body, html = mailer.code_email(code, CHANGE_EMAIL, 10)
+        mailer.send_email(email, subject, body, html)
+        flash(f'Name saved. We sent a code to {email}. Enter it to switch to the new email.',
+              'success')
+    except verification.Cooldown as cd:
+        flash(f'Name saved. Please wait {cd.seconds}s before asking for another code.', 'error')
+    except Exception:
+        verification.discard(user['id'], CHANGE_EMAIL)
+        flash('Name saved, but the code could not be sent. Try again later.', 'error')
+    return redirect(back)
+
+
+@bp.route('/profile/email/verify', methods=['POST'])
+@role_required('hod')
+def profile_email_verify():
+    from . import verification
+    user = current_user()
+    new_email = verification.check(user['id'], CHANGE_EMAIL,
+                                   request.form.get('code') or '')
+    if not new_email:
+        flash('That code is wrong or has expired.', 'error')
+    elif db.query('SELECT 1 FROM users WHERE id<>? AND LOWER(TRIM(email))=?',
+                  (user['id'], new_email.lower()), one=True):
+        flash('Another account already uses that email.', 'error')
+    else:
+        db.execute('UPDATE users SET email=?, email_verified=1 WHERE id=?',
+                   (new_email, user['id']))
+        audit('hod.email_changed', 'users', user['id'], 'Verified by code')
+        flash('Your email was changed.', 'success')
+    return redirect(url_for('photos.profile'))
+
+
+@bp.route('/profile/email/cancel', methods=['POST'])
+@role_required('hod')
+def profile_email_cancel():
+    from . import verification
+    verification.discard(current_user()['id'], CHANGE_EMAIL)
+    flash('The email change was cancelled. Your email stays as it was.', 'success')
+    return redirect(url_for('photos.profile'))
+
+
+# --------------------------------------------------------------------------- #
 # First-login onboarding wizard
 # --------------------------------------------------------------------------- #
 @bp.route('/onboarding', methods=['GET', 'POST'])

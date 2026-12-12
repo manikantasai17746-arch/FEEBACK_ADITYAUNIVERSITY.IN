@@ -569,6 +569,15 @@ def _department_of(user):
     return None
 
 
+def _pending_email_change(user):
+    """The new e-mail an HOD has asked for but not yet confirmed (else None)."""
+    if user['role'] != 'hod':
+        return None
+    from . import verification
+    row = verification.pending(user['id'], 'change_email')
+    return row['email'] if row else None
+
+
 @bp.route('/profile')
 @role_required('teacher', 'hod', 'dean')
 def profile():
@@ -582,7 +591,8 @@ def profile():
         can_upload=bool(code and can_manage(user, code)),
         max_kb=MAX_UPLOAD_BYTES // 1024,
         forced_password_change=bool(user['role'] == 'teacher'
-                                    and user.get('must_change_password')))
+                                    and user.get('must_change_password')),
+        pending_email=_pending_email_change(user))
 
 
 @bp.route('/photos/manage/<emp_code>', methods=['GET', 'POST'])

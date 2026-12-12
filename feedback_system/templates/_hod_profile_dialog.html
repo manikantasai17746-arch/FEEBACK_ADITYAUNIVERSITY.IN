@@ -1,0 +1,46 @@
+{# HOD Profile: pop-ups to change name/email and to enter the e-mail code. #}
+<style>
+  .hp-ov{position:fixed;inset:0;background:rgba(7,30,61,.45);display:none;place-items:center;z-index:1000;padding:16px}
+  .hp-ov.show{display:grid}
+  .hp-dlg{background:#fff;border-radius:12px;padding:22px;width:min(480px,100%);color:#071E3D}
+  .hp-dlg h2{margin:0 0 8px}
+  .hp-dlg label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  .hp-dlg input[type=text],.hp-dlg input[type=email]{width:100%;padding:9px 11px;border:1.5px solid #D3DDEC;border-radius:8px;font:inherit}
+  .hp-dlg .hp-hint{font-size:12px;color:#475C7A;margin-top:4px}
+  .hp-dlg .hp-foot{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+</style>
+<div class="hp-ov" id="hpEdit" aria-hidden="true">
+  <form class="hp-dlg" method="post" action="{{ url_for('hod.profile_details') }}" role="dialog" aria-modal="true" aria-labelledby="hpEditTitle">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2 id="hpEditTitle">Edit name &amp; email</h2>
+    <label for="hpName">Full name</label>
+    <input type="text" id="hpName" name="full_name" required>
+    <label for="hpEmail">Email</label>
+    <input type="email" id="hpEmail" name="official_email" required>
+    <div class="hp-hint">If you change your email, we send a code to the new address. It is used only after you enter the code. Employee ID, designation and departments can be changed only by your Dean or Admin.</div>
+    <div class="hp-foot">
+      <button type="button" class="btn" data-hp-cancel>Cancel</button>
+      <button type="submit" class="btn btn-accent">Save</button>
+    </div>
+  </form>
+</div>
+<div class="hp-ov{% if pending_email %} show{% endif %}" id="hpCode" aria-hidden="true">
+  <div class="hp-dlg" role="dialog" aria-modal="true" aria-labelledby="hpCodeTitle">
+    <h2 id="hpCodeTitle">Enter the code</h2>
+    <p class="sub">We sent a 6-digit code to <strong>{{ pending_email or '' }}</strong>. It expires in 10 minutes.</p>
+    <form method="post" action="{{ url_for('hod.profile_email_verify') }}" autocomplete="off">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label for="hpCodeIn">Code</label>
+      <input type="text" id="hpCodeIn" name="code" inputmode="numeric" maxlength="6" required>
+      <div class="hp-foot">
+        <button type="button" class="btn" data-hp-cancel>Close</button>
+        <button type="submit" class="btn btn-accent">Confirm new email</button>
+      </div>
+    </form>
+    <form method="post" action="{{ url_for('hod.profile_email_cancel') }}" class="hp-foot" style="margin-top:8px">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <button type="submit" class="btn">Cancel the email change</button>
+    </form>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/hod_profile_edit.js') }}"></script>
