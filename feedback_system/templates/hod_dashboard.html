@@ -96,7 +96,7 @@
 </div>
 {% else %}
 
-<div class="perf-tiles perf-tiles-6">
+<div class="perf-tiles">
   <div class="perf-tile t-subjects">
     <div><div class="num">{{ stats.branches|length }}</div><div class="lbl">Departments</div>
       <div class="sub" style="font-size:.75rem">{% for b in stats.branches %}{{ b.code }}{% if not loop.last %}, {% endif %}{% endfor %}</div></div>
