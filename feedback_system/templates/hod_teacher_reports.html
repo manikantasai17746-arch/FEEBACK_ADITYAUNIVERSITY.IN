@@ -72,12 +72,21 @@
         action="{{ url_for('hod.teacher_reports_all') }}" aria-label="Download filter">
     <input type="hidden" name="filtered" value="1">
     <input type="hidden" name="phase_filtered" value="1">
+    {% if semester_options %}<input type="hidden" name="semester_filtered" value="1">{% endif %}
     <div id="trp-dl-panel">
       <fieldset>
         <legend>Phase</legend>
         <label class="trp-chip"><input type="checkbox" name="phases" value="phase1" checked> Phase 1</label>
         <label class="trp-chip"><input type="checkbox" name="phases" value="phase2" checked> Phase 2</label>
       </fieldset>
+      {% if semester_options %}
+      <fieldset>
+        <legend>Semester</legend>
+        {% for n in semester_options %}
+        <label class="trp-chip"><input type="checkbox" name="semesters" value="{{ n }}" checked> Semester {{ n }}</label>
+        {% endfor %}
+      </fieldset>
+      {% endif %}
       <fieldset>
         <legend>Include in the downloads</legend>
         <label class="trp-chip"><input type="checkbox" name="types" value="main" checked> Main</label>
@@ -89,7 +98,7 @@
         <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_report_averages_all') }}">⬇ Download all averages</button>
         <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all_with_average') }}">⬇ Full reports + overall average</button>
       </div>
-      <p class="sub" id="trp-filter-note" role="status">Only the ticked phases and feedback types go into these
+      <p class="sub" id="trp-filter-note" role="status">Only the ticked phases, semesters and feedback types go into these
         downloads, including the averages.</p>
     </div>
   </form>
@@ -166,18 +175,21 @@
 (function () {
   var filter = document.getElementById('trp-filter');
   if (filter) {
-    var boxes = [].slice.call(filter.querySelectorAll('input[name=types], input[name=phases]')),
+    var boxes = [].slice.call(filter.querySelectorAll('input[name=types], input[name=phases], input[name=semesters]')),
         typeBoxes = [].slice.call(filter.querySelectorAll('input[name=types]')),
         phaseBoxes = [].slice.call(filter.querySelectorAll('input[name=phases]')),
+        semesterBoxes = [].slice.call(filter.querySelectorAll('input[name=semesters]')),
         buttons = [].slice.call(filter.querySelectorAll('button[type=submit]')),
         note = document.getElementById('trp-filter-note'), text = note.textContent;
     var sync = function () {
       var noType = !typeBoxes.some(function (b) { return b.checked; }),
           noPhase = !phaseBoxes.some(function (b) { return b.checked; }),
-          none = noType || noPhase;
+          noSemester = semesterBoxes.length > 0 && !semesterBoxes.some(function (b) { return b.checked; }),
+          none = noType || noPhase || noSemester;
       buttons.forEach(function (b) { b.disabled = none; });
       note.classList.toggle('warn', none);
       note.textContent = noPhase ? 'Tick at least one of Phase 1 or Phase 2 to download.'
+        : noSemester ? 'Tick at least one semester to download.'
         : noType ? 'Tick at least one of Main, Second or Lab to download.' : text;
     };
     boxes.forEach(function (b) { b.addEventListener('change', sync); });

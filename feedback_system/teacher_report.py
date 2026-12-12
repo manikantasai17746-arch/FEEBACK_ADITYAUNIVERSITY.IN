@@ -65,15 +65,43 @@ def phases_label(phases):
     return ('_' + '_'.join(phases)) if phases else ''
 
 
+def request_semesters(args, available=None):
+    """Semester ticks of the download filter -> (semesters, error).
+
+    ``semesters`` is the list of ticked semester numbers, or ``None`` when no semester
+    restriction applies (a plain link, an older page that sends no semester info, or
+    every semester in ``available`` ticked).  The filter form also sends
+    ``semester_filtered=1``, so ticking no semester at all is an error there."""
+    picked = set()
+    for v in args.getlist('semesters'):
+        try:
+            picked.add(int(v))
+        except (TypeError, ValueError):
+            pass
+    if args.get('semester_filtered') == '1' and not picked:
+        return None, 'Tick at least one semester before downloading.'
+    if not picked or (available is not None and picked >= set(available)):
+        return None, None
+    return sorted(picked), None
+
+
+def semesters_label(semesters):
+    """File-name / audit suffix for a semester restriction ('' when unrestricted)."""
+    return ''.join(f'_sem{n}' for n in semesters) if semesters else ''
+
+
 def report_forms(teacher_id, branch_ids=None, categories=None, phases=None,
-                 phase_releases=None, exclude_archived=False):
+                 phase_releases=None, exclude_archived=False, semesters=None):
     """Closed / archived forms about this teacher.  ``branch_ids`` (an HOD's
     departments, or the branches an access code covers) limits them.
     ``categories`` (a subset of main / second / lab) keeps only those feedback types.
-    ``phases`` (a subset of phase1 / phase2) keeps only forms of those phases."""
+    ``phases`` (a subset of phase1 / phase2) keeps only forms of those phases.
+    ``semesters`` (semester numbers) keeps only forms of those semesters."""
     sql = f"""SELECT DISTINCT f.id, f.category, f.subject_code, f.subject_name,
-                     f.snapshot_subject_code, f.title, f.phase, f.branch_id
+                     f.snapshot_subject_code, f.title, f.phase, f.branch_id,
+                     COALESCE(sm.number, f.snapshot_semester) AS semester_number
                 FROM feedback_forms f
+                LEFT JOIN semesters sm ON sm.id=f.semester_id
                 JOIN form_sessions fs ON fs.form_id=f.id
                 JOIN class_sessions cs ON cs.id=fs.session_id
                 {services.SFA_JOIN_SQL}
@@ -95,6 +123,9 @@ def report_forms(teacher_id, branch_ids=None, categories=None, phases=None,
     if phases is not None:
         wanted_phases = set(phases)
         forms = [f for f in forms if f['phase'] in wanted_phases]
+    if semesters is not None:
+        wanted_semesters = {int(n) for n in semesters}
+        forms = [f for f in forms if f['semester_number'] in wanted_semesters]
     if phase_releases is not None:
         forms = [f for f in forms
                  if ('*' in phase_releases.get(f['branch_id'], ())
@@ -113,8 +144,10 @@ def teachers_with_reports(branch_ids, phase_releases=None, *, exclude_archived=F
     archive_filter = (f" AND NOT {lifecycle.archived_form_clause('f')}"
                       if exclude_archived else '')
     rows = db.query(
-        f"""SELECT DISTINCT u.id, u.name, u.emp_code, f.id AS form_id, f.branch_id, f.phase
+        f"""SELECT DISTINCT u.id, u.name, u.emp_code, f.id AS form_id, f.branch_id, f.phase,
+                     COALESCE(sm.number, f.snapshot_semester) AS semester_number
               FROM feedback_forms f
+              LEFT JOIN semesters sm ON sm.id=f.semester_id
               JOIN form_sessions fs ON fs.form_id=f.id
               JOIN class_sessions cs ON cs.id=fs.session_id
               {services.SFA_JOIN_SQL}
@@ -131,9 +164,11 @@ def teachers_with_reports(branch_ids, phase_releases=None, *, exclude_archived=F
             continue
         t = teachers.setdefault(r['id'], {
             'id': r['id'], 'name': r['name'], 'emp_code': r['emp_code'],
-            'form_ids': set(), 'branches': set()})
+            'form_ids': set(), 'branches': set(), 'semesters': set()})
         t['form_ids'].add(r['form_id'])
         t['branches'].add(r['branch_id'])
+        if r['semester_number']:
+            t['semesters'].add(r['semester_number'])
     for t in teachers.values():
         t['forms'] = len(t.pop('form_ids'))
     return list(teachers.values())
@@ -196,10 +231,10 @@ def _form_entry(form, section, session_ids):
 
 
 def report_entries(teacher_id, branch_ids=None, categories=None, phases=None,
-                   phase_releases=None, exclude_archived=False):
+                   phase_releases=None, exclude_archived=False, semesters=None):
     entries = []
     for form in report_forms(teacher_id, branch_ids, categories, phases, phase_releases,
-                             exclude_archived):
+                             exclude_archived, semesters):
         session_ids = services.teacher_form_session_ids(teacher_id, form['id'])
         for sec in services.sessions_by_section(session_ids):
             entries.append(_form_entry(

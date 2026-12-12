@@ -1,6 +1,6 @@
 """HOD portal — department-scoped form management and results."""
 import json
-from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
+from flask import (Blueprint, abort, current_app, flash, g, jsonify, redirect,
                    render_template, request, url_for)
 
 from . import category_forms, db, hod_release, services
@@ -2186,15 +2186,23 @@ def _report_types():
 def _types_label(types):
     from . import teacher_report
     phases, _err = teacher_report.request_phases(request.args)
-    return ('all' if len(types) == 3 else '_'.join(types)) + teacher_report.phases_label(phases)
+    # _filtered_reports() has already worked out which semesters apply to this request.
+    semesters = g.get('_report_semesters')
+    return (('all' if len(types) == 3 else '_'.join(types))
+            + teacher_report.phases_label(phases) + teacher_report.semesters_label(semesters))
 
 
-def _report_for(teacher, categories=None, phases=None):
+def _report_for(teacher, categories=None, phases=None, semesters=None):
     from . import teacher_report
     return {'name': teacher['name'], 'emp_code': teacher['emp_code'] or '—',
             'entries': teacher_report.report_entries(
                 teacher['id'], teacher['branch_ids'], categories, phases,
-                teacher['phase_releases'], exclude_archived=True)}
+                teacher['phase_releases'], exclude_archived=True, semesters=semesters)}
+
+
+def _report_semester_options(teachers):
+    """Semester numbers that have a closed form among these teachers' reports."""
+    return sorted({n for t in teachers for n in t['semesters']})
 
 
 @bp.route('/teacher-reports')
@@ -2204,8 +2212,10 @@ def teacher_reports():
     from . import teacher_report
     user = current_user()
     mine = {b['id'] for b in _hod_branches(user)}
+    teachers = _report_teachers(user)
     response = make_response(render_template(
-        'hod_teacher_reports.html', teachers=_report_teachers(user),
+        'hod_teacher_reports.html', teachers=teachers,
+        semester_options=_report_semester_options(teachers),
         public_url=url_for('teacher_report.download', _external=True),
         download_open=bool(mine & teacher_report.enabled_branch_ids())))
     response.headers['Cache-Control'] = 'no-store'
@@ -2285,16 +2295,21 @@ def _filtered_reports():
     from . import teacher_report
     types, error = _report_types()
     phases, phase_error = teacher_report.request_phases(request.args)
-    if error or phase_error:
-        flash(error or phase_error, 'error')
+    teachers = _report_teachers(current_user())
+    semesters, semester_error = teacher_report.request_semesters(
+        request.args, _report_semester_options(teachers))
+    g._report_semesters = semesters
+    if error or phase_error or semester_error:
+        flash(error or phase_error or semester_error, 'error')
         return None, None, redirect(url_for('hod.teacher_reports'))
-    reports = [r for r in (_report_for(t, types, phases)
-                           for t in _report_teachers(current_user()))
+    reports = [r for r in (_report_for(t, types, phases, semesters) for t in teachers)
                if r['entries']]
     if not reports:
         names = ', '.join(t.title() for t in types)
         where = (' for ' + ' / '.join(teacher_report.PHASE_NAMES[k] for k in phases)
                  if phases else '')
+        if semesters:
+            where += ' in Semester ' + ' / '.join(str(n) for n in semesters)
         flash(f'No closed {names} feedback forms{where} to download.', 'error')
         return None, None, redirect(url_for('hod.teacher_reports'))
     return reports, types, None
