@@ -834,7 +834,3 @@ Removing a HOD disables the login but keeps the account, so re-entering the same
 ## 2026-12-10 — Dean views hide archived-term data
 
 Dean Faculty Performance (cards, bands, summary), band downloads and e-mail, result/detail pages, teacher stats, action pre-fill, Comparison (including its PDFs) and Teacher Reports now drop forms of terms the HOD archived, using the same `archived_form_clause` rules as the HOD views. Direct result links also reject archived forms; the shared stats page filters current scores only when opened by a Dean, leaving Admin behavior unchanged. The Dean Historical page still shows archived terms on purpose. No schema change. Focused verification: `python -m pytest -o addopts="" -r s tests/test_dean_hides_archived_performance.py tests/test_comparison.py` — 11 passed; `test_comparison.py` fixture stubs `hod._hod_active_score_rows`. The wider Dean/HOD/band suite was started but stopped before completion; no complete result is available. PostgreSQL and browser checks were not run.
-
-## HOD semester filter (2026-12-12)
-
-The Overview "Apply filter" semester is now kept in the session (`feedback_system/hod_semester.py`) and narrows HOD pages, downloads and bulk actions until cleared. Department-wide switches (public download/pending access, Dean publication) are unchanged. No migration. Tests: `tests/test_hod_semester_filter.py` (3 pass). HOD-related test files were run; the failures seen also occur without this change, except the Playwright UI tests, which could not run here.

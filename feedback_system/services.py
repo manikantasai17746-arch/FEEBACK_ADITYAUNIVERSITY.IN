@@ -10,7 +10,6 @@ import io
 import os
 from datetime import datetime, timedelta, timezone
 
-from . import hod_semester
 from . import db, scoring
 from . import semester_lifecycle as lifecycle
 from .security import audit
@@ -2331,7 +2330,7 @@ def sessions_for_bulk(filters=None):
     """Teaching sessions matching the given filters (all filters optional)."""
     filters = filters or {}
     # Sessions of an archived semester are history: never offered for new forms.
-    where, args = ['cs.is_deleted=0', 'NOT ' + hod_semester.hidden_term('t')], []
+    where, args = ['cs.is_deleted=0', 'NOT ' + lifecycle.archived_term_clause('t')], []
     for key, col in (('academic_year_id', 't.academic_year_id'), ('semester_id', 't.semester_id'),
                      ('branch_id', 't.branch_id'), ('timetable_id', 'cs.timetable_id'),
                      ('teacher_id', 'cs.teacher_user_id'), ('subject_code', 'cs.subject_code')):

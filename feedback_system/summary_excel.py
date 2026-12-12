@@ -38,7 +38,6 @@ from xml.sax.saxutils import escape
 from flask import (Blueprint, Response, flash, jsonify, redirect, render_template,
                    request, url_for)
 
-from . import hod_semester
 from . import db, hod_release, scoring, services
 from .analytics import band_for
 from .security import audit, current_user, pick_department, role_required, scoped_branches
@@ -94,7 +93,7 @@ def available_reports(branch_ids, releases=None):
         f"""SELECT DISTINCT f.branch_id, {_AY_SQL} AS ay, {_SEM_SQL} AS semester,
                    COALESCE(f.phase, '') AS phase
               FROM feedback_forms f {_JOIN_SQL}
-             WHERE {_CLOSED} AND f.branch_id IN ({','.join('?' * len(ids))}){hod_semester.form_filter('f')}""",
+             WHERE {_CLOSED} AND f.branch_id IN ({','.join('?' * len(ids))})""",
         tuple(ids))
     out, seen = [], set()
     for r in rows:
@@ -153,7 +152,7 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
               {_JOIN_SQL}
               JOIN users u ON u.id={services.FACULTY_OF_FORM_SQL}
              WHERE u.role='teacher' AND {_CLOSED}
-               AND f.branch_id IN ({','.join('?' * len(ids))}){hod_semester.form_filter('f')}
+               AND f.branch_id IN ({','.join('?' * len(ids))})
                AND {_AY_SQL}=? AND COALESCE({_SEM_SQL}, 0)=?
                AND COALESCE(f.phase, '')=?""",
         tuple(ids) + (report['ay'], int(report['semester']), report['phase']))

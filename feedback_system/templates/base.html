@@ -163,11 +163,6 @@
       </div>
     {% endif %}
   {% endwith %}
-  {% if hod_semester_label %}
-    <p class="card" style="margin:0 0 1rem">Showing <b>{{ hod_semester_label }}</b> only, on every page and download.
-      <a href="{{ url_for('hod.dashboard') }}">Change semester</a> or
-      <a href="{{ url_for('hod.dashboard', semester_id='') }}">show all semesters</a>.</p>
-  {% endif %}
   {% if current_user and current_user.role == 'admin' and admin_section %}
     {% include 'partials/admin_section_nav.html' %}
   {% endif %}
