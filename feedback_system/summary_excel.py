@@ -364,6 +364,10 @@ def build_workbook(sheets, report, columns=None):
     center = Alignment(horizontal='center', vertical='center', wrap_text=True)
     left = Alignment(horizontal='left', vertical='center', wrap_text=True)
     picked = pick_columns(columns, report['phase'] == _BOTH)
+    if report['phase'] in ('phase1', 'phase2'):
+        # One phase in the file: the percentage column says which phase it is.
+        picked = [(k, f"{_phase_label(report['phase'])} %" if k == 'percent' else label, w)
+                  for k, label, w in picked]
     # Only teacher-level columns chosen: one row per teacher is enough.
     per_teacher = {c[0] for c in picked} <= set(_TEACHER_KEYS + _SHEET_KEYS)
     sem_text = f'{_roman(report["semester"])} Sem' if report['semester'] else ''

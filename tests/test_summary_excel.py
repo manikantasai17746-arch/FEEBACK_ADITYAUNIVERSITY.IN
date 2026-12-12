@@ -69,7 +69,7 @@ def test_hod_downloads_a_sheet_laid_out_like_the_college_summary(app, data, monk
     assert 'I Sem Phase-I Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
         'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Branch-Section',
-        'Total Eligible Students', 'Responded Students', 'Total Percentage',
+        'Total Eligible Students', 'Responded Students', 'Phase-I %',
         'Overall Percentage']
     assert ws['B4'].value == 'Name E100' and ws['A4'].value == 1 and ws['C4'].value == 'E100'
     assert 'A4:A6' in {str(m) for m in ws.merged_cells.ranges}     # 3 subjects, one teacher
@@ -160,7 +160,7 @@ def test_only_the_chosen_columns_are_downloaded_in_request_order(app, data, monk
     client = _hod(app, data, monkeypatch)
     url = '/hod/summary-excel.xlsx?report=' + KEY
     ws = _book(client.get(url + '&cols=percent&cols=name&cols=subject&cols=bogus'))['AAA']
-    assert [c.value for c in ws[3]] == ['Total Percentage', 'Staff Name', 'Subject Name']
+    assert [c.value for c in ws[3]] == ['Phase-I %', 'Staff Name', 'Subject Name']
     assert ws['B4'].value == 'Name E100' and 'B4:B6' in {str(m) for m in ws.merged_cells.ranges}
     assert ws.max_column == 3
 
@@ -187,7 +187,8 @@ def test_optional_columns_follow_the_standard_ones(app, data, monkeypatch):
     keys = [c[0] for c in summary_excel._ALL_COLUMNS]
     ws = _book(client.get(url + ''.join(f'&cols={k}' for k in keys)))['AAA']
     row = dict(zip([c.value for c in ws[3]], [c.value for c in ws[4]]))
-    assert [c.value for c in ws[3]][:18] == [c[1] for c in summary_excel._ALL_COLUMNS][:18]
+    assert [c.value for c in ws[3]][:18] == [c[1].replace('Total Percentage', 'Phase-I %')
+                                              for c in summary_excel._ALL_COLUMNS][:18]
     assert row['Not Responded Students'] == 0 and row['Response Rate %'] == 100
     assert row['Feedback Type'] == 'Lab Faculty Feedback'
     assert row['Subject Code'] == '-' and row['Academic Year'] == '-'
@@ -284,7 +285,7 @@ def test_other_reports_keep_the_single_total_percentage_column():
     report = {'ay': '', 'semester': 1, 'phase': 'phase2'}
     ws = load_workbook(io.BytesIO(summary_excel.build_workbook(
         [('AAA', 'A', rows)], report)))['AAA']
-    assert [c.value for c in ws[3]][9:] == ['Total Percentage', 'Overall Percentage']
+    assert [c.value for c in ws[3]][9:] == ['Phase-II %', 'Overall Percentage']   # one phase: it names the phase
 
 
 # --------------------------------------------------------------------------- #
@@ -350,7 +351,7 @@ def test_preview_and_pdf_follow_the_chosen_order(app, data, monkeypatch, role, m
     client = make(app, data, monkeypatch)
     query = '?report=' + KEY + '&cols=percent&cols=name'
     preview = client.get(f'/{role}/summary-excel.json' + query).get_json()
-    assert preview['headings'] == ['Total Percentage', 'Staff Name']
+    assert preview['headings'] == ['Phase-I %', 'Staff Name']
     assert preview['rows'] and preview['total'] >= len(preview['rows'])
     pdf = client.get(f'/{role}/summary-excel.pdf' + query)
     assert pdf.status_code == 200 and pdf.mimetype == 'application/pdf'

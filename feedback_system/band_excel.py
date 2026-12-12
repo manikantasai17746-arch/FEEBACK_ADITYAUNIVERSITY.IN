@@ -103,7 +103,16 @@ def pick_columns(requested=None):
     return picked or DEFAULT_COLUMN_KEYS
 
 
-def _label(key):
+def total_heading(rows):
+    """Heading of the percentage column: 'Phase-I %' / 'Phase-II %' when every row of the
+    file is of that one phase, else the plain 'Total Percentage'."""
+    phases = {r.get('phase') for r in rows or [] if r.get('phase')}
+    return f'{phases.pop()} %' if len(phases) == 1 else _COLS['total'][0]
+
+
+def _label(key, rows=None):
+    if key == 'total' and rows:
+        return total_heading(rows)
     return key[2:] if key.startswith('q:') else _COLS[key][0]
 
 
@@ -190,11 +199,11 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
     ws.row_dimensions[2].height = 28
     # Row 3: column headings.
     for i, key in enumerate(columns, 1):
-        c = ws.cell(3, i, _label(key))
+        c = ws.cell(3, i, _label(key, rows))
         c.font = Font(name='Times New Roman', bold=True, size=EXCEL_FONT_SIZE)
         c.fill, c.border, c.alignment = head_fill, border, center
     ws.row_dimensions[3].height = max(
-        34, max(17 * _lines(_label(k), _width(k)) + 6 for k in columns))
+        34, max(17 * _lines(_label(k, rows), _width(k)) + 6 for k in columns))
     # Data: the teacher columns are merged over a teacher's rows.
     row_no = 4
     for g in _group_rows(rows):
@@ -433,7 +442,7 @@ def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS):
             'rows': [_row_values(r) for r in g['items']]})
     return {'title': title, 'heading': report_heading(rows, title),
             'department': _department_text(rows),
-            'columns': [{'key': k, 'label': _label(k), 'teacher': k in TEACHER_COLUMN_KEYS}
+            'columns': [{'key': k, 'label': _label(k, rows), 'teacher': k in TEACHER_COLUMN_KEYS}
                         for k in columns],
             'groups': groups, 'total_teachers': len(order), 'shown_teachers': len(groups),
             'truncated': len(order) > len(groups)}
@@ -480,7 +489,7 @@ def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice
         """Points per column: every column at least as wide as its longest heading word
         (and, for the text columns, its longest word) so nothing overflows or breaks
         mid-word; the text columns get the rest in proportion."""
-        floor = [max(stringWidth(w, 'Times-Bold', size) for w in _label(k).split() or ['x']) + 9
+        floor = [max(stringWidth(w, 'Times-Bold', size) for w in _label(k, rows).split() or ['x']) + 9
                  for k in columns]
         floor = [max(f, 62, longest_word(k, size) + 9) if k in flexible else f
                  for f, k in zip(floor, columns)]
@@ -528,7 +537,7 @@ def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice
         story += [box, Spacer(1, 3 * mm)]
 
     pos = {k: i for i, k in enumerate(columns)}
-    data, spans = [[p(_label(k), head) for k in columns]], []
+    data, spans = [[p(_label(k, rows), head) for k in columns]], []
     for g in _group_rows(rows):
         start = len(data)
         emp = g['emp_code']

@@ -9,7 +9,7 @@ from test_teacher_report import NEW, OLD, _form, _insert, _user, app, data  # no
 
 HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester',
             'Phase', 'Branch-Section', 'Total Eligible Students', 'Responded Students',
-            'Total Percentage', 'Overall Percentage']
+            'Phase-I %', 'Overall Percentage']
 
 
 @pytest.fixture()
@@ -171,7 +171,7 @@ def test_selected_columns_work_per_band_and_with_the_other_filters(app, world):
     book = _book(c.get('/hod/performance/bands/download.xlsx?band=low&category=lab&cols=sno,subject,total'))
     assert book.sheetnames == ['All bands']
     for ws in book:
-        assert [x.value for x in ws[3]] == ['S.no', 'Subject Name', 'Total Percentage']
+        assert [x.value for x in ws[3]] == ['S.no', 'Subject Name', 'Phase-I %']
     row = _data_rows_by(book['All bands'], 2)
     assert row and row[0][1] == 'Maths Lab' and row[0][2] == pytest.approx(62.5)
 
@@ -269,3 +269,11 @@ def test_phase_slug_names_the_phases_in_the_download_file_name(monkeypatch):
     assert band_excel.phase_slug(rows(2)) == 'phase1'
     assert band_excel.phase_slug(rows(1)) == 'phase2'
     assert band_excel.phase_slug(rows(3)) == '' and band_excel.phase_slug(rows()) == ''
+
+
+def test_percentage_heading_names_the_phase_only_when_the_file_has_one():
+    assert band_excel.total_heading([{'phase': 'Phase-I'}, {'phase': 'Phase-I'}]) == 'Phase-I %'
+    assert band_excel.total_heading([{'phase': 'Phase-II'}]) == 'Phase-II %'
+    assert band_excel.total_heading([{'phase': 'Phase-I'}, {'phase': 'Phase-II'}]) == 'Total Percentage'
+    assert band_excel.total_heading([{'phase': ''}]) == 'Total Percentage'
+    assert band_excel.total_heading([]) == 'Total Percentage'
