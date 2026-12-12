@@ -11,8 +11,9 @@ from .summary_excel import (_AY_SQL, _JOIN_SQL, _add_logo, _clean, _lines, _phas
                             _roman, _sheet_title)
 from .teacher_report import _CATEGORY, overall_average
 
-# key -> (heading, width).  The first ten are the college's Summary Report columns, in
-# order; the rest are optional extras of the score-band download (off by default).
+# key -> (heading, width).  The first eleven are the college's Summary Report columns, in
+# order, plus Phase (so a download always says which phase its data belongs to); the rest
+# are optional extras of the score-band download (off by default).
 # ``questions`` expands into one column per question.
 _COLS = {
     'sno': ('S.no', 8), 'staff': ('Staff Name', 34), 'emp': ('Employee ID', 14),
@@ -25,11 +26,11 @@ _COLS = {
     'response_rate': ('Response Rate %', 14), 'subject_code': ('Subject Code', 16),
     'department': ('Department', 14), 'academic_year': ('Academic Year', 14),
     'phase': ('Phase', 11), 'questions': ('Question-wise Scores', 24)}
-DEFAULT_COLUMN_KEYS = ('sno', 'staff', 'emp', 'subject', 'semester', 'section',
+DEFAULT_COLUMN_KEYS = ('sno', 'staff', 'emp', 'subject', 'semester', 'phase', 'section',
                        'eligible', 'responded', 'total', 'overall')
 ALL_COLUMN_KEYS = DEFAULT_COLUMN_KEYS + (
     'email', 'band', 'type', 'not_responded', 'response_rate', 'subject_code',
-    'department', 'academic_year', 'phase', 'questions')
+    'department', 'academic_year', 'questions')
 # Row values that need no special handling.
 _PLAIN_ROW_KEYS = ('subject', 'semester', 'section', 'eligible', 'responded', 'band', 'type',
                    'not_responded', 'response_rate', 'subject_code', 'department',
@@ -93,7 +94,7 @@ def pick_columns(requested=None):
 
     ``requested`` is a list of keys or of comma-separated keys (a query string's
     ``cols``).  Unknown names are ignored; nothing valid (or nothing asked) gives the
-    default ten columns, so a bad request can never produce an empty sheet.
+    default columns, so a bad request can never produce an empty sheet.
     """
     if isinstance(requested, str):
         requested = [requested]

@@ -3,7 +3,7 @@
 One workbook, one sheet per department, laid out like the college's manual
 "III Sem Phase-I Feedback Summary Report" sheets:
 
-    S.no | Staff Name | Employee ID | Subject Name | Semester | Branch-Section |
+    S.no | Staff Name | Employee ID | Subject Name | Semester | Phase | Branch-Section |
     Total Eligible Students | Responded Students | Total Percentage | Overall Percentage
 
 Branch-Section reads "CSE - Time Table-1" (department code, then the section).
@@ -12,8 +12,9 @@ that sheet, worked out exactly like the Overall Average of the teacher PDF (simp
 of the row scores; rows without responses are left out), merged over the teacher's rows.
 
 The user may pick which columns to download (``cols`` in the query string); no pick
-means the ten above.  Optional extras (``_EXTRA_COLUMNS``) follow them: not responded,
-response rate, feedback type, subject code, department, academic year, phase,
+means the eleven above (Phase is always shown so a file says which phase its data
+belongs to).  Optional extras (``_EXTRA_COLUMNS``) follow them: not responded,
+response rate, feedback type, subject code, department, academic year,
 performance band (the Performance page's score bands, on Total Percentage) and one
 column per question (the same per-question percentage as the teacher PDF).
 The column order is always kept.
@@ -238,14 +239,14 @@ def _combined_rows(ids, report, categories, releases=None):
 # (key, heading, width)
 _COLUMNS = (('sno', 'S.no', 8), ('name', 'Staff Name', 30), ('emp_code', 'Employee ID', 14),
             ('subject', 'Subject Name', 52), ('semester', 'Semester', 11),
-            ('section', 'Branch-Section', 24), ('eligible', 'Total Eligible Students', 16),
+            ('phase', 'Phase', 11), ('section', 'Branch-Section', 24), ('eligible', 'Total Eligible Students', 16),
             ('responded', 'Responded Students', 16), ('percent', 'Total Percentage', 16),
             ('overall', 'Overall Percentage', 16))
 # Optional, not ticked by default.  'questions' expands into one column per question.
 _EXTRA_COLUMNS = (('not_responded', 'Not Responded Students', 16),
                   ('response_rate', 'Response Rate %', 14), ('type', 'Feedback Type', 24),
                   ('subject_code', 'Subject Code', 16), ('department', 'Department', 14),
-                  ('academic_year', 'Academic Year', 14), ('phase', 'Phase', 11),
+                  ('academic_year', 'Academic Year', 14),
                   ('band', 'Performance Band', 28),
                   ('questions', 'Question-wise Scores', 24))
 _ALL_COLUMNS = _COLUMNS + _EXTRA_COLUMNS

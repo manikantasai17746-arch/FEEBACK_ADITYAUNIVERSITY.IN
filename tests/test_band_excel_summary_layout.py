@@ -8,7 +8,7 @@ from feedback_system import band_excel, db
 from test_teacher_report import NEW, OLD, _form, _insert, _user, app, data  # noqa: F401
 
 HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester',
-            'Branch-Section', 'Total Eligible Students', 'Responded Students',
+            'Phase', 'Branch-Section', 'Total Eligible Students', 'Responded Students',
             'Total Percentage', 'Overall Percentage']
 
 
@@ -84,13 +84,13 @@ def test_rows_are_grouped_per_teacher_with_overall_percentage(app, world):
             break                                       # end of the table
         if r[1]:                                        # a new teacher starts here
             groups.append([i, []])
-        groups[-1][1].append(r[8])
+        groups[-1][1].append(r[9])
     assert len(groups) >= 3                             # E100, E200, E300
     for first, scores in groups:
         # Overall Percentage = mean of that teacher's listed rows, merged over them.
-        assert ws.cell(first, 10).value == pytest.approx(round(sum(scores) / len(scores), 2))
+        assert ws.cell(first, 11).value == pytest.approx(round(sum(scores) / len(scores), 2))
         if len(scores) > 1:
-            assert f'J{first}:J{first + len(scores) - 1}' in merged
+            assert f'K{first}:K{first + len(scores) - 1}' in merged
             assert f'B{first}:B{first + len(scores) - 1}' in merged
     e100 = next(g for g in groups if ws.cell(g[0], 2).value == 'Name E100')
     assert 73.33 in [round(x, 2) for x in e100[1]] and 62.5 in e100[1]   # main + lab Maths
@@ -105,8 +105,9 @@ def test_eligible_responded_section_semester_and_category(app, world):
         '/hod/performance/bands/download.xlsx?category=lab'))['All bands']
     rows = _data_rows(ws)
     assert len(rows) == 1
-    _s, name, emp, subject, sem, section, eligible, responded, total, overall = rows[0]
+    _s, name, emp, subject, sem, phase, section, eligible, responded, total, overall = rows[0]
     assert (name, emp, subject, sem) == ('Name E100', 'E100', 'Maths Lab', 'I')
+    assert phase == 'Phase-I'                                         # every row says its phase
     assert section.startswith('AAA - BCA-T')                          # "<department> - <timetable>"
     assert responded == 2 and eligible >= responded                   # never below responded
     assert total == pytest.approx(62.5) and overall == pytest.approx(62.5)
@@ -117,7 +118,7 @@ def test_band_sheets_and_filters_stay_the_same(app, world):
     book = _book(client.get('/hod/performance/bands/download.xlsx?band=low'))
     assert book.sheetnames == ['All bands']
     low = _data_rows(book['All bands'])
-    assert low and all(r[8] <= 74.5 for r in low)
+    assert low and all(r[9] <= 74.5 for r in low)
     assert 'TLP below 75 %' in book['All bands']['A2'].value
     notes = [r[0] for r in book['All bands'].iter_rows(values_only=True)
              if isinstance(r[0], str) and r[0].startswith(('HOD scope', 'Score band', 'Generated'))]
@@ -193,10 +194,10 @@ def test_preview_is_the_same_data_as_the_file(app, world):
         prev_rows = [r for g in pv['groups'] for r in g['rows']]
         assert len(prev_rows) == len(file_rows) == sum(len(g['rows']) for g in pv['groups'])
         assert [r['subject'] for r in prev_rows] == [r[3] for r in file_rows]
-        assert [r['total'] for r in prev_rows] == [r[8] for r in file_rows]
+        assert [r['total'] for r in prev_rows] == [r[9] for r in file_rows]
         firsts = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[1]]
         assert [g['staff'] for g in pv['groups']] == [r[1] for r in firsts]
-        assert [g['overall'] for g in pv['groups']] == [r[9] for r in firsts]
+        assert [g['overall'] for g in pv['groups']] == [r[10] for r in firsts]
         # columns, band and filters are honoured exactly like the download
         pv = c.get(f'/{role}/performance/bands/preview?band=low&category=lab&cols=sno,phase,staff,email').get_json()
         assert [x['key'] for x in pv['columns']] == ['sno', 'phase', 'staff', 'email']

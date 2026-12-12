@@ -68,16 +68,17 @@ def test_hod_downloads_a_sheet_laid_out_like_the_college_summary(app, data, monk
     assert ws['A2'].value.startswith('DEPARTMENT OF  AAA\n')
     assert 'I Sem Phase-I Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
-        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
+        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Branch-Section',
         'Total Eligible Students', 'Responded Students', 'Total Percentage',
         'Overall Percentage']
     assert ws['B4'].value == 'Name E100' and ws['A4'].value == 1 and ws['C4'].value == 'E100'
     assert 'A4:A6' in {str(m) for m in ws.merged_cells.ranges}     # 3 subjects, one teacher
     assert ws['A7'].value == 2 and ws['B7'].value == 'Name E200'
-    assert ws['E4'].value == 'I' and ws['F4'].value.startswith('AAA - BCA-T')
+    assert ws['E4'].value == 'I' and ws['F4'].value == 'Phase-I'
+    assert ws['G4'].value.startswith('AAA - BCA-T')
     # Overall: mean of the teacher's scored rows (73.33 and 62.5; the no-response row is left out).
-    assert ws['J4'].value == pytest.approx(67.92) and 'J4:J6' in {str(m) for m in ws.merged_cells.ranges}
-    assert ws['J7'].value == pytest.approx(20.0)
+    assert ws['K4'].value == pytest.approx(67.92) and 'K4:K6' in {str(m) for m in ws.merged_cells.ranges}
+    assert ws['K7'].value == pytest.approx(20.0)
     assert ws.freeze_panes == 'A4'
     text = '\n'.join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
     for unwanted in ('ROLL', 'OpenSubject', 'OtherDeptSubject'):
@@ -88,8 +89,8 @@ def test_feedback_type_ticks_are_respected(app, data, monkeypatch):
     client = _hod(app, data, monkeypatch)
     ws = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY + '&types=lab'))['AAA']
     rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
-    assert [(r[3], r[7]) for r in rows] == [('Maths Lab', 2)]
-    assert rows[0][8] == pytest.approx(62.5) and rows[0][9] == pytest.approx(62.5)
+    assert [(r[3], r[8]) for r in rows] == [('Maths Lab', 2)]
+    assert rows[0][9] == pytest.approx(62.5) and rows[0][10] == pytest.approx(62.5)
 
 
 def test_dean_gets_one_sheet_per_department_or_just_the_picked_one(app, data, monkeypatch):
@@ -152,7 +153,7 @@ def test_overall_is_a_dash_when_none_of_the_teachers_rows_has_responses():
     book = load_workbook(io.BytesIO(summary_excel.build_workbook(
         [('AAA', 'A', rows)], {'ay': '', 'semester': 1, 'phase': 'phase1'})))
     ws = book['AAA']
-    assert ws['I4'].value == '-' and ws['J4'].value == '-'
+    assert ws['J4'].value == '-' and ws['K4'].value == '-'
 
 
 def test_only_the_chosen_columns_are_downloaded_in_request_order(app, data, monkeypatch):
@@ -173,9 +174,9 @@ def test_only_the_chosen_columns_are_downloaded_in_request_order(app, data, monk
     ws = _book(client.get(url + '&cols=emp_code'))['AAA']
     assert ws.max_column == 1 and not ws.merged_cells.ranges
 
-    # Nothing valid chosen: the standard ten.
+    # Nothing valid chosen: the standard eleven (Phase included).
     ws = _book(client.get(url + '&cols=bogus'))['AAA']
-    assert ws.max_column == 10
+    assert ws.max_column == 11
     page = client.get('/hod/summary-excel').get_data(as_text=True)
     assert 'name="cols" value="overall"' in page and 'summary_columns.js' in page
 
@@ -268,13 +269,14 @@ def test_workbook_for_the_combined_report_has_the_three_new_columns():
     ws = book['BCA']
     assert 'I Sem Phase-I & II Feedback Summary Report(2026-27)' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
-        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
+        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Branch-Section',
         'Total Eligible Students', 'Responded Students', 'Phase-I %', 'Phase-II %',
         'Subject Overall', 'Overall Percentage']
-    assert [ws.cell(4, c).value for c in (9, 10, 11, 12)] == [83.71, 85.0, 84.36, 85.85]
-    assert [ws.cell(5, c).value for c in (9, 10, 11)] == [86.67, 88.0, 87.34]
-    assert 'L4:L5' in {str(m) for m in ws.merged_cells.ranges}      # merged over the teacher
-    assert [ws.cell(6, c).value for c in (9, 10, 11, 12)] == ['-', 60.0, 60.0, 60.0]
+    assert [ws.cell(r, 6).value for r in (4, 5, 6)] == ['Phase-I & II'] * 3   # Phase column
+    assert [ws.cell(4, c).value for c in (10, 11, 12, 13)] == [83.71, 85.0, 84.36, 85.85]
+    assert [ws.cell(5, c).value for c in (10, 11, 12)] == [86.67, 88.0, 87.34]
+    assert 'M4:M5' in {str(m) for m in ws.merged_cells.ranges}      # merged over the teacher
+    assert [ws.cell(6, c).value for c in (10, 11, 12, 13)] == ['-', 60.0, 60.0, 60.0]
 
 
 def test_other_reports_keep_the_single_total_percentage_column():
@@ -282,7 +284,7 @@ def test_other_reports_keep_the_single_total_percentage_column():
     report = {'ay': '', 'semester': 1, 'phase': 'phase2'}
     ws = load_workbook(io.BytesIO(summary_excel.build_workbook(
         [('AAA', 'A', rows)], report)))['AAA']
-    assert [c.value for c in ws[3]][8:] == ['Total Percentage', 'Overall Percentage']
+    assert [c.value for c in ws[3]][9:] == ['Total Percentage', 'Overall Percentage']
 
 
 # --------------------------------------------------------------------------- #
@@ -307,8 +309,8 @@ def test_pick_columns_offers_the_phase_columns_only_for_the_combined_report():
     plain = [c[0] for c in summary_excel.pick_columns(['phase1', 'subject_overall', 'percent'])]
     assert plain == ['percent']                                       # no data: never picked
     assert [c[0] for c in summary_excel.pick_columns(None, both=True)] == [
-        'sno', 'name', 'emp_code', 'subject', 'semester', 'section', 'eligible', 'responded',
-        'phase1', 'phase2', 'subject_overall', 'overall']
+        'sno', 'name', 'emp_code', 'subject', 'semester', 'phase', 'section', 'eligible',
+        'responded', 'phase1', 'phase2', 'subject_overall', 'overall']
     assert [c[0] for c in summary_excel.pick_columns(['nope'])] == [
         c[0] for c in summary_excel._COLUMNS]
 

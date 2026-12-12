@@ -81,14 +81,14 @@ def test_unit_pdf_and_xlsx_builders():
     assert ws['A1'].value.startswith('DEPARTMENT OF') and 'Applicable' not in ws['A1'].value
     assert 'Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
-        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
+        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Branch-Section',
         'Total Eligible Students', 'Responded Students', 'Total Percentage',
         'Overall Percentage']
     rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
     assert [r[1] for r in rows] == ['A One', 'B Two']
     assert [r[3] for r in rows] == ['Data Structures', 'Algorithms Lab']
-    assert [r[8] for r in rows] == [62.5, 52.08]                  # Total Percentage
-    assert [r[9] for r in rows] == [62.5, 52.08]                  # Overall Percentage (one row each)
+    assert [r[9] for r in rows] == [62.5, 52.08]                  # Total Percentage
+    assert [r[10] for r in rows] == [62.5, 52.08]                 # Overall Percentage (one row each)
 
 
 def test_download_routes_and_scope(app, client):
