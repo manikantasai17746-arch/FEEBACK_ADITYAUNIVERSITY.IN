@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Excel summary — {{ 'Dean' if role == 'dean' else 'HOD' }}{% endblock %}
+{% block title %}Summary — {{ 'Dean' if role == 'dean' else 'HOD' }}{% endblock %}
 {% block head %}
 <style>
   .sx{max-width:760px}
@@ -38,7 +38,7 @@
 <div class="container page sx">
   <div class="sx-head">
     <div>
-      <h1>Excel summary report</h1>
+      <h1>Summary report</h1>
       <p class="sub">One Excel file with a sheet for each department: staff name, employee ID, subject,
         semester, branch-section (for example CSE - Time Table-1), total eligible students, responded students,
         total percentage and the teacher’s overall percentage. Only closed feedback forms are counted.</p>
