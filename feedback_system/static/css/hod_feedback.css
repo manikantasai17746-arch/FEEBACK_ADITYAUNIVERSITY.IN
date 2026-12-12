@@ -134,6 +134,7 @@
 .hfc-extrarow { display: flex; gap: .5rem; align-items: center; margin-bottom: .4rem; }
 .hfc-extrarow input { flex: 1; padding: .45rem .6rem; border: 1px solid rgba(60,90,150,.4); border-radius: 8px; font: inherit; background: transparent; color: inherit; }
 .hfc-tag { font-size: .7rem; background: #e8f1fd; color: #12315f; padding: .15rem .45rem; border-radius: 999px; }
+.hfc-authbox { display: flex; gap: .6rem; align-items: center; background: #e8f1fd; color: #12315f; padding: .7rem 1rem; border-radius: 10px; margin: 1rem 0 0; font-weight: 600; font-size: .9rem; }
 .hf-summary ul { padding-left: 1.4rem; }
 /* modal */
 .hfc-modal { position: fixed; inset: 0; background: rgba(10,20,40,.55); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 1rem; }
