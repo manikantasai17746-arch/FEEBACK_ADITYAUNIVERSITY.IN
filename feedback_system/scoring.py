@@ -713,7 +713,8 @@ def _marks_from_data(form_id: int, eligible: int, data: Dict[str, Any]) -> Dict[
     for b in breakdown:
         b['total_marks'] = round(b['total_marks'], 2)
 
-    obtained = round(obtained, 2)
+    obtained_exact = obtained                 # the percentage uses this, never the rounded value
+    obtained = round(obtained, 2)             # display only
 
     return {
         'questions': questions,
@@ -725,7 +726,7 @@ def _marks_from_data(form_id: int, eligible: int, data: Dict[str, Any]) -> Dict[
         'max_students': max_students,
         'obtained': obtained,
         'maximum': maximum,
-        'score_pct': (round(obtained / maximum * 100.0, 2) if maximum else None),
+        'score_pct': (round(obtained_exact / maximum * 100.0, 2) if maximum else None),
         'rating_breakdown': breakdown,
         'answer_count': answer_count,
     }
