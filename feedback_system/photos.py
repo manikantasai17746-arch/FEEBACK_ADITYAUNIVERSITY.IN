@@ -570,12 +570,19 @@ def _department_of(user):
 
 
 def _pending_email_change(user):
-    """The new e-mail an HOD has asked for but not yet confirmed (else None)."""
+    """(new e-mail, masked current e-mail or None) while an HOD's change awaits its codes."""
     if user['role'] != 'hod':
-        return None
+        return None, None
     from . import verification
-    row = verification.pending(user['id'], 'change_email')
-    return row['email'] if row else None
+    new = verification.pending(user['id'], 'change_email_new')
+    if not new:
+        return None, None
+    old = verification.pending(user['id'], 'change_email_old')
+    masked = None
+    if old and old['email']:
+        local, _, domain = old['email'].partition('@')
+        masked = (local[:1] + '***@' + domain) if domain else None
+    return new['email'], masked
 
 
 @bp.route('/profile')
@@ -592,7 +599,8 @@ def profile():
         max_kb=MAX_UPLOAD_BYTES // 1024,
         forced_password_change=bool(user['role'] == 'teacher'
                                     and user.get('must_change_password')),
-        pending_email=_pending_email_change(user))
+        pending_email=_pending_email_change(user)[0],
+        pending_old_hint=_pending_email_change(user)[1])
 
 
 @bp.route('/photos/manage/<emp_code>', methods=['GET', 'POST'])

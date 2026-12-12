@@ -40,30 +40,61 @@ def test_new_email_waits_for_code(monkeypatch):
     _post(c, '/hod/profile/details', full_name='Single Hod', official_email='fresh@college.edu')
     with app.app_context():
         assert db.query('SELECT email FROM users WHERE id=?', (uid,), one=True)['email'] == 'single@college.edu'
-        assert verification.pending(uid, 'change_email')['email'] == 'fresh@college.edu'
-    assert sent and sent[0][0] == 'fresh@college.edu'
+        assert verification.pending(uid, 'change_email_new')['email'] == 'fresh@college.edu'
+        assert verification.pending(uid, 'change_email_old')['email'] == 'single@college.edu'
+    assert {m[0] for m in sent} == {'single@college.edu', 'fresh@college.edu'}
     page = c.get('/profile').get_data(as_text=True)
     assert 'fresh@college.edu' in page and 'hpCode' in page
 
 
-def test_correct_code_switches_email(monkeypatch):
+def _codes(sent):
+    out = {}
+    for to, body in sent:
+        out[to] = [w for w in body.split() if w.isdigit() and len(w) == 6][0]
+    return out
+
+
+def test_both_codes_switch_email(monkeypatch):
     app = _setup(monkeypatch)
     c, uid, sent = _hod(app, monkeypatch)
     _post(c, '/hod/profile/details', full_name='Single Hod', official_email='fresh@college.edu')
-    code = [w for w in sent[0][1].split() if w.isdigit() and len(w) == 6][0]
-    _post(c, '/hod/profile/email/verify', code=code)
+    codes = _codes(sent)
+    _post(c, '/hod/profile/email/verify', code_old=codes['single@college.edu'],
+          code_new=codes['fresh@college.edu'])
     with app.app_context():
         r = db.query('SELECT email, email_verified FROM users WHERE id=?', (uid,), one=True)
         assert r['email'] == 'fresh@college.edu' and r['email_verified'] == 1
+        assert not verification.pending(uid, 'change_email_old')
 
 
-def test_wrong_code_keeps_old_email(monkeypatch):
+def test_old_email_code_is_required(monkeypatch):
     app = _setup(monkeypatch)
     c, uid, sent = _hod(app, monkeypatch)
     _post(c, '/hod/profile/details', full_name='Single Hod', official_email='fresh@college.edu')
-    _post(c, '/hod/profile/email/verify', code='000000')
+    codes = _codes(sent)
+    _post(c, '/hod/profile/email/verify', code_old='000000', code_new=codes['fresh@college.edu'])
     with app.app_context():
         assert db.query('SELECT email FROM users WHERE id=?', (uid,), one=True)['email'] == 'single@college.edu'
+
+
+def test_new_email_code_is_required(monkeypatch):
+    app = _setup(monkeypatch)
+    c, uid, sent = _hod(app, monkeypatch)
+    _post(c, '/hod/profile/details', full_name='Single Hod', official_email='fresh@college.edu')
+    codes = _codes(sent)
+    _post(c, '/hod/profile/email/verify', code_old=codes['single@college.edu'], code_new='000000')
+    with app.app_context():
+        assert db.query('SELECT email FROM users WHERE id=?', (uid,), one=True)['email'] == 'single@college.edu'
+
+
+def test_name_only_change_sends_no_codes(monkeypatch):
+    app = _setup(monkeypatch)
+    c, uid, sent = _hod(app, monkeypatch)
+    _post(c, '/hod/profile/details', full_name='Only Name', official_email='single@college.edu')
+    assert not sent
+    with app.app_context():
+        assert not verification.pending(uid, 'change_email_old')
+        assert not verification.pending(uid, 'change_email_new')
 
 
 def test_email_used_by_someone_else_is_rejected(monkeypatch):
@@ -71,5 +102,5 @@ def test_email_used_by_someone_else_is_rejected(monkeypatch):
     c, uid, sent = _hod(app, monkeypatch)
     _post(c, '/hod/profile/details', full_name='Single Hod', official_email='d1@college.edu')
     with app.app_context():
-        assert not verification.pending(uid, 'change_email')
+        assert not verification.pending(uid, 'change_email_new')
     assert not sent

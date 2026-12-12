@@ -3104,14 +3104,21 @@ def second_faculty():
 # --------------------------------------------------------------------------- #
 # HOD edits their own name and e-mail (Profile page pop-up)
 # --------------------------------------------------------------------------- #
-CHANGE_EMAIL = 'change_email'
+CHANGE_OLD = 'change_email_old'   # code sent to the e-mail the HOD has now
+CHANGE_NEW = 'change_email_new'   # code sent to the new e-mail
+
+
+def _drop_email_change(user_id):
+    from . import verification
+    verification.discard(user_id, CHANGE_OLD)
+    verification.discard(user_id, CHANGE_NEW)
 
 
 @bp.route('/profile/details', methods=['POST'])
 @role_required('hod')
 def profile_details():
-    """Save the name now; a new e-mail is used only after the HOD enters the code
-    sent to it."""
+    """Save the name now.  A new e-mail needs a code from the current address AND a code
+    from the new address; nothing is asked when the e-mail is not being changed."""
     import re
     from . import mailer, verification
     user = current_user()
@@ -3124,7 +3131,8 @@ def profile_details():
     if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
         flash('Enter a valid email. Nothing was changed.', 'error')
         return redirect(back)
-    changed = email != (user['email'] or '').strip().lower()
+    current_email = (user['email'] or '').strip().lower()
+    changed = email != current_email
     if changed and db.query('SELECT 1 FROM users WHERE id<>? AND LOWER(TRIM(email))=?',
                             (user['id'], email), one=True):
         flash('Another account already uses that email. Nothing was changed.', 'error')
@@ -3133,20 +3141,29 @@ def profile_details():
         db.execute('UPDATE users SET name=? WHERE id=?', (name, user['id']))
         audit('hod.name_changed', 'users', user['id'], 'Edited by HOD')
     if not changed:
-        verification.discard(user['id'], CHANGE_EMAIL)
+        _drop_email_change(user['id'])
         flash('Your details were saved.', 'success')
         return redirect(back)
     try:
-        code = verification.issue(user['id'], CHANGE_EMAIL, email)
-        subject, body, html = mailer.code_email(code, CHANGE_EMAIL, 10)
-        mailer.send_email(email, subject, body, html)
-        flash(f'Name saved. We sent a code to {email}. Enter it to switch to the new email.',
-              'success')
+        sends = []
+        if current_email:
+            sends.append((current_email, verification.issue(user['id'], CHANGE_OLD, current_email),
+                          CHANGE_OLD))
+        else:
+            verification.discard(user['id'], CHANGE_OLD)
+        sends.append((email, verification.issue(user['id'], CHANGE_NEW, email), CHANGE_NEW))
+        for to, code, purpose in sends:
+            subject, body, html = mailer.code_email(code, purpose, 10)
+            mailer.send_email(to, subject, body, html)
+        flash('Name saved. We sent a code to your current email and another to the new one. '
+              'Enter both to switch.' if current_email else
+              f'Name saved. We sent a code to {email}. Enter it to switch.', 'success')
     except verification.Cooldown as cd:
-        flash(f'Name saved. Please wait {cd.seconds}s before asking for another code.', 'error')
+        _drop_email_change(user['id'])
+        flash(f'Name saved. Please wait {cd.seconds}s before asking for new codes.', 'error')
     except Exception:
-        verification.discard(user['id'], CHANGE_EMAIL)
-        flash('Name saved, but the code could not be sent. Try again later.', 'error')
+        _drop_email_change(user['id'])
+        flash('Name saved, but the codes could not be sent. Try again later.', 'error')
     return redirect(back)
 
 
@@ -3155,17 +3172,25 @@ def profile_details():
 def profile_email_verify():
     from . import verification
     user = current_user()
-    new_email = verification.check(user['id'], CHANGE_EMAIL,
-                                   request.form.get('code') or '')
-    if not new_email:
-        flash('That code is wrong or has expired.', 'error')
+    need_old = verification.pending(user['id'], CHANGE_OLD) is not None
+    new_email = verification.check(user['id'], CHANGE_NEW,
+                                   request.form.get('code_new') or '', consume=False)
+    old_ok = True
+    if need_old:
+        old_ok = bool(verification.check(user['id'], CHANGE_OLD,
+                                         request.form.get('code_old') or '', consume=False))
+    if not new_email or not old_ok:
+        flash('One of the codes is wrong or has expired. Your email has not been changed.',
+              'error')
     elif db.query('SELECT 1 FROM users WHERE id<>? AND LOWER(TRIM(email))=?',
                   (user['id'], new_email.lower()), one=True):
+        _drop_email_change(user['id'])
         flash('Another account already uses that email.', 'error')
     else:
         db.execute('UPDATE users SET email=?, email_verified=1 WHERE id=?',
                    (new_email, user['id']))
-        audit('hod.email_changed', 'users', user['id'], 'Verified by code')
+        _drop_email_change(user['id'])
+        audit('hod.email_changed', 'users', user['id'], 'Verified by codes')
         flash('Your email was changed.', 'success')
     return redirect(url_for('photos.profile'))
 
@@ -3173,8 +3198,7 @@ def profile_email_verify():
 @bp.route('/profile/email/cancel', methods=['POST'])
 @role_required('hod')
 def profile_email_cancel():
-    from . import verification
-    verification.discard(current_user()['id'], CHANGE_EMAIL)
+    _drop_email_change(current_user()['id'])
     flash('The email change was cancelled. Your email stays as it was.', 'success')
     return redirect(url_for('photos.profile'))
 

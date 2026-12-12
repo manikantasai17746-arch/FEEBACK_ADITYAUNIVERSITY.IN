@@ -169,6 +169,13 @@ def code_email(code, purpose, minutes):
     elif purpose == 'setup_authenticator':
         subject = 'Set up your authenticator app'
         lead = 'Use this code to set up the authenticator app for your feedback account:'
+    elif purpose == 'change_email_old':
+        subject = 'Approve the change of your email address'
+        lead = ('Someone asked to change the email on your feedback account. '
+                'Use this code only if it was you:')
+    elif purpose == 'change_email_new':
+        subject = 'Confirm your new email address'
+        lead = 'Use this code to confirm this as the new email for your feedback account:'
     elif purpose == 'student_complaint':
         subject = 'Your college issue reporting code'
         lead = 'Use this code to submit your college issue report:'

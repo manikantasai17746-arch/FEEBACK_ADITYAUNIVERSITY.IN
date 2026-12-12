@@ -27,11 +27,15 @@
 <div class="hp-ov{% if pending_email %} show{% endif %}" id="hpCode" aria-hidden="true">
   <div class="hp-dlg" role="dialog" aria-modal="true" aria-labelledby="hpCodeTitle">
     <h2 id="hpCodeTitle">Enter the code</h2>
-    <p class="sub">We sent a 6-digit code to <strong>{{ pending_email or '' }}</strong>. It expires in 10 minutes.</p>
+    <p class="sub">To protect your account we sent two codes. They expire in 10 minutes.</p>
     <form method="post" action="{{ url_for('hod.profile_email_verify') }}" autocomplete="off">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <label for="hpCodeIn">Code</label>
-      <input type="text" id="hpCodeIn" name="code" inputmode="numeric" maxlength="6" required>
+      {% if pending_old_hint %}
+      <label for="hpCodeOld">Code sent to your current email <strong>{{ pending_old_hint }}</strong></label>
+      <input type="text" id="hpCodeOld" name="code_old" inputmode="numeric" maxlength="6" required>
+      {% endif %}
+      <label for="hpCodeIn">Code sent to the new email <strong>{{ pending_email or '' }}</strong></label>
+      <input type="text" id="hpCodeIn" name="code_new" inputmode="numeric" maxlength="6" required>
       <div class="hp-foot">
         <button type="button" class="btn" data-hp-cancel>Close</button>
         <button type="submit" class="btn btn-accent">Confirm new email</button>
