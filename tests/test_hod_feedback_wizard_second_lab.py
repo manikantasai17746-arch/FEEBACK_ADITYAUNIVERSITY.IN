@@ -69,8 +69,9 @@ def test_second_wizard_page_has_all_four_steps_and_options(app, client):
     assert 'id="hfCreate"' in html and 'data-kind="second"' in html
     for needle in ('Select', 'Preview', 'Questions', 'Confirm', 'Main faculty', 'Second faculty',
                    'id="hfSubjectList"', 'id="hfPhase"', 'id="hfAddRating"', 'id="hfAddText"',
-                   'id="hfAuth"', 'id="hfEditSets"', 'hfGoBottom'):
+                   'id="hfEditSets"', 'hfGoBottom'):
         assert needle in html, needle
+    assert 'id="hfAuth"' not in html      # authenticator code is always required: no checkbox
     assert 'hod_feedback_main.js' in html
 
 
@@ -80,8 +81,9 @@ def test_lab_wizard_page_has_all_four_steps_and_options(app, client):
     html = c.get('/hod/feedback/lab/create').get_data(as_text=True)
     assert 'id="hfCreate"' in html and 'data-kind="lab"' in html
     for needle in ('Lab faculty', 'Live lab forms', 'id="hfSubjectList"', 'id="hfPhase"',
-                   'id="hfAddRating"', 'id="hfAuth"', 'id="hfEditSets"'):
+                   'id="hfAddRating"', 'id="hfEditSets"'):
         assert needle in html, needle
+    assert 'id="hfAuth"' not in html      # authenticator code is always required: no checkbox
 
 
 def test_main_wizard_page_unchanged(app, client):

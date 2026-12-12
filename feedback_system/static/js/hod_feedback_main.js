@@ -469,7 +469,7 @@
     html += '<p>Question set: <strong>' + esc(setLabel(curSet)) + '</strong></p>' +
       '<p>Form name: <strong>' + esc(formName()) + '</strong></p>' +
       '<p>Deadline: <strong>' + esc(($('hfDeadline').value || '').replace('T', ' ') || 'None') + '</strong></p>' +
-      '<p>Authenticator-app code: <strong>' + ($('hfAuth').checked ? 'Required before students open or submit' : 'Not required') + '</strong></p>' +
+      '<p>Authenticator-app code: <strong>' + 'Required before students open or submit' + '</strong></p>' +
       '<p>Extra questions: <strong>' + (cleanExtras().length || 'None') + '</strong></p>';
     $('hfSummary').innerHTML = html; goStep(4);
   });
@@ -539,7 +539,7 @@
       title: phase === 'custom' ? ($('hfTitle').value || '').trim() : '',
       instructions: $('hfInstructions').value || '',
       deadline_at: deadline || null,
-      auth_required: !!$('hfAuth').checked,
+      auth_required: true,   // always required: the option to turn it off was removed
       publish: !!publish
     };
     if (kind === 'second') payload.assignment_ids = ids; else payload.session_ids = ids;
