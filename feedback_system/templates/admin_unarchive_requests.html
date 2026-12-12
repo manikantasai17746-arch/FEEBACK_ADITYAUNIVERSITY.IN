@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% set admin_section = 'academics' %}
+{% block title %}Unarchive requests — Admin{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/semesters.css') }}">{% endblock %}
+{% block body %}
+<div class="container page sem-page">
+
+  <header class="sem-intro">
+    <h1 class="admin-title">Unarchive requests</h1>
+    <p>A HOD can archive a semester of their department but cannot unarchive it. When a HOD
+      needs one reopened they send a request here, with an optional reason. Approving a request
+      makes the semester active again straight away; either way the HOD is told by e-mail.</p>
+  </header>
+
+  <section class="sem-group" id="pending-requests">
+    <div class="sem-group-head">
+      <h2>Waiting for a decision</h2>
+      <span class="sem-count">{{ pending|length }} request{{ '' if pending|length == 1 else 's' }}</span>
+    </div>
+    {% if not pending %}
+      <p class="sem-note req-empty">No requests are waiting.</p>
+    {% else %}
+    <div class="sem-scroll">
+    <table class="sem-table req-table">
+      <thead><tr><th>Semester</th><th>Requested by</th><th>Reason</th><th>Decision</th></tr></thead>
+      <tbody>
+      {% for r in pending %}
+      <tr>
+        <td class="sem-dept"><strong>Semester {{ r.semester }}, {{ r.academic_year }}</strong>
+          <small>{{ r.branch_code }} — {{ r.branch_name }}</small></td>
+        <td>{{ r.requested_by_name or 'HOD' }}
+          <p class="sem-note">{{ (r.requested_at or '')[:16] }}</p></td>
+        <td>{% if r.reason %}{{ r.reason }}{% else %}<span class="sem-note">No reason given</span>{% endif %}</td>
+        <td>
+          <form method="post" class="req-decide" data-label="Semester {{ r.semester }}, {{ r.academic_year }}, {{ r.branch_code }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <label class="req-note">Comment to the HOD (optional)
+              <input type="text" name="note" maxlength="500" autocomplete="off"
+                     aria-label="Optional comment for request {{ r.id }}"></label>
+            <div class="req-buttons">
+              <button class="btn btn-primary" type="submit" data-decision="approve"
+                      formaction="{{ url_for('admin.semester_request_approve', request_id=r.id) }}">Approve and unarchive</button>
+              <button class="btn btn-outline" type="submit" data-decision="reject"
+                      formaction="{{ url_for('admin.semester_request_reject', request_id=r.id) }}">Reject</button>
+            </div>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="sem-group" id="decided-requests">
+    <div class="sem-group-head"><h2>Recent decisions</h2></div>
+    {% if not decided %}
+      <p class="sem-note req-empty">Nothing has been decided yet.</p>
+    {% else %}
+    <div class="sem-scroll">
+    <table class="sem-table req-table">
+      <thead><tr><th>Semester</th><th>Requested by</th><th>Reason</th><th>Outcome</th></tr></thead>
+      <tbody>
+      {% for r in decided %}
+      <tr>
+        <td class="sem-dept"><strong>Semester {{ r.semester }}, {{ r.academic_year }}</strong>
+          <small>{{ r.branch_code }}</small></td>
+        <td>{{ r.requested_by_name or 'HOD' }}
+          <p class="sem-note">{{ (r.requested_at or '')[:16] }}</p></td>
+        <td>{{ r.reason or '—' }}</td>
+        <td><span class="sem-pill {{ 'ok' if r.status == 'approved' else 'blocked' }}">{{ 'Approved' if r.status == 'approved' else 'Rejected' }}</span>
+          <p class="sem-note">{{ (r.decided_at or '')[:16] }}{% if r.decided_by_name %} by {{ r.decided_by_name }}{% endif %}</p>
+          {% if r.decision_note %}<p class="sem-note">{{ r.decision_note }}</p>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% endif %}
+  </section>
+
+  <p><a href="{{ url_for('admin.semesters', status='archived') }}">Back to the semester archive</a></p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  document.querySelectorAll('.req-decide').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      var approve = e.submitter && e.submitter.getAttribute('data-decision') === 'approve';
+      var msg = approve
+        ? 'Approve and make ' + f.dataset.label + ' active again? The HOD will be e-mailed.'
+        : 'Reject the request for ' + f.dataset.label + '? The HOD will be e-mailed.';
+      if (!window.confirm(msg)) e.preventDefault();
+    });
+  });
+})();
+</script>
+{% endblock %}

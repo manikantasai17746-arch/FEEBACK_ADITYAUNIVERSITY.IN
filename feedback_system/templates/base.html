@@ -154,6 +154,18 @@
   </div>
   <script src="{{ url_for('static', filename='js/hod_release_notice.js') }}" defer></script>
   {% endif %}
+  {% if current_user and current_user.role == 'admin' and admin_unarchive_pending %}
+  <div class="unarchive-notice" role="status" data-notice-key="{{ admin_unarchive_pending }}" hidden>
+    <span class="unarchive-notice-icon" aria-hidden="true">🔔</span>
+    <div class="unarchive-notice-text">
+      <strong>{{ admin_unarchive_pending }} unarchive request{{ '' if admin_unarchive_pending == 1 else 's' }} waiting for your decision.</strong>
+      A HOD has asked for an archived semester to be reopened.
+    </div>
+    <a class="btn btn-sm btn-accent unarchive-notice-go" href="{{ url_for('admin.semester_requests') }}">Review requests</a>
+    <button type="button" class="unarchive-notice-close" aria-label="Dismiss notification">×</button>
+  </div>
+  <script src="{{ url_for('static', filename='js/admin_unarchive_notice.js') }}" defer></script>
+  {% endif %}
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       <div class="flashes">

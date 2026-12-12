@@ -1062,4 +1062,31 @@ MIGRATIONS = [
         """INSERT INTO teacher_pending_access(branch_id, enabled, changed_by, changed_at)
            SELECT branch_id, enabled, changed_by, changed_at FROM teacher_report_access""",
     ]),
+    # A HOD may archive a semester but only the Administrator can restore it, so the HOD
+    # files a request here.  The user columns deliberately have NO foreign key (like
+    # dean_request_mails): deleting a HOD or admin account behaves as before, and the
+    # *_name columns keep the history readable afterwards.  A term can have at most one
+    # pending request (partial unique index; the application checks first for a clear message).
+    (47, "HOD requests to unarchive a semester, decided by the Administrator", [
+        """CREATE TABLE IF NOT EXISTS semester_unarchive_requests(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            academic_year_id INTEGER NOT NULL REFERENCES academic_years(id),
+            semester_id INTEGER NOT NULL REFERENCES semesters(id),
+            branch_id INTEGER NOT NULL REFERENCES branches(id),
+            requested_by INTEGER,
+            requested_by_name TEXT,
+            reason TEXT,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK(status IN ('pending','approved','rejected')),
+            requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            decided_by INTEGER,
+            decided_by_name TEXT,
+            decided_at TEXT,
+            decision_note TEXT)""",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_unarchive_pending ON "
+        "semester_unarchive_requests(academic_year_id, semester_id, branch_id) "
+        "WHERE status='pending'",
+        "CREATE INDEX IF NOT EXISTS ix_unarchive_status ON "
+        "semester_unarchive_requests(status, requested_at)",
+    ]),
 ]

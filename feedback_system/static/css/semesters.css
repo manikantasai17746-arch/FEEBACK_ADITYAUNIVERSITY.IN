@@ -147,3 +147,12 @@ table.sem-table{width:100%;border-collapse:collapse;min-width:820px;table-layout
 .sem-empty-search{padding:1.2rem;text-align:center;color:var(--muted);background:#fff;
   border:1px dashed #c7d0df;border-radius:12px}
 .sem-restore [hidden]{display:none !important}
+
+/* ---- unarchive requests page ---- */
+.req-table th:nth-child(1){width:22%}.req-table th:nth-child(2){width:16%}
+.req-table th:nth-child(3){width:24%}.req-table th:nth-child(4){width:38%}
+.req-decide{display:flex;flex-direction:column;gap:.5rem}
+.req-note{display:flex;flex-direction:column;gap:4px;font-size:.8rem;font-weight:600;color:var(--muted)}
+.req-note input{padding:.45rem .6rem;border:1.5px solid var(--line);border-radius:8px;font:inherit;font-weight:400}
+.req-buttons{display:flex;flex-wrap:wrap;gap:.5rem}
+.req-empty{padding:.9rem 1rem;margin:0}

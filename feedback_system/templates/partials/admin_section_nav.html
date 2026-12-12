@@ -2,10 +2,10 @@
   'forms': [('admin.forms', 'Feedback forms'), ('admin.bulk_forms', 'Bulk create'), ('admin.feedback_requirements', 'Requirements'), ('admin.tracking', 'Submission tracking')],
   'reports': [('admin.results', 'Results'), ('admin.reports', 'Reports and exports'), ('admin.old_scores', 'Historical scores')],
   'people': [('admin.students', 'Students'), ('admin.teachers', 'Teachers'), ('faculty_directory.admin_page', 'Faculty directory'), ('photos.admin_list', 'Teacher photos'), ('admin.hod_dean_accounts', 'HOD and Dean accounts'), ('admin.second_faculty_status', 'Second faculty')],
-  'academics': [('admin.academics', 'Academic structure'), ('admin.subjects', 'Subjects'), ('admin.timetables', 'Timetables'), ('admin.import_excel', 'Import timetable'), ('admin.semesters', 'Semester archive')]
+  'academics': [('admin.academics', 'Academic structure'), ('admin.subjects', 'Subjects'), ('admin.timetables', 'Timetables'), ('admin.import_excel', 'Import timetable'), ('admin.semesters', 'Semester archive'), ('admin.semester_requests', 'Unarchive requests')]
 } %}
 <nav class="admin-section-nav" aria-label="Related admin pages">
   {% for endpoint, label in sections[admin_section] %}
-    <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
+    <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}{% if endpoint == 'admin.semester_requests' and admin_unarchive_pending %} <span class="nav-badge" aria-label="{{ admin_unarchive_pending }} waiting">{{ admin_unarchive_pending }}</span>{% endif %}</a>
   {% endfor %}
 </nav>

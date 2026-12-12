@@ -5,6 +5,7 @@ from flask import (Blueprint, abort, current_app, flash, g, jsonify, redirect,
 
 from . import category_forms, db, hod_release, services
 from . import semester_lifecycle as lifecycle
+from . import unarchive_requests
 from .feedback_categories import ScopeError
 from .security import (audit, current_user, role_required, require_branch_access,
                        scoped_branch_ids_or_none, scoped_branches, csrf_token,
@@ -4726,11 +4727,15 @@ def _imported_terms(user, branches):
     by_term = {}
     for lt in lifecycle.list_terms(db.get_db(), branch_ids=ids):
         by_term.setdefault((lt['academic_year'], lt['semester']), []).append(lt)
+    # The HOD cannot unarchive; the page shows the state of their request to the Administrator.
+    unarchive = unarchive_requests.latest_by_term(db.get_db(), ids)
     for term in terms:
         term['branches'] = []
         for lt in by_term.get((term['academic_year'], term['semester']), []):
             state = _term_archive_state(user, lt)
             state['delete'] = _term_delete_state(user, lt['key'])
+            latest = unarchive.get(tuple(lt['key']))
+            state['unarchive_request'] = dict(latest) if latest else None
             term['branches'].append(state)
     return terms
 
@@ -4824,6 +4829,37 @@ def archive_semester():
         return redirect(url_for('hod.import_semester'))
     flash('Archived: ' + '; '.join(d['label'] for d in done) + '. All feedback, reports and '
           'history were kept; new feedback can no longer be opened for it.', 'success')
+    unreached = unarchive_requests.notify_status(
+        conn, [lifecycle.parse_term(d['token']) for d in done], 'archived', user,
+        link=url_for('hod.import_semester', _external=True))
+    if unreached:
+        flash('The archive notice e-mail could not be sent to: ' + ', '.join(unreached) + '.',
+              'warning')
+    return redirect(url_for('hod.import_semester'))
+
+
+@bp.route('/import/unarchive-request', methods=['POST'])
+@role_required('hod')
+def request_unarchive():
+    """Ask the Administrator to unarchive one of the HOD's own archived semesters.
+
+    A HOD can archive but never unarchive: this only records a request (the reason is
+    optional); the Administrator decides and the HOD is told by e-mail.
+    """
+    user = current_user()
+    ids = [b['id'] for b in _hod_branches(user)]
+    try:
+        key = lifecycle.parse_term(request.form.get('term', ''))
+        if key[2] not in ids:
+            raise lifecycle.LifecycleError(
+                'You can only request this for semesters of your own department.')
+        _rid, label = unarchive_requests.create_request(
+            db.get_db(), request.form.get('term', ''), user, request.form.get('reason'))
+    except lifecycle.LifecycleError as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('hod.import_semester'))
+    flash(f'Your request to unarchive {label} was sent to the Administrator. You will be '
+          'told by e-mail when it is approved or rejected.', 'success')
     return redirect(url_for('hod.import_semester'))
 
 

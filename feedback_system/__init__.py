@@ -340,11 +340,19 @@ def _register_jinja(app):
                 hod_release_notices = hod_release.release_notices(user)
             except Exception:       # a notification must never break a page
                 hod_release_notices = []
+        admin_unarchive_pending = 0
+        if user and user['role'] == 'admin':
+            try:
+                from . import unarchive_requests
+                admin_unarchive_pending = unarchive_requests.pending_count(db_module.get_db())
+            except Exception:       # a notification must never break a page
+                admin_unarchive_pending = 0
         return {
             'csrf_token': csrf_token,
             'current_user': user,
             'dean_scope': dean_scope,
             'hod_release_notices': hod_release_notices,
+            'admin_unarchive_pending': admin_unarchive_pending,
             'status_labels': {
                 'draft': 'Draft',
                 'open': 'Published / Open',

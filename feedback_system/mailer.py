@@ -390,3 +390,85 @@ def security_notice(to, name, event):
             'If this was not you, contact the administrator straight away.\n\n'
             '- Aditya University - Faculty Feedback System\n')
     return bool(send_email(to, subject, text))
+
+
+
+def _stamp():
+    return datetime.utcnow().strftime('%d %b %Y, %H:%M UTC')
+
+
+def _portal_mail(recipient, paragraphs, link=None, link_text='Open the portal'):
+    """Shared (text, html) body for the short portal notices below.
+
+    ``paragraphs`` is a list of plain strings.  Everything is HTML-escaped in the HTML
+    part, so a reason typed by a user can never inject markup into a message.
+    """
+    from html import escape
+    text = f'Dear {recipient},\n\n' + '\n\n'.join(paragraphs)
+    if link:
+        text += f'\n\n{link_text}: {link}'
+    text += '\n\nBest wishes,\nAditya University - Faculty Feedback System\n'
+    html = ('<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto">'
+            '<h2 style="color:#0B2F6B">Aditya University</h2>'
+            f'<p>Dear {escape(recipient)},</p>'
+            + ''.join(f'<p>{escape(p)}</p>' for p in paragraphs)
+            + (f'<p><a href="{escape(link)}">{escape(link_text)}</a></p>' if link else '')
+            + '<p>Best wishes,<br>Aditya University - Faculty Feedback System</p></div>')
+    return text, html
+
+
+def _actor_phrase(actor_name, actor_role):
+    role = 'Administrator' if actor_role == 'admin' else 'HOD'
+    return f'{actor_name} ({role})' if actor_name else f'the {role}'
+
+
+def semester_status_email(recipient, labels, action, actor_name, actor_role, link=None,
+                          reason=None):
+    """Return (subject, text, html) telling a HOD that semester(s) of theirs changed.
+
+    ``recipient`` is the HOD being written to; ``actor_name`` / ``actor_role`` (``hod`` or
+    ``admin``) say who made the change.  ``action`` is ``archived`` or ``restored``
+    (unarchived).  ``labels`` are term labels such as ``'Semester 5, 2026-27, ECE'``.
+    """
+    labels = list(labels)
+    one = len(labels) == 1
+    what = labels[0] if one else f'{len(labels)} semesters'
+    who = _actor_phrase(actor_name, actor_role)
+    listing = '' if one else ' Semesters: ' + '; '.join(labels) + '.'
+    if action == 'archived':
+        subject = (f'Semester archived - {labels[0]}' if one
+                   else f'{len(labels)} semesters archived')
+        paras = [f'{what} was archived by {who} on {_stamp()}.{listing}',
+                 'It is now read-only: its feedback can no longer be opened, created or '
+                 'answered. All feedback, reports and history are kept.',
+                 'Only the Administrator can unarchive a semester. If it must be reopened, '
+                 'send an unarchive request (a reason is optional) from the Import and '
+                 'Archive page.']
+    else:
+        subject = (f'Semester unarchived - {labels[0]}' if one
+                   else f'{len(labels)} semesters unarchived')
+        paras = [f'{what} was unarchived by {who} on {_stamp()}.{listing}',
+                 'It is active again, so feedback can be opened for it.']
+        if reason:
+            paras.append(f'Reason recorded: {reason}')
+    text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive')
+    return subject, text, html
+
+
+def unarchive_decision_email(recipient, label, approved, admin_name, note=None, link=None):
+    """Return (subject, text, html) telling a HOD how the Administrator ruled on their
+    request to unarchive ``label``.  ``note`` is the Administrator's optional comment."""
+    who = _actor_phrase(admin_name, 'admin')
+    if approved:
+        subject = f'Unarchive request approved - {label}'
+        paras = [f'Your request to unarchive {label} was approved by {who} on {_stamp()}.',
+                 'The semester is active again, so feedback can be opened for it.']
+    else:
+        subject = f'Unarchive request rejected - {label}'
+        paras = [f'Your request to unarchive {label} was rejected by {who} on {_stamp()}.',
+                 'The semester stays archived and read-only. You can send a new request '
+                 'from the Import and Archive page if circumstances change.']
+    if note:
+        paras.append(f'Administrator comment: {note}')
+    text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive')
+    return subject, text, html

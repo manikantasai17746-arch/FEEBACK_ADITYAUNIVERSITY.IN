@@ -116,7 +116,30 @@
     {% for b in term.branches %}
     <div class="imp-archive">
       {% if b.archived %}
-      <p class="sub">Archived — read-only. Its feedback and saved reports are kept.</p>
+      {% set ur = b.unarchive_request %}
+      <p class="sub">Archived — read-only. Its feedback and saved reports are kept.
+        Only the Administrator can unarchive a semester.</p>
+      {% if ur and ur.status == 'pending' %}
+      <p class="imp-request-status imp-request-pending" role="status">
+        Unarchive request sent on {{ (ur.requested_at or '')[:10] }} — waiting for the Administrator.
+        {% if ur.reason %}<br><small>Your reason: {{ ur.reason }}</small>{% endif %}</p>
+      {% else %}
+      {% if ur and ur.status == 'rejected' %}
+      <p class="imp-request-status imp-request-rejected" role="status">
+        Your last unarchive request was rejected on {{ (ur.decided_at or '')[:10] }}{% if ur.decided_by_name %} by {{ ur.decided_by_name }}{% endif %}.
+        {% if ur.decision_note %}<br><small>Administrator's comment: {{ ur.decision_note }}</small>{% endif %}</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('hod.request_unarchive') }}" class="imp-unarchive-form"
+            data-label="{{ b.label }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="term" value="{{ b.token }}">
+        <label class="imp-unarchive-reason">Reason (optional)
+          <input type="text" name="reason" maxlength="500" autocomplete="off"
+                 placeholder="Why does this semester need to be reopened?"
+                 aria-label="Reason to unarchive {{ b.label }} (optional)"></label>
+        <button class="btn imp-unarchive-btn" type="submit">Request unarchive</button>
+      </form>
+      {% endif %}
       {% else %}
       <form method="post" action="{{ url_for('hod.archive_semester') }}" class="imp-archive-form"
             data-label="{{ b.label }}">
@@ -145,9 +168,16 @@
   document.querySelectorAll('.imp-archive-form').forEach(function (f) {
     f.addEventListener('submit', function (event) {
       var msg = 'Archive ' + f.dataset.label + '?\n\nIt becomes read-only: its feedback can no ' +
-                'longer be opened or answered. Reports and history are kept. Only the ' +
-                'Administrator can restore it.';
+                'longer be opened or answered. Reports and history are kept. You cannot ' +
+                'unarchive it yourself; you can send the Administrator a request to do so.';
       if (!window.confirm(msg)) event.preventDefault();
+    });
+  });
+  document.querySelectorAll('.imp-unarchive-form').forEach(function (f) {
+    f.addEventListener('submit', function (event) {
+      if (!window.confirm('Send the Administrator a request to unarchive ' + f.dataset.label + '?')) {
+        event.preventDefault();
+      }
     });
   });
   document.querySelectorAll('.imp-delete-form').forEach(function (f) {

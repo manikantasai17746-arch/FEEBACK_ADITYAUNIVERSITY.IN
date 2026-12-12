@@ -35,3 +35,11 @@
   filter: blur(1.5px) grayscale(.4); opacity: .55; cursor: not-allowed; pointer-events: none;
 }
 .hod-import .imp-reasons { margin: .4rem 0 0 1.1rem; }
+
+/* Archived semester: request to the Administrator to unarchive it */
+.hod-import .imp-unarchive-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; margin: .6rem 0 0; }
+.hod-import .imp-unarchive-reason { display: flex; flex-direction: column; gap: 4px; flex: 1 1 18rem; font-size: .85rem; font-weight: 600; }
+.hod-import .imp-unarchive-reason input { padding: .5rem .65rem; border: 1.5px solid #c9d3e6; border-radius: 8px; font: inherit; font-weight: 400; }
+.hod-import .imp-request-status { margin: .5rem 0 0; padding: .5rem .75rem; border-radius: 8px; font-size: .9rem; }
+.hod-import .imp-request-pending { background: #fff4e5; border: 1px solid #f5b971; color: #7a3b06; }
+.hod-import .imp-request-rejected { background: #fdecea; border: 1px solid #f3c0b8; color: #a03123; }

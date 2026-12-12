@@ -9,6 +9,7 @@ from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
 
 from . import authenticator, category_forms, complaints, db, mailer, services, verification
 from . import semester_lifecycle as lifecycle
+from . import unarchive_requests
 from .feedback_categories import ScopeError
 from .security import (current_user, hash_password, role_required, audit,
                        scoped_branches)
@@ -1314,6 +1315,9 @@ def semester_archive():
         return redirect(url_for('admin.semesters'))
     flash('Archived: ' + '; '.join(d['label'] for d in done) +
           '. All feedback and history were kept; new feedback is no longer accepted.', 'success')
+    _flash_unreached(unarchive_requests.notify_status(
+        db.get_db(), [lifecycle.parse_term(d['token']) for d in done], 'archived',
+        current_user(), link=url_for('hod.import_semester', _external=True)))
     return redirect(url_for('admin.semesters', status='archived'))
 
 
@@ -1327,7 +1331,59 @@ def semester_restore():
         flash(str(exc), 'error')
         return redirect(url_for('admin.semesters', status='archived'))
     flash(f'{label} is active again.', 'success')
+    conn, admin = db.get_db(), current_user()
+    key = lifecycle.parse_term(request.form.get('term'))
+    unarchive_requests.close_pending_for_term(conn, key, admin)    # a HOD's request is now moot
+    _flash_unreached(unarchive_requests.notify_status(
+        conn, [key], 'restored', admin, link=url_for('hod.import_semester', _external=True),
+        reason=(request.form.get('reason') or '').strip()[:500] or None))
     return redirect(url_for('admin.semesters'))
+
+
+def _flash_unreached(names):
+    """Tell the administrator which HODs the notice e-mail could not reach (the change itself
+    is already saved)."""
+    if names:
+        flash('The notice e-mail could not be sent to: ' + ', '.join(names) + '.', 'warning')
+
+
+@bp.route('/semesters/requests')
+@admin_only
+def semester_requests():
+    """HOD requests to unarchive a semester: the ones waiting, and recent decisions."""
+    conn = db.get_db()
+    return render_template('admin_unarchive_requests.html', user=current_user(),
+                           pending=unarchive_requests.list_pending(conn),
+                           decided=unarchive_requests.list_decided(conn))
+
+
+def _decide_request(request_id, approve):
+    conn, admin = db.get_db(), current_user()
+    try:
+        result = unarchive_requests.decide(conn, request_id, admin, approve,
+                                           request.form.get('note'))
+    except lifecycle.LifecycleError as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('admin.semester_requests'))
+    if approve:
+        flash(f"{result['label']} is active again. The HOD has been notified.", 'success')
+    else:
+        flash(f"Request for {result['label']} rejected. The HOD has been notified.", 'success')
+    _flash_unreached(unarchive_requests.notify_decision(
+        conn, result, admin, link=url_for('hod.import_semester', _external=True)))
+    return redirect(url_for('admin.semester_requests'))
+
+
+@bp.post('/semesters/requests/<int:request_id>/approve')
+@admin_only
+def semester_request_approve(request_id):
+    return _decide_request(request_id, True)
+
+
+@bp.post('/semesters/requests/<int:request_id>/reject')
+@admin_only
+def semester_request_reject(request_id):
+    return _decide_request(request_id, False)
 
 
 @bp.route('/old-scores', methods=['GET', 'POST'])
