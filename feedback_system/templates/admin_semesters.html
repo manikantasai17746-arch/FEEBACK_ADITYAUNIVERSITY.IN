@@ -133,6 +133,13 @@
   <section class="sem-restore">
     <h2>Restore an archived semester</h2>
     <p>Restoring makes the semester active again, so new feedback can be opened for it. A reason is required and is recorded.</p>
+    <div class="sem-search">
+      <label for="sem-restore-search" class="sem-search-label">Search archived semesters</label>
+      <input type="search" id="sem-restore-search" placeholder="Department, code, semester or year (e.g. ECE, 7, 2026-27)"
+             autocomplete="off" aria-controls="sem-restore-list">
+      <span class="sem-search-count" id="sem-restore-count" aria-live="polite"></span>
+    </div>
+    <div id="sem-restore-list">
     {% for dept_name, dept_terms in archived|groupby('branch_name') %}
     <div class="sem-dept-group">
       <div class="sem-dept-head">
@@ -140,7 +147,7 @@
         <span class="sem-count">{{ dept_terms[0].branch_code }}, {{ dept_terms|length }} archived semester{{ '' if dept_terms|length == 1 else 's' }}</span>
       </div>
       {% for t in dept_terms %}
-      <div class="sem-restore-row">
+      <div class="sem-restore-row" data-search="{{ (dept_name ~ ' ' ~ t.branch_code ~ ' semester ' ~ t.semester ~ ' ' ~ t.academic_year)|lower }}">
         <div class="sem-who"><strong>Semester {{ t.semester }}, {{ t.academic_year }}</strong></div>
         <details>
           <summary>Restore this semester</summary>
@@ -156,6 +163,8 @@
       {% endfor %}
     </div>
     {% endfor %}
+    </div>
+    <p class="sem-empty-search" id="sem-restore-empty" hidden>No archived semester matches your search.</p>
   </section>
   {% endif %}
   {% endif %}
@@ -198,6 +207,31 @@
       }
     });
     refresh();
+  }
+  var box = document.getElementById('sem-restore-search');
+  if (box) {
+    var rows = document.querySelectorAll('#sem-restore-list .sem-restore-row');
+    var groups = document.querySelectorAll('#sem-restore-list .sem-dept-group');
+    var counter = document.getElementById('sem-restore-count');
+    var empty = document.getElementById('sem-restore-empty');
+    var filter = function () {
+      var words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+      var shown = 0;
+      rows.forEach(function (r) {
+        var hay = (r.getAttribute('data-search') || '').split(/[\s,]+/);
+        // each typed word must match the START of a word in the row ("7" is semester 7, not 2026-27)
+        var ok = words.every(function (w) {
+          return hay.some(function (h) { return h.indexOf(w) === 0; });
+        });
+        r.hidden = !ok; if (ok) shown++;
+      });
+      groups.forEach(function (g) {
+        g.hidden = !g.querySelector('.sem-restore-row:not([hidden])');
+      });
+      if (empty) empty.hidden = shown !== 0;
+      if (counter) counter.textContent = words.length ? shown + ' of ' + rows.length + ' shown' : '';
+    };
+    box.addEventListener('input', filter);
   }
   document.querySelectorAll('form[data-confirm]').forEach(function (f) {
     f.addEventListener('submit', function (e) {

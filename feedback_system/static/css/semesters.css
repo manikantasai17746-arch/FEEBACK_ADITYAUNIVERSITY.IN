@@ -135,3 +135,15 @@ table.sem-table{width:100%;border-collapse:collapse;min-width:820px;table-layout
   border-bottom:1px solid #eef1f6;padding:.65rem 1rem}
 .sem-dept-group .sem-restore-row:last-child{border-bottom:0}
 .sem-dept-group .sem-restore-row .sem-who{min-width:12rem}
+
+/* ---- search box for the archived list ---- */
+.sem-search{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;margin:0 0 .9rem}
+.sem-search-label{font-size:.82rem;font-weight:600;color:var(--muted)}
+.sem-search input[type=search]{flex:1 1 20rem;max-width:34rem;padding:.55rem .8rem;border:1.5px solid var(--line);
+  border-radius:999px;font:inherit;font-size:.9rem;color:var(--ink);background:#fff}
+.sem-search input[type=search]:focus-visible{outline:2px solid var(--au-blue,#1558C0);outline-offset:1px;
+  border-color:var(--au-blue,#1558C0)}
+.sem-search-count{font-size:.82rem;color:var(--muted)}
+.sem-empty-search{padding:1.2rem;text-align:center;color:var(--muted);background:#fff;
+  border:1px dashed #c7d0df;border-radius:12px}
+.sem-restore [hidden]{display:none !important}
