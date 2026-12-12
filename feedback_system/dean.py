@@ -529,6 +529,7 @@ def _phase_options(branch_ids):
         f"""SELECT DISTINCT branch_id, phase FROM feedback_forms
             WHERE branch_id IN ({placeholders}) AND phase IN ('phase1','phase2')
               AND is_deleted=0 AND status IN ('open','closed','archived')
+              AND NOT {lifecycle.archived_form_clause('feedback_forms')}
             ORDER BY branch_id, phase""",
         tuple(branch_ids))
     for row in rows:
@@ -779,12 +780,13 @@ def analytics():
 @bp.route('/historical')
 @role_required('dean')
 def historical():
-    """Faculty results term by term, including archived semesters, within the Dean's scope."""
+    """Faculty results term by term within the Dean's scope (archived semesters are hidden)."""
     from . import analytics
     user = current_user()
     branches = _dean_branches(user)
     branch_ids = [b['id'] for b in branches]
     args = analytics.history_args(request.args)
+    args['term_status'] = 'active'      # archived semesters never reach the Dean
     branch_id = request.args.get('branch_id', type=int)
     scope_ids = [branch_id] if branch_id in branch_ids else branch_ids
     profiles = analytics.term_history(scope_ids, **args)

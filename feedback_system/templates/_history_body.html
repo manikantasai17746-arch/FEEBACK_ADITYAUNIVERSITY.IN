@@ -27,12 +27,6 @@
       <option value="">All subjects</option>
       {% for s in options.subjects %}<option value="{{ s.code }}" {{ 'selected' if args.subject_code == s.code }}>{{ s.code }} {{ s.name }}</option>{% endfor %}
     </select></div>
-  <div class="field"><label>Semester status</label>
-    <select name="term_status">
-      <option value="">Active and archived</option>
-      <option value="archived" {{ 'selected' if args.term_status == 'archived' }}>Archived only</option>
-      <option value="active" {{ 'selected' if args.term_status == 'active' }}>Active only</option>
-    </select></div>
   <div class="field"><label>Feedback type</label>
     <select name="category">
       <option value="main" {{ 'selected' if args.category == 'main' }}>Main Faculty</option>

@@ -611,6 +611,12 @@ def test_hod_and_dean_history_pages_are_scoped_to_their_departments(app):
     with app.app_context():
         lc.archive_terms(db.get_db(), [term(app, 3, '2025-26', 'CSE')], admin_user(app),
                          acknowledge_warnings=True)
+    with app.app_context():       # the HOD only sees results the Dean has published
+        c = db.get_db()
+        cse = c.execute("SELECT id FROM branches WHERE code='CSE'").fetchone()[0]
+        c.execute("INSERT OR IGNORE INTO dean_hod_phase_releases(branch_id, phase, published_at) "
+                  "VALUES(?, 'phase1', CURRENT_TIMESTAMP)", (cse,))
+        c.commit()
     for role, login_path, page in (('hod', '/hod/login', '/hod/history'),
                                    ('dean', '/dean/login', '/dean/historical')):
         _portal_user(app, role, f'{role.upper()}CSE', 'CSE')
@@ -618,7 +624,8 @@ def test_hod_and_dean_history_pages_are_scoped_to_their_departments(app):
         r = login(c, login_path, {'emp_code': f'{role.upper()}CSE', 'password': 'pw-12345'})
         assert r.status_code == 302, role
         html = c.get(page).get_data(as_text=True)
-        assert 'Semester 3, 2025-26, CSE' in html and 'Archived' in html
+        # Archived semesters are hidden from HOD and Dean history pages (data stays stored).
+        assert 'Semester 3, 2025-26, CSE' not in html
         assert 'OUTSIDE_SCOPE_TEACHER' not in html and 'OUTSIDE_SCOPE_BRANCH' not in html
         forged = c.get(f'{page}?branch_id={ece_id}')        # a department they do not own
         assert forged.status_code == 200 and 'OUTSIDE_SCOPE_TEACHER' not in forged.get_data(as_text=True)

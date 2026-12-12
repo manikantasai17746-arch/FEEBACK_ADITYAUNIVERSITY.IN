@@ -4338,12 +4338,13 @@ def performance_compare():
 @bp.route('/history')
 @role_required('hod')
 def history():
-    """Faculty results term by term, including archived semesters, within the HOD's departments."""
+    """Faculty results term by term for the HOD's departments (archived semesters are hidden)."""
     from . import analytics
     user = current_user()
     branches = _hod_branches(user)
     branch_ids = [b['id'] for b in branches]
     args = analytics.history_args(request.args)
+    args['term_status'] = 'active'      # archived semesters never reach the HOD
     branch_id = request.args.get('branch_id', type=int)
     scope_ids = [branch_id] if branch_id in branch_ids else branch_ids
     profiles = analytics.term_history(
