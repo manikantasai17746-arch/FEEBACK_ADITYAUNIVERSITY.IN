@@ -2188,16 +2188,27 @@ def _types_label(types):
     phases, _err = teacher_report.request_phases(request.args)
     # _filtered_reports() has already worked out which semesters apply to this request.
     semesters = g.get('_report_semesters')
+    codes = ''.join('_' + c for c in g.get('_report_branch_codes') or ())
     return (('all' if len(types) == 3 else '_'.join(types))
-            + teacher_report.phases_label(phases) + teacher_report.semesters_label(semesters))
+            + teacher_report.phases_label(phases) + teacher_report.semesters_label(semesters)
+            + codes)
 
 
-def _report_for(teacher, categories=None, phases=None, semesters=None):
+def _report_for(teacher, categories=None, phases=None, semesters=None, branches=None):
     from . import teacher_report
+    branch_ids = ([b for b in teacher['branch_ids'] if b in branches]
+                  if branches else teacher['branch_ids'])
     return {'name': teacher['name'], 'emp_code': teacher['emp_code'] or '—',
             'entries': teacher_report.report_entries(
-                teacher['id'], teacher['branch_ids'], categories, phases,
+                teacher['id'], branch_ids, categories, phases,
                 teacher['phase_releases'], exclude_archived=True, semesters=semesters)}
+
+
+def _report_branch_options(user, teachers):
+    """This HOD's departments that have a closed form in the reports, for the
+    Department filter.  Only worth showing when the HOD handles more than one."""
+    with_forms = {b for t in teachers for b in t['branches']}
+    return [b for b in _hod_branches(user) if b['id'] in with_forms]
 
 
 def _report_semester_options(teachers):
@@ -2213,9 +2224,11 @@ def teacher_reports():
     user = current_user()
     mine = {b['id'] for b in _hod_branches(user)}
     teachers = _report_teachers(user)
+    branch_options = _report_branch_options(user, teachers)
     response = make_response(render_template(
         'hod_teacher_reports.html', teachers=teachers,
         semester_options=_report_semester_options(teachers),
+        branch_options=branch_options if len(branch_options) > 1 else [],
         public_url=url_for('teacher_report.download', _external=True),
         download_open=bool(mine & teacher_report.enabled_branch_ids())))
     response.headers['Cache-Control'] = 'no-store'
@@ -2299,10 +2312,14 @@ def _filtered_reports():
     semesters, semester_error = teacher_report.request_semesters(
         request.args, _report_semester_options(teachers))
     g._report_semesters = semesters
-    if error or phase_error or semester_error:
-        flash(error or phase_error or semester_error, 'error')
+    options = _report_branch_options(current_user(), teachers)
+    branches, branch_error = teacher_report.request_branches(
+        request.args, [b['id'] for b in options])
+    g._report_branch_codes = [b['code'] for b in options if branches and b['id'] in branches]
+    if error or phase_error or semester_error or branch_error:
+        flash(error or phase_error or semester_error or branch_error, 'error')
         return None, None, redirect(url_for('hod.teacher_reports'))
-    reports = [r for r in (_report_for(t, types, phases, semesters) for t in teachers)
+    reports = [r for r in (_report_for(t, types, phases, semesters, branches) for t in teachers)
                if r['entries']]
     if not reports:
         names = ', '.join(t.title() for t in types)
@@ -2310,6 +2327,8 @@ def _filtered_reports():
                  if phases else '')
         if semesters:
             where += ' in Semester ' + ' / '.join(str(n) for n in semesters)
+        if branches:
+            where += ' in ' + ' / '.join(g._report_branch_codes)
         flash(f'No closed {names} feedback forms{where} to download.', 'error')
         return None, None, redirect(url_for('hod.teacher_reports'))
     return reports, types, None

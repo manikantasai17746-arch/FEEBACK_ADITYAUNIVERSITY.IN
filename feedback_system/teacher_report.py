@@ -85,6 +85,29 @@ def request_semesters(args, available=None):
     return sorted(picked), None
 
 
+def request_branches(args, available):
+    """Department ticks of the download filter -> (branch ids, error).
+
+    Only ids inside ``available`` (the HOD's own departments) are ever honoured, so a
+    hand-edited link cannot reach another department.  ``None`` means no restriction
+    (a plain link, an older page, or every available department ticked).  The filter
+    form sends ``branch_filtered=1`` when it has department chips, so ticking none is
+    an error there."""
+    allowed = {int(b) for b in available}
+    picked = set()
+    for v in args.getlist('branches'):
+        try:
+            picked.add(int(v))
+        except (TypeError, ValueError):
+            pass
+    picked &= allowed
+    if args.get('branch_filtered') == '1' and not picked:
+        return None, 'Tick at least one department before downloading.'
+    if not picked or picked >= allowed:
+        return None, None
+    return sorted(picked), None
+
+
 def semesters_label(semesters):
     """File-name / audit suffix for a semester restriction ('' when unrestricted)."""
     return ''.join(f'_sem{n}' for n in semesters) if semesters else ''
