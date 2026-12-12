@@ -1,0 +1,157 @@
+"""Score-band download: Phase-I and Phase-II side by side when the data holds both phases."""
+import io
+
+import pytest
+from openpyxl import load_workbook
+
+from feedback_system import band_excel, db
+from test_band_excel_summary_layout import _book, _client, _data_rows, world  # noqa: F401
+from test_teacher_report import NEW, _insert, _user, app, data  # noqa: F401
+
+BOTH_HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
+                 'Total Eligible Students', 'Responded Students', 'Phase-I %', 'Phase-II %',
+                 'Subject Overall', 'Overall Percentage']
+
+
+def _row(tid, name, emp, subject, sem, section, phase, score, responded=4, category='main'):
+    return {'teacher_user_id': tid, 'teacher_name': name, 'teacher_emp_code': emp,
+            'subject_name': subject, 'category': category, 'valid_responses': responded,
+            'overall_score': score, 'eligible': 5, 'section': section, 'semester': sem,
+            'academic_year': '2026-27', 'phase': phase}
+
+
+def _mockup_rows():
+    """The numbers of the mock-up: three teachers, one with two subjects."""
+    return [
+        _row(1, 'Anitha Chowdhury', 'EMP9125', 'Digital Communication', 'V', 'ECE - V-A', 'phase1', 94.17),
+        _row(1, 'Anitha Chowdhury', 'EMP9125', 'Digital Communication', 'V', 'ECE - V-A', 'phase2', 69.29,
+             responded=3),                                     # fewer answered in Phase-II
+        _row(2, 'Karthik Iyer', 'EMP9139', 'Radar Systems', 'VII', 'ECE - VII-A', 'phase1', 72.50),
+        _row(2, 'Karthik Iyer', 'EMP9139', 'Radar Systems', 'VII', 'ECE - VII-A', 'phase2', 89.29),
+        _row(2, 'Karthik Iyer', 'EMP9139', 'Radar Systems', 'VII', 'ECE - VII-A', 'phase1', 70.00,
+             responded=3, category='lab'),
+        _row(2, 'Karthik Iyer', 'EMP9139', 'Radar Systems', 'VII', 'ECE - VII-A', 'phase2', 85.00,
+             responded=3, category='lab'),
+        _row(3, 'Kavya Patel', 'EMP9130', 'Information Theory and Coding', 'V', 'ECE - V-A', 'phase1', 82.50),
+        _row(3, 'Kavya Patel', 'EMP9130', 'Information Theory and Coding', 'V', 'ECE - V-A', 'phase2', 73.57),
+    ]
+
+
+def _sheet(rows, columns=None):
+    bands = [{'key': 'all', 'label': 'All', 'rows': rows}]
+    data = band_excel.build_band_workbook(bands, 'Teachers by Score Band \u2014 All score bands',
+                                          columns=columns)
+    return load_workbook(io.BytesIO(data))['All bands']
+
+
+def test_both_phases_become_one_side_by_side_row_per_subject():
+    ws = _sheet(_mockup_rows())
+    assert ws['A1'].value == 'DEPARTMENT OF  ECE'
+    assert ws['A2'].value.startswith('V, VII Sem Phase-I & II Feedback Summary Report(2026-27)')
+    assert [c.value for c in ws[3]] == BOTH_HEADINGS
+    rows = _data_rows(ws)
+    assert len(rows) == 4                                   # 8 phase rows -> 4 subject rows
+    # S.no, name, id, subject, sem, section, eligible, responded, P1, P2, Subject Overall, Overall
+    anitha = next(r for r in rows if r[3] == 'Digital Communication')
+    assert anitha[8:11] == (94.17, 69.29, 81.73)
+    assert (anitha[6], anitha[7]) == (5, 4)                 # larger responded of the two phases
+    assert ws['L4'].value == 81.73
+    # Karthik: two subjects, merged S.no / name / id / Overall = mean of the two Subject Overall
+    assert (ws['K5'].value, ws['K6'].value) == (80.90, 77.50)
+    assert ws['L5'].value == 79.20
+    assert {'A5:A6', 'B5:B6', 'C5:C6', 'L5:L6'} <= {str(m) for m in ws.merged_cells.ranges}
+    # Kavya: 78.035 rounds half up to 78.04
+    assert (ws['I7'].value, ws['J7'].value, ws['K7'].value, ws['L7'].value) == (82.50, 73.57, 78.04, 78.04)
+    assert ws['I4'].number_format == '0.00' and ws['K4'].number_format == '0.00'
+
+
+def test_a_single_phase_keeps_the_current_layout():
+    one = [r for r in _mockup_rows() if r['phase'] == 'phase1']
+    ws = _sheet(one)
+    headings = [c.value for c in ws[3]]
+    assert 'Phase' in headings and 'Phase-I %' in headings and 'Total Percentage' not in headings
+    assert 'Phase-II %' not in headings and 'Subject Overall' not in headings
+    assert ws['A2'].value.startswith('V, VII Sem Phase-I Feedback Summary Report(2026-27)')
+    assert len(_data_rows(ws)) == 4                         # one row per form, as before
+
+
+def test_a_subject_with_one_phase_shows_a_dash_and_uses_that_score():
+    rows = [r for r in _mockup_rows() if not (r['category'] == 'lab' and r['phase'] == 'phase1')]
+    ws = _sheet(rows)
+    lab = next(r for r in _data_rows(ws) if r[5] == 'ECE - VII-A' and r[10] == 85.0)
+    assert lab[8] == '-' and lab[9] == 85.0                 # no Phase-I row
+    assert ws['L5'].value == pytest.approx((80.90 + 85.00) / 2)
+
+
+def test_picked_columns_follow_the_same_substitution():
+    ws = _sheet(_mockup_rows(), columns=['staff', 'phase', 'total', 'overall'])
+    assert [c.value for c in ws[3]] == ['Staff Name', 'Phase-I %', 'Phase-II %', 'Subject Overall',
+                                        'Overall Percentage']
+    ws = _sheet(_mockup_rows(), columns=['staff', 'subject'])
+    assert [c.value for c in ws[3]] == ['Staff Name', 'Subject Name']
+
+
+def test_preview_and_pdf_use_the_same_side_by_side_rows(app, monkeypatch):
+    monkeypatch.setattr(band_excel, 'enrich_band_rows', lambda bands: bands)
+    bands = [{'key': 'all', 'label': 'All', 'rows': _mockup_rows()}]
+    with app.app_context():
+        monkeypatch.setattr(band_excel, 'band_sheet_rows', band_excel.band_sheet_rows)
+        payload = band_excel.preview_payload(bands, 'Teachers by Score Band \u2014 All score bands')
+        assert [c['key'] for c in payload['columns']][-4:] == ['phase1', 'phase2', 'subject_overall', 'overall']
+        assert 'phase' not in [c['key'] for c in payload['columns']]
+        assert [g['overall'] for g in payload['groups']] == [81.73, 79.2, 78.04]
+        assert payload['groups'][1]['rows'][0]['phase1'] == 72.5
+        pdf = band_excel.build_band_summary_pdf(bands, 'Teachers by Score Band \u2014 All score bands')
+    assert pdf.startswith(b'%PDF')
+
+
+def test_download_route_merges_both_phases_but_one_phase_stays_as_is(app, world):
+    """End to end through /hod/performance/bands/download.xlsx with real forms."""
+    with app.app_context():
+        a = world['a']
+        db.execute("""INSERT INTO dean_hod_phase_releases(branch_id, phase, published_at)
+                       VALUES(?, 'phase2', '2026-01-01')""", (a,))
+        first = db.query("""SELECT * FROM feedback_forms WHERE branch_id=? AND category='main'
+                            AND subject_name='Maths' AND status='closed'""", (a,), one=True)
+        fid2 = _insert("""INSERT INTO feedback_forms(title, branch_id, semester_id, status, session_id,
+                          category, subject_name, phase) VALUES('Phase 2', ?, ?, 'closed', ?, 'main',
+                          'Maths', 'phase2')""", (a, first['semester_id'], first['session_id']))
+        db.execute('UPDATE feedback_forms SET snapshot_subject_name=subject_name WHERE id=?', (fid2,))
+        db.execute('INSERT INTO form_sessions(form_id, session_id) VALUES(?,?)', (fid2, first['session_id']))
+        db.execute("""INSERT INTO result_publications(form_id, session_id, is_published, published_at)
+                       VALUES(?,?,1,'2026-01-01')""", (fid2, first['session_id']))
+        qid = _insert("INSERT INTO form_questions(form_id, text, qtype, position) VALUES(?,'Q','rating',0)",
+                      (fid2,))
+        options = {label: _insert('INSERT INTO question_options(question_id, label, value, position) '
+                                  'VALUES(?,?,?,?)', (qid, label, value, i))
+                   for i, (label, value) in enumerate(NEW)}
+        for i, label in enumerate(['Excellent', 'Excellent']):
+            sub = _insert('INSERT INTO submissions(form_id, session_id, student_user_id) VALUES(?,?,?)',
+                          (fid2, first['session_id'], _user('student', f'P2ROLL{i}')))
+            db.execute('INSERT INTO answers(submission_id, question_id, option_id) VALUES(?,?,?)',
+                       (sub, qid, options[label]))
+        fid1 = first['id']
+    client = _client(app, world['hod'], 'hod')
+    url = '/hod/performance/bands/download.xlsx'
+
+    def maths_row(ws):
+        return next(r for r in _data_rows(ws) if r[3] == 'Maths')
+
+    only1 = _book(client.get(url, query_string={'form_id': fid1}))['All bands']
+    only2 = _book(client.get(url, query_string={'form_id': fid2}))['All bands']
+    for ws in (only1, only2):                               # one phase picked: unchanged layout
+        headings = [c.value for c in ws[3]]
+        assert 'Phase' in headings and 'Subject Overall' not in headings
+    p1 = maths_row(only1)[[c.value for c in only1[3]].index('Phase-I %')]
+    p2 = maths_row(only2)[[c.value for c in only2[3]].index('Phase-II %')]
+
+    both = _book(client.get(url))['All bands']              # All form names: both phases present
+    headings = [c.value for c in both[3]]
+    assert headings == BOTH_HEADINGS
+    assert 'Phase-I & II Feedback Summary Report' in both['A2'].value
+    row = maths_row(both)
+    assert (row[8], row[9]) == (p1, p2)
+    assert row[10] == pytest.approx((p1 + p2) / 2, abs=0.006)
+    # every other subject only has Phase-I data: dash for Phase-II, Subject Overall == Phase-I
+    other = next(r for r in _data_rows(both) if r[3] != 'Maths')
+    assert other[9] == '-' and other[10] == other[8]

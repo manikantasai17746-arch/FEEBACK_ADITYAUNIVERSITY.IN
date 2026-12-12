@@ -7,8 +7,8 @@ from io import BytesIO
 
 from . import db, services
 from .analytics import band_for
-from .summary_excel import (_AY_SQL, _JOIN_SQL, _add_logo, _clean, _lines, _phase_label,
-                            _roman, _sheet_title)
+from .summary_excel import (_AY_SQL, _JOIN_SQL, _add_logo, _clean, _lines, _mean2,
+                            _phase_label, _roman, _sheet_title)
 from .teacher_report import _CATEGORY, overall_average
 
 # key -> (heading, width).  The first eleven are the college's Summary Report columns, in
@@ -25,7 +25,10 @@ _COLS = {
     'not_responded': ('Not Responded Students', 16),
     'response_rate': ('Response Rate %', 14), 'subject_code': ('Subject Code', 16),
     'department': ('Department', 14), 'academic_year': ('Academic Year', 14),
-    'phase': ('Phase', 14), 'questions': ('Question-wise Scores', 24)}
+    'phase': ('Phase', 14), 'questions': ('Question-wise Scores', 24),
+    # Only in the side-by-side Phase-I & II file, where they stand in for Total Percentage.
+    'phase1': ('Phase-I %', 14), 'phase2': ('Phase-II %', 14),
+    'subject_overall': ('Subject Overall', 16)}
 DEFAULT_COLUMN_KEYS = ('sno', 'staff', 'emp', 'subject', 'semester', 'phase', 'section',
                        'eligible', 'responded', 'total', 'overall')
 ALL_COLUMN_KEYS = DEFAULT_COLUMN_KEYS + (
@@ -37,6 +40,11 @@ _PLAIN_ROW_KEYS = ('subject', 'semester', 'section', 'eligible', 'responded', 'b
                    'academic_year', 'phase')
 # Filled once per teacher and merged over that teacher's rows.
 TEACHER_COLUMN_KEYS = ('sno', 'staff', 'emp', 'overall', 'email')
+# Percentages written with two decimals.
+SCORE_COLUMN_KEYS = ('total', 'phase1', 'phase2', 'subject_overall', 'response_rate')
+# Side by side (Phase-I & II): these three replace Total Percentage, and the Phase column
+# goes (every row is Phase-I & II, and the heading says so).
+_BOTH_KEYS = ('phase1', 'phase2', 'subject_overall')
 
 
 # Font size of the report heading and of every Excel cell (the college's 12 pt format).
@@ -120,8 +128,19 @@ def _width(key):
     return _COLS['questions'][1] if key.startswith('q:') else _COLS[key][1]
 
 
+def is_side_by_side(rows):
+    """True for the Phase-I & II layout (rows made by :func:`merge_phases`)."""
+    return any(r.get('both') for r in rows or [])
+
+
 def _expand(columns, rows):
-    """Replace 'questions' by one 'q:<question text>' key per question in ``rows``."""
+    """Replace 'questions' by one 'q:<question text>' key per question in ``rows``.
+
+    In the side-by-side Phase-I & II file 'total' becomes Phase-I %, Phase-II % and
+    Subject Overall, and the (now redundant) Phase column is left out."""
+    if is_side_by_side(rows):
+        columns = tuple(x for k in columns if k != 'phase'
+                        for x in (_BOTH_KEYS if k == 'total' else (k,)))
     out = []
     for key in columns:
         if key == 'questions':
@@ -135,6 +154,8 @@ def _row_values(r):
     """{column key: value} of one summary row ('-' / None handled by the caller)."""
     values = {k: r[k] for k in _PLAIN_ROW_KEYS}
     values['total'] = r['percent']
+    if r.get('both'):
+        values.update(phase1=r.get('p1'), phase2=r.get('p2'), subject_overall=r['percent'])
     values.update(('q:' + text, score) for text, score in r['questions'].items())
     return values
 
@@ -219,7 +240,7 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
                 c = ws.cell(row_no, i, value)
                 c.font, c.border = font, border
                 c.alignment = left if key in ('staff', 'subject', 'email') else center
-                if ((key in ('total', 'response_rate') or key.startswith('q:'))
+                if ((key in SCORE_COLUMN_KEYS or key.startswith('q:'))
                         and isinstance(value, (int, float))):
                     c.number_format = '0.00'
             # Tall enough for a long subject or (single-row teacher) a long name.
@@ -362,9 +383,53 @@ def band_sheet_rows(band_rows):
             'department': _department_text([{'section': r.get('section') or ''}]),
             'academic_year': r.get('academic_year') or '',
             'phase': _phase_label(r.get('phase')), 'questions': questions})
-    out.sort(key=lambda x: (x['teacher'].lower(), str(x['teacher_id']),
-                            x['subject'].lower(), x['section']))
-    return out
+    return merge_phases(_sorted_rows(out))
+
+
+def _sorted_rows(rows):
+    return sorted(rows, key=lambda x: (x['teacher'].lower(), str(x['teacher_id']),
+                                       x['subject'].lower(), x['section']))
+
+
+_PHASE_SLOT = {'Phase-I': 'p1', 'Phase-II': 'p2'}
+
+
+def merge_phases(rows):
+    """Side-by-side Phase-I & II rows, when the data holds both phases.
+
+    ``rows`` come from :func:`band_sheet_rows`.  If they hold Phase-I *and* Phase-II rows
+    (the Form name filter is on All form names), the two phases of one teacher, feedback
+    type, subject and section become ONE row: ``p1`` / ``p2`` are the phase scores
+    (None = no row in that phase), ``percent`` is the Subject Overall (mean of the phases
+    present, rounded half-up; the teacher's Overall Percentage is then the mean of these,
+    as in the Summary Report), ``eligible`` and ``responded`` the larger of the two phases.
+    Question-wise scores are not shown for it.  A row without a phase stays a row of its
+    own.  With one phase only (or none) ``rows`` are returned untouched.
+    """
+    if not {'Phase-I', 'Phase-II'} <= {r.get('phase') for r in rows}:
+        return rows
+    merged, loose = {}, []
+    for r in rows:
+        slot = _PHASE_SLOT.get(r.get('phase'))
+        if slot is None:                       # no / custom phase: keep it, as its own row
+            loose.append(dict(r, both=True, p1=None, p2=None))
+            continue
+        key = (r['teacher_id'], r['type'], r['subject'].lower(), r['section'])
+        row = merged.setdefault(key, dict(r, both=True, p1=None, p2=None, questions={},
+                                          phase=_phase_label('both'),
+                                          eligible=0, responded=0))
+        # two rows of one phase for the same key would be one score: average, never drop
+        row[slot] = _mean2((row[slot], r['percent'])) if row[slot] is not None else r['percent']
+        row['eligible'] = max(row['eligible'], r['eligible'])
+        row['responded'] = max(row['responded'], r['responded'])
+    out = list(merged.values())
+    for row in out:
+        row['percent'] = _mean2((row['p1'], row['p2']))
+        band = band_for(row['percent'])
+        eligible, responded = row['eligible'], row['responded']
+        row.update(band=band['label'] if band else '', not_responded=eligible - responded,
+                   response_rate=round(responded * 100 / eligible, 2) if eligible else None)
+    return _sorted_rows(out + loose)
 
 
 def _department_text(rows):
@@ -556,7 +621,7 @@ def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice
                 v = values.get(key)
                 if v is None or v == '':
                     v = '-'
-                elif (key in ('total', 'response_rate') or key.startswith('q:')) and isinstance(v, (int, float)):
+                elif (key in SCORE_COLUMN_KEYS or key.startswith('q:')) and isinstance(v, (int, float)):
                     v = f'{v:.2f}'
                 row.append(p(v, cell if key == 'subject' else centre))
             data.append(row)

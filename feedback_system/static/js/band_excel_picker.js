@@ -139,7 +139,8 @@
   }
 
   function fmt(key, v) {
-    var score = key === 'total' || key === 'overall' || key === 'response_rate' || key.indexOf('q:') === 0;
+    var score = key === 'total' || key === 'overall' || key === 'response_rate' || key === 'phase1' ||
+      key === 'phase2' || key === 'subject_overall' || key.indexOf('q:') === 0;
     if (v === null || v === undefined || v === '') return key === 'email' || key === 'emp' ? '' : '-';
     return score && typeof v === 'number' ? v.toFixed(2) : String(v);
   }
