@@ -133,19 +133,27 @@
   <section class="sem-restore">
     <h2>Restore an archived semester</h2>
     <p>Restoring makes the semester active again, so new feedback can be opened for it. A reason is required and is recorded.</p>
-    {% for t in archived %}
-    <div class="sem-restore-row">
-      <div class="sem-who"><strong>{{ t.label }}</strong><small>{{ t.branch_name }}</small></div>
-      <details>
-        <summary>Restore this semester</summary>
-        <form method="post" action="{{ url_for('admin.semester_restore') }}" data-confirm="Make {{ t.label }} active again?">
-          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <input type="hidden" name="term" value="{{ t.token }}">
-          <label>Reason (required)
-            <input name="reason" minlength="5" maxlength="500" required></label>
-          <button class="btn" type="submit">Restore</button>
-        </form>
-      </details>
+    {% for dept_name, dept_terms in archived|groupby('branch_name') %}
+    <div class="sem-dept-group">
+      <div class="sem-dept-head">
+        <h3>{{ dept_name }}</h3>
+        <span class="sem-count">{{ dept_terms[0].branch_code }}, {{ dept_terms|length }} archived semester{{ '' if dept_terms|length == 1 else 's' }}</span>
+      </div>
+      {% for t in dept_terms %}
+      <div class="sem-restore-row">
+        <div class="sem-who"><strong>Semester {{ t.semester }}, {{ t.academic_year }}</strong></div>
+        <details>
+          <summary>Restore this semester</summary>
+          <form method="post" action="{{ url_for('admin.semester_restore') }}" data-confirm="Make {{ t.label }} active again?">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="term" value="{{ t.token }}">
+            <label>Reason (required)
+              <input name="reason" minlength="5" maxlength="500" required aria-label="Reason to restore {{ t.label }}"></label>
+            <button class="btn" type="submit">Restore</button>
+          </form>
+        </details>
+      </div>
+      {% endfor %}
     </div>
     {% endfor %}
   </section>
