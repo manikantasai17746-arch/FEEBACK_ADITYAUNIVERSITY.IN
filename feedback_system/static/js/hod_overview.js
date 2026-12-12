@@ -5,9 +5,9 @@
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 
   /* ---- section tabs ---- */
-  var tabs = $$('.sec-tab');
+  var tabs = $$('.sec-tab[data-sec]');      /* the Teacher Reports card is a plain link */
   function lazy(k) {
-    var m = document.getElementById(k === 'pending' ? 'pdMount' : k === 'results' ? 'rsMount' : '');
+    var m = document.getElementById(k === 'pending' ? 'pdMount' : '');
     if (!m || m.getAttribute('data-loaded')) return;
     m.setAttribute('data-loaded', '1');
     fetch(m.getAttribute('data-src'), { credentials: 'same-origin' })
@@ -42,7 +42,7 @@
   });
   if (tabs.length) {
     var q = location.search + location.hash, k = 'recent';
-    if (/pending/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands'; else if (/results/.test(q)) k = 'results';
+    if (/pending/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands';
     else { try { k = sessionStorage.getItem('ov_sec') || k; } catch (e) {} }
     if (!document.getElementById('sec-' + k)) k = 'recent';
     show(k, true);

@@ -125,8 +125,8 @@
   {% if released %}
   <button type="button" class="sec-tab" role="tab" id="tab-bands" aria-controls="sec-bands" aria-selected="false" data-sec="bands">
     <span class="sec-t">🎯 Teachers by Score Band</span><span class="sec-s">Browse teachers by feedback score</span></button>
-  <button type="button" class="sec-tab" role="tab" id="tab-results" aria-controls="sec-results" aria-selected="false" data-sec="results">
-    <span class="sec-t">📄 Feedback Results</span><span class="sec-s">View results and print teacher reports</span></button>
+  <a class="sec-tab" href="{{ url_for('hod.teacher_reports') }}">
+    <span class="sec-t">📄 Teacher Reports</span><span class="sec-s">Download and print one report per teacher</span></a>
   {% endif %}
 </div>
 
@@ -203,10 +203,6 @@
 {{ hod_bands(bands, band_default, default_subject, band_messages, mail_ready, dl_args={'branch_id': branch_id or None, 'semester_id': semester_id, 'category': category or None, 'timetable': timetable or None, 'form_name': form_name or None}) }}
 </div>
 
-<div class="sec-panel" id="sec-results" role="tabpanel" aria-labelledby="tab-results" hidden>
-  <div id="rsMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.results', branch_id=branch_id or None) }}">
-    <p class="sub">Loading feedback results…</p></div>
-</div>
 {% endif %}
 
 {% endif %}

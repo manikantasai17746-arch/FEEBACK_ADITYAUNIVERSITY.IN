@@ -174,9 +174,10 @@ def test_lazy_tabs_load_with_the_selected_department(app, world):
     c = _client(app)
     html = _page(c, f"/hod/?branch_id={world['CSE']}")
     assert f"/hod/pending?branch_id={world['CSE']}" in html
-    assert f"/hod/results?branch_id={world['CSE']}" in html
     plain = _page(c, '/hod/')
-    assert 'data-src="/hod/pending"' in plain and 'data-src="/hod/results"' in plain
+    assert 'data-src="/hod/pending"' in plain
+    # The old "Feedback Results" tab is now a plain Teacher Reports link, not a lazy panel.
+    assert 'data-src="/hod/results' not in html + plain
 
 
 def test_pending_tab_is_limited_to_the_selected_department(app, world):
