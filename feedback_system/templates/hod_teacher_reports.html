@@ -67,6 +67,37 @@
     </div>
   </div>
 
+  {% if teachers %}
+  <form class="trp-filter" id="trp-filter" method="get" data-no-loader
+        action="{{ url_for('hod.teacher_reports_all') }}" aria-label="Download filter">
+    <input type="hidden" name="filtered" value="1">
+    <input type="hidden" name="phase_filtered" value="1">
+    <div class="trp-actions">
+      <button class="btn btn-primary" type="button" id="trp-dl-toggle" aria-expanded="false"
+              aria-controls="trp-dl-panel">⬇ Download</button>
+    </div>
+    <div id="trp-dl-panel" hidden>
+      <fieldset>
+        <legend>Phase</legend>
+        <label class="trp-chip"><input type="checkbox" name="phases" value="phase1" checked> Phase 1</label>
+        <label class="trp-chip"><input type="checkbox" name="phases" value="phase2" checked> Phase 2</label>
+      </fieldset>
+      <fieldset>
+        <legend>Include in the downloads</legend>
+        <label class="trp-chip"><input type="checkbox" name="types" value="main" checked> Main</label>
+        <label class="trp-chip"><input type="checkbox" name="types" value="second" checked> Second</label>
+        <label class="trp-chip"><input type="checkbox" name="types" value="lab" checked> Lab</label>
+      </fieldset>
+      <div class="trp-actions">
+        <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all') }}">⬇ Download all teachers</button>
+        <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_report_averages_all') }}">⬇ Download all averages</button>
+        <button class="btn btn-primary" type="submit" formaction="{{ url_for('hod.teacher_reports_all_with_average') }}">⬇ Full reports + overall average</button>
+      </div>
+      <p class="sub" id="trp-filter-note" role="status">Only the ticked phases and feedback types go into these
+        downloads, including the averages.</p>
+    </div>
+  </form>
+  {% endif %}
 
   {% if teachers %}
   <div class="trp-stats">
@@ -137,6 +168,33 @@
 <script src="{{ url_for('static', filename='js/faculty_excel_picker.js') }}"></script>
 <script>
 (function () {
+  var filter = document.getElementById('trp-filter');
+  if (filter) {
+    var boxes = [].slice.call(filter.querySelectorAll('input[name=types], input[name=phases]')),
+        typeBoxes = [].slice.call(filter.querySelectorAll('input[name=types]')),
+        phaseBoxes = [].slice.call(filter.querySelectorAll('input[name=phases]')),
+        buttons = [].slice.call(filter.querySelectorAll('button[type=submit]')),
+        note = document.getElementById('trp-filter-note'), text = note.textContent;
+    var sync = function () {
+      var noType = !typeBoxes.some(function (b) { return b.checked; }),
+          noPhase = !phaseBoxes.some(function (b) { return b.checked; }),
+          none = noType || noPhase;
+      buttons.forEach(function (b) { b.disabled = none; });
+      note.classList.toggle('warn', none);
+      note.textContent = noPhase ? 'Tick at least one of Phase 1 or Phase 2 to download.'
+        : noType ? 'Tick at least one of Main, Second or Lab to download.' : text;
+    };
+    boxes.forEach(function (b) { b.addEventListener('change', sync); });
+    sync();
+  }
+  var dl = document.getElementById('trp-dl-toggle');
+  if (dl) {
+    var panel = document.getElementById('trp-dl-panel');
+    dl.addEventListener('click', function () {
+      panel.hidden = !panel.hidden;
+      dl.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+    });
+  }
   var copy = document.getElementById('trp-copy'), url = document.getElementById('trp-url');
   copy.addEventListener('click', function () {
     function done(ok) { copy.textContent = ok ? 'Copied ✓' : 'Press Ctrl+C'; }
