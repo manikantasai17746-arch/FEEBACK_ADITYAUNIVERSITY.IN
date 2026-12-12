@@ -26,6 +26,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (Image, PageBreak, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
+from . import hod_semester
 from . import db
 from .security import (audit, current_user, require_branch_access, role_required,
                        scoped_branches)
@@ -114,7 +115,7 @@ def departments(branches):
               LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
              WHERE cs.is_deleted=0 AND t.is_deleted=0
                AND u.role='teacher' AND u.is_active=1
-               AND t.branch_id IN ({','.join('?' * len(ids))})""", tuple(ids))
+               AND t.branch_id IN ({','.join('?' * len(ids))}){hod_semester.term_filter('t')}""", tuple(ids))
     people = {}                                 # (branch, teacher) -> accumulator
     for r in rows:
         key = (r['branch_id'], r['teacher_id'])

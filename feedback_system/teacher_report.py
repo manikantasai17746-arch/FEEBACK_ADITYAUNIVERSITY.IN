@@ -24,6 +24,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (Image, PageBreak, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
+from . import hod_semester
 from . import db, scoring, services
 from . import semester_lifecycle as lifecycle
 from .security import (audit, clear_login_failures, login_locked,
@@ -81,7 +82,7 @@ def report_forms(teacher_id, branch_ids=None, categories=None, phases=None,
                  AND f.status IN ('closed','archived')"""
     args = [teacher_id]
     if exclude_archived:
-        sql += f" AND NOT {lifecycle.archived_form_clause('f')}"
+        sql += f" AND NOT {hod_semester.hidden_form('f')}"
     if branch_ids is not None:
         ids = [int(b) for b in branch_ids]
         if not ids:
@@ -110,7 +111,7 @@ def teachers_with_reports(branch_ids, phase_releases=None, *, exclude_archived=F
     ids = [int(b) for b in branch_ids]
     if not ids:
         return []
-    archive_filter = (f" AND NOT {lifecycle.archived_form_clause('f')}"
+    archive_filter = (f" AND NOT {hod_semester.hidden_form('f')}"
                       if exclude_archived else '')
     rows = db.query(
         f"""SELECT DISTINCT u.id, u.name, u.emp_code, f.id AS form_id, f.branch_id, f.phase

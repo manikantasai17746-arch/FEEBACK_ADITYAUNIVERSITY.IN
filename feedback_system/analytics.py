@@ -9,6 +9,7 @@ The same data feeds the HOD and Dean comparison pages and the PDF download.
 """
 from typing import Any, Dict, List, Optional
 
+from . import hod_semester
 from . import db, scoring
 from . import semester_lifecycle as lifecycle
 
@@ -55,7 +56,7 @@ def _without_archived_scores(rows):
         r['id'] for r in db.query(
             f"""SELECT f.id FROM feedback_forms f
                 WHERE f.id IN ({ph})
-                  AND NOT {lifecycle.archived_form_clause('f')}""",
+                  AND NOT {hod_semester.hidden_form('f')}""",
             tuple(form_ids))
     }
     return [r for r in rows if r.get('form_id') in active_ids]

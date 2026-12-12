@@ -3,6 +3,7 @@ import json
 from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
                    render_template, request, url_for)
 
+from . import hod_semester
 from . import category_forms, db, hod_release, services
 from . import semester_lifecycle as lifecycle
 from .feedback_categories import ScopeError
@@ -68,7 +69,7 @@ def _semesters_with_data(branch_ids):
     if not branch_ids:
         return []
     ph = ','.join('?' * len(branch_ids))
-    return db.query(
+    return hod_semester.only(db.query(
         f"""SELECT s.id, s.number, s.label FROM semesters s
             WHERE s.id IN (SELECT f.semester_id FROM feedback_forms f
                             WHERE f.branch_id IN ({ph}) AND f.is_deleted=0
@@ -78,7 +79,40 @@ def _semesters_with_data(branch_ids):
                                 WHERE f.branch_id IN ({ph}) AND f.is_deleted=0
                                   AND NOT {lifecycle.archived_form_clause('f')}
                                   AND snapshot_semester IS NOT NULL)
-            ORDER BY s.number""", tuple(branch_ids) * 2)
+            ORDER BY s.number""", tuple(branch_ids) * 2))
+
+
+def _semester_choices(user, branch_ids):
+    """Every semester the HOD can switch to: it has an imported timetable or a form."""
+    if not branch_ids:
+        return []
+    ph = ','.join('?' * len(branch_ids))
+    scope_sql, scope_args = timetable_scope_sql(user, 't.id')
+    return db.query(
+        f"""SELECT s.id, s.number, s.label FROM semesters s
+            WHERE s.id IN (SELECT t.semester_id FROM timetables t
+                            WHERE t.is_deleted=0 AND t.branch_id IN ({ph}){scope_sql}
+                              AND NOT {lifecycle.archived_term_clause('t')})
+               OR s.id IN (SELECT f.semester_id FROM feedback_forms f
+                            WHERE f.is_deleted=0 AND f.branch_id IN ({ph})
+                              AND NOT {lifecycle.archived_form_clause('f')}
+                              AND f.semester_id IS NOT NULL)
+            ORDER BY s.number""", (*branch_ids, *scope_args, *branch_ids))
+
+
+@bp.before_request
+def _remember_semester():
+    user = current_user()
+    if (user and user['role'] == 'hod' and request.endpoint == 'hod.dashboard'
+            and 'semester_id' in request.args):
+        hod_semester.remember(user, request.args.get('semester_id'))
+
+
+@bp.app_context_processor
+def _semester_banner():
+    sem = hod_semester.current()
+    row = db.query('SELECT number, label FROM semesters WHERE id=?', (sem,), one=True) if sem else None
+    return {'hod_semester_label': (row['label'] or f"Sem {row['number']}") if row else None}
 
 
 _PROGRESS_CATEGORY_LABEL = {'main': 'Main', 'second': 'Second', 'lab': 'Lab'}
@@ -123,7 +157,7 @@ def _department_progress(user, branches, sem_id, form_id):
                      ff.semester_id, ff.snapshot_semester, ff.snapshot_subject_code
               FROM feedback_forms ff
               WHERE ff.branch_id IN ({ph}) AND ff.is_deleted=0
-                AND NOT {lifecycle.archived_form_clause('ff')}
+                AND NOT {hod_semester.hidden_form('ff')}
                 AND ff.status IN ('open','closed','archived'){tt_clause}"""
     args = list(branch_ids) + list(tt_args)
     if sem_id:
@@ -238,31 +272,31 @@ def dashboard():
                      JOIN users su ON su.id=e.student_user_id
                      JOIN timetables t ON t.id=e.timetable_id
                     WHERE t.branch_id IN ({ph}) AND e.is_deleted=0
-                      AND NOT {lifecycle.archived_term_clause('t')}{tt_t}) AS student_count,
+                      AND NOT {hod_semester.hidden_term('t')}{tt_t}) AS student_count,
                   (SELECT COUNT(DISTINCT UPPER(TRIM(COALESCE(NULLIF(TRIM(tu.emp_code), ''), tu.username))))
                      FROM class_sessions cs
                      JOIN users tu ON tu.id=cs.teacher_user_id
                      JOIN timetables t ON t.id=cs.timetable_id
                     WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0
                       AND cs.teacher_user_id IS NOT NULL
-                      AND NOT {lifecycle.archived_term_clause('t')}{tt_t}) AS faculty_count,
+                      AND NOT {hod_semester.hidden_term('t')}{tt_t}) AS faculty_count,
                   (SELECT COUNT(*) FROM feedback_forms f
                     WHERE f.branch_id IN ({ph}) AND f.status='draft' AND f.is_deleted=0
-                      AND NOT {lifecycle.archived_form_clause('f')}{tt_f}) AS forms_draft,
+                      AND NOT {hod_semester.hidden_form('f')}{tt_f}) AS forms_draft,
                   (SELECT COUNT(*) FROM feedback_forms f
                     WHERE f.branch_id IN ({ph}) AND f.status='open' AND f.is_deleted=0
-                      AND NOT {lifecycle.archived_form_clause('f')}{tt_f}) AS forms_open,
+                      AND NOT {hod_semester.hidden_form('f')}{tt_f}) AS forms_open,
                   (SELECT COUNT(*) FROM feedback_forms f
                     WHERE f.branch_id IN ({ph}) AND f.status='closed' AND f.is_deleted=0
-                      AND NOT {lifecycle.archived_form_clause('f')}{tt_f}) AS forms_closed,
+                      AND NOT {hod_semester.hidden_form('f')}{tt_f}) AS forms_closed,
                   (SELECT COUNT(*) FROM second_faculty_assignments sfa
                     JOIN timetables t ON t.id=sfa.timetable_id
                     WHERE sfa.branch_id IN ({ph}) AND sfa.status='confirmed'
-                      AND NOT {lifecycle.archived_term_clause('t')}{tt_c}) AS sfa_confirmed,
+                      AND NOT {hod_semester.hidden_term('t')}{tt_c}) AS sfa_confirmed,
                   (SELECT COUNT(*) FROM second_faculty_assignments sfa
                     JOIN timetables t ON t.id=sfa.timetable_id
                     WHERE sfa.branch_id IN ({ph}) AND sfa.status='unresolved'
-                      AND NOT {lifecycle.archived_term_clause('t')}{tt_c}) AS sfa_unresolved""",
+                      AND NOT {hod_semester.hidden_term('t')}{tt_c}) AS sfa_unresolved""",
             (tuple(branch_ids) + tt_a) * 7, one=True)
         for key in ('student_count', 'faculty_count', 'forms_draft', 'forms_open',
                     'forms_closed', 'sfa_confirmed', 'sfa_unresolved'):
@@ -279,7 +313,7 @@ def dashboard():
                          WHERE fes.form_id=f.id) AS students
                 FROM feedback_forms f
                 WHERE f.branch_id IN ({ph}) AND f.is_deleted=0
-                  AND NOT {lifecycle.archived_form_clause('f')}{tt_f}
+                  AND NOT {hod_semester.hidden_form('f')}{tt_f}
                 ORDER BY f.created_at DESC, f.id DESC LIMIT 50""",
             tuple(branch_ids) + tt_a)
         _tm = services.form_teachers_map([f['id'] for f in stats['recent_forms']])
@@ -288,7 +322,7 @@ def dashboard():
                                  for f in stats['recent_forms']]
 
         # Overview counts per feedback category (main / second / lab).
-        ov_sem = request.args.get('semester_id', type=int)
+        ov_sem = hod_semester.current()
         stats['category_overview'] = _category_overview(
             branch_ids, _overview_timetable_ids(user, branch_ids, ov_sem))
         stats['overview_semester_id'] = ov_sem
@@ -305,7 +339,7 @@ def dashboard():
                 f"""SELECT DISTINCT f.branch_id, f.phase FROM feedback_forms f
                     WHERE f.branch_id IN ({ph}) AND f.phase IN ('phase1','phase2')
                       AND f.is_deleted=0 AND f.status IN ('open','closed','archived')
-                      AND NOT {lifecycle.archived_form_clause('f')}""",
+                      AND NOT {hod_semester.hidden_form('f')}""",
                 tuple(branch_ids)):
             available_phases.setdefault(row['branch_id'], set()).add(row['phase'])
     unpublished = []
@@ -323,7 +357,7 @@ def dashboard():
     category = (request.args.get('category') or '').strip().lower()
     if category not in ('main', 'second', 'lab'):
         category = ''
-    semester_id = request.args.get('semester_id', type=int)
+    semester_id = hod_semester.current()
     # Time Table filter (Time Table-1, 2, 3 ... exactly as imported from the Excel sheet).
     timetable_codes = _timetable_code_options(result_ids, semester_id)
     timetable = (request.args.get('timetable') or '').strip()
@@ -338,7 +372,7 @@ def dashboard():
                        timetable_code=timetable or None,
                        form_name=form_name or None,
                        phase_releases=phase_releases) if result_ids else []
-    semesters = _semesters_with_data(result_ids)
+    semesters = _semester_choices(user, [b['id'] for b in all_branches])
     # Department-wise Feedback Progress chart (its own filters, so the Overview's
     # semester / band filters keep working independently).
     progress_filters = {'semester': request.args.get('pg_sem', type=int),
@@ -400,20 +434,20 @@ def _category_overview(branch_ids, timetable_ids=None):
         f"""SELECT COUNT(*) c FROM class_sessions cs
             JOIN timetables t ON t.id=cs.timetable_id
             WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0 AND cs.teacher_user_id IS NOT NULL
-              AND NOT {lifecycle.archived_term_clause('t')}{tt_t}""",
+              AND NOT {hod_semester.hidden_term('t')}{tt_t}""",
         tuple(branch_ids) + tt_args, one=True)['c']
     second_assign = db.query(
         f"""SELECT COUNT(*) c FROM second_faculty_assignments sfa
             JOIN timetables t ON t.id=sfa.timetable_id
             WHERE sfa.branch_id IN ({ph}) AND sfa.status='confirmed'
-          AND NOT {lifecycle.archived_term_clause('t')}{tt_sfa}""",
+          AND NOT {hod_semester.hidden_term('t')}{tt_sfa}""",
         tuple(branch_ids) + tt_args, one=True)['c']
     lab_assign = db.query(
         f"""SELECT COUNT(*) c FROM class_sessions cs
             JOIN timetables t ON t.id=cs.timetable_id
             JOIN teacher_subject_settings s ON s.session_id=cs.id AND s.lab_status='available'
             WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0
-              AND NOT {lifecycle.archived_term_clause('t')}{tt_t}""",
+              AND NOT {hod_semester.hidden_term('t')}{tt_t}""",
         tuple(branch_ids) + tt_args, one=True)['c']
 
     def form_stats(category):
@@ -423,7 +457,7 @@ def _category_overview(branch_ids, timetable_ids=None):
                   SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END) AS draft
                 FROM feedback_forms
                 WHERE branch_id IN ({ph}) AND is_deleted=0 AND category=?
-                  AND NOT {lifecycle.archived_form_clause('feedback_forms')}
+                  AND NOT {hod_semester.hidden_form('feedback_forms')}
                   {tt_form}""",
             tuple(branch_ids) + (category,) + tt_args, one=True)
         published = int(row['published'] or 0)
@@ -432,13 +466,13 @@ def _category_overview(branch_ids, timetable_ids=None):
             f"""SELECT COUNT(*) c FROM form_eligible_students fes
                 JOIN feedback_forms f ON f.id=fes.form_id
                 WHERE f.branch_id IN ({ph}) AND f.is_deleted=0 AND f.category=?
-                  AND f.status='open' AND NOT {lifecycle.archived_form_clause('f')}{tt_f}""",
+                  AND f.status='open' AND NOT {hod_semester.hidden_form('f')}{tt_f}""",
             tuple(branch_ids) + (category,) + tt_args, one=True)['c']
         sub = db.query(
             f"""SELECT COUNT(*) c FROM submissions s
                 JOIN feedback_forms f ON f.id=s.form_id
                 WHERE f.branch_id IN ({ph}) AND f.is_deleted=0 AND f.category=?
-                  AND f.status='open' AND NOT {lifecycle.archived_form_clause('f')}{tt_f}""",
+                  AND f.status='open' AND NOT {hod_semester.hidden_form('f')}{tt_f}""",
             tuple(branch_ids) + (category,) + tt_args, one=True)['c']
         pending = max(0, int(elig or 0) - int(sub or 0))
         return {
@@ -487,7 +521,7 @@ def forms():
         where = [
             f'branch_id IN ({ph})',
             'is_deleted=0',
-            'NOT ' + lifecycle.archived_form_clause('feedback_forms'),
+            'NOT ' + hod_semester.hidden_form('feedback_forms'),
         ]
         args = list(branch_ids)
         if academic_year_id:
@@ -528,7 +562,7 @@ def forms():
                        COALESCE(SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END), 0) AS closed_n
                 FROM feedback_forms
                 WHERE branch_id IN ({ph}) AND is_deleted=0
-                  AND NOT {lifecycle.archived_form_clause('feedback_forms')}""",
+                  AND NOT {hod_semester.hidden_form('feedback_forms')}""",
             tuple(branch_ids), one=True)
         counts['total'] = c['total']
         counts['open'] = c['open_n']
@@ -539,7 +573,7 @@ def forms():
                        COALESCE(subject_name, snapshot_subject_name) AS name
                 FROM feedback_forms
                 WHERE branch_id IN ({ph}) AND is_deleted=0
-                  AND NOT {lifecycle.archived_form_clause('feedback_forms')}
+                  AND NOT {hod_semester.hidden_form('feedback_forms')}
                   AND COALESCE(subject_code, snapshot_subject_code) IS NOT NULL
                 ORDER BY code""", tuple(branch_ids))
 
@@ -936,7 +970,7 @@ def form_new():
         return redirect(url_for('hod.forms'))
 
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
-    semesters = db.query('SELECT id, number, label FROM semesters ORDER BY number')
+    semesters = hod_semester.only(db.query('SELECT id, number, label FROM semesters ORDER BY number'))
     preset_category = (request.args.get('category') or '').strip().lower()
     if preset_category not in ('main', 'lab', 'second'):
         preset_category = ''
@@ -1042,7 +1076,7 @@ def form_close_phase():
         ph = ','.join('?' * len(branch_ids))
         rows = db.query(
             f"""SELECT id, deadline_at FROM feedback_forms
-                WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=? AND status='open'""",
+                WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=? AND status='open'{hod_semester.form_filter('feedback_forms')}""",
             tuple(branch_ids) + (phase,))
     if not rows:
         flash(f'No published {label} forms to close.', 'error')
@@ -1089,7 +1123,7 @@ def form_reopen_phase():
         ph = ','.join('?' * len(branch_ids))
         rows = db.query(
             f"""SELECT id, deadline_at FROM feedback_forms
-                WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=? AND status='closed'""",
+                WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=? AND status='closed'{hod_semester.form_filter('feedback_forms')}""",
             tuple(branch_ids) + (phase,))
     if not rows:
         flash(f'No closed {label} forms to reopen.', 'error')
@@ -1157,7 +1191,8 @@ def forms_publish_selected():
     if want:
         ph = ','.join('?' * len(want))
         by_id = {r['id']: dict(r) for r in db.query(
-            f'SELECT id, branch_id FROM feedback_forms WHERE id IN ({ph}) AND is_deleted=0',
+            f'SELECT id, branch_id FROM feedback_forms WHERE id IN ({ph}) AND is_deleted=0'
+            + hod_semester.form_filter('feedback_forms'),
             tuple(want))}
         for fid in want:
             row = by_id.get(fid)
@@ -1254,7 +1289,7 @@ def form_deadline_phase():
         rows = db.query(
             f"""SELECT id, status FROM feedback_forms
                 WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=?
-                  AND status IN ('draft','open','closed')""",
+                  AND status IN ('draft','open','closed'){hod_semester.form_filter('feedback_forms')}""",
             tuple(branch_ids) + (phase,))
     targets = [r for r in rows if r['status'] in ('draft', 'open')]
     skipped = len(rows) - len(targets)
@@ -1384,7 +1419,7 @@ def api_timetables():
     semester_id = request.args.get('semester_id', type=int)
     branch_id = request.args.get('branch_id', type=int)
     # Timetables of an archived semester are history: never offered for new forms.
-    where, args = ['t.is_deleted=0', 'NOT ' + lifecycle.archived_term_clause('t')], []
+    where, args = ['t.is_deleted=0', 'NOT ' + hod_semester.hidden_term('t')], []
     if allowed:
         ph = ','.join('?' * len(allowed))
         where.append(f't.branch_id IN ({ph})')
@@ -1529,7 +1564,7 @@ def api_teacher_picker():
         where = ['t.branch_id = ?', "sfa.status = 'confirmed'", 'sfa.removed_at IS NULL',
                  'sfa.second_teacher_user_id IS NOT NULL', 'cs.is_deleted = 0',
                  "ts.lab_status = 'available'",
-                 'NOT ' + lifecycle.archived_term_clause('t')]
+                 'NOT ' + hod_semester.hidden_term('t')]
         args = [branch_id]
         if year_id:
             where.append('t.academic_year_id = ?'); args.append(year_id)
@@ -1647,7 +1682,7 @@ def _hod_active_score_rows(rows):
         row['id'] for row in db.query(
             f"""SELECT f.id FROM feedback_forms f
                 WHERE f.id IN ({ph})
-                  AND NOT {lifecycle.archived_form_clause('f')}""",
+                  AND NOT {hod_semester.hidden_form('f')}""",
             tuple(form_ids))
     }
     return [row for row in rows if row.get('form_id') in active_ids]
@@ -1758,6 +1793,7 @@ def pending():
                                 snapshot_semester) AS semester
                 FROM feedback_forms
                 WHERE branch_id IN ({ph}) AND is_deleted=0 AND status='open'
+                  AND NOT {hod_semester.hidden_form('feedback_forms')}
                 ORDER BY created_at DESC, id DESC LIMIT 300""",
             tuple(branch_ids)) if not services.deadline_passed(f)]
     # Semester filter: narrows the form dropdown (and so the teacher list below it).
@@ -1848,6 +1884,7 @@ def _access_code_teachers(user):
     forms = [dict(f) for f in db.query(
         f"""SELECT id, deadline_at FROM feedback_forms
             WHERE branch_id IN ({ph}) AND is_deleted=0 AND status='open'
+              {hod_semester.form_filter('feedback_forms')}
             ORDER BY id""", tuple(scope_ids))]
     found = {}
     for f in forms:
@@ -1965,7 +2002,7 @@ def _hod_results_rows(user, tab, filters):
         'f.is_deleted=0',
         "f.status IN ('open','closed','archived')",
         'f.category = ?',
-        'NOT ' + lifecycle.archived_form_clause('f'),
+        'NOT ' + hod_semester.hidden_form('f'),
     ]
     args.append(tab)
     phase_sql, phase_args = hod_release.phase_predicate('f', branch_ids)
@@ -2486,7 +2523,8 @@ def results_publish_selected():
         form = services.get_form(fid)
         allowed = scoped_branch_ids_or_none(user) or []
         if (not form or form['branch_id'] not in allowed or form['status'] == 'draft'
-                or lifecycle.form_is_archived(db.get_db(), fid)):
+                or db.query(f"SELECT 1 FROM feedback_forms f WHERE f.id=? AND {hod_semester.hidden_form('f')}",
+                            (fid,), one=True)):
             skipped += 1
             continue
         if form['status'] == 'open' and not include_open:
@@ -2627,6 +2665,10 @@ def _load_my_actions(user):
         base + "ia.created_by=? AND ia.raised_by_role='hod'", (user['id'],))
     rows = [dict(r, direction='assigned') for r in assigned] + \
            [dict(r, direction='raised') for r in raised]
+    if rows and hod_semester.current():
+        other = {r['id'] for r in db.query(
+            f"SELECT f.id FROM feedback_forms f WHERE {hod_semester.hidden_form('f')}")}
+        rows = [a for a in rows if a['form_id'] not in other]
     logs = {}
     if rows:
         ph = ','.join('?' * len(rows))
@@ -2709,6 +2751,7 @@ def _scope_teachers(branch_ids):
                 JOIN timetables t ON t.id = cs.timetable_id
                 JOIN users u ON u.id = cs.teacher_user_id
                 WHERE t.branch_id IN ({ph}) AND t.is_deleted=0 AND cs.is_deleted=0
+                  {hod_semester.term_filter('t')}
                   AND u.is_active=1 AND u.role='teacher'
                 ORDER BY u.name""", tuple(branch_ids)):
         t = out.setdefault(r['id'], {'id': r['id'], 'name': r['name'],
@@ -2732,6 +2775,7 @@ def _scope_forms(branch_ids, form_id=None):
     if not branch_ids:
         return []
     sql = _SCOPE_FORM_SQL.format(ph=','.join('?' * len(branch_ids)))
+    sql += hod_semester.form_filter('ff')
     args = list(branch_ids)
     if form_id is not None:
         sql += ' AND ff.id=?'
@@ -3050,14 +3094,14 @@ def second_faculty():
             f"""SELECT sfa.*, b.code AS branch_code, b.name AS branch_name
                 FROM second_faculty_assignments sfa
                 LEFT JOIN branches b ON b.id=sfa.branch_id
-                WHERE sfa.branch_id IN ({ph})
+                WHERE sfa.branch_id IN ({ph}){hod_semester.term_filter('sfa')}
                 ORDER BY sfa.status, sfa.subject_code
                 LIMIT 500""",
             tuple(branch_ids))
         for st in summary:
             summary[st] = db.query(
                 f"""SELECT COUNT(*) c FROM second_faculty_assignments
-                    WHERE branch_id IN ({ph}) AND status=?""",
+                    WHERE branch_id IN ({ph}) AND status=?{hod_semester.term_filter('second_faculty_assignments')}""",
                 tuple(branch_ids) + (st,), one=True)['c']
     return render_template('hod_second_faculty.html', rows=rows, summary=summary,
                            branches=branches)
@@ -3536,6 +3580,7 @@ def performance():
         tt_sql = f"""SELECT t.id, t.code, t.name, b.code AS branch
             FROM timetables t JOIN branches b ON b.id=t.branch_id
             WHERE t.branch_id IN ({ph}) AND t.is_deleted=0"""
+        tt_sql += hod_semester.term_filter('t')
         tt_args = list(branch_ids)
         if academic_year_id:
             tt_sql += ' AND t.academic_year_id=?'; tt_args.append(academic_year_id)
@@ -3550,6 +3595,7 @@ def performance():
             JOIN class_sessions cs ON cs.teacher_user_id=u.id
             JOIN timetables t ON t.id=cs.timetable_id
             WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0 AND t.is_deleted=0"""
+        teach_sql += hod_semester.term_filter('t')
         teach_args = list(branch_ids)
         if academic_year_id:
             teach_sql += ' AND t.academic_year_id=?'; teach_args.append(academic_year_id)
@@ -3569,6 +3615,7 @@ def performance():
             FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id
             WHERE t.branch_id IN ({ph}) AND t.is_deleted=0 AND cs.is_deleted=0
               AND cs.subject_code IS NOT NULL AND cs.subject_code <> ''"""
+        sub_sql += hod_semester.term_filter('t')
         sub_args = list(branch_ids)
         if academic_year_id:
             sub_sql += ' AND t.academic_year_id=?'; sub_args.append(academic_year_id)
@@ -3585,7 +3632,10 @@ def performance():
             f"""SELECT id, title, status FROM feedback_forms
                 WHERE branch_id IN ({ph}) AND is_deleted=0
                   AND status IN ('open','closed','archived')
+                  {hod_semester.form_filter('feedback_forms')}
                 ORDER BY id DESC LIMIT 100""", tuple(branch_ids))
+
+    semesters = hod_semester.only(semesters)
 
     dept_label = ', '.join(f"{b['code']}" for b in branches) if branches else '—'
 
@@ -3669,7 +3719,7 @@ def _timetable_code_options(branch_ids, semester_id=None):
     ph = ','.join('?' * len(branch_ids))
     sql = (f"SELECT DISTINCT t.code FROM timetables t WHERE t.is_deleted=0 "
            f"AND t.branch_id IN ({ph}) "
-           f"AND NOT {lifecycle.archived_term_clause('t')}")
+           f"AND NOT {hod_semester.hidden_term('t')}")
     args = list(branch_ids)
     if semester_id:
         sql += ' AND semester_id=?'
@@ -3687,7 +3737,7 @@ def _form_name_options(branch_ids, semester_id=None, category=None):
     ph = ','.join('?' * len(branch_ids))
     sql = (f"SELECT DISTINCT f.title FROM feedback_forms f WHERE f.is_deleted=0 "
            f"AND f.status IN ('open','closed','archived') AND f.branch_id IN ({ph}) "
-           f"AND NOT {lifecycle.archived_form_clause('f')}")
+           f"AND NOT {hod_semester.hidden_form('f')}")
     args = list(branch_ids)
     if semester_id:
         sql += ' AND semester_id=?'
@@ -3705,7 +3755,7 @@ def _timetable_ids_for_code(branch_ids, semester_id, code):
     ph = ','.join('?' * len(branch_ids))
     sql = (f"SELECT t.id FROM timetables t WHERE t.is_deleted=0 AND t.code=? "
            f"AND t.branch_id IN ({ph}) "
-           f"AND NOT {lifecycle.archived_term_clause('t')}")
+           f"AND NOT {hod_semester.hidden_term('t')}")
     args = [code] + list(branch_ids)
     if semester_id:
         sql += ' AND semester_id=?'
@@ -3817,7 +3867,7 @@ def _band_filter_options(branch_ids, semester_id=None):
     tts = db.query(
         f"""SELECT t.id, t.code, t.name, t.branch_id, t.semester_id
             FROM timetables t WHERE t.is_deleted=0 AND t.branch_id IN ({ph})
-              AND NOT {lifecycle.archived_term_clause('t')}
+              AND NOT {hod_semester.hidden_term('t')}
             ORDER BY t.code""", tuple(branch_ids))
     if semester_id:
         tts = [t for t in tts if t['semester_id'] == semester_id]
@@ -3825,7 +3875,7 @@ def _band_filter_options(branch_ids, semester_id=None):
         f"""SELECT DISTINCT cs.subject_code, cs.subject_name
             FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id
             WHERE cs.is_deleted=0 AND t.is_deleted=0 AND t.branch_id IN ({ph})
-              AND NOT {lifecycle.archived_term_clause('t')}
+              AND NOT {hod_semester.hidden_term('t')}
             ORDER BY cs.subject_name""", tuple(branch_ids))
     return tts, subs
 
@@ -4362,7 +4412,7 @@ def history():
     return render_template(
         'hod_history.html', user=user, branches=branches, profiles=profiles,
         years=db.query('SELECT id, name FROM academic_years ORDER BY name DESC'),
-        semesters=db.query('SELECT id, number FROM semesters ORDER BY number'),
+        semesters=hod_semester.only(db.query('SELECT id, number FROM semesters ORDER BY number')),
         options=analytics.history_filter_options(scope_ids), args=args,
         branch_id=branch_id if branch_id in branch_ids else None)
 
@@ -4667,7 +4717,7 @@ def _imported_terms(user, branches):
             JOIN branches b ON b.id=t.branch_id
             JOIN semesters s ON s.id=t.semester_id
             LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
-            WHERE t.is_deleted=0 AND t.branch_id IN ({','.join('?' * len(ids))}){scope_sql}
+            WHERE t.is_deleted=0 AND t.branch_id IN ({','.join('?' * len(ids))}){scope_sql}{hod_semester.term_filter('t')}
             ORDER BY ay.name DESC, s.number DESC, b.code, t.code""",
         (*ids, *scope_args))
     terms, index = [], {}
