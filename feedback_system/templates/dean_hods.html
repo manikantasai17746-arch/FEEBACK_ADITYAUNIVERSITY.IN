@@ -64,7 +64,12 @@
       <tr>
         <td>{{ h.emp_code }}</td><td>{{ h.name }}</td><td>{{ h.email or '—' }}</td>
         <td>{{ h.departments or '—' }}</td><td>{{ 'Yes' if h.onboarding_complete else 'No' }}</td>
-        <td><form method="post" action="{{ url_for('dean.remove_hod', hod_id=h.id) }}"
+        <td><button type="button" class="btn" data-hod-edit
+                    data-action="{{ url_for('dean.edit_hod', hod_id=h.id) }}"
+                    data-emp="{{ h.emp_code or '' }}" data-name="{{ h.name or '' }}"
+                    data-email="{{ h.email or '' }}" data-des="{{ h.designation or '' }}"
+                    data-depts="{{ h.departments or '' }}">Edit</button>
+            <form method="post" style="display:inline" action="{{ url_for('dean.remove_hod', hod_id=h.id) }}"
                   data-hod-removal data-name="{{ h.name or '' }}">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
           <input type="hidden" name="confirm_name" value="">
@@ -79,5 +84,6 @@
 </div>
 {% endblock %}
 {% block scripts %}
+{% include '_hod_edit_dialog.html' %}
 <script src="{{ url_for('static', filename='js/dean_hods.js') }}"></script>
 {% endblock %}

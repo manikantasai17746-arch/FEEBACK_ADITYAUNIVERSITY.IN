@@ -1,0 +1,41 @@
+{# Pop-up for "Edit HOD details". Used by the Dean and the Admin HOD lists.
+   Needs `codes` (the department codes the person may tick). #}
+<style>
+  .hed-ov{position:fixed;inset:0;background:rgba(7,30,61,.45);display:none;place-items:center;z-index:1000;padding:16px}
+  .hed-ov.show{display:grid}
+  .hed-dlg{background:#fff;border-radius:12px;padding:22px;width:min(520px,100%);max-height:92vh;overflow:auto;color:#071E3D}
+  .hed-dlg h2{margin:0 0 4px}
+  .hed-dlg label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  .hed-dlg .hed-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .hed-dlg input[type=text],.hed-dlg input[type=email]{width:100%;padding:8px 10px;border:1.5px solid #D3DDEC;border-radius:8px;font:inherit}
+  .hed-dlg .hed-ticks{border:1.5px solid #D3DDEC;border-radius:8px;padding:8px 10px;display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  .hed-dlg .hed-ticks label{font-weight:400;margin:0;font-size:14px}
+  .hed-dlg .hed-hint{font-size:12px;color:#475C7A;margin-top:4px}
+  .hed-dlg .hed-foot{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+  @media(max-width:520px){.hed-dlg .hed-row,.hed-dlg .hed-ticks{grid-template-columns:1fr}}
+</style>
+<div class="hed-ov" id="hodEditOverlay" aria-hidden="true">
+  <form class="hed-dlg" method="post" action="" role="dialog" aria-modal="true" aria-labelledby="hedTitle">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2 id="hedTitle">Edit HOD details</h2>
+    <div class="hed-hint" id="hedWho"></div>
+    <div class="hed-row">
+      <div><label for="hedEmp">Employee ID</label><input type="text" id="hedEmp" name="employee_id" required></div>
+      <div><label for="hedName">Full name</label><input type="text" id="hedName" name="full_name" required></div>
+    </div>
+    <label for="hedEmail">Official email</label>
+    <input type="email" id="hedEmail" name="official_email" required>
+    <div class="hed-hint">If the email changes, the HOD will be asked to verify the new one at next login.</div>
+    <label for="hedDes">Designation</label>
+    <input type="text" id="hedDes" name="designation">
+    <label>Departments (tick all that apply)</label>
+    <div class="hed-ticks">
+      {% for c in codes %}<label><input type="checkbox" name="department_codes" value="{{ c }}"> {{ c }}</label>{% else %}<span class="hed-hint">No departments available.</span>{% endfor %}
+    </div>
+    <div class="hed-foot">
+      <button type="button" class="btn" data-hod-edit-cancel>Cancel</button>
+      <button type="submit" class="btn btn-accent">Save changes</button>
+    </div>
+  </form>
+</div>
+<script src="{{ url_for('static', filename='js/hod_edit.js') }}"></script>

@@ -3,8 +3,15 @@
 {% block title %}HOD / Dean Accounts — Admin{% endblock %}
 
 {# One row of account actions (same forms/routes as before) #}
-{% macro acct_actions(u) -%}
+{% macro acct_actions(u, hod=false) -%}
 <div class="acc-actions">
+  {% if hod %}
+  <button type="button" class="ab ab-outline" data-hod-edit
+          data-action="{{ url_for('admin.hod_dean_edit_hod', uid=u.id) }}"
+          data-emp="{{ u.emp_code or u.username or '' }}" data-name="{{ u.name or '' }}"
+          data-email="{{ u.email or '' }}" data-des="{{ u.designation or '' }}"
+          data-depts="{{ u.branches or '' }}">Edit</button>
+  {% endif %}
   <form method="post" action="{{ url_for('admin.hod_dean_reset_onboarding', uid=u.id) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <button type="submit" class="ab ab-ghost">Reset onboarding</button>
@@ -191,7 +198,7 @@
             <td class="c">{{ yn(h.email_verified) }}</td>
             <td class="c">{{ yn(h.onboarding_complete) }}</td>
             <td class="c">{{ yn(h.is_active) }}</td>
-            <td>{{ acct_actions(h) }}</td>
+            <td>{{ acct_actions(h, true) }}</td>
           </tr>
         {% endfor %}
         </tbody>
@@ -339,4 +346,5 @@
   });
 })();
 </script>
+{% include '_hod_edit_dialog.html' %}
 {% endblock %}

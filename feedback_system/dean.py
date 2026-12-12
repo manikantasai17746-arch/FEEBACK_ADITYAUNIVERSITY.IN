@@ -869,7 +869,7 @@ def _hod_departments(hod_id):
 
 def _assigned_hods(user):
     rows = db.query(
-        """SELECT u.id, u.name, u.emp_code, u.email, u.onboarding_complete
+        """SELECT u.id, u.name, u.emp_code, u.email, u.onboarding_complete, u.designation
            FROM dean_hod_assignments dha
            JOIN users u ON u.id = dha.hod_user_id
            WHERE dha.dean_user_id=? AND u.role='hod' AND u.is_active=1
@@ -1016,6 +1016,18 @@ def add_one_hod():
                               'dean_hod_creds', after_create=link, school=school,
                               csv_text=buf.getvalue(),
                               reuse_existing=_removed_hod_finder(user))
+
+
+@bp.route('/hods/<int:hod_id>/edit', methods=['POST'])
+@role_required('dean')
+def edit_hod(hod_id):
+    """Edit the details of an HOD on this Dean's list (departments: this Dean's own only)."""
+    from .admin import update_hod_details
+    user = current_user()
+    if hod_id not in {h['id'] for h in _assigned_hods(user)}:
+        abort(404)
+    return update_hod_details(hod_id, request.form, _importable_branches(user),
+                              url_for('dean.my_hods'))
 
 
 @bp.route('/hods/<int:hod_id>/remove', methods=['POST'])

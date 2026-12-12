@@ -1715,6 +1715,7 @@ def _hod_dean_page(preview=None):
     return render_template(
         'admin_hod_dean.html',
         hods=hods, deans=deans, allocations=allocations, alloc_groups=alloc_groups,
+        codes=sorted(r['code'] for r in db.query('SELECT code FROM branches')),
         dean_hods=dean_hods,
         import_creds=import_creds, preview=preview)
 
@@ -2077,6 +2078,86 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
     _session[creds_key] = [
         {k: v for k, v in c.items() if k != 'emailed'} for c in failed]
     return redirect(back)
+
+
+def update_hod_details(uid, form, allowed, back):
+    """Save the edited details of one HOD (used by the Dean and the Admin pop-up).
+
+    `allowed` is {DEPT_CODE: branch_id}: the departments the person editing may
+    give or take away.  Departments outside it are never touched.
+    """
+    import re
+    hod = db.query("SELECT id, name, emp_code, username, email FROM users "
+                   "WHERE id=? AND role='hod'", (uid,), one=True)
+    if not hod:
+        abort(404)
+    emp = (form.get('employee_id') or '').strip()
+    name = (form.get('full_name') or '').strip()
+    email = (form.get('official_email') or '').strip().lower()
+    designation = (form.get('designation') or '').strip()
+    chosen = {c.strip().upper() for c in form.getlist('department_codes') if c.strip()}
+    chosen &= set(allowed)
+
+    def fail(message):
+        flash(message, 'error')
+        return redirect(back)
+
+    if not emp or not name:
+        return fail('Employee ID and name are required. Nothing was changed.')
+    if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+        return fail('Enter a valid official email. Nothing was changed.')
+    if db.query("""SELECT 1 FROM users WHERE id<>? AND (UPPER(TRIM(emp_code))=UPPER(?)
+                   OR UPPER(TRIM(username))=UPPER(?))""", (uid, emp, emp), one=True):
+        return fail('Another account already uses that Employee ID. Nothing was changed.')
+    if db.query('SELECT 1 FROM users WHERE id<>? AND LOWER(TRIM(email))=?',
+                (uid, email), one=True):
+        return fail('Another account already uses that email. Nothing was changed.')
+
+    current = {r['branch_id'] for r in db.query(
+        'SELECT branch_id FROM user_department_scopes WHERE user_id=?', (uid,))}
+    allowed_ids = set(allowed.values())
+    wanted = {allowed[c] for c in chosen}
+    to_remove = (current & allowed_ids) - wanted
+    to_add = wanted - current
+    if not ((current - allowed_ids) | wanted):
+        return fail('Tick at least one department. Nothing was changed.')
+    for bid in to_remove:
+        if db.query('SELECT 1 FROM hod_allocations WHERE hod_user_id=? AND branch_id=?',
+                    (uid, bid), one=True):
+            return fail('That HOD still has timetables in a department you unticked, '
+                        'so it cannot be removed. Nothing was changed.')
+
+    email_changed = email != (hod['email'] or '').strip().lower()
+    conn = db.get_db()
+    try:
+        username = emp if (hod['username'] or '') == (hod['emp_code'] or '') else hod['username']
+        conn.execute('UPDATE users SET emp_code=?, username=?, name=?, email=?, designation=? '
+                     'WHERE id=?', (emp, username, name, email, designation, uid))
+        if email_changed:
+            # Same effect as "Reset onboarding": the HOD verifies the new address again.
+            conn.execute('UPDATE users SET email_verified=0, onboarding_complete=0 WHERE id=?',
+                         (uid,))
+        for bid in to_remove:
+            conn.execute('DELETE FROM user_department_scopes WHERE user_id=? AND branch_id=?',
+                         (uid, bid))
+        for bid in to_add:
+            conn.execute('INSERT INTO user_department_scopes(user_id, branch_id, is_primary) '
+                         'VALUES(?,?,0) ON CONFLICT(user_id, branch_id) DO NOTHING', (uid, bid))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    audit('hod.details_edited', 'users', uid, 'Edited HOD details')
+    flash('HOD details saved.' + (' The new email must be verified by the HOD at next login.'
+                                  if email_changed else ''), 'success')
+    return redirect(back)
+
+
+@bp.route('/accounts/hod-dean/<int:uid>/edit', methods=['POST'])
+@role_required('admin')
+def hod_dean_edit_hod(uid):
+    allowed = {r['code'].upper(): r['id'] for r in db.query('SELECT id, code FROM branches')}
+    return update_hod_details(uid, request.form, allowed, url_for('admin.hod_dean_accounts'))
 
 
 @bp.route('/accounts/hod-dean/<int:uid>/reset-onboarding', methods=['POST'])
