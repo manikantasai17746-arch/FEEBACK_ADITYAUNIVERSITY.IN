@@ -2232,6 +2232,9 @@ def teacher_reports():
         public_url=url_for('teacher_report.download', _external=True),
         download_open=bool(mine & teacher_report.enabled_branch_ids())))
     response.headers['Cache-Control'] = 'no-store'
+    if request.args.get('embed') == '1':
+        # Only this page, only from our own site (the Overview card); the site default is DENY.
+        response.headers['X-Frame-Options'] = 'SAMEORIGIN'
     return response
 
 
