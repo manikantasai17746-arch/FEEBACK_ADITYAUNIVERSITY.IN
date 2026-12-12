@@ -239,7 +239,7 @@ def _combined_rows(ids, report, categories, releases=None):
 # (key, heading, width)
 _COLUMNS = (('sno', 'S.no', 8), ('name', 'Staff Name', 30), ('emp_code', 'Employee ID', 14),
             ('subject', 'Subject Name', 52), ('semester', 'Semester', 11),
-            ('phase', 'Phase', 11), ('section', 'Branch-Section', 24), ('eligible', 'Total Eligible Students', 16),
+            ('phase', 'Phase', 14), ('section', 'Branch-Section', 24), ('eligible', 'Total Eligible Students', 16),
             ('responded', 'Responded Students', 16), ('percent', 'Total Percentage', 16),
             ('overall', 'Overall Percentage', 16))
 # Optional, not ticked by default.  'questions' expands into one column per question.

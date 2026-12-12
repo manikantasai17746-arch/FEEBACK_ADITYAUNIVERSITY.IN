@@ -25,7 +25,7 @@ _COLS = {
     'not_responded': ('Not Responded Students', 16),
     'response_rate': ('Response Rate %', 14), 'subject_code': ('Subject Code', 16),
     'department': ('Department', 14), 'academic_year': ('Academic Year', 14),
-    'phase': ('Phase', 11), 'questions': ('Question-wise Scores', 24)}
+    'phase': ('Phase', 14), 'questions': ('Question-wise Scores', 24)}
 DEFAULT_COLUMN_KEYS = ('sno', 'staff', 'emp', 'subject', 'semester', 'phase', 'section',
                        'eligible', 'responded', 'total', 'overall')
 ALL_COLUMN_KEYS = DEFAULT_COLUMN_KEYS + (

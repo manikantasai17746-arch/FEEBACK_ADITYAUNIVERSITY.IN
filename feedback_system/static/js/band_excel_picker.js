@@ -157,7 +157,8 @@
         var tr = el('tr');
         cs.forEach(function (c) {
           var left = (c.key === 'staff' || c.key === 'subject' || c.key === 'email');
-          var css = 'border:1px solid #000;padding:.3rem .4rem;text-align:' + (left ? 'left' : 'center');
+          var css = 'border:1px solid #000;padding:.3rem .4rem;text-align:' + (left ? 'left' : 'center') +
+                    (c.key === 'phase' ? ';white-space:nowrap' : '');
           if (c.teacher) {
             if (i > 0) return;                         // merged over the teacher's rows
             var td = el('td', css + (c.key === 'overall' ? ';font-weight:700' : ''),
