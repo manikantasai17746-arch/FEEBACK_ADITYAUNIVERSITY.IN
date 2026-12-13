@@ -198,6 +198,26 @@
       {% if b.other_blockers %}
       <ul class="sub imp-reasons">{% for r in b.other_blockers %}<li>{{ r }}</li>{% endfor %}</ul>
       {% endif %}
+      <div class="imp-delete">
+        {% if b.delete.can_delete %}
+        <form method="post" action="{{ url_for('hod.delete_import_term') }}" class="imp-delete-form"
+              data-label="{{ b.label }}" data-forms="{{ b.delete.forms }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="term" value="{{ b.token }}">
+          <label class="imp-check">
+            <input type="checkbox" name="confirm" value="{{ b.delete.snapshot }}" required>
+            Select {{ b.label }} for deletion
+          </label>
+          <p class="sub">Permanently removes {{ b.delete.timetables }} timetable(s), their classes,
+            enrollments, imported faculty assignments, room settings and {{ b.delete.forms }} empty open or draft form(s).
+            Student and faculty accounts stay intact.</p>
+          <button type="submit" class="btn btn-danger btn-sm">Delete selected import</button>
+        </form>
+        {% else %}
+        <strong>Deletion unavailable</strong>
+        <ul class="sub">{% for reason in b.delete.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
       {% endif %}
     </div>
     {% endfor %}
@@ -251,8 +271,7 @@
   document.querySelectorAll('.imp-delete-form').forEach(function (f) {
     f.addEventListener('submit', function (event) {
       var msg = 'Delete the imported timetable data for ' + f.dataset.label + '?\n\n' +
-                'This removes its timetables, class sessions, enrollments and accounts ' +
-                'that only the import created. It cannot be undone.';
+                'This also deletes ' + f.dataset.forms + ' empty form(s). This cannot be undone.';
       if (!window.confirm(msg)) event.preventDefault();
     });
   });

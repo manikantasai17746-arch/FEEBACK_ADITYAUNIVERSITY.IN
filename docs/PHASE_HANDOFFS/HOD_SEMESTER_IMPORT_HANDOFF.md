@@ -1,5 +1,14 @@
 # HOD semester import
 
+## 2026-12-13 — HOD import deletion
+
+On /hod/import, select one active department, year and semester and confirm deletion. POST /hod/import/delete rechecks scope, selected timetables, forms and dependencies under lock. Empty open and draft forms are removed with the import. Saved student drafts, submissions, responses, results, closed forms and cross-term forms block deletion. Accounts stay intact. A single-department workbook can be uploaded again after its term is removed. No migration required.
+
+SQLite checks passed in two overlapping runs. PostgreSQL and production were not verified.
+
+- 42 passed with `PYTHONPATH=/tmp/semdeps python -m pytest -o addopts='' -q tests/test_hod_import_delete_term.py tests/test_hod_import_listing.py tests/test_hod_semester_import.py tests/test_import_delete.py tests/test_import_lab_room_second.py`
+- After adding stale selection and shared form tests, 44 passed and 5 skipped with `PYTHONPATH=/tmp/semdeps python -m pytest -o addopts='' -q tests/test_hod_import_delete_term.py tests/test_semester_lifecycle.py`
+
 ## Imported data display, 2026-12-13
 
 The listing groups visible timetables by academic year and semester. It counts distinct subject codes and distinct user IDs within each role, including confirmed second faculty with an employee code. A person teaching both sections counts once in the semester and once in each section. Enrollment rows remain separate from class sessions in the query.

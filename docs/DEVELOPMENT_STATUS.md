@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-13 — HOD import deletion
+
+On /hod/import, select one active department, year and semester and confirm deletion. POST /hod/import/delete rechecks scope, selected timetables, forms and dependencies under lock. Empty open and draft forms are removed with the import. Saved student drafts, submissions, responses, results, closed forms and cross-term forms block deletion. Accounts stay intact. A single-department workbook can be uploaded again after its term is removed. No migration required.
+
+SQLite checks passed in two overlapping runs. PostgreSQL and production were not verified.
+
 ## 2026-12-13 — Student dashboard after semester promotion
 
 The dashboard now selects the latest non-archived enrollment by academic year and semester, excluding deleted records. When none remain, the student sees their roll number and “No active semester”. No migration or repeat import is needed. Six CC test accounts moved from Semester 1 to Semester 2 in dashboard checks on SQLite and PostgreSQL. See the semester lifecycle handoff.

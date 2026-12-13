@@ -192,6 +192,23 @@ def run_upload_import(app, raw, branch_names, report, semester, year, filename,
     import_id = None
     try:
         state, import_id = claim_timetable_import(conn, fingerprint, semester, year, filename)
+        if state == 'completed' and len(branch_names) == 1:
+            # A HOD may have removed this department's entire term. Only reclaim
+            # the exact upload, never another department's import history.
+            retry = conn.execute(
+                """UPDATE timetable_imports SET status='importing', started_ts=?, filename=?
+                   WHERE fingerprint=? AND semester=? AND academic_year=? AND status='completed'
+                   AND NOT EXISTS (
+                       SELECT 1 FROM timetables t JOIN branches b ON b.id=t.branch_id
+                       JOIN semesters s ON s.id=t.semester_id
+                       JOIN academic_years ay ON ay.id=t.academic_year_id
+                       WHERE b.code=? AND s.number=? AND ay.name=?)
+                   RETURNING id""",
+                (int(time.time()), filename, fingerprint, semester, year,
+                 next(iter(branch_names)), semester, year)).fetchone()
+            if retry:
+                state, import_id = 'claimed', retry[0]
+                conn.commit()
         if state == 'completed':
             return 409, [f'This workbook has already been imported for semester {semester}, '
                          f'{year}. No changes were made.'], None

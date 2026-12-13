@@ -4878,31 +4878,31 @@ def _imported_terms(user, branches):
     return terms
 
 
-def _term_delete_state(user, key):
-    """Can this HOD delete the imported data of one department's semester, and if not why?
-
-    Only before Phase 1 is created, only while nothing depends on the data, and only for
-    the HOD's own timetables.  Checked again on the server when the button is pressed.
-    """
+def _term_delete_state(user, key, lock=False):
+    """Recheck the exact selection under lock before deleting."""
+    import hashlib
     from . import hod_import_delete as hid
     conn = db.get_db()
-    p1 = hid.phase1_created(conn, key)
+    forms = hid.form_ids(conn, key, lock)
     reasons = []
     if lifecycle.is_term_archived(conn, *key):
         reasons.append('This semester is archived and cannot be changed.')
     tt_ids = hid.timetable_ids(conn, key)
     if not tt_ids:
         reasons.append('No imported timetable data exists for this department and semester.')
-    if p1:
-        reasons.append('Phase 1 has already been created for this semester, so its imported '
-                       'data can no longer be deleted.')
+    if conn.execute(
+            'SELECT 1 FROM hod_allocations WHERE academic_year_id=? AND semester_id=? '
+            'AND branch_id=? AND hod_user_id<>?', (*key, user['id'])).fetchone():
+        reasons.append('This semester includes another HOD’s allocation.')
     for label, n in hid.blockers(conn, key):
         reasons.append(f'{n} {label} depend on this data.')
     allowed = scoped_timetable_ids(user)
     if allowed is not None and any(t not in set(allowed) for t in tt_ids):
         reasons.append('Some timetables of this semester belong to another HOD, so only the '
                        'Administrator can delete them.')
-    return {'can_delete': not reasons, 'phase1_created': p1, 'reasons': reasons}
+    snapshot = hashlib.sha256(str((tuple(key), sorted(tt_ids), forms)).encode()).hexdigest()
+    return {'can_delete': not reasons, 'forms': len(forms), 'reasons': reasons,
+            'snapshot': snapshot, 'timetables': len(tt_ids), 'form_ids': forms}
 
 
 def _term_archive_state(user, term):
@@ -5038,11 +5038,16 @@ def delete_import_term():
             raise lifecycle.LifecycleError(
                 'You can only delete imported data of your own department.')
         lifecycle.lock_lifecycle(conn)
-        state = _term_delete_state(user, key)
+        state = _term_delete_state(user, key, lock=True)
+        if request.form.getlist('term') != [token] or request.form.get('confirm') != state['snapshot']:
+            raise lifecycle.LifecycleError('Review the current semester and confirm your selection.')
         label = lifecycle.term_label(conn, *key)
         if not state['can_delete']:
             raise lifecycle.LifecycleError(f'{label} cannot be deleted.', state['reasons'])
-        removed = hid.delete_term_import(conn, key)
+        from .security import insert_audit
+        removed = hid.delete_term_import(conn, key, state['form_ids'])
+        insert_audit(conn, 'hod.import_term_deleted', 'timetables', None,
+                     f'Deleted {label} ({token}): {removed}', user)
         conn.commit()
     except lifecycle.LifecycleError as exc:
         conn.rollback()
@@ -5055,13 +5060,8 @@ def delete_import_term():
         conn.rollback()
         flash('Deletion failed and was rolled back.', 'error')
         return redirect(url_for('hod.import_semester'))
-    audit('hod.import_term_deleted', 'timetables', token,
-          f"Deleted imported data for {label}: {removed['timetables']} timetables, "
-          f"{removed['sessions']} sessions, {removed['enrollments']} enrollments, "
-          f"{removed['accounts']} accounts")
     flash(f'Imported data for {label} was deleted ({removed["timetables"]} timetables, '
-          f'{removed["sessions"]} class sessions, {removed["accounts"]} student/teacher '
-          'accounts). You can import a corrected file now.', 'success')
+          f'{removed["forms"]} forms). Student and faculty accounts were kept.', 'success')
     return redirect(url_for('hod.import_semester'))
 
 

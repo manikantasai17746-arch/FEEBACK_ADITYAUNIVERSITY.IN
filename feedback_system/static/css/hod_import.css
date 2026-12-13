@@ -119,3 +119,8 @@
 .hod-import .imp-check[hidden] { display: none; }
 .hod-import .imp-check input { width: 1.1rem; height: 1.1rem; margin: 0; flex: none; }
 .hod-import .imp-unarchive-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.imp-delete { grid-column: 1 / -1; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--tt-line); }
+.imp-delete .imp-check { display: flex; align-items: center; gap: .6rem; }
+.imp-delete input[type=checkbox] { width: auto; }
+.imp-delete .btn-danger { background: #ad2331; color: white; }
