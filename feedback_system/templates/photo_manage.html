@@ -35,6 +35,17 @@
     {% if next_url %}<a class="btn btn-ghost" href="{{ next_url }}">Skip for now</a>{% endif %}
   </form>
   {% if current_user.role == 'admin' %}
+  <form method="post" action="{{ url_for('photos.admin_change_email', emp_code=emp_code) }}"
+        style="margin-top:1.4rem" autocomplete="off">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <div class="field">
+      <label for="empEmail">Email</label>
+      <input type="email" id="empEmail" name="email" value="{{ current_email }}" required>
+      <div class="hint">Changing it makes {{ emp.name }} verify the new address again at next sign-in.</div>
+    </div>
+    <button class="btn" type="submit">Change email</button>
+  </form>
   <div style="margin-top:1rem;display:flex;gap:.6rem;flex-wrap:wrap">
     <a class="btn btn-ghost" href="{{ url_for('photos.admin_list') }}">← Back to photos</a>
     {% if meta %}

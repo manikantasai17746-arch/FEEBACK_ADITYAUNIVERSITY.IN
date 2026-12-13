@@ -700,11 +700,43 @@ def manage(emp_code):
         if request.form.get('from') == 'profile':
             return redirect(url_for('photos.profile'))
     meta = photo_meta(code)
+    acct = db.query('SELECT email, email_verified FROM users WHERE id=?', (emp['id'],), one=True)
     return render_template(
         'photo_manage.html', emp=emp, emp_code=code, meta=meta,
+        current_email=(acct['email'] or '') if acct else '',
+        email_verified=bool(acct and acct['email_verified']),
         has_photo=bool(meta or _legacy_static_path(code)),
         max_kb=MAX_UPLOAD_BYTES // 1024, on_behalf=normalize_emp(user.get('emp_code')) != code,
         next_url=request.args.get('next', ''))
+
+
+@bp.route('/photos/manage/<emp_code>/email', methods=['POST'])
+@role_required('admin')
+def admin_change_email(emp_code):
+    """Administrator changes an employee's login/contact email."""
+    code = normalize_emp(emp_code)
+    emp = find_employee(code) if code else None
+    if not emp:
+        abort(404)
+    back = url_for('photos.manage', emp_code=code, next=request.form.get('next') or None)
+    email = (request.form.get('email') or '').strip().lower()
+    if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+        flash('Enter a valid email address. Nothing was changed.', 'error')
+        return redirect(back)
+    if db.query('SELECT 1 FROM users WHERE id<>? AND LOWER(TRIM(email))=?',
+                (emp['id'], email), one=True):
+        flash('Another account already uses that email. Nothing was changed.', 'error')
+        return redirect(back)
+    old = db.query('SELECT email FROM users WHERE id=?', (emp['id'],), one=True)
+    if (old['email'] or '').strip().lower() == email:
+        flash('That is already the current email.', 'success')
+        return redirect(back)
+    # Same as the HOD edit: the employee verifies the new address again.
+    db.execute('UPDATE users SET email=?, email_verified=0, onboarding_complete=0 WHERE id=?',
+               (email, emp['id']))
+    audit('employee.email_changed', 'users', emp['id'], f'by admin {current_user()["id"]}')
+    flash(f'Email for {emp["name"]} changed to {email}.', 'success')
+    return redirect(back)
 
 
 # --------------------------------------------------------------------------- #
