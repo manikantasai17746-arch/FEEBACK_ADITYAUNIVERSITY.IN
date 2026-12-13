@@ -67,17 +67,38 @@
     preview.replaceChildren(p);
     note.textContent = '';
   }
+  // Draws the sheet as it looks in Excel: merged blocks, fills, bold and bordered cells.
+  // Text goes in with textContent only, so nothing from the data is read as HTML.
+  var PT = 4 / 3, SCALE = 0.85;     // Excel points and column units -> CSS pixels
   function draw(data) {
-    if (!data.rows.length) return message('No feedback data for this choice.');
+    if (!data.total) return message('No feedback data for this choice.');
     var table = document.createElement('table');
-    [data.headings].concat(data.rows).forEach(function (cells, i) {
+    var cols = table.appendChild(document.createElement('colgroup'));
+    data.widths.forEach(function (w) {
+      cols.appendChild(document.createElement('col')).style.width =
+        Math.round((w * 7 + 5) * SCALE) + 'px';
+    });
+    data.rows.forEach(function (row) {
       var tr = table.insertRow();
-      cells.forEach(function (value) {
-        tr.appendChild(document.createElement(i ? 'td' : 'th')).textContent = value;
+      tr.style.height = Math.round(row.h * PT * SCALE) + 'px';
+      row.cells.forEach(function (cell) {
+        if (cell.skip) return;
+        var td = tr.insertCell();
+        td.rowSpan = cell.rs;
+        td.colSpan = cell.cs;
+        td.textContent = cell.v;
+        var st = td.style;
+        st.fontWeight = cell.bold ? '700' : '400';
+        st.fontSize = Math.round(cell.size * PT * SCALE) + 'px';
+        if (cell.fill) st.background = '#' + cell.fill;
+        st.textAlign = cell.h === 'center' ? 'center' : (cell.h || 'left');
+        st.verticalAlign = cell.valign === 'center' ? 'middle' : 'top';
+        st.whiteSpace = cell.wrap ? 'pre-line' : 'nowrap';
+        st.border = cell.border ? '1px solid #000' : '0';
       });
     });
     preview.replaceChildren(table);
-    note.textContent = 'Preview: ' + data.department + ', first ' + data.rows.length +
+    note.textContent = 'Preview: ' + data.department + ', first ' + data.shown +
       ' of ' + data.total + ' rows';
   }
   // Waits for the ticking to pause; an older, slower answer is ignored.

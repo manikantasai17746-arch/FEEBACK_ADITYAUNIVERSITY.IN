@@ -519,6 +519,52 @@ def _sheet_table(ws):
     return [[_text(c) for c in row] for row in ws.iter_rows(min_row=3)]
 
 
+def _cell_style(cell):
+    """The formatting of one cell that the preview reproduces."""
+    fill = cell.fill.fgColor.rgb if cell.fill and cell.fill.fill_type == 'solid' else None
+    fill = fill[-6:] if isinstance(fill, str) else None
+    return {
+        'bold': bool(cell.font and cell.font.b),
+        'size': float(cell.font.sz) if cell.font and cell.font.sz else 11.0,
+        'fill': fill,
+        'h': cell.alignment.horizontal if cell.alignment else None,
+        'valign': cell.alignment.vertical if cell.alignment else None,
+        'wrap': bool(cell.alignment and cell.alignment.wrap_text),
+        'border': bool(cell.border and cell.border.left and cell.border.left.style),
+    }
+
+
+def _sheet_grid(ws, first_row, last_row):
+    """Rows first_row..last_row of a sheet with merges, fills, fonts, borders and widths.
+
+    Each cell carries its text and style; a merged block carries its row and column span,
+    and the cells it covers are marked so the preview can leave them out, as Excel does.
+    """
+    from openpyxl.utils import get_column_letter
+    spans, covered = {}, set()
+    for rng in ws.merged_cells.ranges:
+        if rng.min_row > last_row or rng.max_row < first_row:
+            continue
+        top, left = rng.min_row, rng.min_col
+        spans[(top, left)] = (min(rng.max_row, last_row) - top + 1, rng.max_col - left + 1)
+        for r in range(top, rng.max_row + 1):
+            for c in range(left, rng.max_col + 1):
+                if (r, c) != (top, left):
+                    covered.add((r, c))
+    widths = [ws.column_dimensions[get_column_letter(i)].width or 12
+              for i in range(1, ws.max_column + 1)]
+    rows = []
+    for r in range(first_row, min(ws.max_row, last_row) + 1):
+        cells = []
+        for c in range(1, ws.max_column + 1):
+            cell = ws.cell(r, c)
+            rs, cs = spans.get((r, c), (1, 1))
+            cells.append({'v': _text(cell), 'rs': rs, 'cs': cs, 'skip': (r, c) in covered,
+                          **_cell_style(cell)})
+        rows.append({'h': ws.row_dimensions[r].height or 15, 'cells': cells})
+    return {'widths': widths, 'rows': rows}
+
+
 def build_pdf(xlsx):
     """The workbook as an A4 portrait PDF, one department per page group.  The table text
     is the largest size (9 pt down to 5 pt) at which the columns fit the page width."""
@@ -649,16 +695,19 @@ def _preview(role):
     report = next((r for r in reports if r['key'] == request.args.get('report', '')), None)
     types = [t for t in request.args.getlist('types') if t in CATEGORY_KEYS] or list(CATEGORY_KEYS)
     cols = request.args.getlist('cols')
-    payload = {'headings': [], 'rows': [], 'department': '', 'total': 0}
+    payload = {'widths': [], 'rows': [], 'department': '', 'total': 0, 'shown': 0}
     for b in scope if report and cols else ():
         rows = summary_rows([b['id']], report, types, with_questions='questions' in cols,
                             releases=_releases(role), archived=_archived()).get(b['id'])
         if rows:
             ws = load_workbook(BytesIO(
                 build_workbook([(b['code'], b['name'], rows)], report, cols))).worksheets[0]
-            table = _sheet_table(ws)
-            payload = {'headings': table[0], 'rows': table[1:_PREVIEW_ROWS + 1],
-                       'department': b['code'], 'total': len(table) - 1}
+            # Row 1 is the logo; the preview starts at the title (row 2) and shows the
+            # heading row (3) and the first data rows.
+            grid = _sheet_grid(ws, 2, 3 + _PREVIEW_ROWS)
+            total = ws.max_row - 3
+            payload = dict(grid, department=b['code'], total=total,
+                           shown=min(_PREVIEW_ROWS, total))
             break
     response = jsonify(payload)
     response.headers['Cache-Control'] = 'no-store'
