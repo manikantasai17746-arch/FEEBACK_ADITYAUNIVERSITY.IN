@@ -4796,24 +4796,6 @@ def _claim_imported_timetables(user, claimed):
     return hook
 
 
-def _suggest_academic_years(imported, current):
-    """Academic year to pre-fill for each semester (the HOD can still change it).
-
-    All batches share one year: semesters 1, 3, 5, 7 run together, then 2, 4, 6, 8
-    in the same academic year.  Once an even semester of the latest year has been
-    imported, the next odd semesters start the following year.
-    """
-    latest = max((t['academic_year'] for t in imported if t['academic_year']), default=None)
-    if not latest:
-        return {number: current for number in range(1, 9)}
-    even_started = any(t['academic_year'] == latest and t['semester'] % 2 == 0
-                       for t in imported)
-    start = int(latest[:4]) + 1
-    following = f'{start}-{(start + 1) % 100:02d}'
-    return {number: following if even_started and number % 2 else latest
-            for number in range(1, 9)}
-
-
 def _imported_terms(user, branches):
     """Data this HOD has already imported, grouped by academic year + semester.
 
@@ -5104,8 +5086,6 @@ def import_semester():
     def page(status=200):
         # Re-read on every render so a just-finished import shows up immediately.
         ctx['imported'] = _imported_terms(user, branches)
-        ctx['year_suggestions'] = _suggest_academic_years(ctx['imported'],
-                                                          _current_academic_year())
         return render_template('hod_import.html', **ctx), status
 
     if request.method == 'GET':
