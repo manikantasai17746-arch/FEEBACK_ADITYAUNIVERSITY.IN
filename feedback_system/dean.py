@@ -2952,21 +2952,33 @@ def comparison():
     hod_pick = next((h for h in hods if h['id'] == hod_id), None)
     if not hod_pick:
         hod_id = None
+    phase = _performance_phase(request.args)
+    # HOD comes first: it narrows Department, and both narrow Semester.
+    dept_choices = branches
     scope_ids = [branch_id] if branch_id else branch_ids
     if hod_pick:
-        scope_ids = [b for b in scope_ids if b in hod_pick['branch_ids']]
+        dept_choices = [b for b in branches if b['id'] in hod_pick['branch_ids']]
+        if branch_id not in [b['id'] for b in dept_choices]:
+            branch_id = dept_choices[0]['id'] if len(dept_choices) == 1 else None
+        scope_ids = [branch_id] if branch_id else [b['id'] for b in dept_choices]
+    semester_ids = _filter_semester_ids(scope_ids, hod_pick, ay)
+    if hod_pick and len(semester_ids) == 1:
+        sem = next(iter(semester_ids))
+    elif sem not in semester_ids:
+        sem = None
     profiles = analytics.build_teacher_profiles(
         scope_ids, academic_year_id=ay, semester_id=sem, q=q,
         exclude_archived=True) if scope_ids else []
-    bands, _b, _h = _dean_band_data(user, branch_id, hod_id, ay, sem, category)
+    bands, _b, _h = _dean_band_data(user, branch_id, hod_id, ay, sem, category, phase=phase)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = db.query('SELECT id, number FROM semesters ORDER BY number')
+    semesters = [x for x in semesters if x['id'] in semester_ids]
     filters = {'academic_year_id': ay, 'semester_id': sem, 'q': q,
-               'branch_id': branch_id, 'hod_id': hod_id}
+               'branch_id': branch_id, 'hod_id': hod_id, 'phase': phase}
     return render_template(
-        'dean_comparison.html', user=user, branches=branches, profiles=profiles,
+        'dean_comparison.html', user=user, branches=dept_choices, profiles=profiles,
         years=years, semesters=semesters, filters=filters,
         filters_args={k: v for k, v in dict(filters, q=q or None,
                                             category=category).items() if v},
