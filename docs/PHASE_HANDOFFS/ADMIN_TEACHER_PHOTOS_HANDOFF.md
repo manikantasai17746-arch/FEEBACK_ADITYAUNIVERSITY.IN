@@ -1,5 +1,20 @@
 # Admin teacher photos (college Excel import) — handoff
 
+## Email updates and permanent access codes, 2026-12-13
+
+Open the admin-only directory at `/admin/photos/access-codes` from Photos or the photo import results. It lists active teachers with employee codes and supports filtering by teacher, employee code, address or send status. The last successful send time is shown in IST. Sent means the mailer accepted the message. Inbox delivery is not tracked. The last failed attempt remains visible after refresh using audit history. No codes are displayed or added to the audit detail.
+
+The email edit and send endpoints are CSRF-protected admin POSTs under `/admin/photos/access-codes/<uid>/email` and `/admin/photos/access-codes/<uid>/send`. Saving an edit marks the address unverified and does not send a message. A confirmed batch runs sequentially from the browser with a separate request per recipient. Keep the tab open. The server rechecks the teacher and saved destination on each request. A failed attempt leaves the previous successful timestamp and recipient intact.
+
+Imports skip incoming example.com, example.org and example.net addresses. Real addresses can replace these saved placeholders. Use **Update existing teacher emails from this file** to change other saved addresses. Blank cells do not erase addresses. When an address changes after the code was previously sent, filter for **Email changed** and confirm a resend to the new address. The existing permanent code remains valid.
+
+### Verification
+
+- `python -m pytest -o addopts= -q tests/test_admin_change_email.py tests/test_photos_phase1.py tests/test_photo_import_missing_list.py tests/test_photo_import_no_limit.py tests/test_permanent_access_code.py tests/test_admin_access_codes.py` passed all 48 tests after correcting the empty-email lookup. The earlier run had 47 passes and one failure in the workbook reader without a Flask context.
+- `node --check feedback_system/static/js/admin_access_codes.js` passed. Local `python ../../work/check_codes_ui.py` checked Chrome at 1200, 390 and 320 pixels, selection, confirmation, a partial failure, refresh, editing and sending.
+- `python ../../work/pg_photo_check.py --codes` tested a placeholder replacement and resend with PostgreSQL 17.11. `python ../../work/cc_updated_import.py` used 32 synthetic rows with three substituted addresses after parsing. All photos saved, three addresses changed, 29 placeholders were skipped and no message was repeated.
+- The local scripts live outside the repository. Email was simulated. The full suite and production delivery were not tested. No schema or dependency changes.
+
 ## PostgreSQL audit fix, 2026-12-13
 
 The old batch audit sent the string `bulk` to `audit_log.entity_id`, an integer. PostgreSQL rejected the insert and the next query for employees without photos failed on the aborted transaction. Earlier writes commit separately. Check Admin → Photos before retrying a failed upload.

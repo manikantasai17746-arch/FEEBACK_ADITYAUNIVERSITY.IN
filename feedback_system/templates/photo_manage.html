@@ -42,9 +42,13 @@
     <div class="field">
       <label for="empEmail">Email</label>
       <input type="email" id="empEmail" name="email" value="{{ current_email }}" required>
-      <div class="hint">Changing it makes {{ emp.name }} verify the new address again at next sign-in.</div>
+      <div class="hint">Changing the address marks it as unverified.</div>
     </div>
-    <button class="btn" type="submit">Change email</button>
+    <button class="btn" type="submit">Save email</button>
+    {% if emp.role == 'teacher' %}
+    <a class="btn btn-ghost" href="{{ url_for('photos.access_codes', q=emp_code) }}">Send or resend access code</a>
+    <div class="hint">Save the address first. Sending the code is a separate step.</div>
+    {% endif %}
   </form>
   <div style="margin-top:1rem;display:flex;gap:.6rem;flex-wrap:wrap">
     <a class="btn btn-ghost" href="{{ url_for('photos.admin_list') }}">← Back to photos</a>

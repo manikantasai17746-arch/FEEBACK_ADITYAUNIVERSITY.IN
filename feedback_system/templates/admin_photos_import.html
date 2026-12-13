@@ -39,10 +39,16 @@
   <div class="field"><label>
     <input type="checkbox" name="overwrite" value="1" {{ 'checked' if overwrite }}>
     Replace photos that already exist</label></div>
+  <div class="field"><label>
+    <input type="checkbox" name="update_emails" value="1" {{ 'checked' if request.form.get('update_emails') == '1' }}>
+    Update existing teacher emails from this file</label>
+    <div class="hint">New addresses always replace blank or example addresses. Check this option to
+      replace other addresses too. Changed addresses are marked unverified.</div>
+  </div>
   <p class="sub" style="margin-bottom:1rem"><strong>Designation</strong> and <strong>Email</strong>
-    are optional. Designation appears in Faculty details. The system saves an email only if the
-    teacher has none and sends their permanent access code once to the address on file.
-    Leave Email blank to skip sending.</p>
+    are optional. A valid email triggers a first send to the saved address. Blank and example
+    addresses in the file are skipped. To resend a code, use
+    <a href="{{ url_for('photos.access_codes') }}">Teacher emails &amp; access codes</a>.</p>
   <button class="btn" type="submit">Import photos</button>
 </form>
 
@@ -61,12 +67,15 @@
     {% if result.codes %}
     <tr><td>Emails saved on teachers</td><td>{{ result.codes.saved|length }}</td></tr>
     <tr><td>Permanent access codes emailed</td><td>{{ result.codes.sent|length }}</td></tr>
+    <tr><td>Previously emailed · no repeat send</td><td>{{ result.codes.already_sent|length }}</td></tr>
+    <tr><td>Example emails skipped</td><td>{{ result.codes.placeholders|length }}</td></tr>
     <tr><td>Rows with no email (nothing sent)</td><td>{{ result.codes.no_email|length }}</td></tr>
     <tr><td>Email not valid, or used by another account</td><td>{{ result.codes.rejected|length }}</td></tr>
     <tr><td>Email could not be sent</td><td>{{ result.codes.failed|length }}</td></tr>
     {% endif %}
   </tbody></table></div>
 
+  <p><a class="btn btn-ghost" href="{{ url_for('photos.access_codes') }}">Review emails and resend access codes</a></p>
   <h3>Teachers still without a photo ({{ missing|length }})</h3>
   {% if missing %}
   <p class="sub">Active teachers, HODs and Deans who have no photo yet.</p>

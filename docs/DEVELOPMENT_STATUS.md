@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-13 — Teacher email corrections and access code resends
+
+Admin → Photos → Teacher emails & access codes supports editing a teacher address, checking the last successful send in IST and confirming individual or selected sends. The permanent code stays the same. The photo importer replaces missing and example addresses with valid ones and offers a separate checkbox for replacing other addresses. It skips example addresses in uploads and keeps automatic sends to one per teacher.
+
+All 48 targeted tests passed. A local PostgreSQL test and a Chrome check with simulated email also passed. See the admin teacher photos handoff. Deploy the application and static assets together. No migration is needed.
+
 ## 2026-12-13 — PostgreSQL photo import results
 
 The admin photo import now leaves the integer audit entity ID empty for a batch. Individual uploads and removals log the employee’s numeric user ID. This fixes the PostgreSQL error that stopped the results page from loading after the photos had already been processed. No migration is needed.
