@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-13 — HOD imported data summary
+
+The HOD import page now shows expandable semester summaries with distinct subject, main faculty, second faculty and student counts. The newest semester opens by default. Archived semesters also open so HODs can select them for unarchive requests. Archive eligibility and department and timetable permissions are unchanged.
+
+The import and lab workbook checks passed on SQLite (29 tests). The six listing tests passed again after adding coverage for shared second faculty and restricted timetable access. See the HOD semester import handoff for commands and preview checks. No migration or new dependency is required.
+
 ## 2026-12-13 — Admin dashboard counters count active data only
 
 The eight tiles on the Admin dashboard (Students, Teachers, Branches, Timetables, Class sessions, Feedback forms, Open forms, Submissions) no longer include anything in an archived semester. `services.dashboard_stats` now skips archived terms for timetables and class sessions (`archived_term_clause`) and archived terms' feedback forms, open forms and their submissions (`archived_form_clause`), for the whole college and for the Dean / department filter. A student, teacher or branch is left out only when all of its timetable data is archived; accounts with no timetable data yet still count, so the numbers are unchanged when nothing is archived. Restoring a semester brings its numbers back. The `published` counter (not shown on the tiles) is unchanged. No schema or route change.

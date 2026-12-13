@@ -1,5 +1,19 @@
 # HOD semester import
 
+## Imported data display, 2026-12-13
+
+The listing groups visible timetables by academic year and semester. It counts distinct subject codes and distinct user IDs within each role, including confirmed second faculty with an employee code. A person teaching both sections counts once in the semester and once in each section. Enrollment rows remain separate from class sessions in the query.
+
+The newest semester and any semester with archived timetables open automatically. Each department retains its own phase indicators and archive controls. Pending phases have one short explanation, with other blockers listed separately. No schema or endpoint changes are needed.
+
+SQLite verification on the local checkout
+
+- `python -m pytest -o addopts= -q tests/test_hod_import_listing.py tests/test_hod_semester_import.py tests/test_hod_import_delete_term.py tests/test_import_lab_room_second.py -k "not slow"` passed 29 tests.
+- `python -m pytest -o addopts= -q tests/test_unarchive_requests.py tests/test_hod_archived_overview.py tests/test_hod_hides_archived_terms.py tests/test_hod_picker_archived.py` passed 43 tests.
+- `python -m pytest -o addopts= -q tests/test_hod_import_listing.py` passed all 6 after the final second faculty filter and allocation test change.
+- Chrome rendered four synthetic CC semesters at 320, 390, 768 and 1180 pixels. Opening and closing the semester details worked with click and keyboard.
+- The full application suite and PostgreSQL were not run for this update.
+
 ## Behaviour
 - New page `/hod/import` (menu: **Import**): check a timetable `.xlsx`, then import it.
 - Uses the same parser, validation, duplicate detection and single transaction as the Admin

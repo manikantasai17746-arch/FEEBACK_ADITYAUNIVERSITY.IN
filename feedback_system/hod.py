@@ -4807,15 +4807,16 @@ def _imported_terms(user, branches):
     if not ids:
         return []
     scope_sql, scope_args = timetable_scope_sql(user, 't.id')
+    # Count distinct people and subjects at both levels. Keep enrollments separate
+    # from sessions so students are never multiplied by the number of classes.
+    counts = """COUNT(DISTINCT subject_code) AS subjects,
+                COUNT(DISTINCT teacher_user_id) AS teachers,
+                COUNT(DISTINCT second_teacher_user_id) AS second_faculty,
+                COUNT(DISTINCT student_user_id) AS students"""
     rows = db.query(
-        f"""SELECT t.id, t.code AS timetable, b.code AS branch, s.number AS semester,
+        f"""WITH visible AS (
+            SELECT t.id, t.code AS timetable, b.code AS branch, s.number AS semester,
                    ay.name AS academic_year,
-                   (SELECT COUNT(DISTINCT cs.subject_code) FROM class_sessions cs
-                     WHERE cs.timetable_id=t.id AND cs.is_deleted=0) AS subjects,
-                   (SELECT COUNT(DISTINCT cs.teacher_user_id) FROM class_sessions cs
-                     WHERE cs.timetable_id=t.id AND cs.is_deleted=0) AS teachers,
-                   (SELECT COUNT(*) FROM enrollments e
-                     WHERE e.timetable_id=t.id AND e.is_deleted=0) AS students,
                    CASE WHEN {lifecycle.archived_term_clause('t')}
                         THEN 1 ELSE 0 END AS archived
             FROM timetables t
@@ -4823,7 +4824,28 @@ def _imported_terms(user, branches):
             JOIN semesters s ON s.id=t.semester_id
             LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
             WHERE t.is_deleted=0 AND t.branch_id IN ({','.join('?' * len(ids))}){scope_sql}
-            ORDER BY ay.name DESC, s.number DESC, b.code, t.code""",
+        ), records AS (
+            SELECT v.id, v.academic_year, v.semester, cs.subject_code, cs.teacher_user_id,
+                   sf.second_teacher_user_id, NULL AS student_user_id
+            FROM visible v
+            LEFT JOIN class_sessions cs ON cs.timetable_id=v.id AND cs.is_deleted=0
+            LEFT JOIN second_faculty_assignments sf ON sf.session_id=cs.id
+                 AND sf.timetable_id=v.id AND sf.status='confirmed' AND sf.second_emp_code<>''
+            UNION ALL
+            SELECT v.id, v.academic_year, v.semester, NULL, NULL, NULL, e.student_user_id
+            FROM visible v JOIN enrollments e ON e.timetable_id=v.id AND e.is_deleted=0
+        ), per_table AS (
+            SELECT id, {counts} FROM records GROUP BY id
+        ), per_term AS (
+            SELECT academic_year, semester, {counts} FROM records GROUP BY academic_year, semester
+        )
+        SELECT v.*, p.subjects, p.teachers, p.second_faculty, p.students,
+               a.subjects AS term_subjects, a.teachers AS term_teachers,
+               a.second_faculty AS term_second_faculty, a.students AS term_students
+        FROM visible v JOIN per_table p ON p.id=v.id
+        JOIN per_term a ON a.semester=v.semester AND
+            (a.academic_year=v.academic_year OR (a.academic_year IS NULL AND v.academic_year IS NULL))
+        ORDER BY v.academic_year DESC, v.semester DESC, v.branch, v.timetable""",
         (*ids, *scope_args))
     terms, index = [], {}
     for r in rows:
@@ -4832,14 +4854,13 @@ def _imported_terms(user, branches):
         if term is None:
             term = index[key] = {'academic_year': r['academic_year'],
                                  'semester': r['semester'], 'archived': True,
-                                 'timetables': [], 'subjects': 0, 'teachers': 0,
-                                 'students': 0}
+                                 'timetables': [], 'subjects': r['term_subjects'],
+                                 'teachers': r['term_teachers'],
+                                 'second_faculty': r['term_second_faculty'],
+                                 'students': r['term_students']}
             terms.append(term)
         term['timetables'].append(r)
         term['archived'] = term['archived'] and bool(r['archived'])
-        term['students'] += r['students']
-        term['subjects'] = max(term['subjects'], r['subjects'])
-        term['teachers'] += r['teachers']
     # One archive control per department of each semester (archiving is per department).
     by_term = {}
     for lt in lifecycle.list_terms(db.get_db(), branch_ids=ids):
@@ -4888,7 +4909,7 @@ def _term_archive_state(user, term):
     """Can this HOD archive ``term`` (one department's semester) right now, and if not why?
 
     Archiving unlocks only when Phase 1 AND Phase 2 are completed (each has a closed form)
-    and nothing is still open or in draft.  The page shows the button blurred until then.
+    and nothing is still open or in draft. The archive button is disabled until then.
     The same check runs again on the server when the button is pressed.
     """
     closed = term.get('phases_closed') or {}
@@ -4903,6 +4924,7 @@ def _term_archive_state(user, term):
         reasons.append('Phase 1 is not completed yet (no closed Phase 1 form).')
     if not p2:
         reasons.append('Phase 2 is not completed yet (no closed Phase 2 form).')
+    phase_reasons = len(reasons)
     reasons.extend(term['blockers'])
     allowed = scoped_timetable_ids(user)
     if allowed is not None:
@@ -4913,6 +4935,7 @@ def _term_archive_state(user, term):
         if others:
             reasons.append('Some timetables of this semester belong to another HOD, so '
                            'only the Administrator can archive it.')
+    state['other_blockers'] = reasons[phase_reasons:]
     state['can'] = not reasons
     return state
 

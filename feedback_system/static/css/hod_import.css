@@ -12,29 +12,98 @@
 
 /* Imported-data list (below the import form). */
 .hod-import #imported-data { margin-top: 1.25rem; }
-.hod-import .imp-term { margin-top: 1rem; }
-.hod-import .imp-term h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
-.hod-import .imp-term-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.hod-import .imp-term-head .imp-badge { margin-left: 0; }
-.hod-import .imp-branch { font-weight: 700; }
-.hod-import .imp-badge {
-  display: inline-block; margin-left: .5rem; padding: .1rem .55rem;
-  border-radius: 999px; font-size: .75rem; font-weight: 600; vertical-align: middle;
+.imp-heading, .imp-title-line, .imp-phases { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.imp-heading { justify-content: space-between; }
+.imp-heading h2 { margin: 0; }
+.imp-intro { margin: .3rem 0 1.2rem; }
+.imp-term {
+  margin-top: .85rem; border: 1px solid var(--tt-line); border-radius: .85rem;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 }
-.hod-import .imp-active { background: #dff3e4; color: #17612c; }
-.hod-import .imp-archived { background: #e6e9f0; color: #3b4660; }
-
-/* Archive control: blurred and unclickable until Phase 1 and Phase 2 are completed. */
-.hod-import .imp-archive { margin: .75rem 0 0; padding-top: .6rem; border-top: 1px dashed #c9d3e6; }
-.hod-import .imp-phases { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.hod-import .imp-chip { padding: .1rem .6rem; border-radius: 999px; font-size: .78rem; font-weight: 600; }
-.hod-import .imp-ok { background: #dff3e4; color: #17612c; }
-.hod-import .imp-todo { background: #fdeccb; color: #7a4a00; }
-.hod-import .imp-archive-form { margin: .6rem 0 0; }
-.hod-import .imp-archive-btn[disabled] {
-  filter: blur(1.5px) grayscale(.4); opacity: .55; cursor: not-allowed; pointer-events: none;
+.imp-term[open] { border-color: var(--tt-field); }
+.imp-term summary {
+  display: grid; align-items: center; grid-template-columns: minmax(13rem, 1fr) 2.6fr auto;
+  gap: 1rem; padding: 1.1rem 1.3rem; cursor: pointer; list-style: none; border-radius: inherit;
+}
+.imp-term summary::-webkit-details-marker { display: none; }
+.imp-term summary:hover { background: var(--tt-paper); }
+.imp-term[open] summary {
+  background: var(--tt-paper); border-radius: .85rem .85rem 0 0;
+  box-shadow: inset 4px 0 var(--tt-blue);
+}
+.imp-title-line { font: 700 1.26rem/1.25 var(--tt-display); }
+.imp-meta { display: block; font-size: .9rem; margin-top: .25rem; color: var(--tt-muted); }
+.imp-badge, .imp-chip {
+  font: 600 .8rem/1.5 var(--tt-text); padding: .15rem .6rem; border-radius: 1rem;
+}
+.imp-active, .imp-ok { background: var(--tt-ok-bg); color: var(--tt-ok); }
+.imp-archived { background: var(--tt-hover); color: var(--tt-muted); }
+.imp-todo { background: var(--tt-warn-bg); color: var(--tt-warn); }
+.imp-badge::before {
+  content: ""; display: inline-block; background: currentColor; width: .4rem;
+  height: .4rem; border-radius: 50%; vertical-align: .12rem; margin-right: .35rem;
+}
+.imp-metrics {
+  display: grid; grid-template-columns: repeat(5, 1fr); text-align: center;
+  color: var(--tt-muted); font-size: .85rem; font-weight: 500; line-height: 1.3;
+}
+.imp-metrics span { padding: 0 .3rem; border-left: 1px solid var(--tt-line); }
+.imp-metrics b { display: block; font: 700 1.55rem/1.2 var(--tt-display); color: var(--tt-ink); margin-bottom: .15rem; }
+.imp-chevron {
+  display: grid; place-items: center; width: 2rem; height: 2rem; color: var(--tt-link);
+  border-radius: 50%; background: var(--tt-paper);
+}
+.imp-chevron::before {
+  content: ""; width: .5rem; height: .5rem; border: solid currentColor;
+  border-width: 0 2px 2px 0; transform: translateY(-15%) rotate(45deg);
+}
+.imp-term[open] .imp-chevron { background: var(--tt-blue-bg); transform: rotate(180deg); }
+.imp-detail { padding: 1rem 1.3rem; }
+.imp-detail .table-wrap { margin: 0; border: 0; border-radius: 0; }
+.imp-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .95rem; }
+.imp-table :is(th, td) {
+  padding: .55rem .25rem; text-align: center; border-bottom: 1px solid var(--tt-line);
+  color: var(--tt-ink); background: none; white-space: normal;
+}
+.imp-table thead th { color: var(--tt-muted); font-size: .84rem; font-weight: 600; }
+.imp-table th:first-child { text-align: left; }
+.imp-table tbody th { color: var(--tt-link); }
+.imp-note { margin: .55rem 0 0; font-size: .85rem; color: var(--tt-muted); }
+.imp-archive { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--tt-line); }
+.imp-archive:has(.imp-archive-form) { display: grid; grid-template-columns: 1fr auto; column-gap: .75rem; }
+.imp-archive-form { grid-area: 1 / 2 / 3; align-self: center; margin: 0; }
+.imp-phases { font-size: .95rem; }
+.imp-archive > :is(.imp-note, .imp-reasons) { grid-column: 1; }
+#imported-data .imp-archive-btn[disabled] {
+  background: var(--tt-paper); color: var(--tt-muted); border: 1px solid var(--tt-line);
+  opacity: 1; cursor: not-allowed;
 }
 .hod-import .imp-reasons { margin: .4rem 0 0 1.1rem; }
+@media (max-width: 56rem) {
+  .imp-term summary { grid-template-columns: 1fr auto; padding: .9rem; }
+  .imp-metrics { grid-area: 2 / 1 / 3 / -1; }
+  .imp-metrics span:first-child { border-left: 0; }
+  .imp-detail { padding: .8rem; }
+}
+@media (max-width: 38rem) {
+  body.role-hod #imported-data { padding: .75rem; }
+  .imp-metrics { grid-template-columns: repeat(6, 1fr); row-gap: .75rem; font-size: .78rem; }
+  .imp-metrics span { grid-column: span 2; }
+  .imp-metrics span:nth-child(n+4) { grid-column: span 3; }
+  .imp-metrics span:nth-child(4) { border: 0; }
+  .imp-table { table-layout: auto; font-size: .82rem; }
+  .imp-table thead th { font-size: .75rem; line-height: 1.2; text-wrap: balance; }
+  .imp-table thead th:nth-child(3), .imp-table thead th:nth-child(4) { width: 18%; }
+  .imp-table :is(th, td) { padding: .45rem .15rem; overflow-wrap: normal; }
+  .imp-table tbody th { overflow-wrap: anywhere; }
+  .imp-archive:has(.imp-archive-form) { display: flex; flex-direction: column; }
+  .imp-archive-form { order: 1; margin-top: .75rem; align-self: start; }
+  .imp-phases strong { width: 100%; }
+}
+@media (max-width: 23rem) {
+  .imp-detail { padding-inline: .4rem; }
+  .imp-table thead th { font-size: .7rem; }
+}
 
 /* Archived semester: request to the Administrator to unarchive it */
 .hod-import .imp-unarchive-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; margin: .6rem 0 0; }

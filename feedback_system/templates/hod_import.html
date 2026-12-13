@@ -82,12 +82,14 @@
 </div>
 
 <div class="card" id="imported-data">
-  <h2>Imported data</h2>
+  <div class="imp-heading">
+    <h2>Imported data</h2>
+    {% if imported %}<span class="sub">{{ imported|length }} semester{{ 's' if imported|length != 1 }} · Newest first</span>{% endif %}
+  </div>
   {% if not imported %}
   <p class="sub">Nothing has been imported for your department yet.</p>
   {% else %}
-  <p class="sub">What is currently stored for your department, newest semester first.
-    Archived semesters are read-only; their saved reports stay as they were.</p>
+  <p class="sub imp-intro">Select a semester to see its timetables and feedback progress.</p>
   {% set ns = namespace(open=0) %}
   {% for term in imported %}{% for b in term.branches %}
     {% if b.archived and not (b.unarchive_request and b.unarchive_request.status == 'pending') %}{% set ns.open = ns.open + 1 %}{% endif %}
@@ -110,32 +112,47 @@
   </form>
   {% endif %}
   {% for term in imported %}
-  <div class="imp-term">
-    <h3 class="imp-term-head">
-      <span class="imp-branch">{% for b in term.branches %}{{ b.branch_code }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-      <span>Semester {{ term.semester }} · {{ term.academic_year }}</span>
-      <span class="imp-badge {{ 'imp-archived' if term.archived else 'imp-active' }}">
-        {{ 'Archived' if term.archived else 'Active' }}</span>
-      {% for b in term.branches %}
-      <span class="imp-chip {{ 'imp-ok' if b.phase1 else 'imp-todo' }}">{% if term.branches|length > 1 %}{{ b.branch_code }} · {% endif %}Phase 1 {{ 'completed' if b.phase1 else 'pending' }}</span>
-      <span class="imp-chip {{ 'imp-ok' if b.phase2 else 'imp-todo' }}">{% if term.branches|length > 1 %}{{ b.branch_code }} · {% endif %}Phase 2 {{ 'completed' if b.phase2 else 'pending' }}</span>
-      {% endfor %}
-    </h3>
-    <div class="table-wrap"><table class="data">
-      <thead><tr><th>Department</th><th>Timetable</th><th>Subjects</th>
-        <th>Teachers</th><th>Students</th><th>Status</th></tr></thead>
+  {% set mixed = not term.archived and term.timetables|selectattr('archived')|list %}
+  <details class="imp-term"{% if loop.first or term.archived or mixed %} open{% endif %}>
+    <summary>
+      <span class="imp-identity">
+        <span class="imp-title-line">Semester {{ term.semester }}
+          <span class="imp-badge {{ 'imp-archived' if term.archived or mixed else 'imp-active' }}">
+            {{ 'Archived' if term.archived else 'Partly archived' if mixed else 'Active' }}</span>
+        </span>
+        <span class="imp-meta">{{ term.timetables|map(attribute='branch')|unique|join(', ') }} · {{ term.academic_year or 'Year unavailable' }}</span>
+      </span>
+      <span class="imp-metrics">
+        <span><b>{{ term.timetables|length }}</b> Timetables</span>
+        <span><b>{{ term.subjects }}</b> Subjects</span>
+        <span><b>{{ term.teachers }}</b> Main faculty</span>
+        <span><b>{{ term.second_faculty }}</b> Second faculty</span>
+        <span><b>{{ term.students }}</b> Students</span>
+      </span>
+      <span class="imp-chevron" aria-hidden="true"></span>
+    </summary>
+    <div class="imp-detail">
+    <div class="table-wrap"><table class="imp-table" aria-label="Semester {{ term.semester }} timetables, {{ term.academic_year }}">
+      <thead><tr><th scope="col">Timetable</th><th scope="col">Subjects</th>
+        <th scope="col">Main faculty</th><th scope="col">Second faculty</th><th scope="col">Students</th></tr></thead>
       <tbody>
       {% for t in term.timetables %}
-      <tr><td>{{ t.branch }}</td><td>{{ t.timetable }}</td><td>{{ t.subjects }}</td>
-        <td>{{ t.teachers }}</td><td>{{ t.students }}</td>
-        <td>{{ 'Archived' if t.archived else 'Active' }}</td></tr>
+      <tr><th scope="row">{{ t.timetable }}{% if term.branches|length > 1 %} · {{ t.branch }}{% endif %}{% if mixed and t.archived %} (Archived){% endif %}</th>
+        <td>{{ t.subjects }}</td><td>{{ t.teachers }}</td>
+        <td>{{ t.second_faculty }}</td><td>{{ t.students }}</td></tr>
       {% endfor %}
       </tbody>
-      <tfoot><tr><th colspan="2">Total</th><th>{{ term.subjects }}</th>
-        <th>{{ term.teachers }}</th><th>{{ term.students }}</th><th></th></tr></tfoot>
     </table></div>
+    {% if term.timetables|length > 1 %}
+    <p class="imp-note">Semester totals count shared subjects, faculty and students once per category.</p>
+    {% endif %}
     {% for b in term.branches %}
     <div class="imp-archive">
+      <div class="imp-phases">
+        <strong>{% if term.branches|length > 1 %}{{ b.branch_code }} · {% endif %}Feedback</strong>
+        <span class="imp-chip {{ 'imp-ok' if b.phase1 else 'imp-todo' }}">Phase 1 {{ 'completed' if b.phase1 else 'pending' }}</span>
+        <span class="imp-chip {{ 'imp-ok' if b.phase2 else 'imp-todo' }}">Phase 2 {{ 'completed' if b.phase2 else 'pending' }}</span>
+      </div>
       {% if b.archived %}
       {% set ur = b.unarchive_request %}
       <p class="sub">Archived — read-only. Its feedback and saved reports are kept.</p>
@@ -163,13 +180,17 @@
           <button class="btn btn-primary imp-archive-btn" type="submit" {{ '' if b.can else 'disabled aria-disabled=true' }}>
             Archive semester</button></span>
       </form>
-      {% if not b.can %}
-      <ul class="sub imp-reasons">{% for r in b.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+      {% if not b.phase1 or not b.phase2 %}
+      <p class="imp-note">Close a feedback form in {{ 'each phase' if not b.phase1 and not b.phase2 else 'Phase 2' if b.phase1 else 'Phase 1' }} to archive this semester.</p>
+      {% endif %}
+      {% if b.other_blockers %}
+      <ul class="sub imp-reasons">{% for r in b.other_blockers %}<li>{{ r }}</li>{% endfor %}</ul>
       {% endif %}
       {% endif %}
     </div>
     {% endfor %}
-  </div>
+    </div>
+  </details>
   {% endfor %}
   {% endif %}
 </div>

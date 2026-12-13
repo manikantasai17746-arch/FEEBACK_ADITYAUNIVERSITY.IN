@@ -1,4 +1,8 @@
 """The HOD import page lists the data already imported for the HOD's own department."""
+from io import BytesIO
+
+import openpyxl
+
 from feedback_system import db
 from test_hod_semester_import import (CSE, _book, _hod, _send, app)  # noqa: F401
 
@@ -19,6 +23,33 @@ def test_empty_state_then_listing_after_import(app):  # noqa: F811
     assert 'imp-active' in page and 'T1' in page
 
 
+def test_semester_counts_shared_faculty_once_and_respects_allocations(app):  # noqa: F811
+    uid, client = _hod(app)
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = 'CSE'
+    sheet.append(['Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name',
+                  'Roll.No', 'Lab', 'Second Emp.Code', 'Second Emp.Name'])
+    for i in (1, 2):
+        sheet.append([f'T{i}', f'C{i}', f'Course {i}', '9001', 'Main', f'26A00{i}',
+                      'YES', '9002', 'Second'])
+    buf = BytesIO()
+    book.save(buf)
+    assert _send(client, buf.getvalue()).status_code == 200
+    page = client.get('/hod/import').get_data(as_text=True)
+    assert '<b>2</b> Timetables' in page and '<b>2</b> Students' in page
+    assert '<b>2</b> Subjects' in page and '<b>1</b> Main faculty' in page
+    assert '<b>1</b> Second faculty' in page
+    with app.app_context():
+        db.execute("""INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id,
+                      semester_id, timetable_id)
+                      SELECT ?, academic_year_id, branch_id, semester_id, id
+                      FROM timetables WHERE code='T1'""", (uid,))
+    page = client.get('/hod/import').get_data(as_text=True)
+    assert '<b>1</b> Subjects' in page and '<b>1</b> Students' in page
+    assert '>T1</th>' in page and '>T2</th>' not in page
+
+
 def test_listing_shows_archived_badge_and_stays_in_department(app):  # noqa: F811
     _uid, client = _hod(app)
     _send(client, _book(CSE))
@@ -37,7 +68,7 @@ def test_listing_shows_archived_badge_and_stays_in_department(app):  # noqa: F81
 
 
 # --------------------------------------------------------------------------- #
-# Archive button: blurred until Phase 1 and Phase 2 are completed
+# Archive button stays disabled until Phase 1 and Phase 2 are completed
 # --------------------------------------------------------------------------- #
 def _term_token(app):
     with app.app_context():
@@ -66,7 +97,7 @@ def _archive(client, token):
         '_csrf': token_from(client, '/hod/import'), 'term': token}, follow_redirects=True)
 
 
-def test_archive_button_is_blurred_until_both_phases_completed(app):  # noqa: F811
+def test_archive_button_is_disabled_until_both_phases_completed(app):  # noqa: F811
     _uid, client = _hod(app)
     _send(client, _book(CSE))
     page = client.get('/hod/import').data.decode()
