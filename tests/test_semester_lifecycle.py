@@ -20,7 +20,7 @@ from feedback_system import category_forms, create_app, db, services
 from feedback_system import import_data as imp
 from feedback_system import semester_lifecycle as lc
 from feedback_system.feedback_categories import ScopeError
-from helpers import get_csrf, login
+from helpers import get_csrf, login, login_as_test_user
 
 QUESTIONS = [{'text': 'Rate the teaching', 'qtype': 'rating', 'is_required': True,
               'options': [{'label': 'Good', 'value': 5}, {'label': 'Poor', 'value': 1}]}]
@@ -347,6 +347,43 @@ def test_promotion_requires_previous_semester_archived(app):
         assert ids_after == ids_before                      # same permanent identities
         assert c.execute("SELECT COUNT(*) FROM enrollments WHERE student_user_id=?",
                          (ids_before['R1'],)).fetchone()[0] == 2      # old and new term
+
+
+def test_dashboard_follows_promotion_and_preserves_archived_enrollment(app):
+    load(app, 1, '2026-27', [('CC-A', 'S1', 'T1', 'R1')], dept='CC')
+    client = login_as_test_user(app.test_client(), 'student', 'R1')
+    assert 'Year 1 (Semester 1)' in client.get('/student/').text
+    with app.app_context():
+        before = tuple(db.query("SELECT id, password_hash FROM users WHERE roll='R1'", one=True))
+        lc.archive_terms(db.get_db(), [term(app, 1, '2026-27', 'CC')], admin_user(app),
+                         acknowledge_warnings=True)
+    page = client.get('/student/').text
+    assert 'No active semester' in page and 'Semester 1' not in page
+    load(app, 2, '2026-27', [('CC-B', 'S2', 'T2', 'R1')], dept='CC')
+    page = client.get('/student/').text
+    assert 'Year 1 (Semester 2)' in page and 'Academic year 2026-27' in page
+    assert 'Timetable <b>CC-B</b>' in page and 'CC-A' not in page
+    with app.app_context():
+        assert tuple(db.query("SELECT id, password_hash FROM users WHERE roll='R1'", one=True)) == before
+        assert db.query('SELECT COUNT(*) FROM enrollments WHERE student_user_id=?',
+                        (before[0],), one=True)[0] == 2
+
+
+def test_dashboard_prefers_latest_active_term_and_ignores_deleted_rows(app):
+    load(app, 4, '2026-27', [('TT4', 'S4', 'T1', 'R1')])
+    load(app, 3, '2026-27', [('TT3', 'S3', 'T1', 'R1')])
+    load(app, 2, '2025-26', [('TT2', 'S2', 'T1', 'R1')])
+    client = login_as_test_user(app.test_client(), 'student', 'R1')
+    assert 'Year 2 (Semester 4)' in client.get('/student/').text
+    archive(app, 4, '2026-27')
+    assert 'Year 2 (Semester 3)' in client.get('/student/').text
+    with app.app_context():
+        db.execute("UPDATE timetables SET is_deleted=1 WHERE code='TT3'")
+    assert 'Year 1 (Semester 2)' in client.get('/student/').text
+    with app.app_context():
+        db.execute("UPDATE enrollments SET is_deleted=1 WHERE timetable_id IN "
+                   "(SELECT id FROM timetables WHERE code='TT2')")
+    assert 'No active semester' in client.get('/student/').text
 
 
 def test_faculty_changes_do_not_touch_history(app):

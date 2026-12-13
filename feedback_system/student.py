@@ -5,6 +5,7 @@ from flask import (Blueprint, current_app, flash, redirect, render_template, req
                    session, url_for)
 
 from . import authenticator, complaints, db, photos, services, verification
+from . import semester_lifecycle as lifecycle
 from .security import (audit, current_user, is_safe_next, logout_user, role_required,
                        student_college_email)
 
@@ -12,14 +13,18 @@ bp = Blueprint('student', __name__, url_prefix='/student')
 
 
 def _enrollment_context(user_id):
-    return db.query("""SELECT t.code AS timetable, b.code AS branch, b.name AS branch_name,
+    """Show the newest active term, regardless of the order timetables were imported."""
+    return db.query(f"""SELECT t.code AS timetable, b.code AS branch, b.name AS branch_name,
             s.number AS semester, ay.name AS academic_year
         FROM enrollments e
-        LEFT JOIN timetables t ON t.id=e.timetable_id
-        LEFT JOIN branches b ON b.id=t.branch_id
-        LEFT JOIN semesters s ON s.id=e.semester_id
-        LEFT JOIN academic_years ay ON ay.id=e.academic_year_id
-        WHERE e.student_user_id=? LIMIT 1""", (user_id,), one=True)
+        JOIN timetables t ON t.id=e.timetable_id
+        JOIN branches b ON b.id=t.branch_id
+        JOIN semesters s ON s.id=t.semester_id
+        LEFT JOIN academic_years ay ON ay.id=COALESCE(t.academic_year_id, e.academic_year_id)
+        WHERE e.student_user_id=? AND e.is_deleted=0 AND t.is_deleted=0
+          AND NOT {lifecycle.archived_term_clause('t')}
+        ORDER BY ay.name DESC NULLS LAST, s.number DESC, e.id DESC
+        LIMIT 1""", (user_id,), one=True)
 
 
 def _year_from_semester(semester):

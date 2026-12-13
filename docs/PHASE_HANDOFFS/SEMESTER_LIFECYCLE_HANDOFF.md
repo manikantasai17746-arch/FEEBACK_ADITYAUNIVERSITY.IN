@@ -1,5 +1,13 @@
 # Semester Lifecycle and Archive Management Handoff
 
+## Student dashboard after promotion, 2026-12-13
+
+The dashboard previously selected an arbitrary enrollment. The lookup now excludes deleted enrollments, deleted timetables and archived terms using the existing lifecycle predicate. The newest academic year wins, followed by semester number and enrollment ID. With no current enrollment, the dashboard shows “No active semester”. Deploy the student view and dashboard template together. Existing logins, feedback eligibility, historical records and the import process are unchanged.
+
+- `python -m pytest -o addopts= -q --tb=short tests/test_semester_lifecycle.py -k "dashboard_follows or dashboard_prefers"` passed 2 with 39 deselected.
+- `python -m pytest -o addopts= -q --tb=line tests/test_semester_lifecycle.py -k "promotion or dashboard or archive_keeps or reused_timetable or restore_reopens or history_is_term or reimport_creates or other_cohorts"` passed 10 with 30 deselected. One PostgreSQL concurrency case was skipped without FFS_TEST_PG_ADMIN_URL.
+- Local checks `python ../../work/verify_cc_rollover.py` and `python ../../work/pg_photo_check.py --rollover` exercised the HOD archive and imports on SQLite and isolated PostgreSQL 17.11. All six students retained their IDs and password hashes and saw Semester 2. Each term retained six enrollments and 36 subject memberships. No production changes or full-suite run.
+
 ## Concurrent lifecycle changes based on 8d62e41
 
 Submission takes a PostgreSQL `FOR SHARE` lock when it rereads status and deadline. The same transaction rechecks the archived state and writes completion and answers. Close updates the same form row. Archive locks all matching forms in ascending ID order with `FOR NO KEY UPDATE` before reading readiness and counting submissions at `READ COMMITTED`. The lookup includes covered sessions, the primary session and the form's stored academic context for older records.
