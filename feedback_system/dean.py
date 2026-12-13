@@ -3076,14 +3076,10 @@ def _report_teacher_or_404(teacher_id):
 @role_required('dean')
 def teacher_reports():
     from flask import make_response
-    from . import teacher_report
     user = current_user()
-    mine = {b['id'] for b in _dean_branches(user)}
     response = make_response(render_template(
         'dean_teacher_reports.html', teachers=_report_teachers(user),
-        branches=_dean_branches(user),
-        public_url=url_for('teacher_report.download', _external=True),
-        download_open=bool(mine & teacher_report.enabled_branch_ids())))
+        branches=_dean_branches(user)))
     response.headers['Cache-Control'] = 'no-store'
     return response
 

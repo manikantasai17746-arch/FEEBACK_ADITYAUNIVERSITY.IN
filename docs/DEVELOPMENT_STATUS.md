@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-13 — Dean teacher report link
+
+The Dean Teacher Reports page no longer shows the public link, its copy button or the teacher download switch. The HOD panel remains available. Report search, sorting and PDF controls passed local browser checks. Five focused tests passed. See the teacher report handoff. No migration is needed.
+
 ## 2026-12-13 — Dean publication button alignment
 
 Both phase columns on the Dean publication page now align the status badges and action buttons across department and semester rows. The phone layout labels each phase beside its action. Publishing behavior and permissions are unchanged. Chrome checks passed at eight widths. The related test run had 37 passes and three failures that also reproduced on unchanged main at af7b858. See the Dean UI handoff.

@@ -89,6 +89,14 @@ def test_comments_pdf(app, data, monkeypatch):
     assert 'Nice classes' in text
 
 
+def test_dean_report_page_omits_teacher_link_controls(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch)
+    page = client.get('/dean/teacher-reports').get_data(as_text=True)
+    assert 'Teacher report link' not in page and '/dean/teacher-reports/access' not in page
+    assert 'trp-copy' not in page and 'trp-url' not in page
+    assert 'id="trp-search"' in page and 'Download all teachers' in page
+
+
 def test_dean_switch_turns_the_public_link_on_and_off(app, data, monkeypatch):
     client = _dean_client(app, data, monkeypatch, which=('a',))
     with app.app_context():

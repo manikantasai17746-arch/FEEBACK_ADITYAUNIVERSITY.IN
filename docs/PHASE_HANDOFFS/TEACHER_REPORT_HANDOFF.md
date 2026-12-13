@@ -1,5 +1,12 @@
 # Teacher report handoff (2026-11-28)
 
+## Dean report page, 2026-12-13
+
+Removed the public report link panel and clipboard handler from the Dean template. The Dean page no longer builds the public URL or reads the switch state. The Teacher Reports navigation entry, report exports, HOD controls, existing POST routes and stored access settings are unchanged. Deploy the Dean view and template together. No migration or new dependency is needed.
+
+- `python -m pytest -o addopts= -q tests/test_dean_teacher_reports.py tests/test_teacher_report.py -k "omits_teacher_link_controls or switch_turns_the_public_link or nav_has_the_teacher_reports_link or dean_page_has_one_faculty_list"` passed 5 tests with 69 deselected.
+- Local checks with `python ../../work/check_dean_link.py` verified both access states, the HOD controls and the public route. `node ../../work/check_dean_link.cjs` verified desktop and mobile search, desktop sorting and the three PDF controls in Chrome. The full suite and production were not tested.
+
 ## Behaviour
 - HOD: `/hod/teacher-reports` — per-teacher PDF and all-teachers PDF (Main, Second, Lab),
   closed/archived forms in the HOD's branches only.
