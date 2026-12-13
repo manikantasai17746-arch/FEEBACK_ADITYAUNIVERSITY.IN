@@ -224,7 +224,7 @@ body.role-student .anon-banner { background: var(--st-paper); border: 1.5px soli
 body.role-student .anon-banner strong, body.role-student .anon-banner span { color: var(--st-ink); }
 body.role-student .anon-banner span { color: var(--st-muted); }
 body.role-student .q-card { padding: 1.3rem 1.4rem; margin-bottom: 1rem; border-radius: 14px; }
-body.role-student .q-card h3 { font-size: 1.08rem; }
+body.role-student .q-card h3 { font-size: 1.08rem; text-wrap: wrap; }  /* fill each line; headings are balanced elsewhere */
 body.role-student .q-required-note, body.role-student .q-required-mark { display: none; }
 body.role-student .badge-req { background: var(--st-orange-bg); color: var(--st-orange); border: 1.5px solid var(--st-orange); border-radius: 999px; }
 body.role-student .badge-opt { background: transparent; color: var(--st-muted); border: 1.5px solid var(--st-line); border-radius: 999px; }
@@ -359,10 +359,6 @@ body.role-student .star-row label:hover { transform: scale(1.12); }
 body.role-student .star-row input:focus-visible + label { outline: 3px solid var(--st-link); outline-offset: 2px; border-radius: 6px; }
 body.role-student .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-@media (max-width: 374px) {
-  body.role-student .q-card { margin-inline: -8px; }
-}
-
 @media (max-width: 560px) {
   body.role-student .stu-cats {
     display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .4rem;
@@ -448,7 +444,8 @@ body.role-student .sr-only { position: absolute; width: 1px; height: 1px; overfl
   body.role-student .teacher-card .photo-fallback { width: 4rem; height: 4rem; font-size: 1.5rem; }
   body.role-student h3,
   body.role-student .inbox-body strong { font-size: 1rem; }
-  body.role-student .q-card { padding: .875rem .5rem; }
+  /* Use the full width: pull the card 8px past the 16px page gutter, so it sits 8px from the screen edge. */
+  body.role-student .q-card { padding: .875rem .5rem; margin-inline: -8px; }
   body.role-student .q-required-note {
     display: block;
     margin: 0 0 .5rem;

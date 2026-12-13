@@ -4,7 +4,7 @@
 {% for q in questions %}
 <div class="card q-card"{% if q.is_required %} data-required="1"{% endif %}>
   <div class="q-head">
-    <h3 style="margin:0">Q{{ loop.index }}. {{ q.text }}</h3>
+    <h3 style="margin:0">Q{{ loop.index }}. {{ q.text }}{% if q.is_required %} <span class="q-required-mark" aria-hidden="true">*</span>{% endif %}</h3>
     {% if q.is_required %}<span class="badge-req">Required</span>
     {% else %}<span class="badge-opt">Optional</span>{% endif %}
   </div>
