@@ -1,5 +1,16 @@
 # Admin teacher photos (college Excel import) — handoff
 
+## PostgreSQL audit fix, 2026-12-13
+
+The old batch audit sent the string `bulk` to `audit_log.entity_id`, an integer. PostgreSQL rejected the insert and the next query for employees without photos failed on the aborted transaction. Earlier writes commit separately. Check Admin → Photos before retrying a failed upload.
+
+Use NULL for the batch ID and keep counts in the audit detail. Single uploads and removals use the numeric ID from the matched employee. Photo matching and storage still use Emp.Code. Deploy the application code without a database migration.
+
+- `python -m pytest -o addopts= -q tests/test_photos_phase1.py tests/test_photo_import_missing_list.py tests/test_photo_import_no_limit.py tests/test_permanent_access_code.py` passed all 41 tests on SQLite.
+- `python ../../work/pg_photo_check.py` ran a local verification outside the repository with a temporary PostgreSQL 17.11 database and mocked email. The 32-teacher workbook reproduced the failure before the fix and returned HTTP 200 after it. The audit showed 32 saved with no rejected or unmatched photos.
+- A second PostgreSQL upload with replacement disabled skipped all 32 saved photos and made no repeat email calls. The single-photo upload and removal audits matched the intended user for an alphanumeric employee code.
+- The full application suite and a live production import were not run.
+
 ## Blank templates, 2026-12-13
 
 Admins can download `/admin/photos/import/template.xlsx` or `/admin/photos/import/template.csv`

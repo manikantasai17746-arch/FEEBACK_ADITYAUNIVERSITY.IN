@@ -690,7 +690,7 @@ def manage(emp_code):
         raw = upload.read(MAX_UPLOAD_BYTES + 1) if upload and upload.filename else b''
         ok, msg = save_photo(code, raw, user['id'])
         if ok:
-            audit('photo.upload', 'employee', code, f'by user {user["id"]}')
+            audit('photo.upload', 'employee', emp['id'], f'by user {user["id"]}')
             flash('Photo saved.', 'success')
             nxt = request.form.get('next') or ''
             if nxt and is_safe_next(nxt):
@@ -839,7 +839,7 @@ def admin_import():
     else:
         result = import_photo_workbook(upload.read(), user['id'], overwrite=overwrite)
         if not result['problems']:
-            audit('photo.import', 'employee', 'bulk',
+            audit('photo.import', 'employee', None,
                   f"saved={len(result['saved'])} replaced={len(result['replaced'])} "
                   f"skipped={len(result['skipped'])} unmatched={len(result['unmatched'])} "
                   f"invalid={len(result['invalid'])}")
@@ -853,11 +853,12 @@ def admin_import():
 @role_required('admin')
 def admin_delete(emp_code):
     code = normalize_emp(emp_code)
-    if not code or not find_employee(code):
+    emp = find_employee(code)
+    if not emp:
         abort(404)
     if photo_meta(code):
         delete_photo(code)
-        audit('photo.delete', 'employee', code, f'by admin {current_user()["id"]}')
+        audit('photo.delete', 'employee', emp['id'], f'by admin {current_user()["id"]}')
         flash('Photo removed.', 'success')
     nxt = request.form.get('next') or ''
     return redirect(nxt if nxt and is_safe_next(nxt) else url_for('photos.admin_list'))

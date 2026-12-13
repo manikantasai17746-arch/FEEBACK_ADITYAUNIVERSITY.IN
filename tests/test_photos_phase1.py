@@ -342,6 +342,9 @@ def test_admin_excel_import_matches_photos_by_emp_code(app):
     html = r.get_data(as_text=True)
     assert r.status_code == 200
     with app.app_context():
+        log = db.query("SELECT entity_id, detail FROM audit_log WHERE action='photo.import' "
+                       "ORDER BY id DESC LIMIT 1", one=True)
+        assert log and log['entity_id'] is None and 'saved=2' in log['detail']
         pa, pb = photos.get_photo(a), photos.get_photo(b)
         assert pa and pb and not photos.photo_meta(c3)         # row without a picture
         assert not photos.photo_meta('ZZ9999')                 # unknown code is not stored

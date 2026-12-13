@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-13 — PostgreSQL photo import results
+
+The admin photo import now leaves the integer audit entity ID empty for a batch. Individual uploads and removals log the employee’s numeric user ID. This fixes the PostgreSQL error that stopped the results page from loading after the photos had already been processed. No migration is needed.
+
+The failure was reproduced on an isolated PostgreSQL 17.11 database. The corrected route returned HTTP 200 for 32 synthetic teachers. All 41 targeted SQLite tests passed. See the admin teacher photos handoff for details.
+
 ## 2026-12-13 — Template downloads for teacher photos
 
 Admin → Photos → Import offers blank Excel and CSV templates. The six columns are S.No, Emp.Code, Emp.Name, Photo, Designation and Email. Older workbooks with a Time Table column still work. Only Excel workbooks can carry the pictures for this upload. The existing importer and access code behavior are unchanged. No database migration is needed.

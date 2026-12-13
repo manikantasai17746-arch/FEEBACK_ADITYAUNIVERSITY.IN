@@ -48,3 +48,19 @@ def test_missing_photo_list_after_import():
     assert 'NO PHOTO' in section
     assert 'HAS PHOTO' not in section
     assert 'LEFT COLLEGE' not in section
+
+
+def test_individual_photo_audits_use_user_id_for_alphanumeric_codes():
+    from test_photos_phase1 import _img, _upload
+    app = _app()
+    _teacher(app, 'CCM11', 'Sample')
+    client = _admin(app)
+    assert _upload(client, 'CCM11', _img()).status_code == 302
+    token = get_csrf(client.get('/photos/manage/CCM11').get_data(as_text=True))
+    assert client.post('/admin/photos/CCM11/delete', data={'_csrf': token}).status_code == 302
+    with app.app_context():
+        uid = db.query("SELECT id FROM users WHERE emp_code='CCM11'", one=True)['id']
+        logs = db.query("SELECT action, entity_id FROM audit_log "
+                        "WHERE action IN ('photo.upload', 'photo.delete') ORDER BY id")
+        assert [(r['action'], r['entity_id']) for r in logs] == [
+            ('photo.upload', uid), ('photo.delete', uid)]
