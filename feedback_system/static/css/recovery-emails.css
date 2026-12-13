@@ -1,0 +1,66 @@
+/* Admin "Recovery emails" (step 1): navy panel with animated sun, form on the right.
+   Scoped to .re-shell so no other page is affected. */
+.re-shell {
+  --re-navy: #0c2350; --re-navy-2: #12306b; --re-yellow: #ffc247; --re-btn: #b94a0b;
+  display: grid; grid-template-columns: 1fr 1fr; max-width: 940px; margin: 20px auto;
+  border: 1px solid var(--line); border-radius: 28px; overflow: hidden; background: var(--card);
+}
+.re-side {
+  position: relative; overflow: hidden; color: #fff; padding: 40px 36px;
+  background: linear-gradient(160deg, var(--re-navy), var(--re-navy-2));
+}
+.re-side > *:not(.re-sun) { position: relative; z-index: 2; }
+.re-eyebrow { margin: 0 0 20px; font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--re-yellow); }
+body.role-admin .re-shell .re-side h1 { color: #fff; font-size: 1.9rem; line-height: 1.15; margin: 0 0 12px; }
+.re-lead { margin: 0 0 22px; font-size: .92rem; line-height: 1.6; color: #dbe4f6; }
+.re-steps { display: flex; gap: 8px; align-items: center; font-size: .8rem; color: #c9d5ee; }
+.re-steps i { width: 34px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .25); }
+.re-steps i.on { background: var(--re-yellow); }
+/* envelope: floats, flap opens, rings spread out */
+.re-mailwrap { position: relative; width: 48px; height: 48px; margin-bottom: 24px; color: var(--re-yellow); }
+.re-mail { width: 48px; height: 48px; display: block; overflow: visible; animation: re-bob 3.6s ease-in-out infinite; }
+.re-flap { transform-origin: 12px 7px; animation: re-flap 3.6s ease-in-out infinite; }
+.re-mailwrap::before, .re-mailwrap::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  border: 1.5px solid var(--re-yellow); opacity: 0; animation: re-ping 3.6s ease-out infinite;
+}
+.re-mailwrap::after { animation-delay: .4s; }
+@keyframes re-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes re-flap { 0%, 20% { transform: scaleY(1); } 40%, 65% { transform: scaleY(-.55); } 85%, 100% { transform: scaleY(1); } }
+@keyframes re-ping { 0%, 70% { transform: scale(.7); opacity: 0; } 72% { transform: scale(.7); opacity: .7; } 100% { transform: scale(2); opacity: 0; } }
+/* animated sun (partials/sun_anim.svg) */
+.re-sun {
+  --sun-color: var(--re-yellow); position: absolute; z-index: 1; pointer-events: none;
+  width: 380px; height: 380px; right: -90px; bottom: -100px; opacity: .5;
+}
+.re-sun svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.re-sun .sun-body { fill: var(--sun-color); fill-rule: evenodd; }
+.re-sun .sun-logo { fill: var(--sun-color); stroke: var(--sun-color); stroke-width: .8; stroke-linejoin: round; }
+.re-sun .sun-ring {
+  transform-box: fill-box; transform-origin: 50% 50%; vector-effect: non-scaling-stroke;
+  fill: none; stroke: var(--sun-color); stroke-width: 1.2; opacity: 0; animation: re-sun-ring 7s ease-out infinite;
+}
+.re-sun .sun-ring-b { animation-delay: 3.5s; }
+.re-sun .sun-dot { transform-box: fill-box; transform-origin: 50% 50%; animation: none; }
+@keyframes re-sun-ring { 0% { transform: scale(1); opacity: .45; } 100% { transform: scale(3.75); opacity: 0; } }
+/* form */
+.re-form { padding: 36px; display: flex; flex-direction: column; justify-content: center; }
+.re-form .flash { margin-bottom: 14px; }
+.re-form fieldset { border: 1px solid var(--line); border-radius: 16px; margin: 0 0 14px; padding: 14px 16px 4px; }
+.re-form legend { padding: 0 8px; font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--re-btn); }
+.re-form .field { margin-bottom: 12px; }
+.re-form label { display: block; font-size: .8rem; font-weight: 600; margin-bottom: 5px; color: var(--ink); }
+.re-shell .re-form input[type=email] { height: 44px; border-radius: 12px; padding: 0 14px; }
+body.role-admin .re-shell .re-form .re-submit {
+  width: 100%; height: 50px; justify-content: center; margin-top: 4px; border-radius: 14px;
+  background: var(--re-btn); color: #fff; font-weight: 600; box-shadow: 0 10px 22px rgba(185, 74, 11, .3);
+}
+body.role-admin .re-shell .re-form .re-submit:hover { background: #a24009; }
+@media (max-width: 760px) {
+  .re-shell { grid-template-columns: 1fr; }
+  .re-side { padding: 30px 24px 190px; }
+  .re-form { padding: 26px 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-mail, .re-flap, .re-mailwrap::before, .re-mailwrap::after, .re-sun .sun-ring { animation: none; }
+}
