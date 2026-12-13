@@ -51,12 +51,24 @@
 <div class="card">
   <form method="post" enctype="multipart/form-data" id="import-form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% if promotions %}
+    <label>Continue an archived class
+      <select name="promote_from">
+        <option value="">Standard import</option>
+        {% for b, n, year in promotions %}
+        <option value="{{ b.token }}" data-sem="{{ n }}" data-year="{{ year }}"
+                {{ 'selected' if form.promote_from == b.token }}>{{ b.label }} → Year {{ (n+1)//2 }}, Semester {{ n }} · {{ year }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p class="sub">For the next semester, upload the new subjects and teachers with the same roll numbers. The archived class stays read-only.</p>
+    {% endif %}
     <div class="grid grid-3">
       <label>Semester
         <select name="semester" required>
           <option value="">Select…</option>
           {% for n in range(1, 9) %}
-          <option value="{{ n }}" {{ 'selected' if form.semester|string == n|string }}>Semester {{ n }}</option>
+          <option value="{{ n }}" {{ 'selected' if form.semester|string == n|string }}>Semester {{ n }} · Year {{ (n+1)//2 }}</option>
           {% endfor %}
         </select></label>
       <label>Academic year
@@ -120,7 +132,7 @@
           <span class="imp-badge {{ 'imp-archived' if term.archived or mixed else 'imp-active' }}">
             {{ 'Archived' if term.archived else 'Partly archived' if mixed else 'Active' }}</span>
         </span>
-        <span class="imp-meta">{{ term.timetables|map(attribute='branch')|unique|join(', ') }} · {{ term.academic_year or 'Year unavailable' }}</span>
+        <span class="imp-meta">Year {{ (term.semester+1)//2 }} · {{ term.timetables|map(attribute='branch')|unique|join(', ') }} · {{ term.academic_year or 'Year unavailable' }}</span>
       </span>
       <span class="imp-metrics">
         <span><b>{{ term.timetables|length }}</b> Timetables</span>
@@ -297,7 +309,29 @@
   checkBtn.style.display = 'none';
   hideImport();
   fileInput.addEventListener('change', runCheck);
-  semester.addEventListener('change', runCheck);
+  var source = form.elements['promote_from'];
+  if (source) {
+    function applySource() {
+      var option = source.selectedOptions[0];
+      if (source.value) {
+        semester.value = option.dataset.sem;
+        year.value = option.dataset.year;
+      }
+      year.readOnly = !!source.value;
+    }
+    source.addEventListener('change', function () { applySource(); runCheck(); });
+    applySource();
+  }
+  semester.addEventListener('change', function () {
+    if (source) {
+      var matches = Array.from(source.options).filter(function (o) {
+        return o.dataset.sem === semester.value;
+      });
+      source.value = matches.length === 1 ? matches[0].value : '';
+      applySource();
+    }
+    runCheck();
+  });
   year.addEventListener('change', runCheck);
 
   var button = importBtn;

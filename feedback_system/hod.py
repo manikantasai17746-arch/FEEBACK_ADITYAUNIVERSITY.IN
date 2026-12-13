@@ -5065,6 +5065,46 @@ def delete_import_term():
     return redirect(url_for('hod.import_semester'))
 
 
+def _next_term(number, year):
+    if not year or not year[:4].isdigit() or not 1 <= number < 8:
+        return None
+    start = int(year[:4]) + 1
+    return number + 1, f'{start:04d}-{(start + 1) % 100:02d}'
+
+
+def _check_promotion(user, branches, token, raw, semester, year):
+    """Validate the archived roster both at preview and inside the import transaction."""
+    from .import_data import ImportErrorReport
+
+    try:
+        key = lifecycle.parse_term(token)
+    except lifecycle.LifecycleError:
+        raise ImportErrorReport(['Select a valid archived semester.'])
+    dept = next((b['code'] for b in branches if b['id'] == key[2]), None)
+    if not dept or {r[0] for r in raw} != {dept} or not lifecycle.is_term_archived(
+            db.get_db(), *key):
+        raise ImportErrorReport(['Choose an archived semester from the same department.'])
+    scope, args = timetable_scope_sql(user, 't.id')
+    rows = db.query(
+        f"""SELECT DISTINCT u.roll, u.is_active, s.number, ay.name FROM timetables t
+            JOIN enrollments e ON e.timetable_id=t.id
+            JOIN users u ON u.id=e.student_user_id
+            JOIN semesters s ON s.id=t.semester_id
+            JOIN academic_years ay ON ay.id=t.academic_year_id
+            WHERE t.academic_year_id=? AND t.semester_id=? AND t.branch_id=?
+              AND e.is_deleted=0 AND t.is_deleted=0{scope}""", (*key, *args))
+    if not rows or _next_term(rows[0]['number'], rows[0]['name']) != (semester, year):
+        raise ImportErrorReport(['Select the next semester and academic year for this class.'])
+    if any(not r['is_active'] for r in rows):
+        raise ImportErrorReport(['The archived class includes inactive students. Contact Admin.'])
+    expected = {r['roll'] for r in rows}
+    uploaded = {r[6] for r in raw}
+    if expected != uploaded:
+        raise ImportErrorReport([
+            f'Roll numbers must match the archived class. {len(expected - uploaded)} missing, '
+            f'{len(uploaded - expected)} unexpected. Check the workbook.'])
+
+
 @bp.route('/import', methods=['GET', 'POST'])
 @role_required('hod')
 def import_semester():
@@ -5078,7 +5118,8 @@ def import_semester():
     if not branches:
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
-    form = {'semester': request.form.get('semester', ''),
+    source = request.form.get('promote_from', '')
+    form = {'promote_from': source, 'semester': request.form.get('semester', ''),
             'academic_year': request.form.get('academic_year') or _current_academic_year()}
     ctx = {'branches': branches, 'form': form, 'preview': None, 'result': None,
            'problems': []}
@@ -5086,7 +5127,15 @@ def import_semester():
     def page(status=200):
         # Re-read on every render so a just-finished import shows up immediately.
         ctx['imported'] = _imported_terms(user, branches)
-        return render_template('hod_import.html', **ctx), status
+        occupied = {(b['branch_code'], t['semester'], t['academic_year'])
+                    for t in ctx['imported'] for b in t['branches']}
+        choices = []
+        for t in ctx['imported']:
+            target = _next_term(t['semester'], t['academic_year'])
+            for b in t['branches']:
+                if target and b['archived'] and (b['branch_code'], *target) not in occupied:
+                    choices.append((b, *target))
+        return render_template('hod_import.html', promotions=choices, **ctx), status
 
     if request.method == 'GET':
         return page()
@@ -5104,15 +5153,35 @@ def import_semester():
               f'{upload.filename} -> semester {semester}, {year}')
         ctx['problems'] = problems + ['Nothing was imported.']
         return page(403)
+    if source:
+        try:
+            _check_promotion(user, branches, source, raw, semester, year)
+            if db.query(
+                    """SELECT 1 FROM timetables t JOIN semesters s ON t.semester_id=s.id
+                       JOIN academic_years ay ON t.academic_year_id=ay.id
+                       JOIN branches b ON t.branch_id=b.id
+                       WHERE t.is_deleted=0 AND s.number=? AND ay.name=? AND b.code=?""",
+                    (semester, year, raw[0][0]), one=True):
+                raise ImportErrorReport(['This department already has data for the next semester.'])
+        except ImportErrorReport as exc:
+            ctx['problems'] = exc.problems
+            return page(422)
     counts = summarize(raw, report)
     if request.form.get('action') != 'import':
         ctx['preview'] = counts
         return page()
 
     claimed = []
+    claim = _claim_imported_timetables(user, claimed)
+
+    def before_commit(conn, timetable_ids, ay_id, sem_id, branch_ids):
+        if source:
+            _check_promotion(user, branches, source, raw, semester, year)
+        claim(conn, timetable_ids, ay_id, sem_id, branch_ids)
+
     status, problems, _stats = run_upload_import(
         current_app._get_current_object(), raw, branch_names, report, semester, year,
-        upload.filename, before_commit=_claim_imported_timetables(user, claimed))
+        upload.filename, before_commit=before_commit)
     if problems:
         # The Admin sees the raw error; an HOD gets no database details (it is logged).
         ctx['problems'] = (['Import failed and nothing was saved. Contact the Administrator.']

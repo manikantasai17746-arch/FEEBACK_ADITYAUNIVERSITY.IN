@@ -51,7 +51,7 @@ def _hod(app, code='HOD1', dept='CSE'):
     return uid, client
 
 
-def _book(sheets):
+def _book(sheets, course='C1'):
     """{sheet name: [(timetable, emp_code, roll), ...]}"""
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
@@ -59,7 +59,7 @@ def _book(sheets):
         ws = wb.create_sheet(name)
         ws.append(['Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name', 'Roll.No'])
         for tt, emp, roll in rows:
-            ws.append([tt, 'C1', 'Course', emp, 'Teacher', roll])
+            ws.append([tt, course, 'Course', emp, 'Teacher', roll])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -224,3 +224,45 @@ def test_check_result_sits_in_replaceable_area_and_page_auto_checks(app):
     bad = _send(client, _book({'ECE': [('T1', '9001', '26E001')]}), action='check').data.decode()
     assert 'id="check-area"' in bad and 'Cannot import this file' in bad
     assert 'table class="data"' not in bad.split('id="check-area"')[1].split('id="import-form"')[0]
+
+
+def test_continue_archived_class(app):
+    from feedback_system import semester_lifecycle as lc
+    _, client = _hod(app)
+    assert _send(client, _book(CSE), semester='1').status_code == 200
+    with app.app_context():
+        conn = db.get_db()
+        source = lc.list_terms(conn)[0]['token']
+
+    def advance(rows, year='2027-28', action='import'):
+        return client.post('/hod/import', data={
+            '_csrf': token_from(client, '/hod/import'), 'action': action,
+            'promote_from': source, 'semester': '2', 'academic_year': year,
+            'workbook': (io.BytesIO(_book({'CSE': rows}, 'C2')), 'second.xlsx')})
+
+    rows = [('T1', '9002', '26A001'), ('T1', '9002', '26A002')]
+    assert advance(rows).status_code == 422
+    with app.app_context():
+        lc.archive_terms(db.get_db(), [source], None, 'done', True)
+    assert b'data-sem="2" data-year="2027-28"' in client.get('/hod/import').data
+    assert advance(rows, YEAR).status_code == 422
+    assert b'1 missing' in advance(rows[:1], action='check').data
+    assert advance(rows[:1]).status_code == 422
+    assert _count(app, 'enrollments') == 2
+    assert advance(rows, action='check').status_code == 200
+    response = advance(rows)
+    assert response.status_code == 200 and b'Import complete' in response.data
+    assert b'data-sem="2"' not in response.data
+    with app.app_context():
+        assert len(db.query('SELECT student_user_id FROM enrollments '
+                            'GROUP BY student_user_id HAVING COUNT(*)=2')) == 2
+        assert lc.is_term_archived(db.get_db(), *lc.parse_term(source))
+        assert db.query("SELECT id FROM users WHERE emp_code='9002'")
+        assert {r['subject_code'] for r in db.query('SELECT subject_code FROM class_sessions')} == {'C1', 'C2'}
+
+
+def test_progression_ends_after_fourth_year():
+    from feedback_system.hod import _next_term
+    for n in range(1, 8):
+        assert _next_term(n, '2027-28') == (n + 1, '2028-29')
+    assert _next_term(8, '2027-28') is None
