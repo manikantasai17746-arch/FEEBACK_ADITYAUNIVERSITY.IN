@@ -1,10 +1,17 @@
 {% extends 'base.html' %}
 {% import '_photo_macros.html' as ph %}
 {% block title %}Profile — Faculty Feedback{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">{% endblock %}
 {% block body %}
 <div class="profile-page">
   <section class="card profile-head">
-    {{ ph.avatar(emp_code, current_user.name, 96) }}
+    <svg class="hero-art" aria-hidden="true" width="360" height="240" viewBox="0 0 360 240"><circle cx="300" cy="40" r="130" fill="#05539c"/><circle cx="330" cy="20" r="72" fill="#f26b1d"/><circle cx="190" cy="190" r="14" fill="#ffc247"/></svg>
+    <div class="avatar-wrap">
+      {{ ph.avatar(emp_code, current_user.name, 128) }}
+      {% if can_upload and emp_code %}
+      <label class="avatar-camera" for="photoInput" title="Choose a new photo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 16a3 3 0 100-6 3 3 0 000 6z"/></svg></label>
+      {% endif %}
+    </div>
     <div class="profile-id">
       <div class="eyebrow">My Profile</div>
       <h1>{{ current_user.name }}</h1>
@@ -26,8 +33,18 @@
   </section>
 
   <div class="profile-grid">
+    <div class="profile-col">
+    <section class="card">
+      <h2 class="card-title"><span class="card-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3zM7 10h4M7 14h8"/></svg></span>Account details</h2>
+      <dl style="margin:0">
+        <div class="detail"><dt>Email</dt><dd>{{ current_user.email or 'No email on file' }}</dd></div>
+        {% if emp_code %}<div class="detail"><dt>Employee ID</dt><dd>{{ emp_code }}</dd></div>{% endif %}
+        <div class="detail"><dt>Role</dt><dd>{{ current_user.designation or (current_user.role|title) }}</dd></div>
+      </dl>
+    </section>
+
     <section class="card" id="profile-photo">
-      <h2>Profile photo</h2>
+      <h2 class="card-title"><span class="card-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 16a3 3 0 100-6 3 3 0 000 6z"/></svg></span>Profile photo</h2>
       {% if emp_code and not can_upload %}
       <p class="sub">{{ 'This is the photo the university has on file for you. It is added by the university administrator.' if has_photo
                          else 'No photo is on file yet. Your photo is added by the university administrator.' }}</p>
@@ -56,8 +73,10 @@
       {% endif %}
     </section>
 
+    </div>
+
     <section class="card" id="profile-password">
-      <h2>Change password</h2>
+      <h2 class="card-title"><span class="card-icon warm"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v9H6zM8 11V8a4 4 0 018 0v3"/></svg></span>Change password</h2>
       {% if forced_password_change %}
       <div class="flash flash-warning">You are still using the default password. Please set a new one to continue.</div>
       {% endif %}
