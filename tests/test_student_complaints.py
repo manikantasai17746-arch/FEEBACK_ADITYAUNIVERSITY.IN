@@ -362,11 +362,13 @@ def test_staff_filters_and_status_updates(complaint_app):
     assert b'href="/dean/student-complaints"' in dean.get('/dean/').data
     assert hod.get(hod_url).status_code == 404
     page = dean.get(dean_url).get_data(as_text=True)
-    assert all(value in page for value in ('Fan in Room A', 'Broken projector', 'Allocated HOD',
-                                            'Department HOD', 'Scoped HOD', 'Computer Science', 'Electronics'))
+    # DEAN-A oversees Computer Science only (through HOD-A): Electronics complaints stay hidden.
+    assert all(value in page for value in ('Fan in Room A', 'Allocated HOD', 'Computer Science'))
+    assert 'Broken projector' not in page and 'Electronics' not in page
     assert 'Student A' not in page and '<b>Room B</b>' not in page
     filtered = dean.get(dean_url, query_string={'department': 2, 'semester': 2}).data
-    assert b'Broken projector' in filtered and b'Fan in Room A' not in filtered and b'Room B' not in filtered
+    assert b'Broken projector' not in filtered and b'Fan in Room A' not in filtered
+    assert b'No complaints match' in filtered
     assert b'No complaints match' in dean.get(dean_url, query_string={'department': 2, 'semester': 1}).data
     with app.app_context():
         ids = {row['student_user_id']: row['id'] for row in db.query('SELECT id, student_user_id FROM student_complaints')}
@@ -471,21 +473,22 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     assert first['B5'].alignment.wrap_text and first['F5'].value == 'Pending'
     assert 'Student A' not in str(list(first.values))
     second = wb['V Semester']
-    assert [second['A3'].value, second['A7'].value] == ['COMPUTER SCIENCE', 'ELECTRONICS']
+    assert second['A3'].value == 'COMPUTER SCIENCE'
+    assert 'ELECTRONICS' not in str(list(wb.active.values)).upper()
 
+    # Electronics is outside this Dean's school: nothing from it, not even its name.
     wb = workbook(dean.get(path, query_string={'department': 2, 'semester': 2}))
-    assert wb.sheetnames == ['V Semester']
-    ws = wb.active
-    assert ws['A3'].value == 'ELECTRONICS' and ws['B5'].value == 'Broken projector'
-    assert 'Room B' not in str(list(ws.values))
+    text = str(list(wb.active.values))
+    assert 'Broken projector' not in text and 'ELECTRONICS' not in text.upper()
+    assert 'No complaints match these filters.' in text
     empty = workbook(dean.get(path, query_string={'department': 2, 'semester': 1})).active
-    assert empty['A3'].value == 'ELECTRONICS'
-    assert empty['A4'].value == 'No complaints match these filters.'
+    assert 'ELECTRONICS' not in str(list(empty.values)).upper()
+    assert 'No complaints match these filters.' in str(list(empty.values))
 
     chosen = workbook(dean.get(path, query_string={
-        'department': 2, 'semester': 2, 'cols': 'status,description,unknown,status'})).active
+        'department': 1, 'semester': 2, 'cols': 'status,description,unknown,status'})).active
     assert [c.value for c in chosen[4]] == ['Status', 'Description']
-    assert [c.value for c in chosen[5]] == ['Pending', 'Broken projector']
+    assert chosen['B5'].value is not None
     assert chosen['B5'].alignment.horizontal == 'left'
 
     single = workbook(dean.get(path, query_string={'cols': 'status'})).active
@@ -521,7 +524,7 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
     page = dean.get(path).get_data(as_text=True)
     assert 'Which categories do you want?' in page
     assert 'id="complaint-cat-ms"' in page and 'Separate sheet for each category' in page
-    assert 'Fans (2)' in page and 'Hostel (1)' in page
+    assert 'Fans (1)' in page and 'Hostel (1)' in page
     assert '"category": "fans"' in page.replace('&#34;', '"') or '"category":"fans"' in page
 
     def book(**query):
@@ -538,7 +541,7 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
     fans = wb['Fans']
     assert fans['A2'].value == 'Suggestions to Management \u00b7 Fans'
     assert fans['A3'].value == 'COMPUTER SCIENCE \u00b7 III SEMESTER' and fans['B5'].value == 'Fan A'
-    assert fans['A7'].value == 'ELECTRONICS \u00b7 V SEMESTER' and fans['B9'].value == 'Fan C'
+    assert 'Fan C' not in text(fans) and 'ELECTRONICS' not in text(fans).upper()
     assert 'Light B' not in text(fans) and 'Hostel B' not in text(wb['Lighting'])
 
     # Category filter limits the sheets; unknown keys are ignored.

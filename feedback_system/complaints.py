@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
 from . import authenticator, db, services, verification
-from .security import audit, current_user, student_college_email
+from .security import audit, current_user, scoped_branches, student_college_email
 
 
 CATEGORIES = {
@@ -208,10 +208,30 @@ def _filters():
     return filters
 
 
-def _dean_rows():
+def _visible_branch_ids(actor):
+    """Departments whose complaints this actor may see and change. None means all (Admin)."""
+    if actor['role'] == 'admin':
+        return None
+    return {b['id'] for b in scoped_branches(actor, all_departments=True)}
+
+
+def _can_see(actor, branch_id):
+    allowed = _visible_branch_ids(actor)
+    return allowed is None or branch_id in allowed
+
+
+def _dean_rows(actor):
     """Return complaints using the same department and semester filters for page and export."""
     filters = _filters()
     conditions, params = [], []
+    # A Dean sees only complaints from departments in their own school.
+    allowed = _visible_branch_ids(actor)
+    if allowed is not None:
+        if allowed:
+            conditions.append('c.branch_id IN (%s)' % ','.join('?' * len(allowed)))
+            params.extend(sorted(allowed))
+        else:
+            conditions.append('1=0')
     if 'department' in filters:
         conditions.append('c.branch_id=?')
         params.append(filters['department'])
@@ -262,14 +282,18 @@ def _endpoints(actor):
 
 def staff_list(actor):
     _check_staff(actor)
-    filters, rows = _dean_rows()
+    filters, rows = _dean_rows(actor)
     endpoints = _endpoints(actor)
     current_view = 'archived' if filters.get('view') == 'archived' else 'active'
+    allowed = _visible_branch_ids(actor)
+    scope_sql, scope_args = '', ()
+    if allowed is not None:
+        scope_sql = ' WHERE branch_id IN (%s)' % (','.join('?' * len(allowed)) or 'NULL')
+        scope_args = tuple(sorted(allowed))
     counts = db.query("""
         SELECT SUM(CASE WHEN archived_at IS NULL THEN 1 ELSE 0 END) AS active,
                SUM(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END) AS archived
-        FROM student_complaints
-    """, one=True)
+        FROM student_complaints""" + scope_sql, scope_args, one=True)
     base = {key: value for key, value in filters.items() if key != 'view'}
     view_tabs = [
         {'key': 'active', 'label': 'Active', 'count': counts['active'] or 0,
@@ -284,7 +308,8 @@ def staff_list(actor):
         export_columns=EXPORT_COLUMNS, export_preview=_preview_groups(rows),
         preview_limit=PREVIEW_LIMIT,
         category_counts={key: sum(1 for row in rows if row['category'] == key) for key in CATEGORIES},
-        departments=db.query('SELECT id, name FROM branches ORDER BY name'),
+        departments=sorted(scoped_branches(actor, all_departments=True), key=lambda b: b['name'])
+        if actor['role'] != 'admin' else db.query('SELECT id, name FROM branches ORDER BY name'),
         semesters=db.query('SELECT id, number FROM semesters ORDER BY number'), filters=filters,
     )
 
@@ -462,15 +487,16 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
 
 def export_xlsx(actor):
     _check_staff(actor)
-    filters, rows = _dean_rows()
+    filters, rows = _dean_rows(actor)
     selected = _category_keys(request.args.get('categories'))
     if selected is not None:
         rows = [row for row in rows if row['category'] in selected]
     split = request.args.get('split') == 'category'
     sem = db.query('SELECT number FROM semesters WHERE id=?', (filters['semester'],), one=True) \
         if 'semester' in filters and not rows else None
+    # Only name a department in the header if this actor may see it.
     branch = db.query('SELECT name FROM branches WHERE id=?', (filters['department'],), one=True) \
-        if 'department' in filters and not rows else None
+        if 'department' in filters and not rows and _can_see(actor, filters['department']) else None
     data = build_xlsx(rows, semester=sem['number'] if sem else None,
                       department=branch['name'] if branch else None,
                       columns=_column_keys(request.args.get('cols')), split=split)
@@ -488,9 +514,9 @@ def export_xlsx(actor):
 
 def update_status(actor, complaint_id):
     _check_staff(actor)
-    complaint = db.query('SELECT status FROM student_complaints WHERE id=?',
+    complaint = db.query('SELECT status, branch_id FROM student_complaints WHERE id=?',
                          (complaint_id,), one=True)
-    if complaint is None:
+    if complaint is None or not _can_see(actor, complaint['branch_id']):
         abort(404)
     status = request.form.get('status')
     prior_status = request.form.get('prior_status')
@@ -532,7 +558,7 @@ def bulk_update_status(actor):
     scope = request.form.get('scope')
     if status not in STATUSES or scope not in ('selected', 'filtered'):
         abort(400)
-    filters, rows = _dean_rows()
+    filters, rows = _dean_rows(actor)
     endpoints = _endpoints(actor)
     if scope == 'selected':
         ticked = {int(value) for value in request.form.getlist('complaint_ids') if value.isdigit()}
