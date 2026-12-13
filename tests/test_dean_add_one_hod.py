@@ -29,6 +29,27 @@ def test_dean_adds_one_hod_and_links_to_dean(monkeypatch):
         assert link is not None
 
 
+def test_one_login_for_multiple_department_rows(monkeypatch):
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    assert b'Add department' in dean.get('/dean/hods').data
+    response = _form(dean, department_codes=['CSE', 'AIML', 'BCA', ' cse '],
+                     department_names=['Computer Science', '', 'Computer Applications', ''])
+    assert response.status_code == 302
+    with app.app_context():
+        rows = db.query(
+            """SELECT u.id, b.code, b.name, s.is_primary
+               FROM users u JOIN user_department_scopes s ON s.user_id=u.id
+               JOIN branches b ON b.id=s.branch_id
+               WHERE u.emp_code='SH010' ORDER BY b.code""")
+        assert len({row['id'] for row in rows}) == 1
+        assert [(r['code'], r['name'], r['is_primary']) for r in rows] == [
+            ('AIML', 'AIML', 0), ('BCA', 'Computer Applications', 0), ('CSE', 'Computer Science', 1)]
+        assert len(db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=?',
+                            (rows[0]['id'],))) == 1
+    assert 'AIML, BCA, CSE' in dean.get('/dean/hods').get_data(as_text=True)
+
+
 def test_single_add_rejects_duplicate_employee_id(monkeypatch):
     app = _setup(monkeypatch)
     dean = _dean_client(app, 'SD001')
@@ -45,9 +66,11 @@ def test_single_add_rejects_department_of_another_school(monkeypatch):
     dean = _dean_client(app, 'SD001')
     with app.app_context():
         db.execute("INSERT INTO branches(code, name, school_code) VALUES('ECE','Electronics','SOE')")
-    _form(dean, employee_id='SH011', official_email='ece@college.edu', department_codes='ECE')
+    _form(dean, employee_id='SH011', official_email='ece@college.edu',
+          department_codes=['CSE', 'ECE'], department_names=['Computer Science', 'Electronics'])
     with app.app_context():
         assert not db.query("SELECT 1 FROM users WHERE emp_code='SH011'")
+        assert not db.query("SELECT 1 FROM branches WHERE code='CSE'")
 
 
 def test_remove_requires_typed_hod_name(monkeypatch):
@@ -160,8 +183,12 @@ def test_removed_hod_can_be_added_again_with_add_one(monkeypatch):
     with app.app_context():
         assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active'] == 0
 
-    _form(dean)                       # same employee id and e-mail again
+    _form(dean, department_codes='CSE|AIML|BCA',
+          department_names='Computer Science|AI and ML|Computer Applications')
     with app.app_context():
+        departments = db.query('SELECT b.code FROM branches b JOIN user_department_scopes s '
+                               'ON b.id=s.branch_id WHERE s.user_id=?', (hod_id,))
+        assert {r['code'] for r in departments} == {'CSE', 'AIML', 'BCA'}
         assert db.query("SELECT COUNT(*) AS n FROM users WHERE emp_code='SH010'",
                         one=True)['n'] == 1                      # same account, no duplicate
         assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active'] == 1

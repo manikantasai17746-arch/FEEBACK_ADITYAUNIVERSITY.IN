@@ -40,16 +40,33 @@
 
   <div class="card" style="margin-bottom:1.25rem">
     <h2 style="margin-top:0">Add one HOD</h2>
-    <p class="sub">Create a single HOD without a CSV. Separate several department codes with <code>|</code>.
-      {% if school %}A department that does not exist yet is created under your school.{% endif %}</p>
-    <form method="post" action="{{ url_for('dean.add_one_hod') }}" class="btn-row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">
+    <form method="post" action="{{ url_for('dean.add_one_hod') }}" class="hod-create">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <label>EMP ID<br><input type="text" name="employee_id" required maxlength="40" placeholder="EMP010"></label>
-      <label>Full name<br><input type="text" name="full_name" required maxlength="120"></label>
-      <label>Official email<br><input type="email" name="official_email" required maxlength="120"></label>
-      <label>Designation<br><input type="text" name="designation" value="Head of Department" maxlength="80"></label>
-      <label>Department code(s)<br><input type="text" name="department_codes" required placeholder="CSE"></label>
-      <label>Department name(s) <span class="muted">(optional)</span><br><input type="text" name="department_names" placeholder="Computer Science and Engineering"></label>
+      <div class="hod-details">
+        <label>EMP ID<input type="text" name="employee_id" required maxlength="40" placeholder="EMP010"></label>
+        <label>Full name<input type="text" name="full_name" required maxlength="120"></label>
+        <label>Official email<input type="email" name="official_email" required maxlength="120"></label>
+        <label>Designation<input type="text" name="designation" value="Head of Department" maxlength="80"></label>
+      </div>
+      <fieldset>
+        <legend>Departments</legend>
+        <p class="sub">Add each department this HOD manages under the same login.
+          {% if school %}New codes create departments under {{ school.name }}.{% endif %}</p>
+        <datalist id="hod-department-codes">
+          {% for code in codes %}<option value="{{ code }}"></option>{% endfor %}
+        </datalist>
+        <div id="hod-departments">
+          <div class="hod-department">
+            <label>Department code<input type="text" name="department_codes" list="hod-department-codes" required placeholder="CSE"></label>
+            {% if school %}
+            <label>Department name (optional)<input type="text" name="department_names" placeholder="Computer Science and Engineering"></label>
+            {% endif %}
+            <button type="button" class="btn" data-remove-department hidden>Remove department</button>
+          </div>
+        </div>
+        <button type="button" class="btn" id="add-department" hidden>+ Add department</button>
+        <noscript>Separate multiple codes and matching names with |.</noscript>
+      </fieldset>
       <input type="hidden" name="active" value="1">
       <button type="submit" class="btn btn-accent">Add HOD</button>
     </form>

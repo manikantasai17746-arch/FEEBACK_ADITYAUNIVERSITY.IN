@@ -707,3 +707,16 @@ body.role-dean .dz-btn.rel-btn:hover, body.role-dean .dz-btn.rel-btn-danger:hove
 body.role-dean .dz-rel-t { min-width: 680px; }
 body.role-dean .dz-rel-t td { vertical-align: middle; }
 body.role-dean .dz-rel-cell { display: inline-flex; align-items: center; gap: .5rem; }
+/* My HODs: one account with a repeatable list of departments. */
+body.role-dean .hod-create .hod-details, body.role-dean .hod-create .hod-department {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+body.role-dean .hod-create label { flex: 1 1 200px; min-width: 0; }
+body.role-dean .hod-create label input { display: block; width: 100%; margin-top: 4px; box-sizing: border-box; }
+body.role-dean .hod-create fieldset { min-width: 0; border: 0; padding: 0; margin: 18px 0; }
+body.role-dean .hod-create legend { font-weight: 700; padding: 0; }
+body.role-dean .hod-create .btn[hidden] { display: none; }

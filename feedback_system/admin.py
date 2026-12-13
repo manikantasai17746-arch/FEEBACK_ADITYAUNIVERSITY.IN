@@ -1961,6 +1961,31 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         flash('Import rejected. ' + '; '.join(errors[:8]), 'error')
         return redirect(back)
 
+    def assign_departments(uid, item):
+        for idx, code in enumerate(item['dept_codes']):
+            bid = branches.get(code)
+            if school:
+                if bid is None:
+                    found = conn.execute('SELECT id FROM branches WHERE code=?',
+                                         (code,)).fetchone()
+                    bid = found['id'] if found else db.insert_id(
+                        'INSERT INTO branches(code, name, school_code) VALUES(?,?,?)',
+                        (code, item['dept_names'].get(code) or code, school['code']))
+                    if not bid:
+                        bid = conn.execute('SELECT id FROM branches WHERE code=?',
+                                           (code,)).fetchone()['id']
+                conn.execute('UPDATE branches SET school_code=? '
+                             'WHERE id=? AND school_code IS NULL', (school['code'], bid))
+                # The department joins the Dean's own scope, so every Dean page sees it.
+                conn.execute(
+                    """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
+                       VALUES(?,?,0) ON CONFLICT(user_id, branch_id) DO NOTHING""",
+                    (school['dean_id'], bid))
+            conn.execute(
+                """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
+                   VALUES(?,?,?) ON CONFLICT(user_id, branch_id) DO NOTHING""",
+                (uid, bid, int(idx == 0 and not item.get('reuse_id'))))
+
     created = []
     relinked = []
     conn = db.get_db()
@@ -1971,13 +1996,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                 # re-link it.  Password and history are kept; no new credentials.
                 uid = item['reuse_id']
                 conn.execute("UPDATE users SET is_active=1 WHERE id=? AND role='hod'", (uid,))
-                for code in item['dept_codes']:
-                    bid = branches.get(code)
-                    if bid is not None:
-                        conn.execute(
-                            """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
-                               VALUES(?,?,0) ON CONFLICT(user_id, branch_id) DO NOTHING""",
-                            (uid, bid))
+                assign_departments(uid, item)
                 if after_create:
                     after_create(conn, uid)
                 relinked.append(item['emp'])
@@ -2000,29 +2019,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                 uid = row['id'] if row else None
             if not uid:
                 raise RuntimeError(f"Failed to obtain user id for {item['emp']}")
-            for idx, code in enumerate(item['dept_codes']):
-                bid = branches.get(code)
-                if school:
-                    if bid is None:
-                        found = conn.execute('SELECT id FROM branches WHERE code=?',
-                                             (code,)).fetchone()
-                        bid = found['id'] if found else db.insert_id(
-                            'INSERT INTO branches(code, name, school_code) VALUES(?,?,?)',
-                            (code, item['dept_names'].get(code) or code, school['code']))
-                        if not bid:
-                            bid = conn.execute('SELECT id FROM branches WHERE code=?',
-                                               (code,)).fetchone()['id']
-                    conn.execute('UPDATE branches SET school_code=? '
-                                 'WHERE id=? AND school_code IS NULL', (school['code'], bid))
-                    # The department joins the Dean's own scope, so every Dean page sees it.
-                    conn.execute(
-                        """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
-                           VALUES(?,?,0) ON CONFLICT(user_id, branch_id) DO NOTHING""",
-                        (school['dean_id'], bid))
-                conn.execute(
-                    """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
-                       VALUES(?,?,?)""",
-                    (uid, bid, 1 if idx == 0 else 0))
+            assign_departments(uid, item)
             if after_create:
                 after_create(conn, uid)
             created.append({

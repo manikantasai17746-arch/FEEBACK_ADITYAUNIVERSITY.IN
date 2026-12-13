@@ -94,3 +94,10 @@ The My HODs removal form now loads `static/js/dean_hods.js` from the same origin
 Dean Performance rows and bands, result/detail routes (including direct `form_id` links), current live scores on teacher stats, action pre-fill, Comparison and its PDFs, and Teacher Reports now exclude forms whose terms are archived. The implementation reuses `hod._hod_active_score_rows` and the existing `exclude_archived` options. Admin stats and the Dean Historical page retain their existing behavior. No schema change.
 
 Verification: `python -m pytest -o addopts="" -r s tests/test_dean_hides_archived_performance.py tests/test_comparison.py` — **11 passed**. The wider Dean/HOD/band suite was started but stopped before completion. PostgreSQL, browser and production checks were not run.
+## 2026-12-13 — Multiple departments on Add one HOD
+
+On baseline `4506cab`, the Dean form and `dean_hods.js` now support adding and removing department rows. `POST /dean/hods/add-one` keeps names aligned with codes, collapses duplicate codes, and sends a single account through the existing import checks. The shared import function assigns departments to both new and restored accounts. A department belonging to another school rejects the entire account. Deploy the Python, template, JS and CSS changes together. No migration is required.
+
+- `python -m pytest -o addopts= -q tests/test_dean_add_one_hod.py -k 'multiple_department_rows or removed_hod_can_be_added_again_with_add_one or rejects_department_of_another_school'` passed 3 tests with 7 deselected.
+- `python -m pytest -o addopts= -q tests/test_dean_add_one_hod.py tests/test_dean_school_import.py tests/test_edit_hod_details.py tests/test_dean_removed_hod_departments.py tests/test_hod_dean_preview.py` passed all 28 tests on SQLite.
+- `python ../../work/check_dept_ui.py` used a temporary local Chrome harness at 1280 and 390 pixels. Adding four rows and removing the second produced three aligned pairs, including a blank middle name. Submitting those values to the Flask test client showed all three departments on one HOD. The full suite, live PostgreSQL, production and real email delivery were outside this check.
