@@ -53,3 +53,10 @@ def test_subjects_and_teachers_narrow_by_branch(app):
     login(client, '/admin/login', {'email': 'admin@college.edu', 'password': 'admin123'})
     assert client.get('/admin/subjects?branch_id=-1').status_code == 200
     assert client.get('/admin/teachers?branch_id=-1').status_code == 200
+
+
+def test_picking_a_dean_reloads_the_department_list(app):
+    client = app.test_client()
+    login(client, '/admin/login', {'email': 'admin@college.edu', 'password': 'admin123'})
+    page = client.get('/admin/').get_data(as_text=True)
+    assert "getElementById('d_dean').addEventListener('change'" in page
