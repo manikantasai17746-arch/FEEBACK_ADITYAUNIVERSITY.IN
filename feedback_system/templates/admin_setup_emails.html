@@ -1,29 +1,39 @@
 {% extends 'base.html' %}
 {% block title %}Recovery emails — Admin{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/recovery-emails.css') }}">{% endblock %}
 {% block body %}
-<div class="auth-page">
-  <div class="auth-card">
-    <div class="eyebrow">Admin · Step 1 of 2</div>
-    <h1 class="admin-title">Register two recovery emails</h1>
-    <p class="sub" style="margin-bottom:1.2rem">Enter two different email addresses and type each one
-      again to confirm. We send a 6-digit code to both. If you forget your password you will need to
-      give both emails, and the reset code is sent to one of them.</p>
+<div class="re-shell">
+  <section class="re-side">
+    <div class="re-sun" aria-hidden="true">{% include 'partials/sun_anim.svg' %}</div>
+    <p class="re-eyebrow">Admin · Step 1 of 2</p>
+    <div class="re-mailwrap" aria-hidden="true"><svg class="re-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path class="re-flap" d="M3 7l9 6 9-6"/></svg></div>
+    <h1>Register two recovery emails</h1>
+    <p class="re-lead">Enter two different email addresses and type each one again to confirm.
+      We send a 6-digit code to both. If you forget your password you will need to give both emails,
+      and the reset code is sent to one of them.</p>
+    <div class="re-steps" aria-label="Step 1 of 2"><i class="on"></i><i></i><span>Step 1 of 2</span></div>
+  </section>
+  <section class="re-form">
     {% if current %}
     <div class="flash flash-info">Currently registered: {{ current|join(' and ') }}. Saving new ones
       replaces them after both are verified.</div>
     {% endif %}
-    <form method="post" autocomplete="off" class="card">
+    <form method="post" autocomplete="off">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <div class="field"><label for="email1">Email 1</label>
-        <input type="email" id="email1" name="email1" required autofocus placeholder="first@gmail.com"></div>
-      <div class="field"><label for="confirm1">Confirm email 1</label>
-        <input type="email" id="confirm1" name="confirm1" required placeholder="type it again"></div>
-      <div class="field"><label for="email2">Email 2</label>
-        <input type="email" id="email2" name="email2" required placeholder="second@gmail.com"></div>
-      <div class="field"><label for="confirm2">Confirm email 2</label>
-        <input type="email" id="confirm2" name="confirm2" required placeholder="type it again"></div>
-      <button class="btn btn-block" type="submit">Send codes to both emails</button>
+      <fieldset><legend>Recovery email 1</legend>
+        <div class="field"><label for="email1">Email 1</label>
+          <input type="email" id="email1" name="email1" required autofocus placeholder="first@gmail.com"></div>
+        <div class="field"><label for="confirm1">Confirm email 1</label>
+          <input type="email" id="confirm1" name="confirm1" required placeholder="type it again"></div>
+      </fieldset>
+      <fieldset><legend>Recovery email 2</legend>
+        <div class="field"><label for="email2">Email 2</label>
+          <input type="email" id="email2" name="email2" required placeholder="second@gmail.com"></div>
+        <div class="field"><label for="confirm2">Confirm email 2</label>
+          <input type="email" id="confirm2" name="confirm2" required placeholder="type it again"></div>
+      </fieldset>
+      <button class="btn re-submit" type="submit">Send codes to both emails</button>
     </form>
-  </div>
+  </section>
 </div>
 {% endblock %}
