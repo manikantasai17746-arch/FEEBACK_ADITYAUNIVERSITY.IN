@@ -155,5 +155,19 @@
     document.getElementById('d_dept').value = '';
     this.form.submit();
   });
+  // Keep the chosen Quick Action highlighted, including after coming back to the dashboard.
+  (function () {
+    var cards = document.querySelectorAll('.quick-actions .qa');
+    function select(href) {
+      cards.forEach(function (c) { c.classList.toggle('is-selected', c.getAttribute('href') === href); });
+    }
+    cards.forEach(function (c) {
+      c.addEventListener('click', function () {
+        select(c.getAttribute('href'));
+        try { sessionStorage.setItem('adminQuickAction', c.getAttribute('href')); } catch (e) {}
+      });
+    });
+    try { select(sessionStorage.getItem('adminQuickAction')); } catch (e) {}
+  })();
 </script>
 {% endblock %}

@@ -122,3 +122,12 @@ html.dark-mode .role-admin .theme-toggle .moon { display: inline-flex; }
   background:#f26b1d;color:#fff;font-size:.75rem;font-weight:700;line-height:1.25rem;text-align:center}
 html.dark-mode .unarchive-notice{background:#3a2410;border-color:#8a5a2b;color:#ffd9b0}
 html.dark-mode .unarchive-notice-close{color:#ffd9b0}
+
+/* Quick Actions: highlight the pointed-at / selected card, like the HOD dashboard section cards. */
+.role-admin .qa:hover, .role-admin .qa:focus-visible, .role-admin .qa.is-selected {
+  border-color: #0b2347; background: #fff;
+  box-shadow: 0 0 0 1px #0b2347, 5px 5px 0 1px #0b2347; transform: translate(-2px, -2px);
+}
+html.dark-mode .role-admin .qa:hover, html.dark-mode .role-admin .qa:focus-visible, html.dark-mode .role-admin .qa.is-selected {
+  border-color: #9cc0ff; background: var(--card); box-shadow: 0 0 0 1px #9cc0ff, 5px 5px 0 1px #9cc0ff;
+}
