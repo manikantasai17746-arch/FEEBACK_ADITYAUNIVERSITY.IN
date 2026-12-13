@@ -1979,38 +1979,64 @@ def rolls_csv(form_id, which='submitted'):
 
 
 def dashboard_stats(branch_ids=None):
-    """Admin counters; ``branch_ids`` limits them to those departments."""
+    """Admin counters for ACTIVE data only: anything that belongs to an archived semester
+    (its timetables, class sessions, feedback forms and submissions) is not counted.
+    A student, teacher or branch is left out only when ALL of its data is archived, so
+    accounts that simply have no timetable yet still count.  ``branch_ids`` limits the
+    counters to those departments."""
+    arch_t = lifecycle.archived_term_clause('t')
+    arch_f = lifecycle.archived_form_clause('f')
+    # A branch whose every (non-deleted) timetable is archived is not active.
+    dead_branches = (f"SELECT t.branch_id FROM timetables t WHERE t.is_deleted=0 "
+                     f"GROUP BY t.branch_id "
+                     f"HAVING SUM(CASE WHEN {arch_t} THEN 0 ELSE 1 END)=0")
     if branch_ids is not None:
         ids = tuple(branch_ids) or (-1,)      # no departments means zero, not all
         ph = ','.join('?' * len(ids))
-        tt = f'SELECT id FROM timetables WHERE is_deleted=0 AND branch_id IN ({ph})'
-        forms = f'SELECT COUNT(*) FROM feedback_forms WHERE is_deleted=0 AND branch_id IN ({ph})'
+        tt = (f'SELECT t.id FROM timetables t WHERE t.is_deleted=0 AND NOT {arch_t} '
+              f'AND t.branch_id IN ({ph})')
+        forms = (f'SELECT COUNT(*) FROM feedback_forms f WHERE f.is_deleted=0 '
+                 f'AND NOT {arch_f} AND f.branch_id IN ({ph})')
         r = db.query(f"""SELECT
             (SELECT COUNT(DISTINCT student_user_id) FROM enrollments
               WHERE is_deleted=0 AND timetable_id IN ({tt})) AS students,
             (SELECT COUNT(DISTINCT teacher_user_id) FROM class_sessions
               WHERE is_deleted=0 AND timetable_id IN ({tt})) AS teachers,
-            (SELECT COUNT(*) FROM branches WHERE id IN ({ph})) AS branches,
-            (SELECT COUNT(*) FROM timetables WHERE is_deleted=0 AND branch_id IN ({ph})) AS timetables,
+            (SELECT COUNT(*) FROM branches WHERE id IN ({ph})
+              AND id NOT IN ({dead_branches})) AS branches,
+            (SELECT COUNT(*) FROM ({tt}) x) AS timetables,
             (SELECT COUNT(*) FROM class_sessions
               WHERE is_deleted=0 AND timetable_id IN ({tt})) AS sessions,
             ({forms}) AS forms,
-            ({forms} AND status='open') AS forms_open,
+            ({forms} AND f.status='open') AS forms_open,
             (SELECT COUNT(*) FROM submissions WHERE form_id IN
-              (SELECT id FROM feedback_forms WHERE branch_id IN ({ph}))) AS submissions""",
+              (SELECT f.id FROM feedback_forms f
+                WHERE f.branch_id IN ({ph}) AND NOT {arch_f})) AS submissions""",
             ids * 8, one=True)
         return dict(r)
-    # All ten counters in a single round trip (was ten separate queries).
-    r = db.query("""SELECT
-        (SELECT COUNT(*) FROM users WHERE role='student') AS students,
-        (SELECT COUNT(*) FROM users WHERE role='teacher') AS teachers,
-        (SELECT COUNT(*) FROM branches) AS branches,
-        (SELECT COUNT(*) FROM timetables WHERE is_deleted=0) AS timetables,
-        (SELECT COUNT(*) FROM class_sessions WHERE is_deleted=0) AS sessions,
-        (SELECT COUNT(*) FROM feedback_forms WHERE is_deleted=0) AS forms,
-        (SELECT COUNT(*) FROM feedback_forms WHERE is_deleted=0 AND status='open') AS forms_open,
-        (SELECT COUNT(*) FROM feedback_forms WHERE is_deleted=0 AND status='draft') AS forms_draft,
-        (SELECT COUNT(*) FROM submissions) AS submissions,
+    # Active student = no timetable data at all, or at least one enrolment in a live term.
+    has_enrol = ("SELECT 1 FROM enrollments e JOIN timetables t ON t.id=e.timetable_id "
+                 "WHERE e.student_user_id=u.id AND e.is_deleted=0 AND t.is_deleted=0")
+    has_sess = ("SELECT 1 FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id "
+                "WHERE cs.teacher_user_id=u.id AND cs.is_deleted=0 AND t.is_deleted=0")
+    r = db.query(f"""SELECT
+        (SELECT COUNT(*) FROM users u WHERE u.role='student'
+           AND NOT (EXISTS ({has_enrol}) AND NOT EXISTS ({has_enrol} AND NOT {arch_t}))
+        ) AS students,
+        (SELECT COUNT(*) FROM users u WHERE u.role='teacher'
+           AND NOT (EXISTS ({has_sess}) AND NOT EXISTS ({has_sess} AND NOT {arch_t}))
+        ) AS teachers,
+        (SELECT COUNT(*) FROM branches WHERE id NOT IN ({dead_branches})) AS branches,
+        (SELECT COUNT(*) FROM timetables t WHERE t.is_deleted=0 AND NOT {arch_t}) AS timetables,
+        (SELECT COUNT(*) FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id
+          WHERE cs.is_deleted=0 AND t.is_deleted=0 AND NOT {arch_t}) AS sessions,
+        (SELECT COUNT(*) FROM feedback_forms f WHERE f.is_deleted=0 AND NOT {arch_f}) AS forms,
+        (SELECT COUNT(*) FROM feedback_forms f
+          WHERE f.is_deleted=0 AND f.status='open' AND NOT {arch_f}) AS forms_open,
+        (SELECT COUNT(*) FROM feedback_forms f
+          WHERE f.is_deleted=0 AND f.status='draft' AND NOT {arch_f}) AS forms_draft,
+        (SELECT COUNT(*) FROM submissions WHERE form_id IN
+          (SELECT f.id FROM feedback_forms f WHERE NOT {arch_f})) AS submissions,
         (SELECT COUNT(*) FROM result_publications WHERE is_published=1) AS published""",
         one=True)
     return {k: r[k] for k in ('students', 'teachers', 'branches', 'timetables',

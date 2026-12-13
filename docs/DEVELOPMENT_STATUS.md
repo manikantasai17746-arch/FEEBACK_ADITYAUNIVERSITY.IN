@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-13 — Admin dashboard counters count active data only
+
+The eight tiles on the Admin dashboard (Students, Teachers, Branches, Timetables, Class sessions, Feedback forms, Open forms, Submissions) no longer include anything in an archived semester. `services.dashboard_stats` now skips archived terms for timetables and class sessions (`archived_term_clause`) and archived terms' feedback forms, open forms and their submissions (`archived_form_clause`), for the whole college and for the Dean / department filter. A student, teacher or branch is left out only when all of its timetable data is archived; accounts with no timetable data yet still count, so the numbers are unchanged when nothing is archived. Restoring a semester brings its numbers back. The `published` counter (not shown on the tiles) is unchanged. No schema or route change.
+
+Tests: `tests/test_dashboard_active_only.py` (3) and `tests/test_admin_dashboard_filter.py` (4) passed; `-k "dashboard or lifecycle or archive or admin_home or stats"` passed with some tests skipped. Not run: the full suite, PostgreSQL.
+
 ## 2026-12-13 — Permanent teacher access code, emailed from the photo import
 
 Each teacher now has ONE stored, random access code for the public report page and the public pending-students page. It replaces the code that used to be calculated from the teacher's departments (and so changed when forms appeared in another department). It is created the first time it is needed (`teacher_report.permanent_code`); `teacher_report.teacher_code` returns it and keeps its old signature, so the HOD and Dean pages that print codes are unchanged. Codes that were already handed out keep working (the public check still accepts the calculated ones). What a code can open is unchanged: only departments whose HOD switched the link ON, and only phases the Dean has published.
