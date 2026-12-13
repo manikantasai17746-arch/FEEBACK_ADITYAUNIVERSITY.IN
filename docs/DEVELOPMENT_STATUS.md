@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-13 — Dean publication phase divider
+
+The Dean publication table separates Phase 1 and Phase 2 with a vertical rule that becomes horizontal on stacked phone layouts. The change is limited to the release table in the Dean stylesheet. All nine semester-release tests passed. See the Dean UI handoff for browser checks.
+
 ## 2026-12-13 — Dean teacher report link
 
 The Dean Teacher Reports page no longer shows the public link, its copy button or the teacher download switch. The HOD panel remains available. Report search, sorting and PDF controls passed local browser checks. Five focused tests passed. See the teacher report handoff. No migration is needed.

@@ -1,5 +1,12 @@
 # Dean UI handoff (2026-11-22)
 
+## 2026-12-13 — Phase divider
+
+The Dean publication table in `dean-theme.css` uses a theme-aware divider between phases, leaving the department heading rows intact. On stacked layouts the divider runs below Phase 1. No publishing logic, permissions or schema changed.
+
+- `python -m pytest -o addopts= -q tests/test_semester_release.py` passed all nine tests.
+- Local preview checks with `python ../../work/preview_release.py` and `node ../../work/check_release.cjs` passed at eight widths from 320 to 1200 pixels in light and dark mode. Chrome verified divider placement, button alignment, horizontal fit and opening and cancelling the confirmation dialog. The full suite and production were not tested for this CSS change.
+
 ## 2026-12-13 — Phase button alignment
 
 The release table in `dean_publication.html` and its scoped `dean-theme.css` rules align the phase controls. Compact layouts place the status above the button or label each phase separately. Deploy both files together. No migration, permission, notification or publishing logic changes.

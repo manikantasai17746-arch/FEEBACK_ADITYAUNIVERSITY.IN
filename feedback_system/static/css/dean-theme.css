@@ -713,6 +713,11 @@ body.role-dean .dz-rel-t :is(th, td) {
   overflow-wrap: anywhere;
 }
 body.role-dean .dz-rel-t :is(th:not(:first-child), [data-phase]) { text-align: center; }
+@container (width > 34rem) {
+  body.role-dean .dz-rel-t :is(th, td):nth-child(3) {
+    border-inline-start: 2px solid var(--tt-field);
+  }
+}
 body.role-dean .dz-rel-cell {
   display: grid;
   grid-template-columns: 8rem 10rem;
@@ -740,6 +745,9 @@ body.role-dean .dz-rel-cell .dz-btn:disabled {
   body.role-dean .dz-rel-t { display: block; }
   body.role-dean .dz-rel-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   body.role-dean .dz-rel-t :is(tbody, tr, td) { display: block; }
+  body.role-dean .dz-rel-t tr td[data-phase]:nth-child(2) {
+    border-bottom: 2px solid var(--tt-field);
+  }
   body.role-dean .dz-rel-t td[data-phase] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
