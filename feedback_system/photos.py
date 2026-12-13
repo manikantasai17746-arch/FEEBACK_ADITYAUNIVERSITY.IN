@@ -184,6 +184,8 @@ def delete_photo(emp_code):
 _CODE_HEADERS = {'empcode', 'employeecode', 'empid', 'employeeid'}
 _NAME_HEADERS = {'empname', 'employeename', 'facultyname', 'name'}
 _DESIGNATION_HEADERS = {'designation', 'desig'}
+_EMAIL_HEADERS = {'email', 'emailid', 'emailaddress', 'mail', 'mailid', 'gmail',
+                  'officialemail', 'officialemailid'}
 
 
 def _norm_header(value):
@@ -330,14 +332,16 @@ def read_photo_workbook(raw):
             if code_col:
                 name_col = next((cols[h] for h in cols if h in _NAME_HEADERS), None)
                 desig_col = next((cols[h] for h in cols if h in _DESIGNATION_HEADERS), None)
-                head = (row[0].row, code_col, name_col, desig_col)
+                email_col = next((cols[h] for h in cols if h in _EMAIL_HEADERS), None)
+                head = (row[0].row, code_col, name_col, desig_col, email_col)
                 break
         if not head:
             continue
         found_header = True
-        hrow, code_col, name_col, desig_col = head
+        hrow, code_col, name_col, desig_col, email_col = head
         listed = {}
         designation_of = {}
+        email_of = {}
         for r in range(hrow + 1, ws.max_row + 1):
             code = _cell_code(ws.cell(r, code_col).value)
             if code:
@@ -346,6 +350,8 @@ def read_photo_workbook(raw):
                 if desig_col:
                     designation_of[r] = ' '.join(
                         str(ws.cell(r, desig_col).value or '').split())[:120]
+                if email_col:
+                    email_of[r] = str(ws.cell(r, email_col).value or '').strip()[:254]
         by_code = {}
         for img in getattr(ws, '_images', []):
             anchor = getattr(img, 'anchor', None)
@@ -373,11 +379,13 @@ def read_photo_workbook(raw):
                 seen.add(code)
                 entries.append({'emp_code': code, 'name': name, 'sheet': ws.title,
                                 'row': by_code[code][0], 'data': by_code[code][1],
-                                'designation': designation_of.get(row_no, '')})
+                                'designation': designation_of.get(row_no, ''),
+                                'email': email_of.get(row_no, '')})
             else:
                 no_image.append({'emp_code': code, 'name': name, 'sheet': ws.title,
                                  'row': row_no,
-                                 'designation': designation_of.get(row_no, '')})
+                                 'designation': designation_of.get(row_no, ''),
+                                 'email': email_of.get(row_no, '')})
     # a code that gets a photo on another sheet is not "missing"
     no_image = [n for n in no_image if n['emp_code'] not in seen]
     if not found_header:
@@ -414,14 +422,78 @@ def apply_designations(rows):
     return changed
 
 
+def apply_emails_and_send_codes(rows):
+    """Save the sheet's optional Email column on teachers and email each one their permanent
+    access code (once).  A blank Email never changes anything and nothing is sent.
+
+    An email is saved only when the teacher has none on file.  If the teacher already has a
+    different one, that one is kept and the code goes there.  Returns a dict of lists."""
+    out = {'saved': [], 'sent': [], 'no_email': [], 'rejected': [], 'failed': [], 'kept': []}
+    wanted = {}
+    for row in rows:
+        code = normalize_emp(row.get('emp_code'))
+        if code and not wanted.get(code):
+            wanted[code] = (row.get('email') or '').strip()
+    if not any(wanted.values()):
+        return out                       # no Email column / all blank: nothing to do
+    from flask import url_for
+    from . import mailer, teacher_report
+    link = url_for('teacher_report.download', _external=True)
+    for code, raw in wanted.items():
+        for t in db.query("SELECT id, name, emp_code, email FROM users "
+                          "WHERE UPPER(emp_code)=? AND role='teacher' AND is_active=1", (code,)):
+            info = {'emp_code': t['emp_code'], 'name': t['name'], 'email': raw}
+            if not raw:
+                out['no_email'].append(info)
+                continue
+            sheet_email = mailer.clean_email(raw)
+            if not sheet_email:
+                out['rejected'].append({**info, 'reason': 'Not a valid email address'})
+                continue
+            on_file = mailer.clean_email(t['email'] or '')
+            if on_file and on_file != sheet_email:
+                out['kept'].append({**info, 'email': on_file})
+                target = on_file
+            elif on_file:
+                target = on_file
+            else:
+                if db.query('SELECT 1 FROM users WHERE id<>? AND LOWER(TRIM(email))=?',
+                            (t['id'], sheet_email), one=True):
+                    out['rejected'].append({**info, 'reason': 'Used by another account'})
+                    continue
+                db.execute('UPDATE users SET email=?, email_verified=0 WHERE id=?',
+                           (sheet_email, t['id']))
+                out['saved'].append({**info, 'email': sheet_email})
+                target = sheet_email
+            teacher_report.permanent_code(t['id'])
+            already = db.query('SELECT emailed_at FROM teacher_access_codes '
+                               'WHERE user_id=? AND emailed_at IS NOT NULL', (t['id'],), one=True)
+            if already:
+                continue                              # one email per teacher, ever
+            subject, text, html = mailer.access_code_email(
+                t['name'], t['emp_code'], teacher_report.permanent_code(t['id']), link)
+            if mailer.send_email(target, subject, text, html):
+                db.execute('UPDATE teacher_access_codes SET emailed_at=CURRENT_TIMESTAMP, '
+                           'emailed_to=? WHERE user_id=?', (target, t['id']))
+                out['sent'].append({**info, 'email': target})
+            else:
+                out['failed'].append({**info, 'email': target})
+    if out['saved'] or out['sent']:
+        audit('photos.import.access_codes', 'users', None,
+              f"emails saved={len(out['saved'])} codes sent={len(out['sent'])} "
+              f"failed={len(out['failed'])}")
+    return out
+
+
 def import_photo_workbook(raw, actor_id, overwrite=True):
     """Apply the college sheet. Returns a result dict for the admin page."""
     entries, no_image, problems = read_photo_workbook(raw)
     result = {'problems': problems, 'saved': [], 'replaced': [], 'skipped': [],
               'unmatched': [], 'invalid': [], 'no_image': no_image, 'warnings': [],
-              'designations': []}
+              'designations': [], 'codes': None}
     if not problems:
         result['designations'] = apply_designations(entries + no_image)
+        result['codes'] = apply_emails_and_send_codes(entries + no_image)
     if no_image and not problems:
         try:
             import zipfile

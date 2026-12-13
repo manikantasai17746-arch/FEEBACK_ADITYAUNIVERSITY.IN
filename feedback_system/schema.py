@@ -1089,4 +1089,17 @@ MIGRATIONS = [
         "CREATE INDEX IF NOT EXISTS ix_unarchive_status ON "
         "semester_unarchive_requests(status, requested_at)",
     ]),
+    # One permanent, random access code per teacher for the public report and
+    # pending-students pages (it replaces the code that used to be calculated from the
+    # teacher's departments).  Created the first time it is needed; additive only.  No foreign
+    # key on purpose (like the unarchive requests): removing a teacher account is unchanged,
+    # and the import clean-up deletes the leftover code row.
+    (48, "Permanent access code per teacher", [
+        """CREATE TABLE IF NOT EXISTS teacher_access_codes(
+            user_id INTEGER PRIMARY KEY,
+            code TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            emailed_at TEXT,
+            emailed_to TEXT)""",
+    ]),
 ]

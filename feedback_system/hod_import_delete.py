@@ -128,4 +128,6 @@ def delete_term_import(conn, key):
             f"DELETE FROM users WHERE role IN ('student','teacher') AND id IN ({marks}) "
             f"AND {unused}", tuple(chunk))
         removed['accounts'] += cur.rowcount or 0
+    # A removed teacher's permanent access code (and the address it was emailed to) goes too.
+    conn.execute('DELETE FROM teacher_access_codes WHERE user_id NOT IN (SELECT id FROM users)')
     return removed

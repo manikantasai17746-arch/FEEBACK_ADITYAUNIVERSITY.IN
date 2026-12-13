@@ -9,6 +9,7 @@ anonymous answers; no student identity is ever read.
 import base64
 import hashlib
 import hmac
+import secrets
 import os
 import re
 from io import BytesIO
@@ -623,16 +624,46 @@ def teacher_branches(teacher_id, scope=None):
     return sorted(found)
 
 
+_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'      # no 0/O, 1/I
+
+
+def _new_permanent_code():
+    text = ''.join(secrets.choice(_CODE_ALPHABET) for _ in range(10))
+    return f'{text[:5]}-{text[5:]}'
+
+
+def permanent_code(teacher_id):
+    """The teacher's ONE permanent access code (random, stored, never recalculated).
+
+    Created the first time it is asked for.  It does not change when the teacher gets
+    forms in another department; what the code can open is still limited by the HOD's
+    download switch and the Dean's publishing, exactly as before."""
+    for _ in range(5):
+        row = db.query('SELECT code FROM teacher_access_codes WHERE user_id=?',
+                       (teacher_id,), one=True)
+        if row:
+            return row['code']
+        db.execute('INSERT INTO teacher_access_codes(user_id, code) VALUES(?,?) '
+                   'ON CONFLICT DO NOTHING', (teacher_id, _new_permanent_code()))
+    raise RuntimeError('Could not create the access code.')
+
+
 def teacher_code(teacher_id, emp_code, scope=None):
-    """THE teacher's access code: one code for the public report page AND the public
-    pending-students page.  Bound to the departments the teacher has forms in (inside
-    ``scope`` for an HOD), so it never opens another department's data."""
-    return access_code(teacher_id, emp_code, teacher_branches(teacher_id, scope))
+    """THE teacher's access code: one permanent code for the public report page AND the
+    public pending-students page.  (``emp_code`` and ``scope`` are kept so existing callers
+    work; the code no longer depends on them.)"""
+    return permanent_code(teacher_id)
 
 
 def _branches_for_code(teacher_id, emp_code, code):
     """The departments ``code`` was issued for, or None if it is wrong."""
     given = re.sub(r'[^A-Z0-9]', '', (code or '').upper())
+    stored = db.query('SELECT code FROM teacher_access_codes WHERE user_id=?',
+                      (teacher_id,), one=True)
+    if stored and given and hmac.compare_digest(
+            given.encode(), stored['code'].replace('-', '').encode()):
+        return teacher_branches(teacher_id) or None       # the permanent code
+    # Older codes that were already handed out (calculated from the departments).
     branches = teacher_branches(teacher_id)[:10]
     for size in range(len(branches), 0, -1):
         for subset in combinations(branches, size):

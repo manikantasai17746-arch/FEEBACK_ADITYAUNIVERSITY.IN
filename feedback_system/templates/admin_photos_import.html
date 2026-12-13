@@ -9,7 +9,10 @@
   <strong>S.No, Time Table, Emp.Code, Emp.Name, Photo</strong>. Each photo is matched to the
   teacher by <strong>Emp.Code</strong> and saved. Several sheets in one file are fine.
   An optional <strong>Designation</strong> column (e.g. Asst. Professor) is saved on the
-  teacher and printed in the Faculty details list.</p>
+  teacher and printed in the Faculty details list.
+  An optional <strong>Email</strong> column is saved on the teacher (only if they have no email
+  yet) and their <strong>permanent access code</strong> is emailed to it once. Rows with no
+  email still import; nothing is sent for them.</p>
 
 {% if result and result.problems %}
 <div class="flash flash-error"><strong>Cannot import this file:</strong>
@@ -40,6 +43,13 @@
     <tr><td>Photo rejected (not a valid JPG/PNG)</td><td>{{ result.invalid|length }}</td></tr>
     <tr><td>Rows with no picture</td><td>{{ result.no_image|length }}</td></tr>
     <tr><td>Designations saved (from the "Designation" column)</td><td>{{ result.designations|length }}</td></tr>
+    {% if result.codes %}
+    <tr><td>Emails saved on teachers</td><td>{{ result.codes.saved|length }}</td></tr>
+    <tr><td>Permanent access codes emailed</td><td>{{ result.codes.sent|length }}</td></tr>
+    <tr><td>Rows with no email (nothing sent)</td><td>{{ result.codes.no_email|length }}</td></tr>
+    <tr><td>Email not valid, or used by another account</td><td>{{ result.codes.rejected|length }}</td></tr>
+    <tr><td>Email could not be sent</td><td>{{ result.codes.failed|length }}</td></tr>
+    {% endif %}
   </tbody></table></div>
 
   <h3>Teachers still without a photo ({{ missing|length }})</h3>
@@ -51,6 +61,15 @@
   </tbody></table></div>
   {% else %}
   <p class="sub">Everyone has a photo.</p>
+  {% endif %}
+
+  {% if result.codes and (result.codes.rejected or result.codes.failed or result.codes.kept) %}
+  <h3>Emails that need attention</h3>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name</th><th>Email</th><th>Note</th></tr></thead><tbody>
+    {% for u in result.codes.rejected %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>{{ u.reason }}. Not saved, no code sent.</td></tr>{% endfor %}
+    {% for u in result.codes.failed %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>Email could not be sent. Import again later to retry.</td></tr>{% endfor %}
+    {% for u in result.codes.kept %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>The sheet had a different email. The one already on file was kept.</td></tr>{% endfor %}
+  </tbody></table></div>
   {% endif %}
 
   {% if result.unmatched %}

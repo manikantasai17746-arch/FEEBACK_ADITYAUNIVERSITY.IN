@@ -304,7 +304,7 @@ def test_hod_switch_turns_the_public_link_on_and_off(app, data, monkeypatch):
 def test_one_access_code_opens_both_the_report_and_the_pending_page(app, data):
     with app.app_context():
         code = teacher_report.teacher_code(data['t'], 'E100', [data['a']])
-        assert code == teacher_report.access_code(data['t'], 'E100', [data['a']])
+        assert code == teacher_report.permanent_code(data['t'])      # one stored code
         legacy = teacher_report.pending_code(data['t'], 'E100')
     _open_link(app)
     assert _post(app, 'E100', code).mimetype == 'application/pdf'          # report page
