@@ -469,6 +469,7 @@ body.role-dean .dd-alert { margin: 1rem 0 0; padding: .7rem 1rem; border-radius:
 /* ----- dashboard: section cards, charts, tables ----- */
 body.role-dean .dd-row { display: grid; gap: 1.2rem; margin-top: 1.25rem; }
 body.role-dean .dd-row.r1, body.role-dean .dd-row.r2 { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+body.role-dean .dd-row.solo { grid-template-columns: minmax(0, 1fr); }
 body.role-dean .dd-row > .card { margin: 0; min-width: 0; }
 body.role-dean .dd-card-h { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin-bottom: .9rem; }
 body.role-dean .dd-card-h h2 { margin: 0; font-size: 1.3rem; display: flex; align-items: center; gap: .5rem; }

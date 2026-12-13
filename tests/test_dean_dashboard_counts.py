@@ -146,8 +146,6 @@ def test_archived_term_data_is_excluded_from_dean_dashboard(app):
     assert data['active_forms'] == 1
     assert data['rows'][0]['form_total'] == 1
     assert not data['rows'][0]['configured']
-    assert data['alerts'][-1]['count'] == 0
-    assert data['alerts'][1]['count'] == 0
 
 
 def test_publication_page_shows_live_summary_without_requirements(app):

@@ -170,7 +170,7 @@
   </div>
 
   <!-- ============ PUBLICATION TABLE + ALERTS ============ -->
-  <div class="dd-row r2">
+  <div class="dd-row solo">
     <div class="card">
       <div class="dd-card-h">
         <h2>👥 HOD Publication Monitoring</h2>
@@ -205,22 +205,6 @@
       </div>
     </div>
 
-    <div class="card">
-      <div class="dd-card-h">
-        <h2>🔔 Pending Actions &amp; Alerts</h2>
-        <a class="dd-viewall" href="{{ url_for('dean.actions') }}">View All</a>
-      </div>
-      <div class="dd-al">
-        {% for a in dash.alerts %}
-        <a href="{{ url_for(a.endpoint) }}">
-          <span class="ai {{ a.tone }}">{{ ico(a.icon, 22) }}</span>
-          <span class="lb">{{ a.label }}</span>
-          <span class="dd-badge {{ ('bd-' ~ (a.tone if a.count else 'zero')) }}">{{ a.count }}</span>
-          <span class="dd-chev">›</span>
-        </a>
-        {% endfor %}
-      </div>
-    </div>
   </div>
 
   <!-- ============ QUICK ACTIONS ============ -->

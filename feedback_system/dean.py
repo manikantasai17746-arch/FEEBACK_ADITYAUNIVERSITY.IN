@@ -333,9 +333,7 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
 
     published_states = ('open', 'closed', 'archived')
     today = date.today()
-    soon = today + timedelta(days=7)
     rows = []
-    deadline_soon = 0
     for i, (b, h) in enumerate(units, 1):
         bid = b['id']
         uforms = [f for f in forms if f['branch_id'] == bid
@@ -359,13 +357,6 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
                 required += 1
                 if is_pub:
                     pub += 1
-                else:
-                    try:
-                        dl = date.fromisoformat(str(r['deadline'] or '')[:10])
-                        if today <= dl <= soon:
-                            deadline_soon += 1
-                    except ValueError:
-                        pass
         if required:
             published = pub == required
             detail = f"{pub}/{required}"
@@ -427,32 +418,6 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
         'h_p': round(100.0 * r['pending'] / top, 1) if top else 0,
     } for r in rows]
 
-    # ---- Alerts -----------------------------------------------------------
-    closed_ids = [f['id'] for f in forms if f['status'] == 'closed']
-    awaiting = 0
-    if closed_ids:
-        cph = _in_clause(closed_ids)
-        done = {r['form_id'] for r in db.query(
-            f"""SELECT DISTINCT form_id FROM result_publications
-                WHERE is_published=1 AND form_id IN ({cph})""", tuple(closed_ids))}
-        awaiting = sum(1 for i in closed_ids if i not in done)
-    unpublished_hods = set()
-    for r in rows:
-        if not r['published']:
-            unpublished_hods.update(r['hod_ids'])
-    data['alerts'] = [
-        {'label': 'Departments without feedback requirements',
-         'count': len({r['id'] for r in rows if not r['configured']}),
-         'tone': 'red', 'icon': 'warn', 'endpoint': 'dean.publication'},
-        {'label': 'Feedback forms approaching deadline', 'count': deadline_soon,
-         'tone': 'amber', 'icon': 'clock', 'endpoint': 'dean.publication'},
-        {'label': 'Low submission rate (< 60%)', 'count': sum(1 for r in rows if r['has_rate'] and r['rate'] < 60),
-         'tone': 'amber', 'icon': 'clock', 'endpoint': 'dean.analytics'},
-        {'label': 'HODs yet to publish feedback', 'count': len(unpublished_hods),
-         'tone': 'blue', 'icon': 'info', 'endpoint': 'dean.publication'},
-        {'label': 'Completed forms awaiting publication', 'count': awaiting,
-         'tone': 'blue', 'icon': 'doc', 'endpoint': 'dean.performance'},
-    ]
     return data
 
 
