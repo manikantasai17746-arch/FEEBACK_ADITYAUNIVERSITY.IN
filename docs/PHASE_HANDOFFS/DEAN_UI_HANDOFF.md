@@ -1,5 +1,13 @@
 # Dean UI handoff (2026-11-22)
 
+## 2026-12-13 — Phase button alignment
+
+The release table in `dean_publication.html` and its scoped `dean-theme.css` rules align the phase controls. Compact layouts place the status above the button or label each phase separately. Deploy both files together. No migration, permission, notification or publishing logic changes.
+
+- `python ../../work/preview_release.py` and `node ../../work/check_release.cjs` used a local synthetic preview. Chrome verified matching button positions and widths within each phase, zero horizontal overflow, and dialog open/cancel at 320, 390, 540, 620, 768, 960, 1012 and 1200 pixels.
+- `python -m pytest -o addopts= -q tests/test_semester_release.py tests/test_dean_hod_scope.py tests/test_dean_removed_hod_departments.py tests/test_dean_dashboard_counts.py` had 37 passes and 3 failures. The release and notification tests expect publication while the fixture creates open forms. The route blocks publication while forms remain open.
+- On an unchanged archive of af7b858, `python -m pytest -o addopts= -q --tb=short tests/test_dean_hod_scope.py -k "phase_publications or publishing_phase or phase_release_reports"` reproduced all three failures with 18 deselected. The full suite and production were not tested.
+
 Status: implemented through checkpoint 4 (2026-11-22); **needs review and a run against the real timetable data before merge**. No schema change, no new dependency, no push or deploy. Checkpoint 4's source was never attached by the previous agent: the HOD-notification warning and the browser harness were **rebuilt from its notes**, then verified against the actual source.
 
 ## 2026-12-11 — Use dynamic Dean details in the HOD email signature

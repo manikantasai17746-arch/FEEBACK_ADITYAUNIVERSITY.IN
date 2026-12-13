@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-13 — Dean publication button alignment
+
+Both phase columns on the Dean publication page now align the status badges and action buttons across department and semester rows. The phone layout labels each phase beside its action. Publishing behavior and permissions are unchanged. Chrome checks passed at eight widths. The related test run had 37 passes and three failures that also reproduced on unchanged main at af7b858. See the Dean UI handoff.
+
 ## 2026-12-13 — Teacher email corrections and access code resends
 
 Admin → Photos → Teacher emails & access codes supports editing a teacher address, checking the last successful send in IST and confirming individual or selected sends. The permanent code stays the same. The photo importer replaces missing and example addresses with valid ones and offers a separate checkbox for replacing other addresses. It skips example addresses in uploads and keeps automatic sends to one per teacher.

@@ -8,7 +8,7 @@
   <div class="dz-card">
     <div class="dz-card-h"><h2>Publish phase results to HOD</h2></div>
     {% if groups %}
-    <div class="dz-tw">
+    <div class="dz-tw dz-release">
       <table class="dz-t dz-rel-t">
         <thead><tr><th>Department / Semester</th><th>Phase 1</th><th>Phase 2</th></tr></thead>
         <tbody>
@@ -26,7 +26,7 @@
             <td><b>{{ b.sem_label }}</b></td>
             {% for phase in ['phase1', 'phase2'] %}
               {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
-              <td>
+              <td data-phase="{{ phase_label }}">
               {% if phase not in opts %}
                 <span class="muted">Not available</span>
               {% elif phase in rel or '*' in rel %}
@@ -50,7 +50,7 @@
             <td style="padding-left: 28px;">↳ Semester {{ sem }}</td>
             {% for phase in ['phase1', 'phase2'] %}
               {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
-              <td>
+              <td data-phase="{{ phase_label }}">
               {% if phase not in sem_phases %}
                 <span class="muted">Not available</span>
               {% elif phase in rel or '*' in rel %}
