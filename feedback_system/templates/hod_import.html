@@ -53,7 +53,7 @@
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <div class="grid grid-3">
       <label>Semester
-        <select name="semester" required>
+        <select name="semester" required data-years='{{ year_suggestions|tojson }}'>
           <option value="">Select…</option>
           {% for n in range(1, 9) %}
           <option value="{{ n }}" {{ 'selected' if form.semester|string == n|string }}>Semester {{ n }}</option>
@@ -297,6 +297,13 @@
   checkBtn.style.display = 'none';
   hideImport();
   fileInput.addEventListener('change', runCheck);
+  // Pre-fill the academic year for the chosen semester, unless the HOD typed one.
+  var years = JSON.parse(semester.dataset.years);
+  var typedYear = false;
+  year.addEventListener('input', function () { typedYear = true; });
+  semester.addEventListener('change', function () {
+    if (!typedYear && years[semester.value]) year.value = years[semester.value];
+  });
   semester.addEventListener('change', runCheck);
   year.addEventListener('change', runCheck);
 

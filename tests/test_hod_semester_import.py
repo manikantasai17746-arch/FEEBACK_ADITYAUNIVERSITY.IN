@@ -224,3 +224,21 @@ def test_check_result_sits_in_replaceable_area_and_page_auto_checks(app):
     bad = _send(client, _book({'ECE': [('T1', '9001', '26E001')]}), action='check').data.decode()
     assert 'id="check-area"' in bad and 'Cannot import this file' in bad
     assert 'table class="data"' not in bad.split('id="check-area"')[1].split('id="import-form"')[0]
+
+
+def test_academic_year_suggestion_is_shared_by_all_batches():
+    from feedback_system.hod import _suggest_academic_years
+
+    def suggest(*terms):
+        return _suggest_academic_years(
+            [{'semester': s, 'academic_year': y} for s, y in terms], '2026-27')
+
+    assert set(suggest().values()) == {'2026-27'}
+    # Odd round running: every semester belongs to the same year.
+    assert set(suggest((1, '2026-27'), (3, '2026-27')).values()) == {'2026-27'}
+    # Even round started: 2/4/6/8 keep the year, the next 1/3/5/7 move on.
+    years = suggest((1, '2026-27'), (2, '2026-27'))
+    assert [years[n] for n in range(1, 9)] == ['2027-28', '2026-27'] * 4
+    # The new odd round has begun.
+    years = suggest((2, '2026-27'), (1, '2027-28'))
+    assert set(years.values()) == {'2027-28'}
