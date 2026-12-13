@@ -147,3 +147,13 @@
   </div>
 </div>
 {% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  // Picking a Dean reloads the page, so Department lists only that Dean's HOD departments.
+  document.getElementById('d_dean').addEventListener('change', function () {
+    document.getElementById('d_dept').value = '';
+    this.form.submit();
+  });
+</script>
+{% endblock %}
