@@ -1787,8 +1787,20 @@ def performance():
     hod_pick = next((h for h in hods if h['id'] == hod_id), None)
     if not hod_pick:
         hod_id = None
-    elif branch_id is None:
-        scope_ids = [b for b in scope_ids if b in hod_pick['branch_ids']]
+    # HOD comes first: it narrows Department, and both narrow Semester.
+    dept_choices = branches
+    if hod_pick:
+        dept_choices = [b for b in branches if b['id'] in hod_pick['branch_ids']]
+        if branch_id not in [b['id'] for b in dept_choices]:
+            branch_id = dept_choices[0]['id'] if len(dept_choices) == 1 else None
+        scope_ids = [branch_id] if branch_id else [b['id'] for b in dept_choices]
+    semester_ids = None
+    if hod_pick or branch_id:
+        semester_ids = _filter_semester_ids(scope_ids, hod_pick, academic_year_id)
+        if semester_id not in semester_ids:
+            semester_id = None
+        if hod_pick and len(semester_ids) == 1:
+            semester_id = next(iter(semester_ids))
     rows = []
     if branch_ids:
         rows = _active_scores(
@@ -1818,6 +1830,8 @@ def performance():
             r['round_label'] = (_ri.get(r['form_id']) or {}).get('label')
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = db.query('SELECT id, number FROM semesters ORDER BY number')
+    if semester_ids is not None:
+        semesters = [s for s in semesters if s['id'] in semester_ids]
     scored = [r['overall_score'] for r in rows
               if not r.get('hidden') and r.get('overall_score') is not None]
     summary = {
@@ -1842,7 +1856,7 @@ def performance():
     return render_template(
         'dean_performance.html', released_phases=released_phases,
         phase_options=_phase_options([branch_id] if branch_id else []),
-        user=user, branches=branches, rows=rows,
+        user=user, branches=dept_choices, rows=rows,
         years=years, semesters=semesters, summary=summary, dept=dept,
         hods=hods, hod_pick=hod_pick, bands=bands, active=active, band_key=band_key,
         default_subject=DEFAULT_BAND_SUBJECT,
@@ -2078,6 +2092,23 @@ def _dean_default_message(band_key):
     from .hod import _default_message_for
     return (_default_message_for(band_key)
             .replace('{hod}\nHead of Department', '{dean}\nDean'))
+
+
+def _filter_semester_ids(branch_ids, hod, academic_year_id=None):
+    """Semesters that have feedback forms for these departments (and this HOD)."""
+    if not branch_ids:
+        return set()
+    sql = f"""SELECT DISTINCT branch_id, semester_id, academic_year_id, timetable_id
+              FROM feedback_forms
+              WHERE branch_id IN ({_in_clause(branch_ids)}) AND is_deleted=0
+                AND status IN ('open','closed','archived')
+                AND NOT {lifecycle.archived_form_clause('feedback_forms')}"""
+    args = list(branch_ids)
+    if academic_year_id:
+        sql += ' AND academic_year_id=?'
+        args.append(academic_year_id)
+    return {r['semester_id'] for r in db.query(sql, tuple(args))
+            if r['semester_id'] is not None and (not hod or _hod_owns(hod, dict(r)))}
 
 
 def _performance_category(src):

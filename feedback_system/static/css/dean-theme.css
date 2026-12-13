@@ -786,3 +786,6 @@ body.role-dean .hod-create label input { display: block; width: 100%; margin-top
 body.role-dean .hod-create fieldset { min-width: 0; border: 0; padding: 0; margin: 18px 0; }
 body.role-dean .hod-create legend { font-weight: 700; padding: 0; }
 body.role-dean .hod-create .btn[hidden] { display: none; }
+
+/* Performance filters: equal space between the three rows. */
+body.role-dean .dz-perf-filters .subnav { margin: 0 0 .75rem; }

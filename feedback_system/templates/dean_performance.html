@@ -6,7 +6,7 @@
   <p class="dz-sub">{% if dept %}{{ dept.name }}. {% endif %}Scores come from the central scoring service (same as HOD). Each student gives 10 marks in total; groups below the response threshold show N/A.</p>
 
   {% set fargs = filters %}
-  <div class="dz-card">
+  <div class="dz-card dz-perf-filters">
     <nav class="subnav" aria-label="Feedback category">
       {% for key, label in [(none, 'All'), ('main', 'Main Faculty'), ('lab', 'Lab Faculty'), ('second', 'Second Faculty')] %}
       <a href="{{ url_for('dean.performance', band=band_key or none, **dict(filters, category=key)) }}"
@@ -22,25 +22,20 @@
     <form method="get" class="dz-filters">
       {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
       {% if filters.phase %}<input type="hidden" name="phase" value="{{ filters.phase }}">{% endif %}
+      <label>HOD name
+        <select name="hod_id" onchange="this.form.branch_id.value=''; this.form.semester_id.value=''; this.form.submit()">
+          <option value="">All HODs</option>
+          {% for h in hods %}<option value="{{ h.id }}" {{ 'selected' if filters.hod_id == h.id }}>{{ h.name }}</option>{% endfor %}
+        </select></label>
       <label>Department
-        <select name="branch_id" onchange="this.form.submit()">
+        <select name="branch_id" onchange="this.form.semester_id.value=''; this.form.submit()">
           <option value="">All departments</option>
           {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if filters.branch_id == b.id }}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
-        </select></label>
-      <label>Academic year
-        <select name="academic_year_id" onchange="this.form.submit()">
-          <option value="">All years</option>
-          {% for y in years %}<option value="{{ y.id }}" {{ 'selected' if filters.academic_year_id == y.id }}>{{ y.name }}</option>{% endfor %}
         </select></label>
       <label>Semester
         <select name="semester_id" onchange="this.form.submit()">
           <option value="">All semesters</option>
           {% for s in semesters %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id == s.id }}>Semester {{ s.number }}</option>{% endfor %}
-        </select></label>
-      <label>HOD name
-        <select name="hod_id" onchange="this.form.submit()">
-          <option value="">All HODs</option>
-          {% for h in hods %}<option value="{{ h.id }}" {{ 'selected' if filters.hod_id == h.id }}>{{ h.name }}</option>{% endfor %}
         </select></label>
       {% if band_key %}<input type="hidden" name="band" value="{{ band_key }}">{% endif %}
       {% if dept %}
