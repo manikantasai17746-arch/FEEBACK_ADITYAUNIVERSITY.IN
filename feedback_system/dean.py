@@ -502,6 +502,82 @@ def _phase_options(branch_ids):
     return options
 
 
+def _semester_options(branch_ids):
+    """{branch_id: {semester_number: [phases]}} for result-bearing, non-archived forms."""
+    options = {branch_id: {} for branch_id in branch_ids}
+    if not branch_ids:
+        return options
+    placeholders = ','.join('?' * len(branch_ids))
+    rows = db.query(
+        f"""SELECT DISTINCT f.branch_id, f.phase,
+                   COALESCE(sm.number, f.snapshot_semester) AS semester_number
+              FROM feedback_forms f LEFT JOIN semesters sm ON sm.id=f.semester_id
+             WHERE f.branch_id IN ({placeholders}) AND f.phase IN ('phase1','phase2')
+               AND f.is_deleted=0 AND f.status IN ('open','closed','archived')
+               AND NOT {lifecycle.archived_form_clause('f')}
+             ORDER BY f.branch_id, semester_number, f.phase""",
+        tuple(branch_ids))
+    for row in rows:
+        if row['semester_number'] is None:
+            continue
+        options[row['branch_id']].setdefault(row['semester_number'], []).append(row['phase'])
+    return options
+
+
+@bp.route('/publication/<int:branch_id>/<phase>/semester/<int:semester>/release',
+          methods=['POST'])
+@role_required('dean')
+def release_semester_to_hod(branch_id, phase, semester):
+    user = current_user()
+    if phase not in ('phase1', 'phase2'):
+        abort(404)
+    branch = next((b for b in _dean_branches(user) if b['id'] == branch_id), None)
+    if not branch:
+        abort(403)
+    if phase not in _semester_options([branch_id])[branch_id].get(semester, []):
+        abort(404)
+    label = f'{phase.replace("phase", "Phase ").capitalize()} (Semester {semester})'
+    if phase in hod_release.released_phase_map().get(branch_id, set()):
+        flash(f'{label} is already covered by the whole-department release.', 'success')
+        return redirect(_release_back())
+    inserted = db.execute(
+        """INSERT INTO dean_hod_semester_releases(
+               branch_id, semester_number, phase, published_by, published_at)
+           VALUES(?,?,?,?,?) ON CONFLICT(branch_id, semester_number, phase) DO NOTHING""",
+        (branch_id, semester, phase, user['id'],
+         datetime.now(timezone.utc).isoformat())).rowcount
+    if inserted:
+        sent, not_sent, eligible = _notify_hods_of_phase_release(user, branch, label)
+        flash(f'{label} results published to the HOD.', 'success')
+        if sent:
+            flash(f'Automatic result notice emailed to {sent} HOD(s).', 'success')
+        if not_sent:
+            flash('Could not email these HODs (missing or invalid email, or mail error): '
+                  + ', '.join(not_sent), 'warning')
+        if not eligible:
+            flash(f'No active HOD is assigned to {branch["code"]} to notify.', 'warning')
+    else:
+        flash(f'{label} results are already published to the HOD.', 'success')
+    return redirect(_release_back())
+
+
+@bp.route('/publication/<int:branch_id>/<phase>/semester/<int:semester>/unrelease',
+          methods=['POST'])
+@role_required('dean')
+def unrelease_semester_from_hod(branch_id, phase, semester):
+    if phase not in ('phase1', 'phase2'):
+        abort(404)
+    if branch_id not in {b['id'] for b in _dean_branches(current_user())}:
+        abort(403)
+    db.execute(
+        """DELETE FROM dean_hod_semester_releases
+           WHERE branch_id=? AND phase=? AND semester_number=?""",
+        (branch_id, phase, semester))
+    flash(f'{phase.replace("phase", "Phase ").capitalize()} (Semester {semester}) results '
+          'unpublished. The HOD can no longer see them.', 'success')
+    return redirect(_release_back())
+
+
 @bp.route('/publication/<int:branch_id>/<phase>/release', methods=['POST'])
 @role_required('dean')
 def release_phase_to_hod(branch_id, phase):
@@ -515,6 +591,8 @@ def release_phase_to_hod(branch_id, phase):
         """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_by, published_at)
            VALUES(?,?,?,?) ON CONFLICT(branch_id, phase) DO NOTHING""",
         (branch_id, phase, user['id'], datetime.now(timezone.utc).isoformat())).rowcount
+    db.execute('DELETE FROM dean_hod_semester_releases WHERE branch_id=? AND phase=?',
+               (branch_id, phase))
     phase_label = phase.replace('phase', 'Phase ').capitalize()
     if inserted:
         sent, not_sent, eligible = _notify_hods_of_phase_release(user, branch, phase_label)
@@ -684,6 +762,7 @@ def publication():
                            requirements_configured=requirements_configured,
                            branches=branches, groups=groups,
                            phase_options=_phase_options(branch_ids),
+                           semester_options=_semester_options(branch_ids),
                            released_phases=hod_release.released_phase_map())
 
 

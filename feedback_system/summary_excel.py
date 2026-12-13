@@ -82,12 +82,15 @@ def report_label(ay, semester, phase):
 # --------------------------------------------------------------------------- #
 # Data
 # --------------------------------------------------------------------------- #
-def _released(releases, branch_id, phase):
-    """``releases`` is None for the Dean (everything); for an HOD only published phases."""
+def _released(releases, branch_id, phase, semester=None):
+    """``releases`` is None for the Dean (everything); for an HOD only published phases
+    (and, when a semester is given, only published semesters)."""
     if releases is None:
         return True
     phases = releases.get(branch_id, ())
-    return '*' in phases or phase in phases
+    if semester is None:
+        return hod_release.phase_published(phases, phase)
+    return hod_release.form_released(phases, phase, semester)
 
 
 def available_reports(branch_ids, releases=None, archived=False):
@@ -106,7 +109,7 @@ def available_reports(branch_ids, releases=None, archived=False):
     for r in rows:
         term = (r['ay'], r['semester'], r['phase'])
         if term in seen or (releases is not None
-                            and not _released(releases, r['branch_id'], r['phase'])):
+                            and not _released(releases, r['branch_id'], r['phase'], r['semester'])):
             continue
         seen.add(term)
         out.append({'key': f"{r['ay']}|{r['semester'] or 0}|{r['phase']}",
@@ -166,7 +169,8 @@ def summary_rows(branch_ids, report, categories=CATEGORY_KEYS, with_questions=Fa
     by_branch = {}
     for p in pairs:
         if ((p['category'] or 'main') not in wanted
-                or not _released(releases, p['branch_id'], report['phase'])):
+                or not _released(releases, p['branch_id'], report['phase'],
+                                 int(report['semester']))):
             continue
         session_ids = services.teacher_form_session_ids(p['teacher_id'], p['form_id'])
         subject = _clean(p['subject_name'] or p['subject_code']

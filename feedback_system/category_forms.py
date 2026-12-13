@@ -440,10 +440,26 @@ def publish_many(actor, form_ids, max_forms=None):
 def unrelease_for_new_phase(conn, form_id):
     """Revoke a phase release when a newly opened form falls outside its snapshot.
     Runs in the caller's transaction; returns True if a release was removed."""
-    form = conn.execute('SELECT branch_id, phase, published_at FROM feedback_forms WHERE id=?',
-                        (form_id,)).fetchone()
+    form = conn.execute(
+        """SELECT f.branch_id, f.phase, f.published_at,
+                  COALESCE(sm.number, f.snapshot_semester) AS semester_number
+             FROM feedback_forms f LEFT JOIN semesters sm ON sm.id=f.semester_id
+            WHERE f.id=?""", (form_id,)).fetchone()
     if not form or not form['phase']:
         return False
+    removed = False
+    if form['semester_number'] is not None:
+        sem_rel = conn.execute(
+            """SELECT published_at FROM dean_hod_semester_releases
+               WHERE branch_id=? AND phase=? AND semester_number=?""",
+            (form['branch_id'], form['phase'], form['semester_number'])).fetchone()
+        if sem_rel and form['published_at'] and (
+                form['published_at'][:19] >= sem_rel['published_at'][:19]):
+            conn.execute(
+                """DELETE FROM dean_hod_semester_releases
+                   WHERE branch_id=? AND phase=? AND semester_number=?""",
+                (form['branch_id'], form['phase'], form['semester_number']))
+            removed = True
     phase_rel = conn.execute(
         'SELECT published_at FROM dean_hod_phase_releases WHERE branch_id=? AND phase=?',
         (form['branch_id'], form['phase'])).fetchone()
@@ -456,7 +472,7 @@ def unrelease_for_new_phase(conn, form_id):
     rel = conn.execute('SELECT published_at FROM dean_hod_releases WHERE branch_id=?',
                        (form['branch_id'],)).fetchone()
     if not rel:
-        return False
+        return removed
     covered = conn.execute(
         """SELECT 1 FROM feedback_forms
            WHERE branch_id=? AND phase=? AND id<>? AND is_deleted=0
@@ -465,7 +481,7 @@ def unrelease_for_new_phase(conn, form_id):
            LIMIT 1""",
         (form['branch_id'], form['phase'], form_id, rel['published_at'])).fetchone()
     if covered:
-        return False
+        return removed
     conn.execute('DELETE FROM dean_hod_releases WHERE branch_id=?', (form['branch_id'],))
     return True
 

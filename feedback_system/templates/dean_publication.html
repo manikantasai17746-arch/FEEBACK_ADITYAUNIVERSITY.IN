@@ -10,7 +10,7 @@
     {% if groups %}
     <div class="dz-tw">
       <table class="dz-t dz-rel-t">
-        <thead><tr><th>Semester</th><th>Phase 1</th><th>Phase 2</th></tr></thead>
+        <thead><tr><th>Department / Semester</th><th>Phase 1</th><th>Phase 2</th></tr></thead>
         <tbody>
         {% for g in groups %}
           <tr>
@@ -43,6 +43,32 @@
               </td>
             {% endfor %}
           </tr>
+          {% set sems = semester_options.get(b.id, {}) %}
+          {% for sem, sem_phases in sems.items() %}
+          <tr class="dz-rel-sem">
+            <td style="padding-left: 28px;">↳ Semester {{ sem }}</td>
+            {% for phase in ['phase1', 'phase2'] %}
+              {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
+              <td>
+              {% if phase not in sem_phases %}
+                <span class="muted">Not available</span>
+              {% elif phase in rel or '*' in rel %}
+                <span class="dz-chip dz-g">Published (all semesters)</span>
+              {% elif (phase ~ '@' ~ sem) in rel %}
+                <span class="dz-rel-cell">
+                  <span class="dz-chip dz-g">Published</span>
+                  <button type="button" class="dz-btn" data-release="unrel{{ b.id }}{{ phase }}s{{ sem }}">Unpublish</button>
+                </span>
+              {% else %}
+                <span class="dz-rel-cell">
+                  <span class="dz-chip dz-o">Not published</span>
+                  <button type="button" class="dz-btn" data-release="rel{{ b.id }}{{ phase }}s{{ sem }}">Publish Sem {{ sem }}</button>
+                </span>
+              {% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
           {% endfor %}
         {% endfor %}
         </tbody>
@@ -75,6 +101,31 @@
             </div>
           </form>
         </dialog>
+      {% endfor %}
+      {% for sem, sem_phases in semester_options.get(b.id, {}).items() %}
+        {% for phase in sem_phases %}
+        {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
+        <dialog id="rel{{ b.id }}{{ phase }}s{{ sem }}" class="rel-dialog">
+          <form method="post" action="{{ url_for('dean.release_semester_to_hod', branch_id=b.id, phase=phase, semester=sem) }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <p>Publish {{ phase_label }} results of Semester {{ sem }} for {{ b.code }} to the HOD? Other semesters stay hidden.</p>
+            <div class="rel-actions">
+              <button class="dz-btn rel-yes" type="submit">Yes, publish</button>
+              <button class="dz-btn" type="button" data-close autofocus>No, cancel</button>
+            </div>
+          </form>
+        </dialog>
+        <dialog id="unrel{{ b.id }}{{ phase }}s{{ sem }}" class="rel-dialog">
+          <form method="post" action="{{ url_for('dean.unrelease_semester_from_hod', branch_id=b.id, phase=phase, semester=sem) }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <p>Unpublish {{ phase_label }} results of Semester {{ sem }} for {{ b.code }}? The HOD will no longer see them.</p>
+            <div class="rel-actions">
+              <button class="dz-btn rel-danger" type="submit">Yes, unpublish</button>
+              <button class="dz-btn" type="button" data-close autofocus>No, cancel</button>
+            </div>
+          </form>
+        </dialog>
+        {% endfor %}
       {% endfor %}
     {% endfor %}
   </div>

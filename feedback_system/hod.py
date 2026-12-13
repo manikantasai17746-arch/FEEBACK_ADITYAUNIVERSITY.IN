@@ -312,8 +312,8 @@ def dashboard():
     unpublished = []
     for branch in branches:
         phases = sorted(available_phases.get(branch['id'], ()))
-        pending = [p for p in phases if p not in phase_releases.get(branch['id'], ())
-                   and '*' not in phase_releases.get(branch['id'], ())]
+        pending = [p for p in phases
+                   if not hod_release.phase_published(phase_releases.get(branch['id'], ()), p)]
         if pending:
             labels = ', '.join('Phase 1' if p == 'phase1' else 'Phase 2' for p in pending)
             unpublished.append(f"{branch['code']} ({labels})")
@@ -1622,6 +1622,17 @@ def api_subject_preview():
         timetable_ids=tt_ids if len(tt_ids) > 1 else None)
     return jsonify(services.subject_scope_preview(filters))
 
+def _semester_number(semester_id):
+    row = db.query('SELECT number FROM semesters WHERE id=?', (semester_id,), one=True)
+    return row['number'] if row else None
+
+
+def _form_semester_number(form):
+    """Semester number of a form row (live semester, else the saved snapshot)."""
+    number = _semester_number(form['semester_id']) if form['semester_id'] else None
+    return number if number is not None else form['snapshot_semester']
+
+
 def _hod_form_or_403(fid):
     """Return the form if it belongs to one of this HOD's branches, else 403/404."""
     user = current_user()
@@ -2101,7 +2112,8 @@ def result_detail(fid):
     """Per-form question stats and anonymous text answers (HOD scope)."""
     from . import scoring
     form = _hod_form_or_403(fid)
-    if not hod_release.is_phase_released(form['branch_id'], form['phase']):
+    if not hod_release.is_phase_released(
+            form['branch_id'], form['phase'], _form_semester_number(form)):
         abort(403)
     elig = services.eligible_counts_for_forms([fid]).get(fid, 0)
     marks = scoring.form_marks(fid, elig)
@@ -4375,10 +4387,13 @@ def _result_report(form_id, timetable_code=None, branch_ids=None):
     row = rows[0]
     form = db.query(
         """SELECT id, category, subject_code, subject_name, snapshot_subject_code,
-                  title, phase, branch_id FROM feedback_forms WHERE id=?""",
+                  title, phase, branch_id, semester_id, snapshot_semester
+             FROM feedback_forms WHERE id=?""",
         (form_id,), one=True)
     if (phase_releases is not None and form
-            and form['phase'] not in phase_releases.get(form['branch_id'], ())):
+            and not hod_release.form_released(
+                phase_releases.get(form['branch_id'], ()), form['phase'],
+                _form_semester_number(form))):
         abort(403)
     teacher_id = row.get('teacher_user_id')
     session_ids = services.teacher_form_session_ids(teacher_id, form_id) if teacher_id else []

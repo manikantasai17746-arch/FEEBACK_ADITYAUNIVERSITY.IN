@@ -25,7 +25,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (Image, PageBreak, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
-from . import db, scoring, services
+from . import db, hod_release, scoring, services
 from . import semester_lifecycle as lifecycle
 from .security import (audit, clear_login_failures, login_locked,
                        register_login_failure)
@@ -152,8 +152,9 @@ def report_forms(teacher_id, branch_ids=None, categories=None, phases=None,
         forms = [f for f in forms if f['semester_number'] in wanted_semesters]
     if phase_releases is not None:
         forms = [f for f in forms
-                 if ('*' in phase_releases.get(f['branch_id'], ())
-                     or f['phase'] in phase_releases.get(f['branch_id'], ()))]
+                 if hod_release.form_released(
+                     phase_releases.get(f['branch_id'], ()), f['phase'],
+                     f['semester_number'])]
     forms.sort(key=lambda f: (_CATEGORY.get(f['category'] or 'main', (9, ''))[0],
                               f['subject_name'] or '', f['id']))
     return forms
@@ -183,8 +184,8 @@ def teachers_with_reports(branch_ids, phase_releases=None, *, exclude_archived=F
     teachers = {}
     for r in rows:
         if (phase_releases is not None
-                and '*' not in phase_releases.get(r['branch_id'], ())
-                and r['phase'] not in phase_releases.get(r['branch_id'], ())):
+                and not hod_release.form_released(
+                    phase_releases.get(r['branch_id'], ()), r['phase'], r['semester_number'])):
             continue
         t = teachers.setdefault(r['id'], {
             'id': r['id'], 'name': r['name'], 'emp_code': r['emp_code'],

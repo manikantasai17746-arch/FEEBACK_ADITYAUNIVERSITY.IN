@@ -1102,4 +1102,13 @@ MIGRATIONS = [
             emailed_at TEXT,
             emailed_to TEXT)""",
     ]),
+    (49, "Dean release of one semester's phase results to the HOD", [
+        """CREATE TABLE IF NOT EXISTS dean_hod_semester_releases(
+            branch_id INTEGER NOT NULL,
+            semester_number INTEGER NOT NULL,
+            phase TEXT NOT NULL CHECK(phase IN ('phase1','phase2')),
+            published_by INTEGER,
+            published_at TEXT NOT NULL,
+            PRIMARY KEY(branch_id, semester_number, phase))""",
+    ]),
 ]

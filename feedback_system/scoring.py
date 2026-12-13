@@ -428,10 +428,23 @@ def faculty_scores_for_branches(
                 if '*' in phases:
                     clauses.append('(ff.branch_id=?)')
                     params.append(branch)
-                else:
+                    continue
+                whole = [p for p in phases if '@' not in p]
+                if whole:
                     clauses.append(
-                        f"(ff.branch_id=? AND ff.phase IN ({','.join('?' * len(phases))}))")
-                    params.extend([branch, *phases])
+                        f"(ff.branch_id=? AND ff.phase IN ({','.join('?' * len(whole))}))")
+                    params.extend([branch, *whole])
+                for entry in phases:
+                    if '@' not in entry:
+                        continue
+                    phase, number = entry.split('@')
+                    if phase in whole:
+                        continue
+                    clauses.append(
+                        "(ff.branch_id=? AND ff.phase=? AND COALESCE("
+                        "(SELECT sm.number FROM semesters sm WHERE sm.id=ff.semester_id), "
+                        "ff.snapshot_semester)=?)")
+                    params.extend([branch, phase, int(number)])
             sql += ' AND (' + ' OR '.join(clauses) + ')'
     if academic_year_id:
         sql += ' AND ff.academic_year_id = ?'
