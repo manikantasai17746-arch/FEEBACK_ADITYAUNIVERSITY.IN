@@ -8,23 +8,34 @@
   .dd-dept select{width:auto;min-width:17rem;max-width:100%;height:42px;margin:0;padding:0 .8rem;border-radius:999px;
     border:1.5px solid var(--navy,#0b2a5b);font:inherit;font-weight:600}
   .dd-dept .dd-dept-note{margin:0;font-size:.86rem;color:var(--muted,#51607a);flex:1 1 16rem}
+  .dd-dept label{display:flex;flex-direction:column;gap:.25rem;margin:0;font-size:.78rem;font-weight:600}
+  .dd-dept form label select{min-width:11rem}
+  .dd-dept form label.dd-wide select{min-width:17rem}
 </style>
-<section class="dd-dept {{ 'is-on' if dean_scope.current }}" aria-label="Working department">
-  <strong>🏫 Department</strong>
+<section class="dd-dept {{ 'is-on' if dean_scope.current or hod_pick }}" aria-label="Choose HOD, department and semester">
   <form method="post" action="{{ url_for('dean.set_department') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ url_for('dean.dashboard') }}">
-    <select name="branch_id" aria-label="Choose a department" onchange="this.form.submit()">
-      <option value="">All departments (overall)</option>
-      {% for b in dean_scope.options %}
-      <option value="{{ b.id }}" {{ 'selected' if dean_scope.current and dean_scope.current.id == b.id }}>{{ b.code }} — {{ b.name }}</option>
-      {% endfor %}
-    </select>
+    {% if request.args.get('academic_year_id') is not none %}<input type="hidden" name="academic_year_id" value="{{ request.args.get('academic_year_id') }}">{% endif %}
+    <label>HOD name
+      <select name="hod_id" onchange="this.form.branch_id.value=''; this.form.semester_id.value=''; this.form.submit()">
+        <option value="">All HODs</option>
+        {% for h in hods %}<option value="{{ h.id }}" {{ 'selected' if hod_pick and hod_pick.id == h.id }}>{{ h.name }}</option>{% endfor %}
+      </select></label>
+    <label class="dd-wide">Department
+      <select name="branch_id" onchange="this.form.semester_id.value=''; this.form.submit()">
+        <option value="">All departments (overall)</option>
+        {% for b in dept_choices %}<option value="{{ b.id }}" {{ 'selected' if dean_scope.current and dean_scope.current.id == b.id }}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
+      </select></label>
+    <label>Semester
+      <select name="semester_id" onchange="this.form.submit()">
+        <option value="">All semesters</option>
+        {% for x in semester_choices %}<option value="{{ x.id }}" {{ 'selected' if filters.semester_id == x.id }}>{{ x.label }}</option>{% endfor %}
+      </select></label>
     <noscript><button class="btn btn-primary" type="submit">Apply</button></noscript>
   </form>
   <p class="dd-dept-note">
-    {% if dean_scope.current %}Everything you open now — dashboard, performance, comparison, teacher reports,
-      downloads, actions, HODs — shows <b>{{ dean_scope.current.code }}</b> only.
-    {% else %}Choose a department and everything you open next follows it. Leave it on overall to see all your departments.{% endif %}
+    {% if dean_scope.current %}Department <b>{{ dean_scope.current.code }}</b> applies to every page you open. HOD and Semester apply to this overview.
+    {% else %}Choose an HOD first. Department and Semester then show only that HOD’s choices.{% endif %}
   </p>
 </section>

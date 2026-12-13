@@ -135,7 +135,7 @@ def _dean_manages_hods(user):
     return row is not None
 
 
-def _dashboard_data(user, branches, ay_id, sem_id, form_id):
+def _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=None):
     """Every number on the Dean dashboard, computed from real rows only."""
     from datetime import date, timedelta
 
@@ -145,6 +145,8 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
 
     # ---- HODs -------------------------------------------------------------
     hods = _dean_hods(user, branch_ids)
+    if hod:
+        hods = [h for h in hods if h['id'] == hod['id']]
     hod_ids = [h['id'] for h in hods]
     data['hod_count'] = len(hods)
     data['hod_onboarded'] = sum(1 for h in hods if h['onboarding_complete'])
@@ -194,6 +196,8 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id):
         sql += ' AND ff.semester_id=?'
         args.append(sem_id)
     scope_forms = db.query(sql + ' ORDER BY ff.title', tuple(args))
+    if hod:
+        scope_forms = [f for f in scope_forms if _hod_owns(hod, dict(f))]
     # Dropdown label "<emp id> (<department>) <title>" so forms that share the
     # same title (e.g. many "Phase 1") can be told apart.
     emp_by_form = {}
@@ -427,6 +431,13 @@ def set_department():
     """Choose the Dean's working department (blank = all). Every Dean page follows it."""
     user = current_user()
     raw = (request.form.get('branch_id') or '').strip()
+    hod = next((h for h in _band_hods(user, all_departments=True)
+                if h['id'] == request.form.get('hod_id', type=int)), None)
+    if hod:
+        choices = [b['id'] for b in _dean_branches(user, all_departments=True)
+                   if b['id'] in hod['branch_ids']]
+        if not (raw.isdigit() and int(raw) in choices):
+            raw = str(choices[0]) if len(choices) == 1 else ''
     picked = set_dean_working_department(user, int(raw)) if raw.isdigit() else \
         set_dean_working_department(user, None)
     code = next((b['code'] for b in _dean_branches(user, all_departments=True)
@@ -437,6 +448,11 @@ def set_department():
     # Only come back to a Dean page of this site (never an outside address).
     if not (back.startswith('/dean/') or back == '/dean') or back.startswith('//'):
         back = url_for('dean.dashboard')
+    if back == url_for('dean.dashboard'):
+        extra = {'hod_id': hod['id'] if hod else None,
+                 'semester_id': request.form.get('semester_id', type=int),
+                 'academic_year_id': request.form.get('academic_year_id')}
+        back = url_for('dean.dashboard', **extra)
     return redirect(back)
 
 
@@ -459,9 +475,25 @@ def dashboard():
     sem_id = request.args.get('semester_id', type=int)
     form_id = request.args.get('form_id', type=int)
 
+    # Picker order: HOD, then Department, then Semester.
+    hods = _band_hods(user, all_departments=True)
+    hod_pick = next((h for h in hods if h['id'] == request.args.get('hod_id', type=int)), None)
+    dept_choices = scoped_branches(user, all_departments=True)
+    if hod_pick:
+        dept_choices = [b for b in dept_choices if b['id'] in hod_pick['branch_ids']]
+        branches = [b for b in branches if b['id'] in hod_pick['branch_ids']]
+        branch_ids = [b['id'] for b in branches]
+    semester_ids = _filter_semester_ids(branch_ids, hod_pick, ay_id)
+    if hod_pick and len(semester_ids) == 1:
+        sem_id = next(iter(semester_ids))
+    elif sem_id not in semester_ids:
+        sem_id = None
+    semester_choices = [x for x in semesters if x['id'] in semester_ids]
+
     dash = None
     if branch_ids:
-        dash = _dashboard_data(user, branches, ay_id, sem_id, form_id)
+        dash = _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=hod_pick)
+    if dash:
         if form_id and form_id not in {f['id'] for f in dash['form_options']}:
             form_id = None  # stale selection after changing year/semester
 
@@ -471,7 +503,8 @@ def dashboard():
 
     return render_template(
         'dean_dashboard.html', user=user, branches=branches, dash=dash,
-        years=years, semesters=semesters, new_hod_count=len(_available_hods(user)),
+        years=years, hods=hods, hod_pick=hod_pick, dept_choices=dept_choices,
+        semester_choices=semester_choices, new_hod_count=len(_available_hods(user)),
         has_hods=has_hods,
         filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id})
 
@@ -1993,7 +2026,7 @@ def performance_bands_download(fmt):
 # Teachers by score band (Dean) - same page as the HOD, plus Department and
 # HOD-name filters because a Dean oversees several HODs and departments.
 # --------------------------------------------------------------------------- #
-def _band_hods(user):
+def _band_hods(user, all_departments=False):
     """HODs assigned to this Dean.
 
     [{id, name, triples:{(year, branch, semester)}, branch_ids, timetable_ids,
@@ -2024,7 +2057,7 @@ def _band_hods(user):
                               (h['id'],)):
                 h['branch_ids'].add(b['branch_id'])
             h['whole_dept'] = True
-    dept = dean_working_department(user)
+    dept = None if all_departments else dean_working_department(user)
     if dept:
         return [h for h in hods.values() if dept['id'] in h['branch_ids']]
     return list(hods.values())

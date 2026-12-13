@@ -52,7 +52,7 @@
     </div>
   </div>
 
-  {% if dean_scope and dean_scope.options|length > 1 %}{% include 'partials/dean_dept_picker.html' %}{% endif %}
+  {% if dean_scope and (dean_scope.options|length > 1 or hods|length > 1) %}{% include 'partials/dean_dept_picker.html' %}{% endif %}
 
   {% if not branches or not dash %}
   {% if not has_hods %}
@@ -107,11 +107,8 @@
               <option value="">All years</option>
               {% for y in years %}<option value="{{ y.id }}" {{ 'selected' if filters.academic_year_id == y.id }}>{{ y.name }}</option>{% endfor %}
             </select></label>
-          <label>Semester
-            <select name="semester_id" data-autosubmit>
-              <option value="">All semesters</option>
-              {% for s in semesters %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id == s.id }}>{{ s.label }}</option>{% endfor %}
-            </select></label>
+          {% if filters.semester_id %}<input type="hidden" name="semester_id" value="{{ filters.semester_id }}">{% endif %}
+          {% if hod_pick %}<input type="hidden" name="hod_id" value="{{ hod_pick.id }}">{% endif %}
           <label>Feedback Form
             <select name="form_id" data-searchable data-autosubmit>
               <option value="">All Forms</option>
