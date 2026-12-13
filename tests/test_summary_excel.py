@@ -351,8 +351,10 @@ def test_preview_and_pdf_follow_the_chosen_order(app, data, monkeypatch, role, m
     client = make(app, data, monkeypatch)
     query = '?report=' + KEY + '&cols=percent&cols=name'
     preview = client.get(f'/{role}/summary-excel.json' + query).get_json()
-    assert preview['headings'] == ['Phase-I %', 'Staff Name']
-    assert preview['rows'] and preview['total'] >= len(preview['rows'])
+    # The preview now draws the sheet: row 0 is the title, row 1 the heading row.
+    heading_row = preview['rows'][1]['cells']
+    assert [c['v'] for c in heading_row if not c['skip']] == ['Phase-I %', 'Staff Name']
+    assert len(preview['rows']) > 2 and preview['total'] >= preview['shown'] > 0
     pdf = client.get(f'/{role}/summary-excel.pdf' + query)
     assert pdf.status_code == 200 and pdf.mimetype == 'application/pdf'
     assert pdf.data.startswith(b'%PDF')
