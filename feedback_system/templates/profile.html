@@ -15,12 +15,11 @@
     <div class="profile-id">
       <div class="eyebrow">My Profile</div>
       <h1>{{ current_user.name }}</h1>
-      <p class="sub" style="margin:0">
-        {{ current_user.designation or (current_user.role|title) }}
-        {% if emp_code %} · Employee ID {{ emp_code }}{% endif %}
-        {% if department %} · {{ department }}{% endif %}
+      <p class="hero-chips">
+        <span>{{ current_user.designation or (current_user.role|title) }}</span>
+        {% if emp_code %}<span>Employee ID {{ emp_code }}</span>{% endif %}
+        {% if department %}<span>{{ department }}</span>{% endif %}
       </p>
-      <p class="sub" style="margin:.2rem 0 0">{{ current_user.email or 'No email on file' }}</p>
       {% if current_user.role == 'hod' and pending_email %}
       <p class="sub" style="margin:.2rem 0 0">New email waiting for your code: <strong>{{ pending_email }}</strong>
         <button type="button" class="btn" data-hp-code>Enter code</button></p>
@@ -30,35 +29,21 @@
     <div><button type="button" class="btn" data-hp-edit
                  data-name="{{ current_user.name or '' }}" data-email="{{ current_user.email or '' }}">Edit name &amp; email</button></div>
     {% endif %}
-  </section>
-
-  <div class="profile-grid">
-    <div class="profile-col">
-    <section class="card">
-      <h2 class="card-title"><span class="card-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3zM7 10h4M7 14h8"/></svg></span>Account details</h2>
-      <dl style="margin:0">
-        <div class="detail"><dt>Email</dt><dd>{{ current_user.email or 'No email on file' }}</dd></div>
-        {% if emp_code %}<div class="detail"><dt>Employee ID</dt><dd>{{ emp_code }}</dd></div>{% endif %}
-        <div class="detail"><dt>Role</dt><dd>{{ current_user.designation or (current_user.role|title) }}</dd></div>
-      </dl>
-    </section>
-
-    <section class="card" id="profile-photo">
-      <h2 class="card-title"><span class="card-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 16a3 3 0 100-6 3 3 0 000 6z"/></svg></span>Profile photo</h2>
+    <div class="hero-photo" id="profile-photo">
       {% if emp_code and not can_upload %}
       <p class="sub">{{ 'This is the photo the university has on file for you. It is added by the university administrator.' if has_photo
                          else 'No photo is on file yet. Your photo is added by the university administrator.' }}</p>
       {% elif emp_code %}
-      <p class="sub">{{ 'Upload a new photo to replace the current one.' if has_photo
-                         else 'No photo yet. Add one so students and the HOD can recognise you.' }}</p>
+      <p class="sub">{{ 'Tap the camera to replace your photo.' if has_photo
+                         else 'Tap the camera to add a photo, so students and the HOD can recognise you.' }}</p>
       <form method="post" action="{{ url_for('photos.manage', emp_code=emp_code) }}"
             enctype="multipart/form-data" id="photoForm" data-max-kb="{{ max_kb }}" autocomplete="off">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="from" value="profile">
         <input type="hidden" name="next" value="{{ url_for('photos.profile') }}">
-        <div class="field">
-          <label for="photoInput">{{ 'Replace photo' if has_photo else 'Choose a photo' }}</label>
-          <input type="file" id="photoInput" name="photo" accept="image/jpeg,image/png" required>
+        <div>
+          <label for="photoInput" class="sr-file">{{ 'Replace photo' if has_photo else 'Choose a photo' }}</label>
+          <input type="file" id="photoInput" name="photo" class="sr-file" accept="image/jpeg,image/png" required>
           <div class="hint">JPG or PNG, up to {{ max_kb // 1024 if max_kb >= 1024 else max_kb }}{{ ' MB' if max_kb >= 1024 else ' KB' }}.</div>
         </div>
         <div id="photoPreviewBox" class="photo-preview" hidden>
@@ -71,6 +56,18 @@
       {% else %}
       <p class="sub">Your account has no employee code, so a photo cannot be attached.</p>
       {% endif %}
+    </div>
+  </section>
+
+  <div class="profile-grid">
+    <div class="profile-col">
+    <section class="card">
+      <h2 class="card-title"><span class="card-icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v14H3zM7 10h4M7 14h8"/></svg></span>Account details</h2>
+      <dl style="margin:0">
+        <div class="detail"><dt>Email</dt><dd>{{ current_user.email or 'No email on file' }}</dd></div>
+        {% if emp_code %}<div class="detail"><dt>Employee ID</dt><dd>{{ emp_code }}</dd></div>{% endif %}
+        <div class="detail"><dt>Role</dt><dd>{{ current_user.designation or (current_user.role|title) }}</dd></div>
+      </dl>
     </section>
 
     </div>
