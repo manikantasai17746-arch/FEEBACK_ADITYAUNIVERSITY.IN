@@ -1,3 +1,6 @@
+{% if questions|selectattr('is_required')|first %}
+<p class="q-required-note"><span aria-hidden="true">*</span> Required question</p>
+{% endif %}
 {% for q in questions %}
 <div class="card q-card"{% if q.is_required %} data-required="1"{% endif %}>
   <div class="q-head">
