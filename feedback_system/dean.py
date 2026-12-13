@@ -502,6 +502,32 @@ def _phase_options(branch_ids):
     return options
 
 
+def _open_form_counts(branch_ids):
+    """{"branch:phase:semester": n} (and "branch:phase:" for the whole department)
+    of forms still open.  Results can be published only once none are left."""
+    counts = {}
+    if not branch_ids:
+        return counts
+    placeholders = ','.join('?' * len(branch_ids))
+    rows = db.query(
+        f"""SELECT f.branch_id, f.phase, COALESCE(sm.number, f.snapshot_semester) AS sem,
+                   COUNT(*) AS n
+              FROM feedback_forms f LEFT JOIN semesters sm ON sm.id=f.semester_id
+             WHERE f.branch_id IN ({placeholders}) AND f.phase IN ('phase1','phase2')
+               AND f.is_deleted=0 AND f.status='open'
+               AND NOT {lifecycle.archived_form_clause('f')}
+             GROUP BY f.branch_id, f.phase, sem""", tuple(branch_ids))
+    for r in rows:
+        for key in (f"{r['branch_id']}:{r['phase']}:", f"{r['branch_id']}:{r['phase']}:{r['sem']}"):
+            counts[key] = counts.get(key, 0) + r['n']
+    return counts
+
+
+def _still_open(branch_id, phase, semester=None):
+    key = f"{branch_id}:{phase}:{'' if semester is None else semester}"
+    return _open_form_counts([branch_id]).get(key, 0)
+
+
 def _semester_options(branch_ids):
     """{branch_id: {semester_number: [phases]}} for result-bearing, non-archived forms."""
     options = {branch_id: {} for branch_id in branch_ids}
@@ -537,6 +563,11 @@ def release_semester_to_hod(branch_id, phase, semester):
     if phase not in _semester_options([branch_id])[branch_id].get(semester, []):
         abort(404)
     label = f'{phase.replace("phase", "Phase ").capitalize()} (Semester {semester})'
+    open_n = _still_open(branch_id, phase, semester)
+    if open_n:
+        flash(f'{label} cannot be published yet: {open_n} form(s) are still open. '
+              'Close them first.', 'warning')
+        return redirect(_release_back())
     if phase in hod_release.released_phase_map().get(branch_id, set()):
         flash(f'{label} is already covered by the whole-department release.', 'success')
         return redirect(_release_back())
@@ -587,6 +618,11 @@ def release_phase_to_hod(branch_id, phase):
     branch = next((b for b in _dean_branches(user) if b['id'] == branch_id), None)
     if not branch:
         abort(403)
+    open_n = _still_open(branch_id, phase)
+    if open_n:
+        flash(f'{phase.replace("phase", "Phase ").capitalize()} cannot be published yet: '
+              f'{open_n} form(s) are still open. Close them first.', 'warning')
+        return redirect(_release_back())
     inserted = db.execute(
         """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_by, published_at)
            VALUES(?,?,?,?) ON CONFLICT(branch_id, phase) DO NOTHING""",
@@ -763,6 +799,7 @@ def publication():
                            branches=branches, groups=groups,
                            phase_options=_phase_options(branch_ids),
                            semester_options=_semester_options(branch_ids),
+                           open_counts=_open_form_counts(branch_ids),
                            released_phases=hod_release.released_phase_map())
 
 

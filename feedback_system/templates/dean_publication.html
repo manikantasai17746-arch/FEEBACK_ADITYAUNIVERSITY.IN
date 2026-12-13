@@ -36,8 +36,9 @@
                 </span>
               {% else %}
                 <span class="dz-rel-cell">
-                  <span class="dz-chip dz-o">Not published</span>
-                  <button type="button" class="dz-btn" data-release="rel{{ b.id }}{{ phase }}">Publish {{ phase_label }}</button>
+                  {% set n_open = open_counts.get(b.id ~ ':' ~ phase ~ ':', 0) %}
+                  <span class="dz-chip dz-o">{{ 'Forms still open' if n_open else 'Not published' }}</span>
+                  <button type="button" class="dz-btn" {% if n_open %}disabled title="Close all {{ phase_label }} forms first"{% else %}data-release="rel{{ b.id }}{{ phase }}"{% endif %}>Publish {{ phase_label }}</button>
                 </span>
               {% endif %}
               </td>
@@ -61,8 +62,9 @@
                 </span>
               {% else %}
                 <span class="dz-rel-cell">
-                  <span class="dz-chip dz-o">Not published</span>
-                  <button type="button" class="dz-btn" data-release="rel{{ b.id }}{{ phase }}s{{ sem }}">Publish Sem {{ sem }}</button>
+                  {% set n_open = open_counts.get(b.id ~ ':' ~ phase ~ ':' ~ sem, 0) %}
+                  <span class="dz-chip dz-o">{{ 'Forms still open' if n_open else 'Not published' }}</span>
+                  <button type="button" class="dz-btn" {% if n_open %}disabled title="Close all Semester {{ sem }} forms first"{% else %}data-release="rel{{ b.id }}{{ phase }}s{{ sem }}"{% endif %}>Publish Sem {{ sem }}</button>
                 </span>
               {% endif %}
               </td>

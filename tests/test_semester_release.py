@@ -177,3 +177,22 @@ def test_hod_notice_names_the_semester(app, world, monkeypatch):
                             lambda u: [{'id': world['branch'], 'code': 'ECE'}])
         notices = hod_release.release_notices(user)
         assert [n['label'] for n in notices] == ['Phase 1 · Semester 1']
+
+
+def test_publish_is_blocked_while_forms_are_still_open(app, world, dean_client):
+    b = world['branch']
+    with app.app_context():
+        db_module.execute("UPDATE feedback_forms SET status='open' WHERE id=?",
+                          (world['forms'][1],))
+    page = dean_client.get('/dean/publication').get_data(as_text=True)
+    assert f'data-release="rel{b}phase1s1"' not in page      # Sem 1 button disabled
+    assert f'data-release="rel{b}phase1s3"' in page          # Sem 3 is fully closed
+    assert f'data-release="rel{b}phase1"' not in page        # whole phase has an open form
+    dean_client.post(f'/dean/publication/{b}/phase1/semester/1/release')
+    dean_client.post(f'/dean/publication/{b}/phase1/release')
+    with app.app_context():
+        assert _semester_rows(b) == set()
+        assert b not in hod_release.released_phase_map()
+    dean_client.post(f'/dean/publication/{b}/phase1/semester/3/release')
+    with app.app_context():
+        assert _semester_rows(b) == {(3, 'phase1')}
