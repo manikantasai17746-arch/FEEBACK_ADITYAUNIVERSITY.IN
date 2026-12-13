@@ -389,8 +389,8 @@ def read_photo_workbook(raw):
     # a code that gets a photo on another sheet is not "missing"
     no_image = [n for n in no_image if n['emp_code'] not in seen]
     if not found_header:
-        return [], [], ['No "Emp.Code" column was found. Use the college photo sheet '
-                        '(columns: S.No, Time Table, Emp.Code, Emp.Name, Photo).']
+        return [], [], ['No "Emp.Code" column was found. Use the teacher photo template '
+                        'and enter each teacher’s employee code in the Emp.Code column.']
     if not entries and not no_image:
         return [], [], ['The sheet has no employee rows.']
     return entries, no_image, []
@@ -784,6 +784,41 @@ def employees_without_photo():
     rows = db.query(f'SELECT * FROM ({base}) x{clause} ORDER BY name, emp_code', args)
     # A legacy static/img/teachers/<emp>.jpg also counts as a photo.
     return [dict(r) for r in rows if not _legacy_static_path(r['emp_code'])]
+
+
+@bp.route('/admin/photos/import/template.<ext>')
+@role_required('admin')
+def admin_import_template(ext):
+    """Blank columns only. Downloading a template never reads employee records."""
+    columns = ('S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email')
+    if ext == 'csv':
+        data = (','.join(columns) + '\r\n').encode('utf-8-sig')
+        mime = 'text/csv'
+    elif ext == 'xlsx':
+        from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Font, PatternFill
+
+        book = Workbook()
+        sheet = book.active
+        sheet.title = 'Teacher photos'
+        sheet.append(columns)
+        sheet.freeze_panes = 'A2'
+        sheet.sheet_format.defaultRowHeight = 72
+        sheet.row_dimensions[1].height = 26
+        for cell, width in zip(sheet[1], (9, 18, 32, 19, 28, 36)):
+            sheet.column_dimensions[cell.column_letter].width = width
+            cell.font = Font(bold=True, color='FFFFFF')
+            cell.fill = PatternFill('solid', fgColor='04529B')
+            cell.alignment = Alignment(vertical='center', horizontal='center')
+        sheet.column_dimensions['B'].number_format = '@'  # Keep leading zeros in Emp.Code.
+        output = io.BytesIO()
+        book.save(output)
+        data = output.getvalue()
+        mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    else:
+        abort(404)
+    return Response(data, mimetype=mime, headers={
+        'Content-Disposition': f'attachment; filename="teacher_photos_template.{ext}"'})
 
 
 @bp.route('/admin/photos/import', methods=['GET', 'POST'])

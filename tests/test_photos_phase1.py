@@ -297,6 +297,41 @@ def _two_teacher_codes(app):
         return [r['emp_code'] for r in rows]
 
 
+def test_admin_photo_templates_are_blank_and_excel_round_trips(admin):
+    import csv
+    from openpyxl import load_workbook
+    from openpyxl.drawing.image import Image as XLImage
+
+    page = admin.get('/admin/photos/import').get_data(as_text=True)
+    base = '/admin/photos/import/template.'
+    headers = ['S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email']
+    for ext in ('xlsx', 'csv'):
+        assert f'href="{base}{ext}"' in page
+        response = admin.get(base + ext)
+        assert response.status_code == 200
+        assert response.headers['Content-Disposition'] == (
+            f'attachment; filename="teacher_photos_template.{ext}"')
+        if ext == 'csv':
+            assert response.mimetype == 'text/csv'
+            assert list(csv.reader(io.StringIO(response.data.decode('utf-8-sig')))) == [headers]
+        else:
+            assert response.mimetype == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            book = load_workbook(io.BytesIO(response.data))
+    assert admin.get(base + 'pdf').status_code == 404
+    sheet = book.active
+    assert list(sheet.values) == [tuple(headers)]
+    assert sheet.column_dimensions['B'].number_format == '@'
+    sheet.append([1, '00123', 'Sample', None, 'Professor', 'sample@example.org'])
+    sheet.add_image(XLImage(io.BytesIO(_img('PNG'))), 'D2')
+    output = io.BytesIO()
+    book.save(output)
+    entries, missing, problems = photos.read_photo_workbook(output.getvalue())
+    assert not problems and not missing and len(entries) == 1
+    assert entries[0]['emp_code'] == '00123' and entries[0]['data']
+    assert entries[0]['designation'] == 'Professor'
+    assert entries[0]['email'] == 'sample@example.org'
+
+
 def test_admin_excel_import_matches_photos_by_emp_code(app):
     a, b, c3 = _two_teacher_codes(app)
     with app.app_context():
@@ -340,7 +375,7 @@ def test_admin_excel_import_rejects_bad_files(app):
     out = io.BytesIO()
     wb.save(out)
     r = _import(c, out.getvalue())
-    assert r.status_code == 400 and b'Emp.Code' in r.data
+    assert r.status_code == 400 and b'Emp.Code' in r.data and b'Time Table' not in r.data
     html = c.get('/admin/photos/import').get_data(as_text=True)
     r = c.post('/admin/photos/import', data={'workbook': (io.BytesIO(b'x'), 'x.xlsx')},
                content_type='multipart/form-data')           # no CSRF token
@@ -365,7 +400,8 @@ def test_admin_photo_list_edit_and_remove(app):
 
 def test_only_admin_can_reach_photo_admin_pages(app, student_client):
     for client in (student_client, app.test_client()):
-        for path in ('/admin/photos', '/admin/photos/import'):
+        for path in ('/admin/photos', '/admin/photos/import',
+                     '/admin/photos/import/template.xlsx', '/admin/photos/import/template.csv'):
             assert client.get(path).status_code in (302, 403)
         assert client.post('/admin/photos/6817/delete', data={}).status_code in (302, 400, 403)
 

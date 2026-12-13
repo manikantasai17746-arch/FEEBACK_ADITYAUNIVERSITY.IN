@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-13 — Template downloads for teacher photos
+
+Admin → Photos → Import offers blank Excel and CSV templates. The six columns are S.No, Emp.Code, Emp.Name, Photo, Designation and Email. Older workbooks with a Time Table column still work. Only Excel workbooks can carry the pictures for this upload. The existing importer and access code behavior are unchanged. No database migration is needed.
+
+All 34 photo tests passed after removing Time Table. See the admin teacher photos handoff for verification details.
+
 ## 2026-12-13 — HOD imported data summary
 
 The HOD import page now shows expandable semester summaries with distinct subject, main faculty, second faculty and student counts. The newest semester opens by default. Archived semesters also open so HODs can select them for unarchive requests. Archive eligibility and department and timetable permissions are unchanged.

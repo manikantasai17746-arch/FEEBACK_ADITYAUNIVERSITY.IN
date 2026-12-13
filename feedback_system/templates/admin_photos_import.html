@@ -5,14 +5,25 @@
 {% block body %}
 {{ m.back(url_for('photos.admin_list'), 'Teacher photos') }}
 <h1 class="admin-title">Import teacher photos (Excel)</h1>
-<p class="sub">Upload the college photo sheet (.xlsx) with the columns
-  <strong>S.No, Time Table, Emp.Code, Emp.Name, Photo</strong>. Each photo is matched to the
-  teacher by <strong>Emp.Code</strong> and saved. Several sheets in one file are fine.
-  An optional <strong>Designation</strong> column (e.g. Asst. Professor) is saved on the
-  teacher and printed in the Faculty details list.
-  An optional <strong>Email</strong> column is saved on the teacher (only if they have no email
-  yet) and their <strong>permanent access code</strong> is emailed to it once. Rows with no
-  email still import; nothing is sent for them.</p>
+<p class="sub">Insert each picture in the <strong>Photo</strong> column on the same row as the
+  teacher’s <strong>Emp.Code</strong>. You can upload multiple sheets in one Excel workbook.</p>
+
+<div class="card" style="display:flex;flex-wrap:wrap;align-items:center;gap:1rem">
+  <div style="flex:1 1 22rem">
+    <strong>Blank teacher photo template</strong>
+    <div class="hint">Use Excel for photos. If you start with CSV, save it as .xlsx before inserting pictures.</div>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:.65rem">
+    {% for ext, label in [('xlsx', 'Excel'), ('csv', 'CSV')] %}
+    <a class="btn btn-ghost" href="{{ url_for('photos.admin_import_template', ext=ext) }}" download>
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>
+      </svg>Download {{ label }}
+    </a>
+    {% endfor %}
+  </div>
+</div>
 
 {% if result and result.problems %}
 <div class="flash flash-error"><strong>Cannot import this file:</strong>
@@ -28,6 +39,10 @@
   <div class="field"><label>
     <input type="checkbox" name="overwrite" value="1" {{ 'checked' if overwrite }}>
     Replace photos that already exist</label></div>
+  <p class="sub" style="margin-bottom:1rem"><strong>Designation</strong> and <strong>Email</strong>
+    are optional. Designation appears in Faculty details. The system saves an email only if the
+    teacher has none and sends their permanent access code once to the address on file.
+    Leave Email blank to skip sending.</p>
   <button class="btn" type="submit">Import photos</button>
 </form>
 
