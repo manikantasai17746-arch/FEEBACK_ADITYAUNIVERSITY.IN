@@ -1,6 +1,6 @@
 {% macro logout_form(label='Logout', button_class='btn btn-ghost') -%}
 <form class="logout-form" method="post" action="{{ url_for('auth.logout') }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <button type="submit" class="{{ button_class }}">{{ label }}</button>
+  <button type="submit" class="{{ button_class }}">{% if 'nav-logout' in button_class %}<svg class="logout-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1011.2 0"/></svg>{% endif %}{{ label }}</button>
 </form>
 {%- endmacro %}

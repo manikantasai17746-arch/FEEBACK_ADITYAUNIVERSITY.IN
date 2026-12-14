@@ -1,0 +1,31 @@
+/* Logout: a separate, highlighted button at the end of the top bar (every role). */
+.topnav .logout-form {
+  display: flex; align-items: center; margin-left: .5rem; padding-left: .9rem;
+  border-left: 1px solid var(--line, #d9e1ef);
+}
+html body .nav-user.nav-logout {
+  display: inline-flex; align-items: center; gap: .45rem;
+  background: #fdecea !important; color: #b42318 !important;
+  border: 1.5px solid #f2b8b2 !important; border-radius: 999px;
+  font-weight: 700; padding: .5rem 1rem; cursor: pointer;
+  box-shadow: 0 1px 0 rgba(180, 35, 24, .10);
+  transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
+}
+html body .nav-user.nav-logout .logout-icon { flex: none; }
+html body .nav-user.nav-logout:hover,
+html body .nav-user.nav-logout:focus-visible {
+  background: #d92d20 !important; color: #fff !important; border-color: #d92d20 !important;
+  box-shadow: 0 4px 12px rgba(217, 45, 32, .30); text-decoration: none;
+}
+html body .nav-user.nav-logout:focus-visible { outline: 3px solid rgba(217, 45, 32, .35); outline-offset: 2px; }
+html.dark-mode body .nav-user.nav-logout {
+  background: rgba(240, 68, 56, .16) !important; color: #fda29b !important;
+  border-color: rgba(240, 68, 56, .50) !important;
+}
+html.dark-mode body .nav-user.nav-logout:hover,
+html.dark-mode body .nav-user.nav-logout:focus-visible {
+  background: #d92d20 !important; color: #fff !important; border-color: #d92d20 !important;
+}
+@media (max-width: 560px) {
+  .topnav .logout-form { margin-left: 0; padding-left: 0; border-left: 0; }
+}

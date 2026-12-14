@@ -14,6 +14,7 @@
   {% if current_user and current_user.role == 'hod' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-theme.css') }}">{% endif %}
   {% if current_user and current_user.role == 'student' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/student-theme.css') }}">{% endif %}
   {% if show_page_loader %}<link rel="stylesheet" href="{{ url_for('static', filename='css/loader.css') }}">{% endif %}
+  {% if current_user %}<link rel="stylesheet" href="{{ url_for('static', filename='css/logout-button.css') }}">{% endif %}
   {% if current_user and current_user.role in ('hod', 'dean', 'admin') %}
   <script src="{{ url_for('static', filename='js/column_selection.js') }}"></script>
   {% endif %}
@@ -120,7 +121,7 @@
       {% endif %}
       {% if current_user %}
         {% from '_logout_form.html' import logout_form with context %}
-        {{ logout_form('Logout' if (current_user.role == 'student' and feedback_flow) else 'Logout (' ~ current_user.name ~ ')', 'nav-user') }}
+        {{ logout_form('Logout' if (current_user.role == 'student' and feedback_flow) else 'Logout (' ~ current_user.name ~ ')', 'nav-user nav-logout') }}
       {% endif %}
     </nav>
   </div>
