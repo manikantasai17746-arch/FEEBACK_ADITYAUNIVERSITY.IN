@@ -32,8 +32,7 @@ def _existing_user(ident, role):
 
     * admin  — match lowercased username **or** email (bootstrap stores both
       as the admin email).
-    * hod/dean — match uppercased emp_code (preferred) or username; CSV import
-      stores the employee ID in both columns.
+    * hod/dean — match uppercased emp_code (preferred) or username.
     * student/teacher — match username exactly (historical behaviour).
     """
     if not ident:
@@ -699,8 +698,8 @@ def _store_sso_email(user, email, provider):
     if current and current != email:
         return ('This account already has a different email on file. '
                 'Ask the administrator to update it.')
-    taken = db.query('SELECT id FROM users WHERE LOWER(email)=? AND id<>? LIMIT 1',
-                     (email, user['id']), one=True)
+    from .security import employee_email_in_use
+    taken = employee_email_in_use(email, user['id'])
     if taken:
         return ('That email address is already linked to another account. '
                 'Please contact the administrator.')

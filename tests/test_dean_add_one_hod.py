@@ -233,3 +233,51 @@ def test_hod_removed_by_another_dean_cannot_be_taken_over(monkeypatch):
     _form(second)                      # SD002 never had this HOD
     with app.app_context():
         assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active'] == 0
+
+
+def test_imported_teacher_can_also_be_hod(monkeypatch):
+    from feedback_system.auth import _existing_user
+    from feedback_system.import_data import import_timetable
+    from feedback_system.photos import _email_in_use
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    data = ([('CSE', 'A', 'CS1', 'Programming', 'SH010', 'Single Hod', 'S001')],
+            {'CSE': 'Computer Science'})
+    with app.app_context():
+        import_timetable(app, 1, '2026-27', raw_data=data)
+        teacher = _existing_user('SH010', 'teacher')
+        db.execute('UPDATE users SET email=? WHERE id=?', ('single@college.edu', teacher['id']))
+        db.get_db().commit()
+    _form(dean, official_email='wrong@college.edu')
+    with app.app_context():
+        assert not _existing_user('SH010', 'hod')
+    assert _form(dean).status_code == 302
+    _form(dean)
+    with app.app_context():
+        hod = _existing_user('SH010', 'hod')
+        assert hod and hod['id'] != teacher['id']
+        assert hod['password_hash'] != teacher['password_hash']
+        assert _existing_user('SH010', 'teacher')['password_hash'] == teacher['password_hash']
+        assert not _email_in_use('single@college.edu', teacher['id'])
+        assert _email_in_use('d1@college.edu', teacher['id'])
+        assert len(db.query("SELECT id FROM users WHERE emp_code='SH010'")) == 2
+        assert db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=?', (hod['id'],))
+        import_timetable(app, 2, '2026-27', raw_data=data)
+        assert [r[0] for r in db.query('SELECT teacher_user_id FROM class_sessions')] == [teacher['id']] * 2
+
+
+def test_csv_accepts_teacher_without_email_and_rejects_other_email_owner(monkeypatch):
+    from test_dean_school_import import _post_csv, DEAN_URL
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    with app.app_context():
+        db.execute("INSERT INTO users(role,username,emp_code,name,password_hash) "
+                   "VALUES('teacher','SH010','SH010','Single Hod','unused')")
+        db.get_db().commit()
+    for email in ('d1@college.edu', 'single@college.edu'):
+        _post_csv(dean, DEAN_URL,
+                  'employee_id,full_name,official_email,designation,department_codes,active\n'
+                  f'SH010,Single Hod,{email},Head,CSE,1\n', '/dean/hods')
+        with app.app_context():
+            hod = db.query("SELECT email FROM users WHERE role='hod' AND emp_code='SH010'", one=True)
+            assert (hod['email'] if hod else None) == (None if email.startswith('d1') else email)

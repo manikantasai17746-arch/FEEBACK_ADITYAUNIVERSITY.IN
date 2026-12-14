@@ -428,8 +428,8 @@ def _example_address(email):
 
 
 def _email_in_use(email, uid):
-    return db.query('SELECT 1 FROM users WHERE id<>? AND LOWER(TRIM(email))=?',
-                    (uid, email.lower()), one=True) is not None
+    from .security import employee_email_in_use
+    return employee_email_in_use(email, uid)
 
 
 def _change_email(uid, email):

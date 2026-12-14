@@ -40,6 +40,8 @@
 
   <div class="card" style="margin-bottom:1.25rem">
     <h2 style="margin-top:0">Add one HOD</h2>
+    <p class="sub">Already teaching a subject? Use the faculty member’s existing employee ID and official email.
+      They’ll use the same ID with a separate HOD password. Their teaching assignments stay unchanged.</p>
     <form method="post" action="{{ url_for('dean.add_one_hod') }}" class="hod-create">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <div class="hod-details">

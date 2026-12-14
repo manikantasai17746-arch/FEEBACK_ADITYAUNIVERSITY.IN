@@ -1,5 +1,14 @@
 # Dean UI handoff (2026-11-22)
 
+## 2026-12-14 — Adding teaching faculty as HOD
+
+Dean single entry and CSV import accept one active teacher with the same employee ID. Use the teacher's official email if present. Separate accounts retain role-specific credentials and teaching records. No migration needed.
+
+SQLite checks passed. PostgreSQL was not run.
+
+- 24 passed with `PYTHONPATH=/tmp/semdeps python -m pytest -o addopts='' -q tests/test_dean_add_one_hod.py tests/test_dean_school_import.py tests/test_edit_hod_details.py tests/test_hod_dean_preview.py`
+- 17 passed with `PYTHONPATH=/tmp/semdeps python -m pytest -o addopts='' -q tests/test_admin_access_codes.py tests/test_hod_dean_mail_delete.py tests/test_hod_dean_second_faculty.py`
+
 ## 2026-12-13 — Phase divider
 
 The Dean publication table in `dean-theme.css` uses a theme-aware divider between phases, leaving the department heading rows intact. On stacked layouts the divider runs below Phase 1. No publishing logic, permissions or schema changed.

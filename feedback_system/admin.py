@@ -1822,15 +1822,14 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                WHERE s.branch_id=? AND d.dean_user_id<>?""",
             (branch_id, did, branch_id, did, branch_id, did), one=True))
 
-    existing_emps = set()
-    for r in db.query("SELECT emp_code FROM users WHERE emp_code IS NOT NULL"):
-        if r['emp_code']:
-            existing_emps.add(r['emp_code'].upper())
-    existing_emails = set()
-    for r in db.query("SELECT email FROM users WHERE email IS NOT NULL"):
-        if r['email']:
-            existing_emails.add(r['email'].lower())
-    existing_usernames = {r['username'].upper() for r in db.query('SELECT username FROM users')}
+    identities = {}
+    email_owners = {}
+    for account in db.query("SELECT id, role, username, emp_code, email, is_active FROM users"):
+        for value in (account['username'], account['emp_code']):
+            if value:
+                identities.setdefault(value.strip().upper(), {})[account['id']] = account
+        if account['email']:
+            email_owners.setdefault(account['email'].strip().lower(), set()).add(account['id'])
 
     rows_in = list(reader)
     if len(rows_in) > 200:
@@ -1863,9 +1862,20 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             errors.append(f'Row {i}: duplicate employee_id in file ({emp})')
             continue
         reuse_id = None
-        if emp in existing_emps or emp in existing_usernames:
+        teacher_id = None
+        matches = identities.get(emp, {})
+        if matches:
             reuse_id = reuse_existing(emp) if reuse_existing else None
-            if not reuse_id:
+            if not reuse_id and role == 'hod' and len(matches) == 1:
+                faculty = next(iter(matches.values()))
+                if (faculty['role'] == 'teacher' and faculty['is_active']
+                        and (faculty['emp_code'] or '').strip().upper() == emp):
+                    address = (faculty['email'] or '').strip().lower()
+                    if address and address != email:
+                        errors.append(f'Row {i}: use the official email on the faculty account ({emp})')
+                        continue
+                    teacher_id = faculty['id']
+            if not reuse_id and not teacher_id:
                 errors.append(f'Row {i}: employee_id/username already exists ({emp})')
                 continue
         if not name or len(name) > 120:
@@ -1874,7 +1884,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         if not email or '@' not in email or len(email) > 120:
             errors.append(f'Row {i}: invalid official_email')
             continue
-        if email in seen_email or (email in existing_emails and not reuse_id):
+        if email in seen_email or (not reuse_id and email_owners.get(email, set()) - {teacher_id}):
             errors.append(f'Row {i}: email already used ({email})')
             continue
         if active_raw not in ('0', '1', 'true', 'false', 'yes', 'no', ''):
@@ -1940,7 +1950,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             'designation': (designation[:80] if designation else None),
             'dept_codes': dept_codes, 'is_active': is_active,
             'school_code': item_school_code, 'school_name': item_school_name,
-            'dept_names': dept_names, 'reuse_id': reuse_id,
+            'dept_names': dept_names, 'reuse_id': reuse_id, 'teacher_id': teacher_id,
         })
 
     if mode == 'preview':           # same checks as the import; nothing is saved
@@ -2003,6 +2013,8 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                 continue
             temp_pw = _secrets.token_urlsafe(12)
             pw_hash = hash_password(temp_pw)
+            # HOD login uses emp_code. Leave the globally unique teacher username intact.
+            username = f"hod:faculty:{item['teacher_id']}" if item['teacher_id'] else item['emp']
             # Portable insert: SQLite lastrowid / Postgres RETURNING via db.insert_id.
             # Does not commit — we commit once after all rows succeed.
             uid = db.insert_id(
@@ -2010,12 +2022,12 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                    password_hash, is_active, must_change_password, designation,
                    school_code, school_name, email_verified, onboarding_complete)
                    VALUES(?,?,?,?,?,?,?,?,?,?,?,0,0)""",
-                (item['role'], item['emp'], item['emp'], item['name'],
+                (item['role'], username, item['emp'], item['name'],
                  item['email'], pw_hash, item['is_active'], 1,
                  item['designation'], item['school_code'], item['school_name']))
             if not uid:
                 row = conn.execute(
-                    "SELECT id FROM users WHERE username=?", (item['emp'],)).fetchone()
+                    "SELECT id FROM users WHERE username=?", (username,)).fetchone()
                 uid = row['id'] if row else None
             if not uid:
                 raise RuntimeError(f"Failed to obtain user id for {item['emp']}")
@@ -2103,11 +2115,18 @@ def update_hod_details(uid, form, allowed, back):
         return fail('Employee ID and name are required. Nothing was changed.')
     if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
         return fail('Enter a valid official email. Nothing was changed.')
-    if db.query("""SELECT 1 FROM users WHERE id<>? AND (UPPER(TRIM(emp_code))=UPPER(?)
-                   OR UPPER(TRIM(username))=UPPER(?))""", (uid, emp, emp), one=True):
-        return fail('Another account already uses that Employee ID. Nothing was changed.')
-    if db.query('SELECT 1 FROM users WHERE id<>? AND LOWER(TRIM(email))=?',
-                (uid, email), one=True):
+    matches = db.query("""SELECT id, role, emp_code FROM users WHERE id<>?
+                          AND (UPPER(TRIM(emp_code))=UPPER(?) OR UPPER(TRIM(username))=UPPER(?))""",
+                       (uid, emp, emp))
+    teacher_id = None
+    if matches:
+        if (len(matches) != 1 or matches[0]['role'] != 'teacher'
+                or (matches[0]['emp_code'] or '').strip().upper() != emp.upper()
+                or (hod['emp_code'] or '').strip().upper() != emp.upper()):
+            return fail('Another account already uses that Employee ID. Nothing was changed.')
+        teacher_id = matches[0]['id']
+    if db.query('SELECT 1 FROM users WHERE id<>? AND id<>? AND LOWER(TRIM(email))=?',
+                (uid, teacher_id or uid, email), one=True):
         return fail('Another account already uses that email. Nothing was changed.')
 
     current = {r['branch_id'] for r in db.query(

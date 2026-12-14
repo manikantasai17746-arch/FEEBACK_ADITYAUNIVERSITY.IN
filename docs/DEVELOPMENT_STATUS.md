@@ -1,5 +1,14 @@
 # Development Status
 
+## 2026-12-14 — Adding teaching faculty as HOD
+
+Dean single entry and CSV import accept one active teacher with the same employee ID. Use the teacher's official email if present. Separate accounts retain role-specific credentials and teaching records. No migration needed.
+
+SQLite checks passed. PostgreSQL was not run.
+
+- 24 passed with `PYTHONPATH=/tmp/semdeps python -m pytest -o addopts='' -q tests/test_dean_add_one_hod.py tests/test_dean_school_import.py tests/test_edit_hod_details.py tests/test_hod_dean_preview.py`
+- 17 passed with `PYTHONPATH=/tmp/semdeps python -m pytest -o addopts='' -q tests/test_admin_access_codes.py tests/test_hod_dean_mail_delete.py tests/test_hod_dean_second_faculty.py`
+
 ## 2026-12-14 — Manual HOD semester selection
 
 Removed the archived-class selector and automatic year override. Existing requests carrying a promotion token still receive server validation. No migration is required. Chromium confirmed the year stays editable when selecting Semester 2 after archiving Semester 1.
