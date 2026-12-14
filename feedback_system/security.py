@@ -541,12 +541,13 @@ def audit(action, entity=None, entity_id=None, detail=None, actor=None):
 # Department scope helpers (HOD / Dean)
 # --------------------------------------------------------------------------- #
 def employee_email_in_use(email, uid):
-    """Only the same employee's teacher and HOD profiles can share an address."""
+    """Only the same employee's teacher and HOD or Dean profiles can share an address."""
     return db.query(
         """SELECT 1 FROM users other JOIN users owner ON owner.id=?
            WHERE other.id<>owner.id AND LOWER(TRIM(other.email))=?
-             AND NOT (owner.role IN ('teacher','hod') AND other.role IN ('teacher','hod')
-                      AND owner.role<>other.role AND TRIM(COALESCE(owner.emp_code,''))<>''
+             AND NOT (((owner.role='teacher' AND other.role IN ('hod','dean'))
+                       OR (other.role='teacher' AND owner.role IN ('hod','dean')))
+                      AND TRIM(COALESCE(owner.emp_code,''))<>''
                       AND UPPER(TRIM(owner.emp_code))=UPPER(TRIM(COALESCE(other.emp_code,''))))
            LIMIT 1""", (uid, email.strip().lower()), one=True) is not None
 

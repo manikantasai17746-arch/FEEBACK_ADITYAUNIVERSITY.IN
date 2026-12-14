@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-14 — Teaching faculty as Dean
+
+Admin CSV import accepts an active teacher's employee ID and matching official email for a separate Dean login. HOD and Dean accounts cannot share the same employee ID. No migration needed. PostgreSQL was not tested.
+
+23 SQLite tests passed with `PYTHONPATH=/tmp/semdeps python -m pytest -o addopts='' -q tests/test_dean_school_import.py tests/test_dean_add_one_hod.py tests/test_hod_dean_preview.py tests/test_admin_access_codes.py`.
+
 ## 2026-12-14 — Adding teaching faculty as HOD
 
 Dean single entry and CSV import accept one active teacher with the same employee ID. Use the teacher's official email if present. Separate accounts retain role-specific credentials and teaching records. No migration needed.

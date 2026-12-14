@@ -114,3 +114,41 @@ def test_legacy_department_codes_csv_still_works(monkeypatch):
         u = db.query("SELECT id, school_code FROM users WHERE emp_code='LG001'", one=True)
         assert u['school_code'] is None
         assert db.query('SELECT 1 FROM user_department_scopes WHERE user_id=?', (u['id'],))
+
+
+def test_admin_adds_imported_teacher_as_dean(monkeypatch):
+    from feedback_system.auth import _existing_user
+    from feedback_system.import_data import import_timetable
+    from feedback_system.security import employee_email_in_use
+
+    app = _setup(monkeypatch)
+    admin = _admin(app)
+    data = ([('CSE', 'A', 'CS1', 'Programming', 'FA101', 'Faculty One', 'S001')],
+            {'CSE': 'Computer Science'})
+    with app.app_context():
+        import_timetable(app, 1, '2026-27', raw_data=data)
+        teacher = _existing_user('FA101', 'teacher')
+        db.execute("UPDATE users SET email='faculty@college.edu' WHERE id=?", (teacher['id'],))
+        db.get_db().commit()
+
+    def add(email):
+        csv = _dean_csv(f'dean,FA101,Faculty One,{email},Dean,SOM,School of Management,1\n')
+        return _post_csv(admin, ADMIN_URL, csv, '/admin/accounts/hod-dean')
+
+    add('wrong@college.edu')
+    with app.app_context():
+        assert not _existing_user('FA101', 'dean')
+    assert add('faculty@college.edu').status_code == 302
+    add('faculty@college.edu')
+    with app.app_context():
+        dean = _existing_user('FA101', 'dean')
+        assert dean['school_code'] == 'SOM'
+        assert dean['id'] != teacher['id']
+        assert dean['password_hash'] != teacher['password_hash']
+        assert _existing_user('FA101', 'teacher')['password_hash'] == teacher['password_hash']
+        assert len(db.query("SELECT id FROM users WHERE emp_code='FA101'")) == 2
+        for uid in [teacher['id'], dean['id']]:
+            assert not employee_email_in_use('faculty@college.edu', uid)
+            assert employee_email_in_use('d1@college.edu', uid)
+        import_timetable(app, 2, '2026-27', raw_data=data)
+        assert [r[0] for r in db.query('SELECT teacher_user_id FROM class_sessions')] == [teacher['id']] * 2

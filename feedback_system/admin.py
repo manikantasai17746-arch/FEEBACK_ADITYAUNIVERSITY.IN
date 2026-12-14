@@ -1866,7 +1866,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         matches = identities.get(emp, {})
         if matches:
             reuse_id = reuse_existing(emp) if reuse_existing else None
-            if not reuse_id and role == 'hod' and len(matches) == 1:
+            if not reuse_id and role in ('hod', 'dean') and len(matches) == 1:
                 faculty = next(iter(matches.values()))
                 if (faculty['role'] == 'teacher' and faculty['is_active']
                         and (faculty['emp_code'] or '').strip().upper() == emp):
@@ -2013,8 +2013,8 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                 continue
             temp_pw = _secrets.token_urlsafe(12)
             pw_hash = hash_password(temp_pw)
-            # HOD login uses emp_code. Leave the globally unique teacher username intact.
-            username = f"hod:faculty:{item['teacher_id']}" if item['teacher_id'] else item['emp']
+            # HOD and Dean logins use emp_code. Leave the globally unique teacher username intact.
+            username = f"{item['role']}:faculty:{item['teacher_id']}" if item['teacher_id'] else item['emp']
             # Portable insert: SQLite lastrowid / Postgres RETURNING via db.insert_id.
             # Does not commit — we commit once after all rows succeed.
             uid = db.insert_id(
