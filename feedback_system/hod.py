@@ -5162,7 +5162,7 @@ def import_semester():
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
     source = request.form.get('promote_from', '')
-    form = {'promote_from': source, 'semester': request.form.get('semester', ''),
+    form = {'semester': request.form.get('semester', ''),
             'academic_year': request.form.get('academic_year') or _current_academic_year()}
     ctx = {'branches': branches, 'form': form, 'preview': None, 'result': None,
            'problems': []}
@@ -5170,15 +5170,7 @@ def import_semester():
     def page(status=200):
         # Re-read on every render so a just-finished import shows up immediately.
         ctx['imported'] = _imported_terms(user, branches)
-        occupied = {(b['branch_code'], t['semester'], t['academic_year'])
-                    for t in ctx['imported'] for b in t['branches']}
-        choices = []
-        for t in ctx['imported']:
-            target = _next_term(t['semester'], t['academic_year'])
-            for b in t['branches']:
-                if target and b['archived'] and (b['branch_code'], *target) not in occupied:
-                    choices.append((b, *target))
-        return render_template('hod_import.html', promotions=choices, **ctx), status
+        return render_template('hod_import.html', **ctx), status
 
     if request.method == 'GET':
         return page()

@@ -1,5 +1,11 @@
 # HOD semester import
 
+## 2026-12-14 — Manual HOD semester selection
+
+Removed the archived-class selector and automatic year override. Existing requests carrying a promotion token still receive server validation. No migration is required. Chromium confirmed the year stays editable when selecting Semester 2 after archiving Semester 1.
+
+32 passed with `PYTHONPATH=/tmp/semdeps python -m pytest -o addopts='' -q tests/test_hod_semester_import.py tests/test_hod_import_listing.py tests/test_hod_import_delete_term.py`.
+
 ## 2026-12-14 - HOD blank semester workbook
 
 HODs can download an empty Excel workbook per assigned department above the import form. GET /hod/import/template/<branch_id>.xlsx uses the existing HOD scope and returns only headers. No migration is needed. The SQLite template test passed, including department restrictions and checking a filled workbook without saving it. The existing timetable ownership test failed once before the edit and passed on a focused rerun.

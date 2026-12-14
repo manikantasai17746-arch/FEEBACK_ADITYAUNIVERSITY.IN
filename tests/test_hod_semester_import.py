@@ -267,7 +267,10 @@ def test_continue_archived_class(app):
     assert advance(rows).status_code == 422
     with app.app_context():
         lc.archive_terms(db.get_db(), [source], None, 'done', True)
-    assert b'data-sem="2" data-year="2027-28"' in client.get('/hod/import').data
+    page = client.get('/hod/import').data
+    assert b'Continue an archived class' not in page and b'promote_from' not in page
+    assert b'name="semester"' in page and b'name="academic_year"' in page
+    assert b'name="workbook"' in page and b'Archived' in page
     assert advance(rows, YEAR).status_code == 422
     assert b'1 missing' in advance(rows[:1], action='check').data
     assert advance(rows[:1]).status_code == 422

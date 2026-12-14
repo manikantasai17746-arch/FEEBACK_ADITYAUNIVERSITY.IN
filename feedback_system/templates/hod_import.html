@@ -60,18 +60,6 @@
   </p>
   <form method="post" enctype="multipart/form-data" id="import-form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    {% if promotions %}
-    <label>Continue an archived class
-      <select name="promote_from">
-        <option value="">Standard import</option>
-        {% for b, n, year in promotions %}
-        <option value="{{ b.token }}" data-sem="{{ n }}" data-year="{{ year }}"
-                {{ 'selected' if form.promote_from == b.token }}>{{ b.label }} → Year {{ (n+1)//2 }}, Semester {{ n }} · {{ year }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <p class="sub">For the next semester, upload the new subjects and teachers with the same roll numbers. The archived class stays read-only.</p>
-    {% endif %}
     <div class="grid grid-3">
       <label>Semester
         <select name="semester" required>
@@ -337,29 +325,7 @@
   checkBtn.style.display = 'none';
   hideImport();
   fileInput.addEventListener('change', runCheck);
-  var source = form.elements['promote_from'];
-  if (source) {
-    function applySource() {
-      var option = source.selectedOptions[0];
-      if (source.value) {
-        semester.value = option.dataset.sem;
-        year.value = option.dataset.year;
-      }
-      year.readOnly = !!source.value;
-    }
-    source.addEventListener('change', function () { applySource(); runCheck(); });
-    applySource();
-  }
-  semester.addEventListener('change', function () {
-    if (source) {
-      var matches = Array.from(source.options).filter(function (o) {
-        return o.dataset.sem === semester.value;
-      });
-      source.value = matches.length === 1 ? matches[0].value : '';
-      applySource();
-    }
-    runCheck();
-  });
+  semester.addEventListener('change', runCheck);
   year.addEventListener('change', runCheck);
 
   var button = importBtn;
