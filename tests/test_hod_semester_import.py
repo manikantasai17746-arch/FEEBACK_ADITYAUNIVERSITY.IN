@@ -79,6 +79,29 @@ def _count(app, table):
 CSE = {'CSE': [('T1', '9001', '26A001'), ('T1', '9001', '26A002')]}
 
 
+def test_blank_template_is_scoped_and_can_be_filled_and_checked(app):
+    _, client = _hod(app)
+    with app.app_context():
+        urls = {b['code']: f"/hod/import/template/{b['id']}.xlsx"
+                for b in db.query("SELECT id, code FROM branches")}
+    page = client.get('/hod/import').text
+    assert urls['CSE'] in page and urls['ECE'] not in page
+    assert client.get(urls['ECE']).status_code == 403
+    assert app.test_client().get(urls['CSE']).status_code != 200
+    response = client.get(urls['CSE'])
+    assert 'attachment' in response.headers['Content-Disposition']
+    book = openpyxl.load_workbook(io.BytesIO(response.data))
+    assert book.sheetnames == ['CSE']
+    sheet = book.active
+    assert sheet.max_row == 1 and sheet.max_column == 10
+    sheet.append(['T1', 'C1', 'Course', '001', 'Teacher', '26A001'])
+    output = io.BytesIO()
+    book.save(output)
+    checked = _send(client, output.getvalue(), action='check')
+    assert checked.status_code == 200 and b'nothing saved yet' in checked.data
+    assert _count(app, 'timetables') == 0
+
+
 def test_check_saves_nothing_and_import_saves(app):
     _uid, client = _hod(app)
     r = _send(client, _book(CSE), action='check')

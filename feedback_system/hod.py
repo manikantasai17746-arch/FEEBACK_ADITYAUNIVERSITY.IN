@@ -5065,6 +5065,49 @@ def delete_import_term():
     return redirect(url_for('hod.import_semester'))
 
 
+@bp.get('/import/template/<int:branch_id>.xlsx')
+@role_required('hod')
+def import_template(branch_id):
+    """Download a blank timetable sheet for an assigned department."""
+    from io import BytesIO
+    from flask import send_file
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    branch = next((b for b in _hod_branches(current_user()) if b['id'] == branch_id), None)
+    if branch is None:
+        abort(403)
+    code = branch['code']
+    book = Workbook()
+    sheet = book.active
+    try:
+        if len(code) > 31:
+            raise ValueError
+        sheet.title = code
+    except ValueError:
+        flash('Contact Admin to set a department code valid as an Excel sheet name.', 'warning')
+        return redirect(url_for('hod.import_semester'))
+    sheet.append(['Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name',
+                  'Roll.No', 'Lab', 'Second Emp.Code', 'Second Emp.Name', 'Room No'])
+    sheet.freeze_panes = 'A2'
+    sheet.row_dimensions[1].height = 24
+    for cell, width in zip(sheet[1], (19, 18, 36, 16, 28, 20, 12, 23, 28, 15)):
+        column = sheet.column_dimensions[cell.column_letter]
+        column.width = width
+        column.number_format = '@'
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor='00539B' if cell.column <= 6 else '476478')
+    lab = DataValidation(type='list', formula1='"YES,NO"', allow_blank=True)
+    sheet.add_data_validation(lab)
+    lab.add('G2:G1048576')
+    output = BytesIO()
+    book.save(output)
+    output.seek(0)
+    return send_file(output, as_attachment=True, download_name=f'{code}-semester-template.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
 def _next_term(number, year):
     if not year or not year[:4].isdigit() or not 1 <= number < 8:
         return None

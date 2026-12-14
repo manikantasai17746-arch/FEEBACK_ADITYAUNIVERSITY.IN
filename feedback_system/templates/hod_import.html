@@ -49,6 +49,15 @@
 </div>
 
 <div class="card">
+  <h2>Student and teacher import</h2>
+  <p class="sub">Enter one row per student and subject. Repeat the timetable and teacher details
+    for each student. The first six columns are required.</p>
+  <p>
+    {% for b in branches %}
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('hod.import_template', branch_id=b.id) }}">
+      &darr; Download blank Excel template ({{ b.code }})</a>
+    {% endfor %}
+  </p>
   <form method="post" enctype="multipart/form-data" id="import-form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     {% if promotions %}

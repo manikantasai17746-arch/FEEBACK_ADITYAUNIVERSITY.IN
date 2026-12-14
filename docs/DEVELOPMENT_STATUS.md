@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-14 - HOD blank semester workbook
+
+HODs can download an empty Excel workbook per assigned department above the import form. GET /hod/import/template/<branch_id>.xlsx uses the existing HOD scope and returns only headers. No migration is needed. The SQLite template test passed, including department restrictions and checking a filled workbook without saving it. The existing timetable ownership test failed once before the edit and passed on a focused rerun.
+
 ## 2026-12-13 — HOD import deletion
 
 On /hod/import, select one active department, year and semester and confirm deletion. POST /hod/import/delete rechecks scope, selected timetables, forms and dependencies under lock. Empty open and draft forms are removed with the import. Saved student drafts, submissions, responses, results, closed forms and cross-term forms block deletion. Accounts stay intact. A single-department workbook can be uploaded again after its term is removed. No migration required.
