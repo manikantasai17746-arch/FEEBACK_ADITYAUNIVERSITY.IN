@@ -7,17 +7,15 @@
   <p class="eyebrow">Student dashboard</p>
   <h1>My Feedback</h1>
   <p class="lead">Give feedback on each of your courses and faculty members. Your answers stay anonymous.</p>
+{% if ctx %}
   <div class="stu-chips">
     <span class="stu-chip roll">{{ current_user.roll }}</span>
-    {% if ctx %}
     <span class="stu-chip">Year {{ year }} (Semester {{ ctx.semester }})</span>
     <span class="stu-chip stu-branch">{{ ctx.branch }}{% if ctx.branch_name and ctx.branch_name != ctx.branch %} — {{ ctx.branch_name }}{% endif %}</span>
     <span class="stu-chip">Timetable <b>{{ ctx.timetable }}</b></span>
-    {% if ctx.academic_year %}<span class="stu-chip">Academic year {{ ctx.academic_year }}</span>{% endif %}
-    {% else %}
-    <span class="stu-chip">No active semester</span>
-    {% endif %}
+    <span class="stu-chip">Academic year {{ ctx.academic_year }}</span>
   </div>
+{% endif %}
 </div>
 
 <div class="tiles mb">
