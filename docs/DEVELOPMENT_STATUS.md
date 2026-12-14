@@ -10,10 +10,6 @@ On /hod/import, select one active department, year and semester and confirm dele
 
 SQLite checks passed in two overlapping runs. PostgreSQL and production were not verified.
 
-## 2026-12-13 — Student dashboard after semester promotion
-
-The dashboard now selects the latest non-archived enrollment by academic year and semester, excluding deleted records. When none remain, the student sees their roll number and “No active semester”. No migration or repeat import is needed. Six CC test accounts moved from Semester 1 to Semester 2 in dashboard checks on SQLite and PostgreSQL. See the semester lifecycle handoff.
-
 ## 2026-12-13 — Dean publication phase divider
 
 The Dean publication table separates Phase 1 and Phase 2 with a vertical rule that becomes horizontal on stacked phone layouts. The change is limited to the release table in the Dean stylesheet. All nine semester-release tests passed. See the Dean UI handoff for browser checks.
