@@ -48,3 +48,21 @@ def test_send_email_embeds_inline_images_in_html_alternative(monkeypatch):
         '<dean-signature>', '<university-qr>', '<accreditation-strip>'}
     assert {image.get_content() for image in images} == {
         b'fake-png-bytes', b'fake-qr-bytes', b'fake-accreditation-bytes'}
+
+
+def test_import_rejection_is_private_and_next_account_still_sent(monkeypatch, caplog):
+    from unittest.mock import MagicMock
+    relay = MagicMock()
+    monkeypatch.setenv('MAIL_USER', 'portal@example.org')
+    monkeypatch.setenv('MAIL_APP_PASSWORD', 'fake')
+    monkeypatch.setenv('SMTP_PORT', '587')
+    monkeypatch.setattr(mailer.smtplib, 'SMTP', relay)
+    smtp = relay.return_value.__enter__.return_value
+    smtp.send_message.side_effect = [
+        mailer.smtplib.SMTPRecipientsRefused({'one@outlook.com': (550, b'private reason')}), {}]
+    with mailer.import_sender() as send:
+        assert not send('one@outlook.com', 'First', 'secret password')
+        assert send('two@outlook.com', 'Next', 'new password')
+    assert relay.call_count == smtp.starttls.call_count == smtp.login.call_count == 2
+    assert 'code=550' in caplog.text
+    assert all(x not in caplog.text for x in ('one@outlook.com', 'private reason', 'password'))

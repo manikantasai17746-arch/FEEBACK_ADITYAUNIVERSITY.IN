@@ -2053,27 +2053,25 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         flash(f'Import failed and was rolled back: {exc}', 'error')
         return redirect(back)
 
-    # E-mail each new account its Employee ID + temporary password so the admin
-    # does not have to pass them on one by one. Time-boxed so a large import
-    # cannot hit the serverless request limit; anything not sent is shown on
-    # screen (once) as a fallback.
-    import time as _time
-    t0 = _time.monotonic()
-    for c in created:
-        if _time.monotonic() - t0 > 8:
-            c['emailed'] = False
-            continue
-        login_endpoint = 'auth.dean_login' if c['role'] == 'dean' else 'auth.hod_login'
-        base = (os.environ.get('APP_BASE_URL') or '').rstrip('/')
-        login_url = (base + url_for(login_endpoint)) if base \
-            else url_for(login_endpoint, _external=True)
-        subject, text, html = mailer.credentials_email(
-            c['role'], c['employee_id'], c['name'], c['temp_password'], login_url)
-        c['emailed'] = mailer.send_email(c['email'], subject, text, html)
+    # Use one authenticated connection per import, with one private message per account.
+    base = (os.environ.get('APP_BASE_URL') or '').rstrip('/')
+    with mailer.import_sender() as send:
+        for c in created:
+            if not current_app.testing and not mailer.is_configured():
+                # Never print new account passwords to the development mail console.
+                c['emailed'] = False
+                continue
+            endpoint = 'auth.dean_login' if c['role'] == 'dean' else 'auth.hod_login'
+            login_url = base + url_for(endpoint) if base else url_for(endpoint, _external=True)
+            message = mailer.credentials_email(
+                c['role'], c['employee_id'], c['name'], c['temp_password'], login_url)
+            c['emailed'] = send(c['email'], *message)
     sent = [c for c in created if c['emailed']]
     failed = [c for c in created if not c['emailed']]
 
-    summary = f'Created {len(created)} account(s); credentials e-mailed to {len(sent)}.'
+    summary = f'Created {len(created)} account(s). Mail server accepted {len(sent)} message(s).'
+    if sent:
+        summary += ' If missing, check Junk Email or ask IT to check quarantine and message trace.'
     if relinked:
         summary = (f'Re-added {len(relinked)} previously removed HOD(s): '
                    f'{", ".join(relinked)} (they sign in with their existing password). ') + \
@@ -2083,7 +2081,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
     if errors:
         summary += f' {len(errors)} row(s) rejected: ' + '; '.join(errors[:5])
     flash(summary, 'success' if not failed else 'error')
-    # Only passwords that were NOT delivered by e-mail are kept for display.
+    # Keep the one-time fallback only for messages without SMTP acceptance.
     _session[creds_key] = [
         {k: v for k, v in c.items() if k != 'emailed'} for c in failed]
     return redirect(back)

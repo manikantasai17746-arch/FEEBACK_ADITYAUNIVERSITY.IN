@@ -20,12 +20,15 @@ message is printed to the server console instead, so the flow can be tried
 locally.  On Vercel an unconfigured mailer simply reports failure (codes are
 never written to the logs there).
 """
+from contextlib import contextmanager, ExitStack
+from functools import partial
 import logging
 import os
 import re
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from datetime import datetime
 
 log = logging.getLogger(__name__)
@@ -86,7 +89,51 @@ def _smtp_target():
     return host, port
 
 
-def send_email(to, subject, text, html=None, attachments=None, inline_images=None):
+class _MailConnection:
+    """One SMTP connection per batch, never shared between requests."""
+
+    def __init__(self):
+        self.stack = ExitStack()
+        self.smtp = None
+
+    def close(self):
+        self.smtp = None
+        try:
+            self.stack.close()
+        except (OSError, smtplib.SMTPException):
+            # A failed QUIT does not undo an accepted message.
+            log.warning('SMTP shutdown failed')
+
+    def send(self, message, user, password):
+        if self.smtp is None:
+            host, port = _smtp_target()
+            tls = ssl.create_default_context()
+            if port == 465:
+                smtp = self.stack.enter_context(smtplib.SMTP_SSL(host, port, context=tls, timeout=20))
+            else:
+                smtp = self.stack.enter_context(smtplib.SMTP(host, port, timeout=20))
+                smtp.starttls(context=tls)
+            smtp.login(user, password)
+            self.smtp = smtp
+        refused = self.smtp.send_message(message)
+        if refused:
+            raise smtplib.SMTPRecipientsRefused(refused)
+
+
+@contextmanager
+def import_sender():
+    """Reuse authentication while keeping every account's credentials in a separate message."""
+    if not is_configured():
+        yield send_email
+        return
+    connection = _MailConnection()
+    try:
+        yield partial(send_email, _batch=connection)
+    finally:
+        connection.close()
+
+
+def send_email(to, subject, text, html=None, attachments=None, inline_images=None, *, _batch=None):
     """Send one message. Returns True on success, False otherwise (never raises).
 
     ``attachments`` is an optional list of ``(filename, bytes, mimetype)``,
@@ -115,6 +162,8 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
         return True
 
     msg = EmailMessage()
+    msg['Date'] = formatdate(localtime=False, usegmt=True)
+    msg['Message-ID'] = make_msgid(domain=user.rsplit('@', 1)[-1])
     msg['Subject'] = subject
     msg['From'] = f"{os.environ.get('MAIL_FROM_NAME', 'Aditya University Feedback')} <{user}>"
     msg['To'] = recipient
@@ -135,22 +184,24 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
         maintype, _, subtype = (mimetype or 'application/octet-stream').partition('/')
         msg.add_attachment(data, maintype=maintype, subtype=subtype or 'octet-stream',
                            filename=filename)
-    host, port = _smtp_target()
+    connection = _batch or _MailConnection()
     try:
-        if port == 465:
-            with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(),
-                                  timeout=20) as smtp:
-                smtp.login(user, password)
-                smtp.send_message(msg)
-        else:
-            with smtplib.SMTP(host, port, timeout=20) as smtp:
-                smtp.starttls(context=ssl.create_default_context())
-                smtp.login(user, password)
-                smtp.send_message(msg)
+        connection.send(msg, user, password)
+        if _batch:
+            log.info('Account email accepted by SMTP, message_id=%s', msg['Message-ID'])
         return True
-    except Exception:  # pragma: no cover - network dependent
-        log.exception('Could not send e-mail to %s', recipient)
+    except Exception as exc:
+        connection.close()
+        code = getattr(exc, 'smtp_code', None)
+        if isinstance(exc, smtplib.SMTPRecipientsRefused):
+            code = next(iter(exc.recipients.values()), (None,))[0]
+        # SMTP error text can contain addresses or credentials. Log only safe metadata.
+        log.warning('SMTP failure type=%s code=%s message_id=%s',
+                    type(exc).__name__, code, msg['Message-ID'])
         return False
+    finally:
+        if not _batch:
+            connection.close()
 
 
 def code_email(code, purpose, minutes):
