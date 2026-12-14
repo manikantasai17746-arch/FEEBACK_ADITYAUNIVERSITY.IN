@@ -1,5 +1,13 @@
 # Development Status
 
+## 2026-12-14 - Dean and HOD import email
+
+Admin and Dean account imports reuse an authenticated SMTP connection per batch and send one private message per new user. The eight-second cutoff was removed. After a rejection the next recipient gets a fresh connection. The import reports SMTP acceptance and retains the one-time fallback for unconfirmed messages. No schema or configuration change is required.
+
+The mailer includes Date and Message-ID headers. For Outlook delivery issues, check the sender's bounce report and ask the recipient's Microsoft 365 administrator for a message trace. SMTP acceptance alone cannot confirm inbox placement. Sending remains synchronous and large or slow imports may still exceed the host's request timeout.
+
+SQLite and simulated SMTP checks passed (11 tests across test_mailer, test_dean_school_import, test_hod_dean_mail_delete and test_hod_dean_preview). Live mailbox delivery was not tested.
+
 ## 2026-12-14 — Manual HOD semester selection
 
 Removed the archived-class selector and automatic year override. Existing requests carrying a promotion token still receive server validation. No migration is required. Chromium confirmed the year stays editable when selecting Semester 2 after archiving Semester 1.

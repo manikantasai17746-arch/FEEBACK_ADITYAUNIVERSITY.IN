@@ -114,3 +114,36 @@ def test_legacy_department_codes_csv_still_works(monkeypatch):
         u = db.query("SELECT id, school_code FROM users WHERE emp_code='LG001'", one=True)
         assert u['school_code'] is None
         assert db.query('SELECT 1 FROM user_department_scopes WHERE user_id=?', (u['id'],))
+
+
+def test_school_imports_send_separate_outlook_and_gmail_messages(monkeypatch):
+    from unittest.mock import MagicMock
+    smtp = MagicMock()
+    smtp.return_value.__enter__.return_value.send_message.return_value = {}
+    monkeypatch.setattr(mailer.smtplib, 'SMTP_SSL', smtp)
+    monkeypatch.setenv('MAIL_USER', 'portal@example.org')
+    monkeypatch.setenv('MAIL_APP_PASSWORD', 'fake')
+    monkeypatch.setenv('SMTP_PORT', '465')
+    app = _app()
+    admin = _admin(app)
+    result = _post_csv(admin, ADMIN_URL, _dean_csv(
+        'dean,SD001,Dean One,d1@gmail.com,Dean,SOC,School of Computing,1\n',
+        'dean,SD002,Dean Two,d2@outlook.com,Dean,SOE,School of Engineering,1\n'),
+        '/admin/accounts/hod-dean')
+    assert result.status_code == 302
+    dean = _dean_client(app, 'SD001')
+    csv = ('employee_id,full_name,official_email,designation,department_codes,department_names,active\n'
+           'SH001,Hod A,ha@outlook.com,HOD,CSE,Computing,1\n'
+           'SH002,Hod B,hb@college.edu,HOD,BCA,Applications,1\n')
+    assert _post_csv(dean, DEAN_URL, csv, '/dean/hods').status_code == 302
+    assert smtp.call_count == 2
+    relay = smtp.return_value.__enter__.return_value
+    assert relay.login.call_count == 2
+    messages = [call.args[0] for call in relay.send_message.call_args_list]
+    assert [str(m['To']) for m in messages] == [
+        'd1@gmail.com', 'd2@outlook.com', 'ha@outlook.com', 'hb@college.edu']
+    assert len({m['Message-ID'] for m in messages}) == 4
+    for m, emp in zip(messages, ['SD001', 'SD002', 'SH001', 'SH002']):
+        assert m['Date'] and not m['Cc'] and not m['Bcc']
+        text = m.get_body(preferencelist=('plain',)).get_content()
+        assert emp in text and text.count('Temporary password') == 1
