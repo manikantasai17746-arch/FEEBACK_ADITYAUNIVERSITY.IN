@@ -113,7 +113,10 @@
         if (!main) throw new Error('no content');
         main.querySelectorAll('script, .flash').forEach(function (n) { n.remove(); });
         var frag = document.createDocumentFragment();
-        while (main.firstChild) frag.appendChild(document.importNode(main.firstChild, true));
+        /* importNode copies; it does not move. Iterate a fixed snapshot, never `while (firstChild)`. */
+        Array.prototype.slice.call(main.childNodes).forEach(function (n) {
+          frag.appendChild(document.importNode(n, true));
+        });
         cache[link.href] = frag;
         if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
         inflight = null;
