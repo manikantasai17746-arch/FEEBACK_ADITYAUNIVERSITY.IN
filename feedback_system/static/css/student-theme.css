@@ -530,10 +530,10 @@ body.role-student .sr-only { position: absolute; width: 1px; height: 1px; overfl
 /* scrolling deadline ticker (student dashboard) */
 body.role-student .dl-ticker { display: flex; align-items: stretch; margin: -.6rem 0 1.8rem; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-card); overflow: hidden; }
 body.role-student .dl-ticker-label { flex: none; display: flex; align-items: center; padding: .55rem 1rem; background: var(--st-orange); color: #fff; font: 700 .78rem/1 var(--st-display); letter-spacing: .08em; text-transform: uppercase; }
-body.role-student .dl-ticker-view { flex: 1; min-width: 0; overflow: hidden; }
+body.role-student .dl-ticker-view { flex: 1; min-width: 0; overflow: hidden; container-type: inline-size; }
 body.role-student .dl-ticker-track { display: flex; width: max-content; animation: dl-scroll calc(var(--dl-count, 1) * 9s + 6s) linear infinite; }
 body.role-student .dl-ticker:hover .dl-ticker-track, body.role-student .dl-ticker:focus-within .dl-ticker-track { animation-play-state: paused; }
-body.role-student .dl-ticker-list { display: flex; flex: none; margin: 0; padding: 0; list-style: none; }
+body.role-student .dl-ticker-list { display: flex; flex: none; min-width: 100cqw; margin: 0; padding: 0; list-style: none; }
 body.role-student .dl-item { flex: none; padding: .55rem 1.6rem .55rem 0; white-space: nowrap; font-size: .9rem; }
 body.role-student .dl-item::after { content: "\2022"; margin-left: 1.6rem; color: var(--st-line); }
 body.role-student .dl-item a { color: var(--st-ink); text-decoration: none; }

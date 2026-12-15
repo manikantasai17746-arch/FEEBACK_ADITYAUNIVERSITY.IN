@@ -41,8 +41,8 @@
       <ul class="dl-ticker-list"{% if copy == 2 %} aria-hidden="true"{% endif %}>
         {% for d in deadline_ticker %}
         <li class="dl-item dl-{{ d.level }}">
-          <a href="{{ url_for('student.view_form', form_id=d.id) if not d.locked else '#student-feedback' }}"{% if copy == 2 %} tabindex="-1"{% endif %}>
-            <b>{{ d.title }}</b>{% if d.subject %} · {{ d.subject }}{% endif %}{% if d.teacher %} · {{ d.teacher }}{% endif %}
+          <a href="{{ url_for('student.phase_feedback', phase_key=d.phase) }}"{% if copy == 2 %} tabindex="-1"{% endif %}>
+            <b>{{ d.title }}</b>
             <span class="dl-when">closes {{ d.deadline_at|deadline }}</span>
           </a>
         </li>

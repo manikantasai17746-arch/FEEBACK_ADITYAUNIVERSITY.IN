@@ -48,7 +48,7 @@ def _year_from_semester(semester):
 
 
 def _deadline_ticker(pending):
-    """Open, unsubmitted forms that have a deadline, soonest first, for the scrolling ticker."""
+    """One deadline per phase (the soonest open, unsubmitted one) for the scrolling ticker."""
     from datetime import datetime
     now = datetime.utcnow()
     items = []
@@ -62,14 +62,14 @@ def _deadline_ticker(pending):
             continue
         if left <= 0:
             continue
-        items.append({'id': f['id'], 'deadline_at': raw, 'locked': bool(f.get('locked')),
-                      'title': (f.get('category_label') or f.get('title') or 'Feedback form'),
-                      'subject': f.get('subject_name') or f.get('subject_code') or '',
-                      'teacher': f.get('teacher_name') or '',
+        phase = _phase_of(f)
+        items.append({'phase': phase, 'title': PHASE_TITLES[phase], 'deadline_at': raw,
                       'level': 'urgent' if left < 86400 else ('soon' if left < 3 * 86400 else 'ok'),
                       'left': left})
-    items.sort(key=lambda i: (i['left'], i['id']))
-    return items
+    soonest = {}
+    for item in sorted(items, key=lambda i: i['left']):
+        soonest.setdefault(item['phase'], item)
+    return [soonest[key] for key in PHASE_TITLES if key in soonest]
 
 
 FINISHED_MESSAGE = 'Thank you! Your feedback is complete and you have been logged out.'
