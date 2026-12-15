@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-15 - Pending students on Dean Overview
+
+The chart now loads the selected group's roll numbers below both charts on the Dean Overview. Close clears the panel. The same Overview link works without JavaScript. The previous standalone URL redirects to Overview. PDF and Excel remain optional and Dean-only. No migration required.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py tests/test_pending_form_filters.py --tb=short` passed 21 tests. Node syntax and simulated open, close and focus checks passed. Browser appearance was not verified.
+
 ## B.Tech semester progression
 
 HOD /hod/import now offers optional B.Tech identification and continuation from an archived class. Use the same active rolls with the next timetable, then open new Phase 1 forms for those sessions. Archiving alone creates no enrolments. Semesters 1–2, 3–4, 5–6 and 7–8 share a year within each pair. Semester 8 supports explicit whole-class graduation, cleared on restore. Manual import remains available. /student/ prefers live enrolments and shows the inferred four-year batch for tagged timetables. Existing data is not automatically reclassified or repaired. Batch inference assumes uninterrupted progression.

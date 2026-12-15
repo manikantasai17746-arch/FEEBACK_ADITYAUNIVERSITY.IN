@@ -806,3 +806,5 @@ body.role-dean .pending-rolls li {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+
+body.role-dean #pending-students { scroll-margin-top: 7rem; margin-top: 1.2rem; }

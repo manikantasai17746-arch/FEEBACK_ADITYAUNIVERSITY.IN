@@ -475,7 +475,10 @@ def progress_excel():
 @bp.get('/pending/students')
 @role_required('dean')
 def pending_students():
-    return _dashboard_view(export='preview')
+    return redirect(url_for('dean.dashboard', _anchor='progress', **{
+        k: request.args[k] for k in ('group', 'academic_year_id', 'semester_id', 'hod_id',
+                                     'form_id', 'branch_id', 'pg_sem', 'pg_tt', 'pg_phase')
+        if k in request.args}))
 
 
 @bp.get('/pending/students.pdf')
@@ -525,11 +528,7 @@ def _pending_report(progress, groups, *, export):
         filters = {key: request.args[key] for key in (
             'academic_year_id', 'semester_id', 'hod_id', 'form_id', 'branch_id',
             'pg_sem', 'pg_tt', 'pg_phase') if key in request.args}
-        response = Response(render_template(
-            'dean_pending_students.html', blocks=blocks, phase=phase,
-            group=selected, filters=filters))
-        response.headers['Cache-Control'] = 'private, no-store'
-        return response
+        return dict(blocks=blocks, phase=phase, group=selected, filters=filters)
     if export == 'pdf':
         stream = BytesIO(reports.build_pending_sections_pdf(blocks))
         filename = 'pending-students.pdf'
@@ -578,10 +577,12 @@ def _dashboard_view(*, export=None):
 
     dash = None
     progress = progress_filters = None
-    pending_groups = {} if export in ('preview', 'pdf', 'xlsx') else None
+    preview = not export and 'group' in request.args
+    fragment = preview and request.headers.get('X-Pending-Panel') == '1'
+    pending_groups = {} if preview or export in ('pdf', 'xlsx') else None
     progress_dept = request.args.get('branch_id', type=int)
     if branch_ids:
-        dash = _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=hod_pick, scope_only=bool(export))
+        dash = _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=hod_pick, scope_only=bool(export or fragment))
     if dash:
         progress, progress_filters = _progress_request(
             user, dash['progress_branches'], progress_dept, form_scope=dash['progress_forms'],
@@ -589,6 +590,14 @@ def _dashboard_view(*, export=None):
             timetable_scope=(hod_pick['timetable_ids'] or None) if hod_pick else None)
         progress['semester_options'] = [s for s in progress['semester_options'] if s['id'] in semester_ids
                                         and (not sem_id or s['id'] == sem_id)]
+    panel = None
+    if preview:
+        if not progress:
+            abort(404)
+        panel = _pending_report(progress, pending_groups, export='preview')
+        if fragment:
+            return render_template('dean_pending_students.html', **panel), {
+                'Cache-Control': 'private, no-store'}
     if export:
         from flask import send_file
         from .progress_excel import workbook
@@ -606,8 +615,8 @@ def _dashboard_view(*, export=None):
     has_hods = bool(db.query('SELECT 1 FROM dean_hod_assignments WHERE dean_user_id=? LIMIT 1',
                              (user['id'],), one=True))
 
-    return render_template(
-        'dean_dashboard.html', user=user, branches=branches, dash=dash,
+    page = render_template(
+        'dean_dashboard.html', pending_panel=panel, user=user, branches=branches, dash=dash,
         progress=progress, progress_filters=progress_filters, branch_id=progress_dept,
         progress_context=dict(academic_year_id=ay_id or '', semester_id=sem_id,
                               hod_id=hod_pick['id'] if hod_pick else None),
@@ -615,6 +624,9 @@ def _dashboard_view(*, export=None):
         semester_choices=semester_choices, new_hod_count=len(_available_hods(user)),
         has_hods=has_hods,
         filters={'academic_year_id': ay_id, 'semester_id': sem_id, 'form_id': form_id})
+    if preview:
+        return page, {'Cache-Control': 'private, no-store'}
+    return page
 
 
 def _release_back():

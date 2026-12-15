@@ -133,6 +133,14 @@
     </div>
   </div>
 
+  <div id="pending-students" tabindex="-1" aria-live="polite" {% if not pending_panel %}hidden{% endif %}>
+    {% if pending_panel %}
+      {% with blocks=pending_panel.blocks, phase=pending_panel.phase, group=pending_panel.group, filters=pending_panel.filters %}
+        {% include 'dean_pending_students.html' %}
+      {% endwith %}
+    {% endif %}
+  </div>
+
   <!-- ============ PUBLICATION TABLE + ALERTS ============ -->
   <div class="dd-row solo">
     <div class="card">

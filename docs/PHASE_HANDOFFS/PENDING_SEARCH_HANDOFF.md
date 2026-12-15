@@ -1,5 +1,11 @@
 # HOD pending submissions
 
+## 2026-12-15 - Pending students on Dean Overview
+
+The chart now loads the selected group's roll numbers below both charts on the Dean Overview. Close clears the panel. The same Overview link works without JavaScript. The previous standalone URL redirects to Overview. PDF and Excel remain optional and Dean-only. No migration required.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py tests/test_pending_form_filters.py --tb=short` passed 21 tests. Node syntax and simulated open, close and focus checks passed. Browser appearance was not verified.
+
 ## 2026-12-15 - Dean pending student preview
 
 The Dean chart links to /dean/pending/students for the selected group. The page shows pending roll numbers per timetable and links to PDF and Excel for the same filters. Students pending in two timetables appear in both sections. All three views share the Dean scope and private no-store responses. HOD access remains aggregate only. No migration required.

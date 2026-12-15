@@ -1,16 +1,13 @@
-{% extends 'base.html' %}
-{% block title %}Pending Students &mdash; Dean{% endblock %}
-{% block body %}
-<div class="dd">
-  <a href="{{ url_for('dean.dashboard', _anchor='progress', **filters) }}">&larr; Back to feedback progress</a>
+<section class="card" aria-labelledby="pending-title">
   <div class="dd-card-h">
     <div>
-      <h1>Pending Students</h1>
+      <h2 id="pending-title">Pending Students &middot; {{ group }}</h2>
       <p class="sub">{{ phase }} · {{ blocks|length }} timetable{{ 's' if blocks|length != 1 }}</p>
     </div>
     <div class="btn-row">
       <a class="btn btn-primary btn-sm" href="{{ url_for('dean.pending_students_pdf', group=group, **filters) }}">Download PDF</a>
       <a class="btn btn-ghost btn-sm" href="{{ url_for('dean.pending_students_excel', group=group, **filters) }}">Download Excel</a>
+      <a class="btn btn-ghost btn-sm" data-close-pending href="{{ url_for('dean.dashboard', _anchor='progress', **filters) }}">Close</a>
     </div>
   </div>
   {% for block in blocks %}
@@ -28,5 +25,4 @@
     </ul>
   </section>
   {% endfor %}
-</div>
-{% endblock %}
+</section>
