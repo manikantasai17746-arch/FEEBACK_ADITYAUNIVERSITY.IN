@@ -18,7 +18,7 @@
     <span class="stu-chip">Year {{ year }} (Semester {{ ctx.semester }})</span>
     {% endif %}
     <span class="stu-chip stu-branch">{{ ctx.branch }}{% if ctx.branch_name and ctx.branch_name != ctx.branch %} — {{ ctx.branch_name }}{% endif %}</span>
-    <span class="stu-chip">Timetable <b>{{ ctx.timetable }}</b></span>
+    <span class="stu-chip stu-tt">Timetable <b>{{ ctx.timetable }}</b></span>
     <span class="stu-chip">Academic year {{ ctx.academic_year }}</span>
   </div>
 {% endif %}
