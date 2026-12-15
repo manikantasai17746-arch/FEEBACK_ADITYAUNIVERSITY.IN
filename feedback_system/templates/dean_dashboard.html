@@ -190,7 +190,7 @@
   {% endif %}
 
   <div class="dd-card-h" style="margin-top:1.25rem"><h2 id="dean-quick-actions">Quick Actions</h2></div>
-  <nav class="dd-shortcuts" aria-labelledby="dean-quick-actions">
+  <nav class="dd-shortcuts" aria-labelledby="dean-quick-actions" data-quick-actions>
     {% for endpoint, icon, title, hint in [
       ('dean.performance', 'chart', 'Teacher Performance', 'View faculty feedback scores'),
       ('dean.teacher_reports', 'doc', 'Teacher Report', 'View individual reports'),
@@ -203,11 +203,19 @@
       </a>
     {% endfor %}
   </nav>
+  <section id="ddQuickPanel" class="dd-qa-panel" aria-live="polite" hidden>
+    <div class="dd-qa-head">
+      <h3 data-qa-title></h3>
+      <button type="button" class="btn btn-secondary" data-qa-close>Close</button>
+    </div>
+    <div class="dd-qa-body" data-qa-body></div>
+  </section>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/hod_progress_chart.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dean_quick_actions.js') }}" defer></script>
 <script nonce="{{ csp_nonce }}">
 /* Filters auto-submit; Export Summary prints; the logo replays its animation on click / Enter / Space. */
 (function(){
