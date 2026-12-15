@@ -131,7 +131,8 @@ def _phase_groups(pending):
 @role_required('student')
 def dashboard():
     user = current_user()
-    forms = services.student_forms(user['id'])
+    # An archived semester's forms are hidden so the counts start afresh each semester.
+    forms = services.student_forms(user['id'], include_archived=False)
     services.add_student_feedback_reminders(user['id'], forms)
     ctx = _enrollment_context(user['id'])
     pending = [f for f in forms if f['status'] == 'open' and not f['submission_id']]
@@ -566,7 +567,7 @@ def progress():
     anonymous-ID logout, for a session with the authenticator code and one that only showed the ID.
     """
     user = current_user()
-    forms = services.student_forms(user['id'])
+    forms = services.student_forms(user['id'], include_archived=False)
     submitted = [f for f in forms if f['submission_id']]
     pending = [f for f in forms if f['status'] == 'open' and not f['submission_id']]
     next_form = next((f for f in pending if not f.get('locked')), None)

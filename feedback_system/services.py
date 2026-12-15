@@ -1288,8 +1288,12 @@ def annotate_student_forms(student_user_id, rows):
     return out
 
 
-def student_forms(student_user_id, *, deadline_window=None):
+def student_forms(student_user_id, *, deadline_window=None, include_archived=True):
     """All non-draft, non-deleted forms the student is eligible to answer.
+
+    ``include_archived=False`` leaves out forms of archived semesters, so the student
+    dashboard starts its counts afresh for the current semester.  Nothing is deleted:
+    the forms and submissions stay in the database and in every report.
 
     Eligibility is resolved through ``form_sessions`` so a subject-scoped form
     reaches every student group that studies the subject.  ``GROUP BY f.id``
@@ -1299,6 +1303,9 @@ def student_forms(student_user_id, *, deadline_window=None):
     """
     where = "WHERE f.is_deleted=0 AND f.status<>'draft'" + _STUDENT_OPEN_SESSIONS
     args = (student_user_id, student_user_id, student_user_id)
+    if not include_archived:
+        from . import semester_lifecycle   # local import: it imports security
+        where += f" AND NOT {semester_lifecycle.archived_term_clause('t')}"
     if deadline_window is not None:
         where += " AND f.status='open' AND f.deadline_at>? AND f.deadline_at<=?"
         args += deadline_window

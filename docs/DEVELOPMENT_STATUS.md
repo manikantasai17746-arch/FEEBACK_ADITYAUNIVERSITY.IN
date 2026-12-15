@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-15 - Student dashboard hides archived semesters
+
+`/student/` and `/student/progress` no longer count or list forms of an archived semester, so Pending, Submitted and Closed start afresh after a student moves to the next semester. `services.student_forms` gains `include_archived` (default `True`, so every other caller is unchanged); the two student pages pass `False`, using the existing `semester_lifecycle.archived_term_clause`. Nothing is deleted, and restoring the term brings its forms back. No migration required. A student whose only term is archived sees the empty state until the next timetable is imported.
+
+`python -m pytest -o addopts= -q tests/test_student_dashboard_archived_term.py` passed 4 tests; the dashboard and progress tests fail when the student.py change is reverted. `tests/test_student_portal_theme.py` stub updated to accept the new keyword. Four tests fail identically on clean HEAD (test_student_microsoft_login logout markup, three in test_student_phase_flow, test_feedback_categories_on_forms_and_history_tabs). The full suite was not run to completion.
+
 ## 2026-12-15 - Dean Overview shortcuts
 
 Quick Actions now appears once at the bottom of Dean Overview, after HOD Publication Monitoring. It remains available when there is no department data. Teacher Performance, Teacher Report, Publication and Suggestions to Management link to the existing Dean navigation destinations. The dashboard data, permissions and page filters are unchanged. No migration required.
