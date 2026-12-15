@@ -197,7 +197,7 @@ def test_pending_lists_only_non_submitters_roll_numbers(app, pending_setup):
     assert entry['submitted'] == 1 and entry['eligible'] == len(rolls)
 
     html = pending_setup['hod'].get(f'/hod/pending?form_id={fid}').get_data(as_text=True)
-    assert rolls[1] in html and f'>{rolls[0]}<' not in html
+    assert all(roll not in html for roll in rolls)
 
 
 def test_hod_forms_displays_saved_deadline(app, pending_setup):
@@ -222,11 +222,11 @@ def test_pending_pdf_has_rolls_only(app, pending_setup):
     assert r.status_code == 200 and r.data[:5] == b'%PDF-'
 
 
-def test_pending_page_has_no_email_controls_and_shows_access_code(app, pending_setup):
+def test_pending_page_has_no_email_controls_or_access_code(app, pending_setup):
     hod, fid = pending_setup['hod'], pending_setup['fid']
     html = hod.get(f'/hod/pending?form_id={fid}').get_data(as_text=True)
     assert 'Email PDF' not in html and 'Email all teachers' not in html
-    assert '/teacher-pending' in html and 'Access code' in html
+    assert 'Access code' not in html and 'id="progress"' in html
     assert hod.post(f'/hod/pending/{fid}/email', data={}).status_code in (400, 404, 405)
 
 

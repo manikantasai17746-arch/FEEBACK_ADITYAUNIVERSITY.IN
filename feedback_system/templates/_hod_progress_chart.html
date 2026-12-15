@@ -5,7 +5,7 @@
     <div class="pg-legend">
       <span><i class="pg-e"></i>Eligible Students</span><span><i class="pg-s"></i>Submitted</span><span><i class="pg-p"></i>Pending</span>
     </div>
-    <form method="get" action="{{ url_for('hod.dashboard') }}#progress" class="pg-filters" id="pgFilters">
+    <form method="get" action="{{ url_for(request.endpoint) }}#progress" class="pg-filters" id="pgFilters">
       {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
       {% if semester_id %}<input type="hidden" name="semester_id" value="{{ semester_id }}">{% endif %}
       {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
@@ -16,11 +16,20 @@
           <option value="">All semesters</option>
           {% for s in progress.semester_options %}<option value="{{ s.id }}" {{ 'selected' if progress_filters.semester == s.id }}>{{ s.label or ('Sem ' ~ s.number) }}</option>{% endfor %}
         </select></label>
+      <label>Timetable
+        <select name="pg_tt" data-pg-autosubmit>
+          <option value="">All timetables</option>
+          <option value="compare" {{ 'selected' if progress_filters.timetable == 'compare' }}>Compare timetables</option>
+          {% for id, code in progress.timetables.items() %}<option value="{{ id }}" {{ 'selected' if progress_filters.timetable == id }}>{{ code }}</option>{% endfor %}
+        </select></label>
       <label>Feedback Form
         <select name="pg_form" data-pg-autosubmit>
           <option value="">All Forms</option>
           {% for f in progress.form_options %}<option value="{{ f.id }}" {{ 'selected' if progress_filters.form == f.id }}>{{ f.title }}</option>{% endfor %}
         </select></label>
+      {% if progress.chart %}
+      <a class="btn btn-sm" href="{{ url_for('hod.pending_progress_excel', branch_id=branch_id or None, pg_sem=progress_filters.semester, pg_tt=progress_filters.timetable, pg_form=progress_filters.form) }}">Download pending summary (.xlsx)</a>
+      {% endif %}
       <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
     </form>
   </div>
@@ -29,7 +38,7 @@
     <div class="pg-yax">
       {% for t in progress.chart_ticks %}<span style="top:{{ (loop.index0 * 100 / (progress.chart_ticks|length - 1)) if progress.chart_ticks|length > 1 else 0 }}%">{{ t }}</span>{% endfor %}
     </div>
-    <div class="pg-plot">
+    <div class="pg-plot" style="min-width:{{ progress.chart|length * 130 }}px">
       <div class="pg-grid">
         {% for t in progress.chart_ticks %}<i style="top:{{ (loop.index0 * 100 / (progress.chart_ticks|length - 1)) if progress.chart_ticks|length > 1 else 0 }}%"></i>{% endfor %}
         <div class="pg-groups">

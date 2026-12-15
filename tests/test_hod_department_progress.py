@@ -164,3 +164,56 @@ def test_overview_page_shows_chart_without_student_identities(app, world):
     assert 'title="MECH:' in one and 'title="CSE:' not in one
     foreign = c.get(f"/hod/?branch_id={world['EEE']}").get_data(as_text=True)
     assert 'title="EEE:' not in foreign
+
+
+def test_pending_chart_and_download(app, world):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    c = app.test_client()
+    url = '/hod/pending/progress.xlsx'
+    assert c.get(url).status_code != 200
+    login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
+    with app.app_context():
+        tid = db_module.query("SELECT id FROM timetables WHERE code='CSE-A'", one=True)['id']
+    query = f"?pg_tt={tid}&pg_sem={world['sem']}&pg_form={world['cse_f2']}"
+    html = c.get('/hod/pending' + query).get_data(as_text=True)
+    assert 'CSE: 3 eligible, 1 submitted, 2 pending' in html
+    assert 'MECH:' not in html and 'pd-row' not in html and 'EEE-A' not in html
+    book = load_workbook(BytesIO(c.get(url + query).data))
+    assert book.active['A1'].value == 'III SEMESTER'
+    assert book.active['B2'].value == 'CSE-A'
+    assert list(book.active.values)[2] == ('CSE', 1, 3, 33.333)
+    assert list(book['Pending'].values)[1] == ('III', 'CSE', 'CSE-A', 2)
+    assert c.get(url + '?pg_tt=999999').status_code == 404
+
+
+def test_multi_timetable_form_respects_allocations(app, world, monkeypatch):
+    with app.app_context():
+        con = db_module.get_db()
+        user = db_module.query('SELECT * FROM users WHERE id=?', (world['hod'],), one=True)
+        branches = _branches(app, world, 'CSE')
+        fid = world['cse_f1']
+        original = con.execute('SELECT timetable_id FROM feedback_forms WHERE id=?', (fid,)).fetchone()[0]
+        con.execute('SAVEPOINT multi_tt')
+        try:
+            second = con.execute(
+                "INSERT INTO timetables(branch_id,semester_id,code,name) VALUES(?,?,'B','B')",
+                (world['CSE'], world['sem'])).lastrowid
+            session = con.execute(
+                """INSERT INTO class_sessions(timetable_id,subject_code,subject_name,teacher_user_id,period_no)
+                   SELECT ?,subject_code,subject_name,teacher_user_id,2 FROM class_sessions
+                   WHERE timetable_id=? LIMIT 1""", (second, original)).lastrowid
+            con.execute('UPDATE feedback_forms SET timetable_id=NULL WHERE id=?', (fid,))
+            con.execute('INSERT INTO form_sessions(form_id,session_id) VALUES(?,?)', (fid, session))
+            con.execute("""INSERT INTO session_students(session_id,student_user_id)
+                           SELECT ?,id FROM users WHERE username IN ('CS0','CS2')""", (session,))
+            restricted = hod._department_progress(user, branches, None, fid, second)
+            assert not restricted['chart'] and second not in restricted['timetables']
+            monkeypatch.setattr(hod, 'scoped_timetable_ids', lambda _: [original, second])
+            compare = hod._department_progress(user, branches, None, fid, 'compare')
+            assert _by_label(compare)['CSE · B']['pending'] == 1
+            combined = hod._department_progress(user, branches, None, fid)
+            assert _by_label(combined)['CSE']['eligible'] == 3
+        finally:
+            con.execute('ROLLBACK TO multi_tt')
+            con.execute('RELEASE multi_tt')

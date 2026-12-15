@@ -96,7 +96,7 @@ def _progress_axis(peak):
     return top, [top - i * step for i in range(int(top // step) + 1)]
 
 
-def _department_progress(user, branches, sem_id, form_id):
+def _department_progress(user, branches, sem_id, form_id, timetable_id=None):
     """Department-wise feedback progress for the HOD Overview chart.
 
     Same counting rules as the Dean dashboard chart: only published forms (open /
@@ -108,7 +108,7 @@ def _department_progress(user, branches, sem_id, form_id):
     """
     branch_ids = [b['id'] for b in branches]
     out = {'rows': [], 'chart': [], 'chart_ticks': [], 'form_options': [],
-           'semester_options': [], 'form_id': None}
+           'semester_options': [], 'form_id': None, 'timetables': {}, 'detail': []}
     out['semester_options'] = _semesters_with_data(branch_ids)
     if not branch_ids:
         return out
@@ -118,11 +118,14 @@ def _department_progress(user, branches, sem_id, form_id):
     if tts is None:
         tt_clause, tt_args = '', ()
     else:
-        tt_clause = f" AND ff.timetable_id IN ({','.join('?' * len(tts)) or 'NULL'})"
+        tt_clause = f" AND tt.id IN ({','.join('?' * len(tts)) or 'NULL'})"
         tt_args = tuple(tts)
-    sql = f"""SELECT ff.id, ff.title, ff.status, ff.branch_id, ff.category,
+    sql = f"""SELECT DISTINCT tt.id AS tid, tt.code AS tt_code, ff.id, ff.title, ff.status, ff.branch_id, ff.category,
                      ff.semester_id, ff.snapshot_semester, ff.snapshot_subject_code
               FROM feedback_forms ff
+              JOIN form_sessions fs ON fs.form_id=ff.id
+              JOIN class_sessions cs ON cs.id=fs.session_id
+              JOIN timetables tt ON tt.id=cs.timetable_id AND tt.branch_id=ff.branch_id AND tt.is_deleted=0
               WHERE ff.branch_id IN ({ph}) AND ff.is_deleted=0
                 AND NOT {lifecycle.archived_form_clause('ff')}
                 AND ff.status IN ('open','closed','archived'){tt_clause}"""
@@ -131,6 +134,14 @@ def _department_progress(user, branches, sem_id, form_id):
         sql += ' AND ff.semester_id=?'
         args.append(sem_id)
     scope_forms = db.query(sql + ' ORDER BY ff.title, ff.id', tuple(args))
+
+    out['timetables'] = dict(sorted(
+        {f['tid']: f['tt_code'] for f in scope_forms}.items(), key=lambda item: item[1]))
+    compare = timetable_id == 'compare'
+    if timetable_id and not compare:
+        scope_forms = [f for f in scope_forms if f['tid'] == timetable_id]
+    allowed = {(f['id'], f['tid']) for f in scope_forms}
+    scope_forms = list({f['id']: f for f in scope_forms}.values())
 
     def _label(f):
         bits = [f['title'] or 'Form']
@@ -149,14 +160,17 @@ def _department_progress(user, branches, sem_id, form_id):
 
     fids = [f['id'] for f in forms]
     fph = ','.join('?' * len(fids))
-    elig_pairs, sub_pairs = set(), set()
+    elig_pairs, sub_pairs, sessions = set(), set(), []
     for r in db.query(
-            f"""SELECT DISTINCT fs.form_id, ss.student_user_id AS sid
+            f"""SELECT DISTINCT fs.form_id, cs.timetable_id AS tid, ss.student_user_id AS sid
                 FROM form_sessions fs
+                JOIN class_sessions cs ON cs.id=fs.session_id
                 JOIN session_students ss ON ss.session_id=fs.session_id
                 JOIN users u ON u.id=ss.student_user_id AND u.is_active=1
                 WHERE fs.form_id IN ({fph})""", tuple(fids)):
-        elig_pairs.add((r['form_id'], r['sid']))
+        if (r['form_id'], r['tid']) in allowed:
+            sessions.append((r['form_id'], r['sid'], r['tid']))
+            elig_pairs.add((r['form_id'], r['sid']))
     # Completion only - answers are never read.
     for r in db.query(
             f"SELECT form_id, student_user_id AS sid FROM submissions WHERE form_id IN ({fph})",
@@ -169,23 +183,33 @@ def _department_progress(user, branches, sem_id, form_id):
     group_of = {}                                        # form id -> (branch id, semester no)
     for f in forms:
         group_of[f['id']] = (f['branch_id'], sem_no.get(f['semester_id'], f['snapshot_semester']))
-    groups = {}
-    for (fid, sid) in elig_pairs:
-        groups.setdefault(group_of[fid], {'e': set(), 's': set()})['e'].add(sid)
-    for (fid, sid) in sub_pairs:
-        groups[group_of[fid]]['s'].add(sid)
+    groups, details = {}, {}
+    for fid, sid, tid in sessions:
+        bid, sem = group_of[fid]
+        dept, tt = code_of[bid], out['timetables'][tid]
+        # One student can attend multiple sessions or timetables.
+        for target, key in ((groups, (dept, sem, tt if compare else '')),
+                            (details, (sem, dept, tt))):
+            eligible, submitted = target.setdefault(key, (set(), set()))
+            eligible.add(sid)
+            if (fid, sid) in sub_pairs:
+                submitted.add(sid)
+    out['detail'] = [(sem, dept, tt, len(sub), len(elig))
+                     for (sem, dept, tt), (elig, sub) in details.items()]
 
-    per_branch = {}
-    for (bid, _sem) in groups:
-        per_branch[bid] = per_branch.get(bid, 0) + 1
+    semesters = {}
+    for dept, sem, _ in groups:
+        semesters.setdefault(dept, set()).add(sem)
     rows = []
-    for (bid, sem), g in sorted(groups.items(), key=lambda kv: (code_of[kv[0][0]], kv[0][1] or 0)):
-        label = code_of[bid]
-        if per_branch[bid] > 1 and sem:                  # tell one department's semesters apart
-            label += f' \u00b7 Sem {sem}'
-        elig, subm = len(g['e']), len(g['s'])
+    for dept, sem, tt in sorted(groups, key=lambda k: (k[0], k[1] or 0, k[2])):
+        label = dept
+        if len(semesters[dept]) > 1 and sem:
+            label += f' · Sem {sem}'
+        if tt:
+            label += f' · {tt}'
+        elig, subm = map(len, groups[dept, sem, tt])
         rows.append({'label': label, 'eligible': elig, 'submitted': subm,
-                     'pending': max(elig - subm, 0)})
+                     'pending': elig - subm})
     if not rows:
         return out
     top, ticks = _progress_axis(max([r['eligible'] for r in rows] + [1]))
@@ -340,13 +364,7 @@ def dashboard():
                        form_name=form_name or None,
                        phase_releases=phase_releases) if result_ids else []
     semesters = _semesters_with_data(result_ids)
-    # Department-wise Feedback Progress chart (its own filters, so the Overview's
-    # semester / band filters keep working independently).
-    progress_filters = {'semester': request.args.get('pg_sem', type=int),
-                        'form': request.args.get('pg_form', type=int)}
-    progress = _department_progress(user, branches, progress_filters['semester'],
-                                    progress_filters['form'])
-    progress_filters['form'] = progress['form_id']
+    progress, progress_filters = _progress_request(user, branches)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
@@ -1749,100 +1767,40 @@ def _pending_pdf(sections, hod_name):
 @bp.route('/pending')
 @role_required('hod')
 def pending():
-    """Per teacher: who has NOT submitted yet (roll numbers only).
-
-    Covers every category (Main, Second Faculty and Lab Faculty forms)."""
-    from . import teacher_report
     user = current_user()
-    # Department selector: list only the picked department's forms (all of the HOD's
-    # departments when none is picked).  Access codes below still use ALL of the HOD's
-    # departments, so a teacher's code never changes with the filter.
-    _all, selected_branch, branch_ids = _selected_branch(user)
-    forms = []
-    if branch_ids:
-        ph = ','.join('?' * len(branch_ids))
-        # Only forms still accepting feedback: closed forms and forms whose
-        # deadline has passed are not listed (nothing left to remind anyone about).
-        forms = [f for f in db.query(
-            f"""SELECT id, title, status, category, deadline_at, subject_code, subject_name,
-                       COALESCE((SELECT s.number FROM semesters s
-                                  WHERE s.id=feedback_forms.semester_id),
-                                snapshot_semester) AS semester
-                FROM feedback_forms
-                WHERE branch_id IN ({ph}) AND is_deleted=0 AND status='open'
-                ORDER BY created_at DESC, id DESC LIMIT 300""",
-            tuple(branch_ids)) if not services.deadline_passed(f)]
-    # Semester filter: narrows the form dropdown (and so the teacher list below it).
-    semester_options = sorted({f['semester'] for f in forms if f['semester']})
-    semester = request.args.get('semester', type=int)
-    if semester is not None and semester not in semester_options:
-        semester = None                     # unknown / no longer present: show all
-    if semester is not None:
-        forms = [f for f in forms if f['semester'] == semester]
-    # "Feedback form" filter: one entry per feedback form NAME (Main / Second / Lab
-    # Faculty Feedback) that has an open form, not one entry per individual form.
-    labels = dict(_PENDING_GROUPS)
-    order = {k: i for i, (k, _l) in enumerate(_PENDING_GROUPS)}
-    present = {(f['category'] or 'main') for f in forms}
-    category_options = [(k, label) for k, label in _PENDING_GROUPS if k in present]
-    category = request.args.get('category')
-    if category not in {k for k, _l in category_options}:
-        category = None                     # unknown / no open form of it: show all
-    # "Form name" filter: the names the forms were created with (Phase 1, Phase 2, a
-    # custom name), limited to the chosen feedback form so the list never offers a
-    # name that would show nothing.
-    name_options = sorted({(f['title'] or '').strip() for f in forms
-                           if (f['title'] or '').strip()
-                           and (category is None or (f['category'] or 'main') == category)},
-                          key=str.lower)
-    form_name = (request.args.get('form_name') or '').strip()
-    if form_name not in name_options:
-        form_name = ''
-    fid = request.args.get('form_id', type=int)     # older links: that one form only
-    if fid:
-        form = _hod_form_or_403(fid)        # still 403/404 for another department's form
-        if fid in {f['id'] for f in forms}:
-            category = form['category'] or 'main'
-            shown = [f for f in forms if f['id'] == fid]
-            name_options = [(form['title'] or '').strip()]
-            form_name = name_options[0]
-        else:
-            fid, shown = None, None         # closed / expired form: not shown
-    else:
-        shown = None
-    if shown is None:
-        shown = [f for f in forms
-                 if (category is None or (f['category'] or 'main') == category)
-                 and (not form_name or (f['title'] or '').strip() == form_name)]
-    # Teachers open their own pending list at the public link with Emp ID + this
-    # default access code (derived from SECRET_KEY - nothing to set up or store).
-    teachers = []
-    for f in shown:
-        cat = f['category'] or 'main'
-        for t in services.pending_by_teacher(f['id']):
-            t['form_id'] = f['id']
-            t['form_label'] = labels.get(cat, 'Feedback form')
-            t['form_title'] = f['title']
-            t['form_deadline'] = f['deadline_at']
-            t['form_order'] = order.get(cat, 99)
-            t['access_code'] = (teacher_report.teacher_code(
-                t['teacher_user_id'], t['emp_code'], [b['id'] for b in _hod_branches(user)])
-                if t['emp_code'] else None)
-            teachers.append(t)
-    teachers.sort(key=lambda t: ((t['teacher_name'] or '').lower(), t['form_order'], t['form_id']))
-    totals = {'teachers': len({t['teacher_user_id'] for t in teachers}),
-              'pending': sum(t['pending'] for t in teachers),
-              'with_pending': len({t['teacher_user_id'] for t in teachers if t['pending']})}
-    return render_template('hod_pending.html', user=user, forms=forms,
-                           branch_id=selected_branch,
-                           category_options=category_options, category=category,
-                           category_label=labels.get(category),
-                           name_options=name_options, form_name=form_name,
-                           semester_options=semester_options, semester=semester,
-                           teachers=teachers, totals=totals,
-                           public_url=url_for('teacher_report.pending', _external=True),
-                           download_open=bool({b['id'] for b in _hod_branches(user)}
-                                              & teacher_report.pending_enabled_branch_ids()))
+    branches, branch_id, _ = _selected_branch(user)
+    progress, filters = _progress_request(user, branches, branch_id)
+    return render_template('hod_pending.html', user=user, branch_id=branch_id,
+                           progress=progress, progress_filters=filters)
+
+
+def _progress_request(user, branches, branch_id=None):
+    if branch_id:
+        branches = [b for b in branches if b['id'] == branch_id]
+    filters = {key: request.args.get(param, type=int) for key, param in
+               [('semester', 'pg_sem'), ('form', 'pg_form'), ('timetable', 'pg_tt')]}
+    if request.endpoint == 'hod.pending' and 'pg_form' not in request.args:
+        filters['form'] = request.args.get('form_id', type=int)
+    if request.args.get('pg_tt') == 'compare':
+        filters['timetable'] = 'compare'
+    progress = _department_progress(user, branches, filters['semester'],
+                                    filters['form'], filters['timetable'])
+    filters['form'] = progress['form_id']
+    return progress, filters
+
+
+@bp.route('/pending/progress.xlsx')
+@role_required('hod')
+def pending_progress_excel():
+    from flask import send_file
+    from .progress_excel import workbook
+    user = current_user()
+    branches, branch_id, _ = _selected_branch(user)
+    progress, _ = _progress_request(user, branches, branch_id)
+    if not progress['detail']:
+        abort(404)
+    return send_file(workbook(progress['detail']), as_attachment=True,
+                     download_name='pending-students.xlsx')
 
 
 def _access_code_teachers(user):
