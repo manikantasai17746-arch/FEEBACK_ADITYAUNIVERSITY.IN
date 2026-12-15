@@ -2,7 +2,7 @@
 
 ## 2026-12-15 - Dean Overview shortcuts
 
-Quick Actions now appears once above the Dean filters. The old bottom section was removed, including its Department Analytics shortcut. Teacher Performance, Teacher Report, Publication and Suggestions to Management link to the existing Dean navigation destinations. The dashboard data, permissions and page filters are unchanged. No migration required.
+Quick Actions now appears once at the bottom of Dean Overview, after HOD Publication Monitoring. It remains available when there is no department data. Teacher Performance, Teacher Report, Publication and Suggestions to Management link to the existing Dean navigation destinations. The dashboard data, permissions and page filters are unchanged. No migration required.
 
 `python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py --tb=short` passed 17 tests, including requests to all four pages. The tests also check for a single Quick Actions heading and removal of the old row.
 
