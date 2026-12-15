@@ -133,13 +133,19 @@
     </div>
   </div>
 
-  <div id="pending-students" tabindex="-1" aria-live="polite" {% if not pending_panel %}hidden{% endif %}>
-    {% if pending_panel %}
-      {% with blocks=pending_panel.blocks, phase=pending_panel.phase, group=pending_panel.group, filters=pending_panel.filters %}
-        {% include 'dean_pending_students.html' %}
-      {% endwith %}
-    {% endif %}
-  </div>
+  <dialog id="pending-students" class="rd-dialog" aria-label="Pending Students" {% if pending_panel %}open{% endif %}>
+    <form method="dialog" class="pending-close">
+      <h2>Pending Students</h2>
+      <button type="submit" class="btn btn-ghost btn-sm" data-close-pending autofocus>Close</button>
+    </form>
+    <div class="rd-slot" aria-live="polite">
+      {% if pending_panel %}
+        {% with blocks=pending_panel.blocks, phase=pending_panel.phase, group=pending_panel.group, filters=pending_panel.filters %}
+          {% include 'dean_pending_students.html' %}
+        {% endwith %}
+      {% endif %}
+    </div>
+  </dialog>
 
   <!-- ============ PUBLICATION TABLE + ALERTS ============ -->
   <div class="dd-row solo">

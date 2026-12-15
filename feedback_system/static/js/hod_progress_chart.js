@@ -10,11 +10,17 @@ document.querySelectorAll('select[data-pg-autosubmit]').forEach(function (select
 
 // Load only the selected Dean group. The same link renders the full Overview without JS.
 const pendingPanel = document.getElementById('pending-students');
-if (pendingPanel) {
+if (pendingPanel && pendingPanel.showModal) {
+  const slot = pendingPanel.querySelector('.rd-slot');
+  if (pendingPanel.open) {
+    pendingPanel.removeAttribute('open');
+    pendingPanel.showModal();
+  }
   let trigger;
   let controller;
   document.querySelectorAll('#progress .pg-pending').forEach(link => {
     link.setAttribute('aria-controls', pendingPanel.id);
+    link.setAttribute('aria-haspopup', 'dialog');
     link.addEventListener('click', async event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -22,9 +28,8 @@ if (pendingPanel) {
       controller = new AbortController();
       const signal = controller.signal;
       trigger = link;
-      pendingPanel.hidden = false;
-      pendingPanel.textContent = 'Loading pending students…';
-      pendingPanel.focus();
+      slot.textContent = 'Loading pending students…';
+      pendingPanel.showModal();
       try {
         const response = await fetch(link.href, {signal, headers: {'X-Pending-Panel': '1'}});
         if (response.redirected) {
@@ -33,17 +38,18 @@ if (pendingPanel) {
         }
         if (!response.ok) throw new Error();
         const content = await response.text();
-        if (!signal.aborted) pendingPanel.innerHTML = content;
+        if (!signal.aborted) slot.innerHTML = content;
       } catch (error) {
-        if (!signal.aborted) pendingPanel.textContent = 'Could not load pending students. Refresh the overview and try again.';
+        if (!signal.aborted) slot.textContent = 'Could not load pending students. Refresh the overview and try again.';
       }
     });
   });
   pendingPanel.addEventListener('click', event => {
-    if (!trigger || !event.target.closest('[data-close-pending]')) return;
-    event.preventDefault();
-    pendingPanel.hidden = true;
-    pendingPanel.replaceChildren();
-    trigger.focus();
+    if (event.target === pendingPanel) pendingPanel.close();
+  });
+  pendingPanel.addEventListener('close', () => {
+    if (controller) controller.abort();
+    slot.replaceChildren();
+    if (trigger) trigger.focus({preventScroll: true});
   });
 }

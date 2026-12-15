@@ -359,7 +359,9 @@ def test_dean_pending_preview(app, world, dean_account):
     response = client.get(target, headers={'X-Pending-Panel': '1'})
     assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
     preview = response.text
-    assert 'data-close-pending' in preview and 'Feedback Completion Status' not in preview
+    assert '<dialog id="pending-students"' in chart and 'method="dialog"' in chart
+    assert 'data-close-pending' in chart and 'Feedback Completion Status' not in preview
+    assert 'class="pending-content"' in preview
     assert 'CS1' in preview and 'CS2' in preview and 'ME0' not in preview
     for ext in ('pdf', 'xlsx'):
         href = re.search(r'href="(/dean/pending/students[.]' + ext + r'[?][^"]+)"', preview)

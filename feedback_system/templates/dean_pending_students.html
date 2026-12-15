@@ -1,13 +1,12 @@
-<section class="card" aria-labelledby="pending-title">
+<section class="pending-content" aria-labelledby="pending-title">
   <div class="dd-card-h">
     <div>
-      <h2 id="pending-title">Pending Students &middot; {{ group }}</h2>
+      <h2 id="pending-title">{{ group }}</h2>
       <p class="sub">{{ phase }} · {{ blocks|length }} timetable{{ 's' if blocks|length != 1 }}</p>
     </div>
     <div class="btn-row">
       <a class="btn btn-primary btn-sm" href="{{ url_for('dean.pending_students_pdf', group=group, **filters) }}">Download PDF</a>
       <a class="btn btn-ghost btn-sm" href="{{ url_for('dean.pending_students_excel', group=group, **filters) }}">Download Excel</a>
-      <a class="btn btn-ghost btn-sm" data-close-pending href="{{ url_for('dean.dashboard', _anchor='progress', **filters) }}">Close</a>
     </div>
   </div>
   {% for block in blocks %}

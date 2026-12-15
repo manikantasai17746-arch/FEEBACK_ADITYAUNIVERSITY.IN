@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-15 - Dean pending student dialog
+
+Pending Students opens a modal on Overview with an independently scrollable timetable list and a fixed Close button. PDF and Excel links remain optional. No backend or migration changes.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py tests/test_pending_form_filters.py --tb=short` passed 21 tests. A headless Chrome check with synthetic roll numbers at 390px and 1440px verified modal opening, scroll containment, Close, Escape and focus return.
+
 ## 2026-12-15 - Pending students on Dean Overview
 
 The chart now loads the selected group's roll numbers below both charts on the Dean Overview. Close clears the panel. The same Overview link works without JavaScript. The previous standalone URL redirects to Overview. PDF and Excel remain optional and Dean-only. No migration required.
