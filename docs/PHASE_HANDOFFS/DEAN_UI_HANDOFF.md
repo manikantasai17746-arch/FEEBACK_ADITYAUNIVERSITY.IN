@@ -1,5 +1,15 @@
 # Dean UI handoff (2026-11-22)
 
+## Dean HOD removal and employee ID reuse
+
+After CSRF and typed-name confirmation, /dean/hods/<id>/remove deletes an exclusive HOD account only when all its departments are directly assigned to the Dean. Otherwise it unlinks only. The shared Admin cleanup runs in the same transaction, removes login secrets and private question sets and preserves feedback and separate faculty rows. Existing Admin confirmation code checks remain. Re-import creates fresh credentials. No migration or retroactive deletion. Deploy Python and dean_hods.js together. Check legacy duplicate IDs with Admin before any cleanup.
+
+Synthetic SQLite verification only. No live data, browser, PostgreSQL or full suite checks.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_add_one_hod.py -k 'remov' --tb=short` passed 6, deselected 6 before adding rollback and scope cases.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_add_one_hod.py tests/test_dean_school_import.py tests/test_dean_hod_scope.py tests/test_dean_removed_hod_departments.py tests/test_hod_dean_delete_references.py tests/test_hod_dean_mail_delete.py --tb=short -rs` initially 65 passed, finally 66 passed, 3 failures each time, no skips.
+- Clean 460ebb7 with `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_hod_scope.py --tb=short` passed 18 and reproduced all three phase publication and email failures.
+- `node --check feedback_system/static/js/dean_hods.js` and `git diff --check` passed.
+
 ## 2026-12-15 - Dean dashboard chart layout
 
 The progress and completion cards share the existing two-column r1 layout above 980px and stack at smaller widths. No migration required. `python -m pytest -o addopts= -q tests/test_dean_dashboard_counts.py tests/test_hod_department_progress.py --tb=short` passed 15 tests. Browser layout was not visually verified.

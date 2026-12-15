@@ -181,16 +181,19 @@ def test_removed_hod_can_be_added_again_with_add_one(monkeypatch):
         dean_id = db.query("SELECT id FROM users WHERE emp_code='SD001'", one=True)['id']
     _remove_hod(dean, hod_id)
     with app.app_context():
-        assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active'] == 0
+        assert not db.query('SELECT id FROM users WHERE id=?', (hod_id,), one=True)
 
     _form(dean, department_codes='CSE|AIML|BCA',
           department_names='Computer Science|AI and ML|Computer Applications')
     with app.app_context():
+        new_id = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
+        assert new_id != hod_id
+        hod_id = new_id
         departments = db.query('SELECT b.code FROM branches b JOIN user_department_scopes s '
                                'ON b.id=s.branch_id WHERE s.user_id=?', (hod_id,))
         assert {r['code'] for r in departments} == {'CSE', 'AIML', 'BCA'}
         assert db.query("SELECT COUNT(*) AS n FROM users WHERE emp_code='SH010'",
-                        one=True)['n'] == 1                      # same account, no duplicate
+                        one=True)['n'] == 1
         assert db.query('SELECT is_active FROM users WHERE id=?', (hod_id,), one=True)['is_active'] == 1
         assert db.query('SELECT 1 FROM dean_hod_assignments WHERE dean_user_id=? AND hod_user_id=?',
                         (dean_id, hod_id), one=True)
@@ -228,7 +231,12 @@ def test_hod_removed_by_another_dean_cannot_be_taken_over(monkeypatch):
     _form(first)
     with app.app_context():
         hod_id = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
-    _remove_hod(first, hod_id)
+    # Simulate the legacy disable-only removal, which must remain owner-scoped.
+    with app.app_context():
+        db.execute('INSERT INTO dean_hod_exclusions(dean_user_id, hod_user_id) '
+                   'SELECT dean_user_id, hod_user_id FROM dean_hod_assignments WHERE hod_user_id=?', (hod_id,))
+        db.execute('DELETE FROM dean_hod_assignments WHERE hod_user_id=?', (hod_id,))
+        db.execute('UPDATE users SET is_active=0 WHERE id=?', (hod_id,))
     second = _dean_client(app, 'SD002')
     _form(second)                      # SD002 never had this HOD
     with app.app_context():
@@ -264,6 +272,15 @@ def test_imported_teacher_can_also_be_hod(monkeypatch):
         assert db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=?', (hod['id'],))
         import_timetable(app, 2, '2026-27', raw_data=data)
         assert [r[0] for r in db.query('SELECT teacher_user_id FROM class_sessions')] == [teacher['id']] * 2
+    _remove_hod(dean, hod['id'])
+    with app.app_context():
+        assert not _existing_user('SH010', 'hod')
+        assert _existing_user('SH010', 'teacher')['password_hash'] == teacher['password_hash']
+        assert [r[0] for r in db.query('SELECT teacher_user_id FROM class_sessions')] == [teacher['id']] * 2
+    _form(dean)
+    with app.app_context():
+        assert _existing_user('SH010', 'hod')['id'] != hod['id']
+
 
 
 def test_csv_accepts_teacher_without_email_and_rejects_other_email_owner(monkeypatch):
@@ -281,3 +298,37 @@ def test_csv_accepts_teacher_without_email_and_rejects_other_email_owner(monkeyp
         with app.app_context():
             hod = db.query("SELECT email FROM users WHERE role='hod' AND emp_code='SH010'", one=True)
             assert (hod['email'] if hod else None) == (None if email.startswith('d1') else email)
+
+
+def test_hod_delete_failure_restores_assignment(monkeypatch):
+    from feedback_system import admin
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    _form(dean)
+    with app.app_context():
+        uid = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
+
+    def fail(conn, uid):
+        conn.execute('DELETE FROM user_department_scopes WHERE user_id=?', (uid,))
+        raise RuntimeError('simulated failure')
+
+    monkeypatch.setattr(admin, '_delete_staff_account', fail)
+    _remove_hod(dean, uid)
+    with app.app_context():
+        assert db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=?', (uid,))
+        assert db.query('SELECT 1 FROM user_department_scopes WHERE user_id=?', (uid,))
+        assert not db.query('SELECT 1 FROM dean_hod_exclusions WHERE hod_user_id=?', (uid,))
+
+
+def test_hod_without_direct_dean_scope_is_only_unlinked(monkeypatch):
+    app = _setup(monkeypatch)
+    dean = _dean_client(app, 'SD001')
+    _form(dean)
+    with app.app_context():
+        uid = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
+        db.execute("DELETE FROM user_department_scopes WHERE user_id IN "
+                   "(SELECT id FROM users WHERE emp_code='SD001')")
+    _remove_hod(dean, uid)
+    with app.app_context():
+        assert db.query('SELECT 1 FROM users WHERE id=? AND is_active=1', (uid,))
+        assert not db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=?', (uid,))

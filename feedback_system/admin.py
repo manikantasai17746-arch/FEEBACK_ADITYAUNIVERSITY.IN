@@ -1876,7 +1876,9 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                         continue
                     teacher_id = faculty['id']
             if not reuse_id and not teacher_id:
-                errors.append(f'Row {i}: employee_id/username already exists ({emp})')
+                hint = (' Ask the administrator to check the existing account before importing again.'
+                        if reuse_existing else '')
+                errors.append(f'Row {i}: employee_id/username already exists ({emp}){hint}')
                 continue
         if not name or len(name) > 120:
             errors.append(f'Row {i}: invalid full_name')
@@ -2309,6 +2311,59 @@ def hod_dean_delete_request(uid):
     return redirect(url_for('admin.hod_dean_delete_confirm', uid=uid))
 
 
+def _delete_staff_account(conn, uid):
+    """Caller verifies authority and owns the transaction."""
+    report_access_detached = 0
+    # Remove rows that only make sense for this account...
+    for sql in (
+        'DELETE FROM email_codes WHERE user_id=?',
+        'DELETE FROM notifications WHERE user_id=?',
+        'DELETE FROM user_department_scopes WHERE user_id=?',
+        'DELETE FROM hod_allocations WHERE hod_user_id=?',
+        'DELETE FROM dean_hod_assignments WHERE dean_user_id=? OR hod_user_id=?',
+        'DELETE FROM dean_hod_exclusions WHERE dean_user_id=? OR hod_user_id=?',
+        # private question sets owned by this account (items first, so it
+        # works whether or not the DB enforces ON DELETE CASCADE)
+        'DELETE FROM question_set_items WHERE set_id IN '
+        '(SELECT id FROM question_sets WHERE owner_user_id=?)',
+        'DELETE FROM question_sets WHERE owner_user_id=?',
+    ):
+        conn.execute(sql, (uid,) * sql.count('?'))
+    # Sign-in secrets of an account that no longer exists have no historical value
+    # and must not outlive it (they would also block the delete via their FK).
+    credentials = {}
+    for table in ('student_backup_codes', 'student_authenticators'):
+        credentials[table] = conn.execute(
+            f'DELETE FROM {table} WHERE user_id=?', (uid,)).rowcount or 0
+    # ...and keep history (forms, results, audit) but detach this person.
+    for table, col in (
+        ('feedback_forms', 'created_by'),
+        ('result_publications', 'published_by'),
+        ('result_publications', 'unpublished_by'),
+        ('audit_log', 'actor_user_id'),
+        ('feedback_requirements', 'created_by'),
+        ('hod_allocations', 'created_by'),
+        ('dean_hod_assignments', 'created_by'),
+        ('allocation_history', 'actor_user_id'),
+        ('improvement_actions', 'owner_user_id'),
+        ('improvement_actions', 'created_by'),
+        ('improvement_action_log', 'actor_user_id'),
+        ('second_faculty_import_batches', 'imported_by'),
+        ('employee_photos', 'uploaded_by'),
+        ('teacher_subject_settings', 'updated_by'),
+        ('lab_faculty_assignments', 'created_by'),
+        # Keeps the department's on/off setting; only the "changed by" link goes.
+        # Who toggled it stays in the audit log (actor_label) of that action.
+        ('teacher_pending_access', 'changed_by'),
+        ('teacher_report_access', 'changed_by'),
+    ):
+        cur = conn.execute(f'UPDATE {table} SET {col}=NULL WHERE {col}=?', (uid,))
+        if table == 'teacher_report_access':
+            report_access_detached = cur.rowcount or 0
+    conn.execute("DELETE FROM users WHERE id=? AND role IN ('hod','dean')", (uid,))
+    return credentials, report_access_detached
+
+
 @bp.route('/accounts/hod-dean/<int:uid>/delete', methods=['GET', 'POST'])
 @role_required('admin')
 def hod_dean_delete_confirm(uid):
@@ -2330,55 +2385,8 @@ def hod_dean_delete_confirm(uid):
 
     ident = f"{user['role']} {user['emp_code'] or user['username']} ({user['name']})"
     conn = db.get_db()
-    report_access_detached = 0
     try:
-        # Remove rows that only make sense for this account...
-        for sql in (
-            'DELETE FROM email_codes WHERE user_id=?',
-            'DELETE FROM notifications WHERE user_id=?',
-            'DELETE FROM user_department_scopes WHERE user_id=?',
-            'DELETE FROM hod_allocations WHERE hod_user_id=?',
-            'DELETE FROM dean_hod_assignments WHERE dean_user_id=? OR hod_user_id=?',
-            'DELETE FROM dean_hod_exclusions WHERE dean_user_id=? OR hod_user_id=?',
-            # private question sets owned by this account (items first, so it
-            # works whether or not the DB enforces ON DELETE CASCADE)
-            'DELETE FROM question_set_items WHERE set_id IN '
-            '(SELECT id FROM question_sets WHERE owner_user_id=?)',
-            'DELETE FROM question_sets WHERE owner_user_id=?',
-        ):
-            conn.execute(sql, (uid,) * sql.count('?'))
-        # Sign-in secrets of an account that no longer exists have no historical value
-        # and must not outlive it (they would also block the delete via their FK).
-        credentials = {}
-        for table in ('student_backup_codes', 'student_authenticators'):
-            credentials[table] = conn.execute(
-                f'DELETE FROM {table} WHERE user_id=?', (uid,)).rowcount or 0
-        # ...and keep history (forms, results, audit) but detach this person.
-        for table, col in (
-            ('feedback_forms', 'created_by'),
-            ('result_publications', 'published_by'),
-            ('result_publications', 'unpublished_by'),
-            ('audit_log', 'actor_user_id'),
-            ('feedback_requirements', 'created_by'),
-            ('hod_allocations', 'created_by'),
-            ('dean_hod_assignments', 'created_by'),
-            ('allocation_history', 'actor_user_id'),
-            ('improvement_actions', 'owner_user_id'),
-            ('improvement_actions', 'created_by'),
-            ('improvement_action_log', 'actor_user_id'),
-            ('second_faculty_import_batches', 'imported_by'),
-            ('employee_photos', 'uploaded_by'),
-            ('teacher_subject_settings', 'updated_by'),
-            ('lab_faculty_assignments', 'created_by'),
-            # Keeps the department's on/off setting; only the "changed by" link goes.
-            # Who toggled it stays in the audit log (actor_label) of that action.
-            ('teacher_pending_access', 'changed_by'),
-            ('teacher_report_access', 'changed_by'),
-        ):
-            cur = conn.execute(f'UPDATE {table} SET {col}=NULL WHERE {col}=?', (uid,))
-            if table == 'teacher_report_access':
-                report_access_detached = cur.rowcount or 0
-        conn.execute("DELETE FROM users WHERE id=? AND role IN ('hod','dean')", (uid,))
+        credentials, report_access_detached = _delete_staff_account(conn, uid)
         conn.commit()
     except Exception:
         # Full detail goes to the server log only; the admin sees a safe message.

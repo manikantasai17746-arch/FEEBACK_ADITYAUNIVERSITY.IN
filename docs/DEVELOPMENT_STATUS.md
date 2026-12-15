@@ -1,5 +1,15 @@
 # Development Status
 
+## Dean HOD removal and employee ID reuse
+
+After CSRF and typed-name confirmation, /dean/hods/<id>/remove deletes an exclusive HOD account only when all its departments are directly assigned to the Dean. Otherwise it unlinks only. The shared Admin cleanup runs in the same transaction, removes login secrets and private question sets and preserves feedback and separate faculty rows. Existing Admin confirmation code checks remain. Re-import creates fresh credentials. No migration or retroactive deletion. Deploy Python and dean_hods.js together. Check legacy duplicate IDs with Admin before any cleanup.
+
+Synthetic SQLite verification only. No live data, browser, PostgreSQL or full suite checks.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_add_one_hod.py -k 'remov' --tb=short` passed 6, deselected 6 before adding rollback and scope cases.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_add_one_hod.py tests/test_dean_school_import.py tests/test_dean_hod_scope.py tests/test_dean_removed_hod_departments.py tests/test_hod_dean_delete_references.py tests/test_hod_dean_mail_delete.py --tb=short -rs` initially 65 passed, finally 66 passed, 3 failures each time, no skips.
+- Clean 460ebb7 with `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_hod_scope.py --tb=short` passed 18 and reproduced all three phase publication and email failures.
+- `node --check feedback_system/static/js/dean_hods.js` and `git diff --check` passed.
+
 ## B.Tech semester progression
 
 HOD /hod/import now offers optional B.Tech identification and continuation from an archived class. Use the same active rolls with the next timetable, then open new Phase 1 forms for those sessions. Archiving alone creates no enrolments. Semesters 1–2, 3–4, 5–6 and 7–8 share a year within each pair. Semester 8 supports explicit whole-class graduation, cleared on restore. Manual import remains available. /student/ prefers live enrolments and shows the inferred four-year batch for tagged timetables. Existing data is not automatically reclassified or repaired. Batch inference assumes uninterrupted progression.

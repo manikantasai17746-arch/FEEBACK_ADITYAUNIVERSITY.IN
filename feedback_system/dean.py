@@ -1,5 +1,5 @@
 """Dean portal — publication monitoring and department analytics."""
-from flask import (Blueprint, abort, flash, jsonify, redirect, render_template, request,
+from flask import (Blueprint, current_app, abort, flash, jsonify, redirect, render_template, request,
                    session, url_for, Response)
 
 import re
@@ -1274,8 +1274,8 @@ def edit_hod(hod_id):
 @bp.route('/hods/<int:hod_id>/remove', methods=['POST'])
 @role_required('dean')
 def remove_hod(hod_id):
-    """Take an HOD off this Dean's list. The login is disabled only when the HOD
-    belongs to nobody else: no other Dean and no department outside this Dean's."""
+    """Delete an exclusive HOD account, or unlink a shared one."""
+    from .admin import _delete_staff_account
     user = current_user()
     if hod_id not in {h['id'] for h in _assigned_hods(user)}:
         abort(404)
@@ -1293,15 +1293,27 @@ def remove_hod(hod_id):
             (hod['emp_code'],))]
     if hod_id not in removed_hod_ids:
         removed_hod_ids.append(hod_id)
-    mine = set(_importable_branches(user).values())
-    theirs = {r['branch_id'] for r in db.query(
-        'SELECT branch_id FROM user_department_scopes WHERE user_id=? '
-        'UNION SELECT branch_id FROM hod_allocations WHERE hod_user_id=?', (hod_id, hod_id))}
-    shared = db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=? AND dean_user_id<>?',
-                      (hod_id, user['id']), one=True)
     conn = db.get_db()
     exclusions = [(user['id'], removed_id) for removed_id in removed_hod_ids]
     try:
+        # Lock the account before checking for other owners and deleting links.
+        lock = ' FOR UPDATE' if db.using_postgres() else ''
+        current = conn.execute("SELECT name, emp_code FROM users WHERE id=? AND role='hod' "
+                               "AND is_active=1" + lock, (hod_id,)).fetchone()
+        if (not current or current['name'] != hod['name'] or current['emp_code'] != hod['emp_code']
+                or hod_id not in {h['id'] for h in _assigned_hods(user)}):
+            conn.rollback()
+            return redirect(url_for('dean.my_hods'))
+        # Linking an existing HOD can itself expand dashboard scope. Only direct
+        # department grants establish authority to permanently delete a login.
+        mine = {r['branch_id'] for r in db.query(
+            'SELECT branch_id FROM user_department_scopes WHERE user_id=?', (user['id'],))}
+        theirs = {r['branch_id'] for r in db.query(
+            'SELECT branch_id FROM user_department_scopes WHERE user_id=? '
+            'UNION SELECT branch_id FROM hod_allocations WHERE hod_user_id=?', (hod_id, hod_id))}
+        shared = db.query('SELECT 1 FROM dean_hod_assignments WHERE hod_user_id=? AND dean_user_id<>?',
+                          (hod_id, user['id']), one=True)
+        exclusive = not shared and bool(theirs) and theirs <= mine
         conn.executemany('DELETE FROM dean_hod_assignments '
                          'WHERE dean_user_id=? AND hod_user_id=?', exclusions)
         conn.executemany(
@@ -1310,17 +1322,20 @@ def remove_hod(hod_id):
                ON CONFLICT(dean_user_id, hod_user_id)
                DO UPDATE SET removed_at=CURRENT_TIMESTAMP""",
             exclusions)
+        if exclusive:
+            _delete_staff_account(conn, hod_id)
         conn.commit()
     except Exception:
         conn.rollback()
-        raise
-    if not shared and theirs <= mine:
-        db.execute("UPDATE users SET is_active=0 WHERE id=? AND role='hod'", (hod_id,))
-        flash('HOD removed and their login disabled.', 'success')
+        current_app.logger.exception('HOD removal failed for account %s', hod_id)
+        flash('Removal failed. No changes were saved. Contact the administrator.', 'error')
+        return redirect(url_for('dean.my_hods'))
+    if exclusive:
+        flash('HOD account deleted. You can import the employee ID again.', 'success')
     else:
-        flash('HOD removed from your list. Their login stays active because they are also '
-              'linked to another Dean or department.', 'success')
-    audit('dean.hod_removed', 'users', hod_id, 'Removed by Dean')
+        flash('HOD unlinked from your list. The account remains active outside your direct scope or is shared.', 'success')
+    audit('dean.hod_removed', 'users', hod_id,
+          'Exclusive HOD account deleted' if exclusive else 'Shared HOD unlinked')
     return redirect(url_for('dean.my_hods'))
 
 

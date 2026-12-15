@@ -27,6 +27,7 @@
 
     var expected = form.getAttribute('data-name') || '';
     var entered = window.prompt(
+      'For an HOD exclusively in your directly assigned departments, this permanently deletes the HOD login and private question sets. Shared or out-of-scope accounts are only unlinked. Teaching accounts stay unchanged.\n\n' +
       'To remove this HOD, type their name exactly as shown: ' + expected
     );
     if (entered === null) {
