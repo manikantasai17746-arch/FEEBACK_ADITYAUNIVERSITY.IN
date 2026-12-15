@@ -181,7 +181,11 @@ _PENDING_STUDENT_NOTE = (
     'is anonymous: the teacher cannot see which answers are yours.')
 
 
-def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name=''):
+def build_pending_sections_pdf(blocks):
+    return _pending_pages(None, None, blocks, section_report=True)
+
+
+def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name='', *, section_report=False):
     """Shared layout of the pending-students PDFs.
 
     Same look as the faculty feedback report: the university logo, then a
@@ -234,15 +238,22 @@ def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name='')
         story += [Image(_PENDING_LOGO, width=62 * mm, height=62 * mm * logo_h / logo_w),
                   Spacer(1, 3 * mm),
                   Paragraph('Pending Feedback Submissions', title), Spacer(1, 2 * mm)]
-        head = Table([
-            [p(f'Faculty Name: {faculty}', midb), ''],
-            [p('Subject', bold), p(', '.join(block.get('subjects') or []) or '—', bold)],
-            [p('Section', bold), p(', '.join(block.get('sections') or []) or '—', bold)],
-            [p('Feedback', bold), p(block.get('feedback') or 'Feedback form', bold)],
-            [p('Deadline', bold), p(block.get('deadline_text') or 'No deadline', bold)],
-            [p('Students pending', bold), p(len(rolls), bold)],
-        ], colWidths=[width * 0.4, width * 0.6])
-        head.setStyle(TableStyle(grid + [('SPAN', (0, 0), (-1, 0))]))
+        if section_report:
+            fields = [('Department', block['department']), ('Semester', block['semester'] or '—'),
+                      ('Section', block['section']), ('Phase', block['phase'])]
+            heading = []
+        else:
+            fields = [
+                ('Subject', ', '.join(block.get('subjects') or []) or '—'),
+                ('Section', ', '.join(block.get('sections') or []) or '—'),
+                ('Feedback', block.get('feedback') or 'Feedback form'),
+            ]
+            heading = [[p(f'Faculty Name: {faculty}', midb), '']]
+        fields.extend([('Deadline', block.get('deadline_text') or 'No deadline'),
+                       ('Students pending', len(rolls))])
+        head = Table(heading + [[p(key, bold), p(value, bold)] for key, value in fields],
+                     colWidths=[width * 0.4, width * 0.6])
+        head.setStyle(TableStyle(grid + ([('SPAN', (0, 0), (-1, 0))] if heading else [])))
         story += [head, Spacer(1, 4 * mm)]
         if not rolls:
             story.append(p('No pending students - everyone has submitted.', plain))
@@ -261,12 +272,18 @@ def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name='')
                 box.append(('GRID', (0, len(rows) - 1), (used - 1, len(rows) - 1), 0.6, colors.black))
             table.setStyle(TableStyle(box))
             story.append(table)
-            story += [Spacer(1, 4 * mm), p(_PENDING_STUDENT_NOTE, bold)]
+            if not section_report:
+                story += [Spacer(1, 4 * mm), p(_PENDING_STUDENT_NOTE, bold)]
+        if section_report:
+            continue
         notes = [f'Sent by: {hod_name}' if hod_name else '',
                  f'Generated: {generated_at}' if generated_at else '']
         notes = '    '.join(n for n in notes if n)
         if notes:
             story += [Spacer(1, 4 * mm), p(notes, small)]
+    if section_report:
+        doc.build(story)
+        return buffer.getvalue()
     doc.build(story, canvasmaker=_numbered_canvas(
         'Faculty Feedback System - roll numbers only; no answers or names are shown'))
     return buffer.getvalue()

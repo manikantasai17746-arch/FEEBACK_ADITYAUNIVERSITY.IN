@@ -59,7 +59,7 @@
         <span>{{ c.code }}
           {% if c.pending %}
           <a class="btn btn-sm pg-pending" aria-label="Download Pending for {{ c.label }}"
-             href="{{ url_for('hod.pending_students_excel', group=c.label, **args) }}">Download Pending</a>
+             href="{{ url_for('hod.pending_students_pdf', group=c.label, **args) }}">Download Pending</a>
           {% endif %}
         </span>
         {% endfor %}
@@ -71,10 +71,10 @@
     <thead><tr><th>Department</th><th>Eligible</th><th>Submitted</th><th>Pending</th></tr></thead>
     <tbody>{% for c in progress.chart %}<tr><td>{{ c.code }}</td><td>{{ c.eligible }}</td><td>{{ c.submitted }}</td><td>{{ c.pending }}</td></tr>{% endfor %}</tbody>
   </table>
-  <div class="pg-downloads" role="group" aria-label="Excel downloads">
+  <div class="pg-downloads" role="group" aria-label="Report downloads">
     <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.pending_progress_excel', **args) }}">Download progress summary (.xlsx)</a>
     {% if pending %}
-    <a class="btn btn-sm btn-accent" href="{{ url_for('hod.pending_students_excel', **args) }}">Download pending students (.xlsx)</a>
+    <a class="btn btn-sm btn-accent" href="{{ url_for('hod.pending_students_pdf', **args) }}">Download pending students (.pdf)</a>
     {% else %}<span>No pending students</span>{% endif %}
   </div>
   {% else %}

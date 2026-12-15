@@ -1,5 +1,11 @@
 # HOD pending submissions
 
+## HOD timetable pending PDF
+
+The chart's group and combined pending links now use GET /hod/pending/students.pdf. Each timetable starts on a new page, without teacher, subject, category, notes or footer. Each page contains that section's members pending in the selected chart group. Students in multiple sections can appear on multiple pages. Missing rolls are omitted. The legacy XLSX route shares the section grouping. Progress summary remains Excel. No migration required.
+
+PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_{hod_department_progress,hod_department_selector,pending_search,pending_all_categories,deadline_and_pending,pending_form_filters}.py passed 53 with 5 skipped. Verified a rendered synthetic PDF. Full suite and PostgreSQL not run.
+
 ## Download Pending buttons
 
 Each chart group with pending students now has a direct Download Pending link under its label. The two combined downloads remain available. No backend or migration changes. Chromium verified alignment and both group downloads at 390px and 1440px. PYTHONPATH=.:tests:/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_hod_department_progress.py tests/test_pending_form_filters.py passed 13 tests. Full suite not rerun.

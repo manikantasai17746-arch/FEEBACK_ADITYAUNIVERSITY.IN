@@ -118,7 +118,7 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
         tt_clause = f" AND tt.id IN ({','.join('?' * len(tts)) or 'NULL'})"
         tt_args = tuple(tts)
     sql = f"""SELECT DISTINCT tt.id AS tid, tt.code AS tt_code, ff.id, ff.title, ff.phase, ff.branch_id,
-                     ff.semester_id, ff.snapshot_semester
+                     ff.semester_id, ff.snapshot_semester, ff.deadline_at
               FROM feedback_forms ff
               JOIN form_sessions fs ON fs.form_id=ff.id
               JOIN class_sessions cs ON cs.id=fs.session_id
@@ -177,9 +177,16 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
     for f in forms:
         group_of[f['id']] = (f['branch_id'], sem_no.get(f['semester_id'], f['snapshot_semester']))
     groups, details = {}, {}
+    sections = {}
+    deadlines = {f['id']: f['deadline_at'] for f in forms}
     for fid, sid, tid in sessions:
         bid, sem = group_of[fid]
         dept, tt = code_of[bid], out['timetables'][tid]
+        if pending_groups is not None:
+            by_section = sections.setdefault((dept, sem, tt if compare else ''), {})
+            members, dates = by_section.setdefault(tid, (set(), set()))
+            members.add(sid)
+            dates.add(deadlines[fid])
         # One student can attend multiple sessions or timetables.
         for target, key in ((groups, (dept, sem, tt if compare else '')),
                             (details, (sem, dept, tt))):
@@ -202,7 +209,10 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
             label += f' · {tt}'
         eligible, submitted = groups[dept, sem, tt]
         if pending_groups is not None:
-            pending_groups[label] = (dept, sem, tt or out['timetables'].get(timetable_id), eligible - submitted)
+            pending_groups[label] = []
+            for tid, (members, dates) in sections[dept, sem, tt].items():
+                deadline = services.format_deadline(next(iter(dates))) if len(dates) == 1 else 'Multiple deadlines'
+                pending_groups[label].append((dept, sem, out['timetables'][tid], deadline, members - submitted))
         elig, subm = len(eligible), len(submitted)
         rows.append({'label': label, 'eligible': elig, 'submitted': subm,
                      'pending': elig - subm})
@@ -1802,7 +1812,19 @@ def pending_progress_excel():
 @bp.route('/pending/students.xlsx')
 @role_required('hod')
 def pending_students_excel():
+    return _pending_download(pdf=False)
+
+
+@bp.route('/pending/students.pdf')
+@role_required('hod')
+def pending_students_pdf():
+    return _pending_download(pdf=True)
+
+
+def _pending_download(*, pdf):
     from flask import send_file
+    from io import BytesIO
+    from . import reports
     from .progress_excel import pending_workbook
     user = current_user()
     branches, branch_id, _ = _selected_branch(user)
@@ -1816,7 +1838,8 @@ def pending_students_excel():
             abort(404)
         groups = {selected: groups[selected]}
     # Resolve only pending IDs, and only for the requested chart groups.
-    ids = sorted({sid for _, _, _, pending in groups.values() for sid in pending})
+    sections = [item for group in groups.values() for item in group if item[-1]]
+    ids = sorted({sid for *_, pending in sections for sid in pending})
     if not ids:
         abort(404)
     rolls = {}
@@ -1827,11 +1850,23 @@ def pending_students_excel():
                             tuple(batch)):
             rolls[row['id']] = row['roll']
     phase = services.PHASE_LABELS[progress['phase']]
-    rows = [(dept, sem, tt or 'All timetables', phase, roll)
-            for dept, sem, tt, pending in groups.values()
-            for roll in sorted(rolls[sid] for sid in pending if rolls.get(sid))]
-    response = send_file(pending_workbook(rows), as_attachment=True,
-                         download_name='pending-students.xlsx')
+    blocks = []
+    for dept, sem, tt, deadline, pending in sorted(sections, key=lambda item: (item[0], item[1] or 0, item[2])):
+        numbers = sorted(rolls[sid] for sid in pending if rolls.get(sid))
+        if numbers:
+            blocks.append(dict(department=dept, semester=sem, section=tt, phase=phase,
+                               deadline_text=deadline, rolls=numbers))
+    if not blocks:
+        abort(404)
+    if pdf:
+        stream = BytesIO(reports.build_pending_sections_pdf(blocks))
+        filename = 'pending-students.pdf'
+    else:
+        rows = [(b['department'], b['semester'], b['section'], phase, roll)
+                for b in blocks for roll in b['rolls']]
+        stream = pending_workbook(rows)
+        filename = 'pending-students.xlsx'
+    response = send_file(stream, as_attachment=True, download_name=filename)
     response.headers['Cache-Control'] = 'private, no-store'
     return response
 

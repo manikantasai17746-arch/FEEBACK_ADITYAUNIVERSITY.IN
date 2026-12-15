@@ -229,11 +229,11 @@ def test_pending_roll_downloads(app, world):
     assert c.get(base).status_code != 200
     login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
     html = c.get('/hod/?pg_tt=compare').get_data(as_text=True)
-    assert html.index('class="pg-chart"') < html.index('students.xlsx') < html.index('progress.xlsx')
+    assert html.index('class="pg-chart"') < html.index('students.pdf') < html.index('progress.xlsx')
     labels = html.split('class="pg-xl"')[1].split('</div>')[0]
     assert labels.count('>Download Pending</a>') == 2
     assert 'aria-label="Download Pending for CSE · CSE-A"' in labels
-    assert html.count('students.xlsx') == 3
+    assert html.count('students.pdf') == 3
     assert 'CS2' not in html and 'ME0' not in html
 
     def rows(**args):
@@ -246,3 +246,25 @@ def test_pending_roll_downloads(app, world):
     assert [row[-1] for row in rows(branch_id=world['CSE'], pg_phase='phase1')] == ['CS1', 'CS2']
     for args in ({'branch_id': world['EEE']}, {'group': 'EEE'}, {'pg_tt': 9999}):
         assert c.get(base, query_string=args).status_code == 404
+
+
+def test_section_pending_pdf(app, world):
+    from io import BytesIO
+    from pypdf import PdfReader
+    c = app.test_client()
+    url = '/hod/pending/students.pdf'
+    assert c.get(url).status_code != 200
+    login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
+    response = c.get(url)
+    assert response.mimetype == 'application/pdf'
+    assert 'no-store' in response.headers['Cache-Control']
+    pages = [page.extract_text() for page in PdfReader(BytesIO(response.data)).pages]
+    assert len(pages) == 2
+    assert 'CSE-A' in pages[0] and 'CS2' in pages[0] and 'ME0' not in pages[0]
+    assert 'MECH-A' in pages[1] and 'ME0' in pages[1] and 'CS2' not in pages[1]
+    for word in ('Faculty', 'Subject', 'Generated', 'Sent by', 'Note for students', 'CS0', 'EE0'):
+        assert word not in ''.join(pages)
+    single = c.get(url, query_string={'pg_tt': 'compare', 'group': 'CSE · CSE-A', 'pg_phase': 'phase1'})
+    page, = PdfReader(BytesIO(single.data)).pages
+    assert 'CS1' in page.extract_text() and 'Phase 1' in page.extract_text()
+    assert c.get(url, query_string={'branch_id': world['EEE']}).status_code == 404
