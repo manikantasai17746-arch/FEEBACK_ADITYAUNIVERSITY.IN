@@ -181,6 +181,7 @@ def delete_photo(emp_code):
 # --------------------------------------------------------------------------- #
 # College Excel (photo sheet) -> photos
 # --------------------------------------------------------------------------- #
+EMPLOYEE_COLUMNS = ('S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email')
 _CODE_HEADERS = {'empcode', 'employeecode', 'empid', 'employeeid'}
 _NAME_HEADERS = {'empname', 'employeename', 'facultyname', 'name'}
 _DESIGNATION_HEADERS = {'designation', 'desig'}
@@ -826,7 +827,7 @@ def employees_without_photo():
 @role_required('admin')
 def admin_import_template(ext):
     """Blank columns only. Downloading a template never reads employee records."""
-    columns = ('S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email')
+    columns = EMPLOYEE_COLUMNS
     if ext == 'csv':
         data = (','.join(columns) + '\r\n').encode('utf-8-sig')
         mime = 'text/csv'

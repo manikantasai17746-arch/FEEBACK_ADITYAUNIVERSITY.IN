@@ -490,7 +490,7 @@ def delete_timetable_import(conn, semester, academic_year):
         chunk = candidates[i:i + 500]
         marks = ','.join('?' for _ in chunk)
         cur = conn.execute(
-            f"DELETE FROM users WHERE role IN ('student','teacher') AND id IN ({marks}) "
+            f"DELETE FROM users WHERE role IN ('student','teacher') AND teacher_master=0 AND id IN ({marks}) "
             f"AND {unused}", tuple(chunk))
         removed['accounts'] += cur.rowcount or 0
     # A removed teacher's permanent access code (and the address it was emailed to) goes too.

@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% set admin_section = 'people' %}
+{% import '_macros.html' as m %}
+{% block title %}Teacher Master Import — Admin{% endblock %}
+{% block body %}
+{{ m.back(url_for('admin.teachers'), 'Teachers') }}
+<h1 class="admin-title">Teacher Master Import</h1>
+<p class="sub">Add teachers before students or classes are available. Use the same employee IDs in later timetable imports.</p>
+<div class="card">
+  <h2>1. Prepare the teacher list</h2>
+  <p>Enter one teacher per row with an employee ID, name and official email. A photo is required for every new teacher. Designation is optional.</p>
+  <p class="sub">Keep leading zeros in IDs. Insert a JPEG or PNG in the Photo column on the teacher’s row. Leave S.No blank if you prefer.</p>
+  <a class="btn btn-ghost" href="{{ url_for('photos.admin_import_template', ext='xlsx') }}" data-no-loader>Download Excel template</a>
+</div>
+<form class="card" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>2. Import new teachers</h2>
+  <p>Existing teachers are skipped. Duplicate IDs or emails within the file stop the entire import. No sign-in credentials are sent.</p>
+  <div class="field"><label for="workbook">Completed Excel workbook</label>
+    <input id="workbook" name="workbook" type="file" accept=".xlsx" required></div>
+  <button class="btn btn-primary" type="submit">Import teachers</button>
+</form>
+{% endblock %}

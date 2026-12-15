@@ -1,5 +1,17 @@
 # Admin teacher photos (college Excel import) — handoff
 
+## Teacher Master Import
+
+After requiring photos, `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py --tb=short` passed 8 and `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py tests/test_photos_phase1.py tests/test_admin_teacher_emails.py tests/test_photo_import_missing_list.py --tb=short -rs` passed 45 with no skips.
+
+Admin → Teachers → Teacher Master Import (/admin/teachers/import) uses the existing blank employee photo XLSX template. Use a single sheet with unchanged headings, up to 5,000 rows within the configured upload size. Employee ID, name and official email are required. Each new teacher requires an embedded JPEG or PNG. A missing photo rejects the whole batch with the row number. Designation is optional. Existing teacher IDs are skipped. Duplicate IDs or emails in the sheet and conflicting accounts block the batch. The admin-only CSRF-protected import creates records before enrolment, without passwords sent, student data or changes to faculty sign-in. Match employee IDs exactly in later timetables.
+
+Back up before deploying. Run startup migration 51 before serving imports or timetable deletion. The users.teacher_master flag protects newly created master records from unused-account cleanup. Existing records default to zero. No backfill or new dependencies. Synthetic SQLite tests only. PostgreSQL, production and the full suite were not tested.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py --tb=short` passed 6 initially and 7 after adding photo rollback coverage.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py tests/test_hod_semester_import.py tests/test_import_delete.py tests/test_photos_phase1.py tests/test_admin_teacher_emails.py tests/test_photo_import_missing_list.py --tb=short -rs` passed 72 initially, then 73 with no skips.
+- `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/master_ui.py` (temporary Chromium check) confirmed navigation and control widths at 1440px and 390px. Uploads were tested through Flask.
+
 ## Access code e-mail sending removed, 2026-12-15
 
 The system no longer e-mails the permanent access code to teachers. Removed: `_send_access_code` and the `/admin/photos/access-codes/<uid>/send` route, the automatic send during the photo import (`apply_emails_and_send_codes` is now `apply_emails` and only saves addresses), `mailer.access_code_email`, and the Send/Resend/Send selected controls with their batch JavaScript. The admin directory is now **Teacher emails** at `/admin/photos/teacher-emails` (route `photos.teacher_emails`; edit endpoint `/admin/photos/teacher-emails/<uid>/email`). It lists active teachers and lets the admin search, filter by email status (Email saved, No email, Invalid email, Test address) and correct an address. The import result key `codes` is now `emails` and no longer reports sent or failed counts. Assets and template were renamed to `admin_teacher_emails.*`.

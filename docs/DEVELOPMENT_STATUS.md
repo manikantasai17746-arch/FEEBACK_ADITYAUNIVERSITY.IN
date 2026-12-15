@@ -1,5 +1,17 @@
 # Development Status
 
+## Teacher Master Import
+
+After requiring photos, `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py --tb=short` passed 8 and `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py tests/test_photos_phase1.py tests/test_admin_teacher_emails.py tests/test_photo_import_missing_list.py --tb=short -rs` passed 45 with no skips.
+
+Admin → Teachers → Teacher Master Import (/admin/teachers/import) uses the existing blank employee photo XLSX template. Use a single sheet with unchanged headings, up to 5,000 rows within the configured upload size. Employee ID, name and official email are required. Each new teacher requires an embedded JPEG or PNG. A missing photo rejects the whole batch with the row number. Designation is optional. Existing teacher IDs are skipped. Duplicate IDs or emails in the sheet and conflicting accounts block the batch. The admin-only CSRF-protected import creates records before enrolment, without passwords sent, student data or changes to faculty sign-in. Match employee IDs exactly in later timetables.
+
+Back up before deploying. Run startup migration 51 before serving imports or timetable deletion. The users.teacher_master flag protects newly created master records from unused-account cleanup. Existing records default to zero. No backfill or new dependencies. Synthetic SQLite tests only. PostgreSQL, production and the full suite were not tested.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py --tb=short` passed 6 initially and 7 after adding photo rollback coverage.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py tests/test_hod_semester_import.py tests/test_import_delete.py tests/test_photos_phase1.py tests/test_admin_teacher_emails.py tests/test_photo_import_missing_list.py --tb=short -rs` passed 72 initially, then 73 with no skips.
+- `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/master_ui.py` (temporary Chromium check) confirmed navigation and control widths at 1440px and 390px. Uploads were tested through Flask.
+
 ## Student progress after archiving Semester 3
 
 Retained the archive exclusion already in c9d161a for /student/ and /student/progress. Extended the promotion regression through Semester 4 with the same academic year as Semester 3. Counts start fresh, archived submissions remain stored and other active enrolments remain eligible. No migration. Synthetic SQLite only, no production or full suite check.

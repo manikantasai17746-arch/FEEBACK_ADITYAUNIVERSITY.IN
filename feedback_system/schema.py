@@ -1115,4 +1115,7 @@ MIGRATIONS = [
         "ALTER TABLE timetables ADD COLUMN is_btech INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE semester_lifecycle ADD COLUMN graduated INTEGER NOT NULL DEFAULT 0",
     ]),
+    (51, "Keep independently imported teachers after timetable deletion", [
+        "ALTER TABLE users ADD COLUMN teacher_master INTEGER NOT NULL DEFAULT 0",
+    ]),
 ]

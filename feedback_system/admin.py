@@ -169,6 +169,36 @@ def subjects():
                            branch_id=branch_id, branch=_branch_row(branch_id))
 
 
+@bp.route('/teachers/import', methods=['GET', 'POST'])
+@admin_only
+def teacher_master_import():
+    from .teacher_master import InvalidWorkbook, import_teachers, read_teachers
+    user = current_user()
+    if request.method == 'GET':
+        return render_template('admin_teacher_master.html', user=user)
+    upload = request.files.get('workbook')
+    try:
+        if not upload or not upload.filename.lower().endswith('.xlsx'):
+            raise InvalidWorkbook('Choose an Excel workbook (.xlsx).')
+        try:
+            records = read_teachers(upload.read())
+        except InvalidWorkbook:
+            raise
+        except Exception:
+            raise InvalidWorkbook('Cannot read this workbook. Use the Excel template.') from None
+        created, skipped = import_teachers(records, user['id'])
+    except InvalidWorkbook as exc:
+        flash(f'{exc} No changes saved.', 'error')
+    except Exception:
+        current_app.logger.exception('Teacher master import failed')
+        flash('Teacher import failed. No changes saved.', 'error')
+    else:
+        audit('admin.teacher_master_import', 'users', None, f'Created {created}, skipped {skipped}')
+        flash(f'Teachers created: {created}. Existing teachers skipped: {skipped}.', 'success')
+        return redirect(url_for('admin.teachers'))
+    return render_template('admin_teacher_master.html', user=user), 422
+
+
 @bp.route('/teachers')
 @admin_only
 def teachers():
