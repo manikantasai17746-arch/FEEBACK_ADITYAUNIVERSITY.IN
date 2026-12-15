@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-15 - Dean dashboard chart layout
+
+The progress and completion cards share the existing two-column r1 layout above 980px and stack at smaller widths. No migration required. `python -m pytest -o addopts= -q tests/test_dean_dashboard_counts.py tests/test_hod_department_progress.py --tb=short` passed 15 tests. Browser layout was not visually verified.
+
 ## 2026-12-15 - Timetable progress workbook
 
 The shared Dean and HOD progress workbook labels Submitted, Total Students, Remaining and Submitted % under each timetable. Remaining equals total eligible students minus submitted students, matching the separate Pending sheet. Existing download permissions and filters are unchanged. No migration required.
