@@ -10,6 +10,8 @@ On /hod/ and /hod/pending, All phases shows separate Phase 1 and Phase 2 charts 
 
 ## 2026-12-15 - Dean pending student dialog
 
+The Close form uses data-no-loader to avoid triggering the navigation logo. The dean_pending_preview test passed and headless Chrome checks at 390px and 1440px confirmed Close and Escape leave the loader hidden.
+
 Pending Students opens a modal on Overview with an independently scrollable timetable list and a fixed Close button. PDF and Excel links remain optional. No backend or migration changes.
 
 `python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py tests/test_pending_form_filters.py --tb=short` passed 21 tests. A headless Chrome check with synthetic roll numbers at 390px and 1440px verified modal opening, scroll containment, Close, Escape and focus return.
