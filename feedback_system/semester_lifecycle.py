@@ -330,7 +330,7 @@ def list_terms(conn, branch_ids=None, academic_year_id=None, semester_id=None):
         """SELECT sl.academic_year_id, sl.semester_id, sl.branch_id, sl.status,
                   sl.archived_at, COALESCE(NULLIF(a.name, ''), a.username) AS archive_actor,
                   sl.archive_note, sl.archive_summary, sl.restored_at,
-                  COALESCE(NULLIF(r.name, ''), r.username) AS restore_actor, sl.restore_reason
+                  COALESCE(NULLIF(r.name, ''), r.username) AS restore_actor, sl.restore_reason, sl.graduated
            FROM semester_lifecycle sl
            LEFT JOIN users a ON a.id = sl.archived_by
            LEFT JOIN users r ON r.id = sl.restored_by""").fetchall()}
@@ -380,6 +380,7 @@ def list_terms(conn, branch_ids=None, academic_year_id=None, semester_id=None):
             'archived_at': m[4] if m and status == ARCHIVED else None,
             'archived_by': m[5] if m and status == ARCHIVED else None,
             'archive_note': m[6] if m and status == ARCHIVED else None,
+            'graduated': bool(m and status == ARCHIVED and m[11]),
             'archive_summary': m[7] if m and status == ARCHIVED else None,
             'restored_at': m[8] if m else None, 'restored_by': m[9] if m else None,
             'restore_reason': m[10] if m else None,
@@ -413,7 +414,7 @@ def _lock_archive_forms(conn, keys):
         tuple(value for key in keys for value in key)).fetchall()
 
 
-def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False):
+def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False, *, graduate=False):
     """Archive one or more terms atomically (all of them, or none).
 
     Re-checks readiness inside the transaction, so a form opened since the page was
@@ -434,6 +435,8 @@ def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False)
             label = t['label'] if t else term_token(*key)
             if t is None:
                 problems.append(f'{label}: this semester has no timetables.')
+            elif graduate and t['semester'] != 8:
+                problems.append(f'{label}: only Semester 8 can be marked as graduated.')
             elif t['status'] == ARCHIVED:
                 problems.append(f'{label}: already archived.')
             elif t['blockers']:
@@ -459,10 +462,10 @@ def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False)
                 (*key, ACTIVE))
             cur = conn.execute(
                 """UPDATE semester_lifecycle SET status='archived', archived_at=?,
-                       archived_by=?, archive_note=?, archive_summary=?, updated_at=?
+                       archived_by=?, archive_note=?, archive_summary=?, graduated=?, updated_at=?
                    WHERE academic_year_id=? AND semester_id=? AND branch_id=?
                      AND status='active'""",
-                (now, actor['id'] if actor else None, note or None, summary, now, *key))
+                (now, actor['id'] if actor else None, note or None, summary, int(graduate), now, *key))
             if cur.rowcount != 1:       # a concurrent request archived it first
                 raise LifecycleError('Nothing was archived.',
                                      [f"{t['label']}: already archived."])
@@ -496,7 +499,7 @@ def restore_term(conn, term_token_text, actor, reason):
         now = _now()
         cur = conn.execute(
             """UPDATE semester_lifecycle SET status='active', restored_at=?, restored_by=?,
-                   restore_reason=?, updated_at=?
+                   restore_reason=?, graduated=0, updated_at=?
                WHERE academic_year_id=? AND semester_id=? AND branch_id=?
                  AND status='archived'""",
             (now, actor['id'] if actor else None, reason, now, *key))

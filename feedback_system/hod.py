@@ -4890,6 +4890,8 @@ def _term_archive_state(user, term):
              'label': term['label'], 'phase1': p1, 'phase2': p2,
              'archived': term['status'] == lifecycle.ARCHIVED, 'can': False, 'reasons': []}
     if state['archived']:
+        state['graduated'] = term.get('graduated')
+        state['next_term'] = _next_term(term['semester'], term['academic_year'])
         return state
     reasons = state['reasons']
     if not p1:
@@ -4932,8 +4934,10 @@ def archive_semester():
         if not state['can']:
             raise lifecycle.LifecycleError(
                 f"{term['label']} cannot be archived yet.", state['reasons'])
+        graduate = request.form.get('graduate') == '1'
         done = lifecycle.archive_terms(
-            conn, [term['token']], user, note='Archived by the HOD from the Import page')
+            conn, [term['token']], user, graduate=graduate,
+            note='B.Tech graduation confirmed by HOD' if graduate else 'Archived by the HOD from the Import page')
     except lifecycle.LifecycleError as exc:
         flash(str(exc), 'error')
         for problem in exc.problems:
@@ -5083,7 +5087,7 @@ def import_template(branch_id):
 def _next_term(number, year):
     if not year or not year[:4].isdigit() or not 1 <= number < 8:
         return None
-    start = int(year[:4]) + 1
+    start = int(year[:4]) + (number % 2 == 0)
     return number + 1, f'{start:04d}-{(start + 1) % 100:02d}'
 
 
@@ -5136,12 +5140,18 @@ def import_semester():
     source = request.form.get('promote_from', '')
     form = {'semester': request.form.get('semester', ''),
             'academic_year': request.form.get('academic_year') or _current_academic_year()}
+    form['promote_from'] = source
+    form['btech'] = bool(source or request.form.get('btech') == '1')
     ctx = {'branches': branches, 'form': form, 'preview': None, 'result': None,
            'problems': []}
 
     def page(status=200):
         # Re-read on every render so a just-finished import shows up immediately.
         ctx['imported'] = _imported_terms(user, branches)
+        existing = {(b['branch_code'], t['semester'], t['academic_year'])
+                    for t in ctx['imported'] for b in t['branches']}
+        ctx['promotions'] = [b for t in ctx['imported'] for b in t['branches']
+                             if b.get('next_term') and (b['branch_code'], *b['next_term']) not in existing]
         return render_template('hod_import.html', **ctx), status
 
     if request.method == 'GET':
@@ -5185,6 +5195,9 @@ def import_semester():
         if source:
             _check_promotion(user, branches, source, raw, semester, year)
         claim(conn, timetable_ids, ay_id, sem_id, branch_ids)
+        if form['btech']:
+            conn.executemany('UPDATE timetables SET is_btech=1 WHERE id=?',
+                             [(tid,) for tid in timetable_ids.values()])
 
     status, problems, _stats = run_upload_import(
         current_app._get_current_object(), raw, branch_names, report, semester, year,

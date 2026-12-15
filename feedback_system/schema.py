@@ -1111,4 +1111,8 @@ MIGRATIONS = [
             published_at TEXT NOT NULL,
             PRIMARY KEY(branch_id, semester_number, phase))""",
     ]),
+    (50, "B.Tech timetable and confirmed final-semester graduation", [
+        "ALTER TABLE timetables ADD COLUMN is_btech INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE semester_lifecycle ADD COLUMN graduated INTEGER NOT NULL DEFAULT 0",
+    ]),
 ]

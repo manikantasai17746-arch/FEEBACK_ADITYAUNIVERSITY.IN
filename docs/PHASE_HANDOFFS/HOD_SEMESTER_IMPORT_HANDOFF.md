@@ -1,5 +1,16 @@
 # HOD semester import
 
+## B.Tech semester progression
+
+HOD /hod/import now offers optional B.Tech identification and continuation from an archived class. Use the same active rolls with the next timetable, then open new Phase 1 forms for those sessions. Archiving alone creates no enrolments. Semesters 1–2, 3–4, 5–6 and 7–8 share a year within each pair. Semester 8 supports explicit whole-class graduation, cleared on restore. Manual import remains available. /student/ prefers live enrolments and shows the inferred four-year batch for tagged timetables. Existing data is not automatically reclassified or repaired. Batch inference assumes uninterrupted progression.
+
+Back up before deploying and run the normal startup migrations (50 adds timetables.is_btech and semester_lifecycle.graduated, both default zero). Verify on staging before rollout. Only synthetic SQLite data was used. No production changes.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_hod_semester_import.py -k 'fresh or graduation' --tb=short` passed 3, deselected 18.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_hod_semester_import.py tests/test_hod_import_listing.py tests/test_semester_lifecycle.py tests/test_student_deadline_ticker.py tests/test_student_flow_changes.py tests/test_student_phase_flow.py --tb=short -rs` passed 69, skipped 9 (5 require isolated PostgreSQL, 4 retired setup), failed 3 in student_phase_flow (redirect and missing CSRF tokens).
+- On clean 76a1686, `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_student_deadline_ticker.py tests/test_student_flow_changes.py tests/test_student_phase_flow.py --tb=short` reproduced those three failures, 8 passed, 4 skipped.
+- Local Chromium smoke check via temporary script `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/btech_ui.py` passed semester 1→2 and 2→3 autofill and manual year editing. Full suite not run.
+
 ## 2026-12-14 — Manual HOD semester selection
 
 Removed the archived-class selector and automatic year override. Existing requests carrying a promotion token still receive server validation. No migration is required. Chromium confirmed the year stays editable when selecting Semester 2 after archiving Semester 1.

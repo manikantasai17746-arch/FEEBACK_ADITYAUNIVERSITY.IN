@@ -257,7 +257,7 @@ def test_continue_archived_class(app):
         conn = db.get_db()
         source = lc.list_terms(conn)[0]['token']
 
-    def advance(rows, year='2027-28', action='import'):
+    def advance(rows, year=YEAR, action='import'):
         return client.post('/hod/import', data={
             '_csrf': token_from(client, '/hod/import'), 'action': action,
             'promote_from': source, 'semester': '2', 'academic_year': year,
@@ -268,10 +268,11 @@ def test_continue_archived_class(app):
     with app.app_context():
         lc.archive_terms(db.get_db(), [source], None, 'done', True)
     page = client.get('/hod/import').data
-    assert b'Continue an archived class' not in page and b'promote_from' not in page
+    assert b'Continue a B.Tech batch' in page and b'promote_from' in page
+    assert b'data-sem="2" data-year="2026-27"' in page
     assert b'name="semester"' in page and b'name="academic_year"' in page
     assert b'name="workbook"' in page and b'Archived' in page
-    assert advance(rows, YEAR).status_code == 422
+    assert advance(rows, '2027-28').status_code == 422
     assert b'1 missing' in advance(rows[:1], action='check').data
     assert advance(rows[:1]).status_code == 422
     assert _count(app, 'enrollments') == 2
@@ -290,5 +291,56 @@ def test_continue_archived_class(app):
 def test_progression_ends_after_fourth_year():
     from feedback_system.hod import _next_term
     for n in range(1, 8):
-        assert _next_term(n, '2027-28') == (n + 1, '2028-29')
+        assert _next_term(n, '2027-28') == (n + 1, '2027-28' if n % 2 else '2028-29')
     assert _next_term(8, '2027-28') is None
+
+
+def test_student_fresh_phase_after_promotion(app):
+    from feedback_system import semester_lifecycle as lc, services
+    from test_semester_lifecycle import answer, make_form, session_of, admin_user
+    from helpers import login_student
+    _, client = _hod(app)
+    _send(client, _book(CSE), semester='1')
+    student = app.test_client()
+    login_student(student, '26A001')
+    for n, year, label in [(1, YEAR, 'Semester 1'), (2, YEAR, 'Semester II (1-2)'),
+                           (3, '2027-28', 'Semester III (2-1)')]:
+        if n > 1:
+            response = client.post('/hod/import', data={
+                '_csrf': token_from(client, '/hod/import'), 'action': 'import',
+                'promote_from': source, 'semester': str(n), 'academic_year': year,
+                'workbook': (io.BytesIO(_book(CSE, f'C{n}')), 'next.xlsx')})
+            assert b'Import complete' in response.data
+        sid = session_of(app, n, year, '9001')
+        fid = make_form(app, sid, title=f'Semester {n} Phase 1')
+        html = student.get('/student/').get_data(as_text=True)
+        assert label in html and f'Academic year {year}' in html
+        assert 'Give Phase 1 feedback' in html
+        if n > 1:
+            assert 'Batch 2026–2030' in html
+        answer(app, sid, fid, '26A001')
+        assert b'Give Phase 1 feedback' not in student.get('/student/').data
+        with app.app_context():
+            services.set_form_status(fid, 'closed', admin_user(app)['id'])
+            conn = db.get_db()
+            source = next(t['token'] for t in lc.list_terms(conn) if t['semester'] == n)
+            lc.archive_terms(conn, [source], None, 'done', True)
+        assert b'Awaiting next timetable' in student.get('/student/').data
+
+
+@pytest.mark.parametrize('semester', [7, 8])
+def test_graduation_requires_final_semester(app, semester):
+    from feedback_system import semester_lifecycle as lc
+    _, client = _hod(app)
+    _send(client, _book(CSE), semester=str(semester))
+    with app.app_context():
+        conn = db.get_db()
+        source = lc.list_terms(conn)[0]['token']
+        if semester == 7:
+            with pytest.raises(lc.LifecycleError):
+                lc.archive_terms(conn, [source], None, 'done', True, graduate=True)
+            return
+        lc.archive_terms(conn, [source], None, 'done', True, graduate=True)
+        assert lc.list_terms(conn)[0]['graduated']
+        lc.restore_term(conn, source, None, 'restore for correction')
+        assert not lc.list_terms(conn)[0]['graduated']

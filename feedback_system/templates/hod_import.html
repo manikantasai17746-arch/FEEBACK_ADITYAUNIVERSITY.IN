@@ -60,6 +60,23 @@
   </p>
   <form method="post" enctype="multipart/form-data" id="import-form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% if promotions %}
+    <label>Continue a B.Tech batch
+      <select name="promote_from">
+        <option value="">Manual import or new batch</option>
+        {% for b in promotions %}
+        <option value="{{ b.token }}" data-sem="{{ b.next_term[0] }}" data-year="{{ b.next_term[1] }}"
+                {{ 'selected' if form.promote_from == b.token and not result }}>
+          {{ b.label }} → Semester {{ b.next_term[0] }}, {{ b.next_term[1] }}
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+    <p class="sub">Choose an archived class and upload its new timetable with the same roll numbers.
+      The academic year changes after semesters 2, 4 and 6.</p>
+    {% endif %}
+    <label><input type="checkbox" name="btech" value="1" {{ 'checked' if form.btech and not result }}>
+      B.Tech · 4 years, 8 semesters</label>
     <div class="grid grid-3">
       <label>Semester
         <select name="semester" required>
@@ -164,6 +181,7 @@
       </div>
       {% if b.archived %}
       {% set ur = b.unarchive_request %}
+      {% if b.graduated %}<strong>Graduated · B.Tech</strong>{% endif %}
       <p class="sub">Archived — read-only. Its feedback and saved reports are kept.</p>
       {% if ur and ur.status == 'pending' %}
       <p class="imp-request-status imp-request-pending" role="status">
@@ -185,6 +203,10 @@
             data-label="{{ b.label }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="term" value="{{ b.token }}">
+        {% if term.semester == 8 and b.can %}
+        <label><input type="checkbox" name="graduate" value="1">
+          Confirm graduation for this entire B.Tech batch when archiving</label>
+        {% endif %}
         <span title="{{ 'Archive this semester' if b.can else 'Available after Phase 1 and Phase 2 are completed' }}">
           <button class="btn btn-primary imp-archive-btn" type="submit" {{ '' if b.can else 'disabled aria-disabled=true' }}>
             Archive semester</button></span>
@@ -234,6 +256,9 @@
       var msg = 'Archive ' + f.dataset.label + '?\n\nIt becomes read-only: its feedback can no ' +
                 'longer be opened or answered. Reports and history are kept. You cannot ' +
                 'unarchive it yourself; you can send the Administrator a request to do so.';
+      if (f.elements.graduate && f.elements.graduate.checked) {
+        msg += '\n\nThis will mark the entire batch as graduated.';
+      }
       if (!window.confirm(msg)) event.preventDefault();
     });
   });
@@ -325,6 +350,27 @@
   checkBtn.style.display = 'none';
   hideImport();
   fileInput.addEventListener('change', runCheck);
+  var source = form.elements.promote_from;
+  if (source) {
+    var manualBtech = !source.value && form.elements.btech.checked;
+    form.elements.btech.addEventListener('change', function () { manualBtech = this.checked; });
+    function setPromotion() {
+      var option = source.options[source.selectedIndex];
+      var promote = Boolean(option.value);
+      if (promote) {
+        semester.value = option.dataset.sem;
+        year.value = option.dataset.year;
+      }
+      form.elements.btech.checked = promote || manualBtech;
+      year.readOnly = promote;
+      Array.from(semester.options).forEach(function (o) {
+        o.disabled = promote && o.value !== semester.value;
+      });
+      form.elements.btech.disabled = promote;
+    }
+    setPromotion();
+    source.addEventListener('change', function () { setPromotion(); runCheck(); });
+  }
   semester.addEventListener('change', runCheck);
   year.addEventListener('change', runCheck);
 

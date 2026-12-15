@@ -12,14 +12,33 @@ bp = Blueprint('student', __name__, url_prefix='/student')
 
 
 def _enrollment_context(user_id):
-    return db.query("""SELECT t.code AS timetable, b.code AS branch, b.name AS branch_name,
-            s.number AS semester, ay.name AS academic_year
+    """Prefer the latest live timetable. Keep archived history clearly labelled."""
+    row = db.query("""SELECT t.code AS timetable, b.code AS branch, b.name AS branch_name,
+            s.number AS semester, ay.name AS academic_year, t.is_btech,
+            sl.status AS term_status, sl.graduated
         FROM enrollments e
-        LEFT JOIN timetables t ON t.id=e.timetable_id
-        LEFT JOIN branches b ON b.id=t.branch_id
-        LEFT JOIN semesters s ON s.id=e.semester_id
-        LEFT JOIN academic_years ay ON ay.id=e.academic_year_id
-        WHERE e.student_user_id=? LIMIT 1""", (user_id,), one=True)
+        JOIN timetables t ON t.id=e.timetable_id
+        JOIN branches b ON b.id=t.branch_id
+        JOIN semesters s ON s.id=t.semester_id
+        LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
+        LEFT JOIN semester_lifecycle sl ON sl.academic_year_id=t.academic_year_id
+            AND sl.semester_id=t.semester_id AND sl.branch_id=t.branch_id
+        WHERE e.student_user_id=? AND e.is_deleted=0 AND t.is_deleted=0
+        ORDER BY CASE WHEN sl.status='archived' THEN 1 ELSE 0 END,
+                 COALESCE(ay.name, '') DESC, s.number DESC, e.id DESC LIMIT 1""",
+        (user_id,), one=True)
+    if not row:
+        return None
+    ctx = dict(row)
+    n = ctx['semester']
+    if (ctx['is_btech'] or ctx['graduated']) and 1 <= n <= 8:
+        year = _year_from_semester(n)
+        ctx['study'] = f"{'I II III IV'.split()[year-1]} Year · Semester {'I II III IV V VI VII VIII'.split()[n-1]} ({year}-{1+(n-1)%2})"
+        start = (ctx['academic_year'] or '')[:4]
+        if start.isdigit():
+            batch = int(start) - year + 1
+            ctx['batch'] = f'{batch}–{batch+4}'
+    return ctx
 
 
 def _year_from_semester(semester):
