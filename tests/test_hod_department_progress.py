@@ -282,3 +282,29 @@ def test_section_pending_pdf(app, world):
     page, = PdfReader(BytesIO(single.data)).pages
     assert 'CS1' in page.extract_text() and 'Phase 1' in page.extract_text()
     assert c.get(url, query_string={'branch_id': world['EEE']}).status_code == 404
+
+
+def test_dean_progress_is_scoped_and_summary_only(app, world):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    with app.app_context():
+        uid = _user('dean', 'DEANPROG')
+        for code in ('CSE', 'MECH'):
+            db_module.execute('INSERT INTO user_department_scopes(user_id,branch_id) VALUES(?,?)',
+                              (uid, world[code]))
+    c = app.test_client()
+    assert login(c, '/dean/login', {'emp_code': 'DEANPROG', 'password': 'pass12345'}).status_code == 302
+    page = c.get('/dean/?pg_tt=compare').text
+    chart = page.split('id="progress"')[1].split('Feedback Completion Status')[0]
+    assert 'CSE · CSE-A: 3 eligible, 2 submitted, 1 pending' in chart
+    assert 'MECH · MECH-A' in chart and 'EEE-A' not in chart
+    assert 'Download Pending' not in chart and '/hod/pending' not in page
+    assert chart.count('<a ') == 1 and '/dean/progress.xlsx?' in chart
+    for path in ('students.xlsx', 'students.pdf'):
+        assert c.get('/hod/pending/' + path).status_code == 403
+    url = '/dean/progress.xlsx'
+    assert c.get(url, query_string={'branch_id': world['EEE']}).status_code == 404
+    response = c.get(url, query_string={'branch_id': world['CSE'], 'pg_phase': 'phase1'})
+    book = load_workbook(BytesIO(response.data))
+    assert list(book.active.values)[2] == ('CSE', 1, 3, 33.333)
+    assert list(book['Pending'].values)[1:] == [('III', 'CSE', 'CSE-A', 2)]

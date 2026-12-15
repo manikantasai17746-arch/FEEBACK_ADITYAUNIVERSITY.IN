@@ -96,7 +96,8 @@ def _progress_axis(peak):
     return top, [top - i * step for i in range(int(top // step) + 1)]
 
 
-def _department_progress(user, branches, sem_id, form_id, timetable_id=None, phase=None, *, pending_groups=None, options_only=False):
+def _department_progress(user, branches, sem_id, form_id, timetable_id=None, phase=None, *, pending_groups=None, options_only=False,
+                         form_scope=None, timetable_scope=None):
     """Department-wise feedback progress for the HOD Overview chart.
 
     Same counting rules as the Dean dashboard chart: only published forms (open /
@@ -115,6 +116,8 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
 
     ph = ','.join('?' * len(branch_ids))
     tts = scoped_timetable_ids(user)
+    if timetable_scope is not None:
+        tts = timetable_scope if tts is None else set(tts).intersection(timetable_scope)
     if tts is None:
         tt_clause, tt_args = '', ()
     else:
@@ -135,6 +138,8 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
         args.append(sem_id)
     scope_forms = db.query(sql + ' ORDER BY ff.title, ff.id', tuple(args))
 
+    if form_scope is not None:
+        scope_forms = [f for f in scope_forms if f['id'] in form_scope]
     out['timetables'] = dict(sorted(
         {f['tid']: f['tt_code'] for f in scope_forms}.items(), key=lambda item: item[1]))
     if options_only:
@@ -1785,7 +1790,7 @@ def pending():
                            all_branches=branches, progress=progress, progress_filters=filters)
 
 
-def _progress_request(user, branches, branch_id=None, *, pending_groups=None):
+def _progress_request(user, branches, branch_id=None, *, pending_groups=None, form_scope=None, timetable_scope=None):
     if branch_id:
         branches = [b for b in branches if b['id'] == branch_id]
     # Missing or cleared filters default to all. Reject malformed selections.
@@ -1806,7 +1811,8 @@ def _progress_request(user, branches, branch_id=None, *, pending_groups=None):
     progress = _department_progress(
         user, branches, None if semester == 'all' else semester, None,
         None if timetable == 'all' else timetable, phase,
-        pending_groups=pending_groups, options_only=not ready)
+        pending_groups=pending_groups, options_only=not ready,
+        form_scope=form_scope, timetable_scope=timetable_scope)
     filters = dict(department=department, semester=semester, timetable=timetable, ready=ready)
     return progress, filters
 

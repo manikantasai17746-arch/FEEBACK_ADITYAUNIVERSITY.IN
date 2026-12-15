@@ -1,4 +1,4 @@
-{# Department-wise Feedback Progress (HOD Overview). Needs: progress, progress_filters, branch_id, semester_id, category, timetable, form_name. #}
+{% set is_hod = current_user.role == 'hod' %}
 <div class="card pg-card" id="progress">
   <div class="pg-head">
     <h2><span aria-hidden="true">📊</span> Department-wise Feedback Progress</h2>
@@ -8,6 +8,9 @@
     </div>
     {% endif %}
     <form method="get" action="{{ url_for(request.endpoint) }}#progress" class="pg-filters" id="pgFilters">
+      {% for name, value in (progress_context|default({})).items() if value is not none %}
+      <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
       <label>Department
         <select name="branch_id" data-pg-autosubmit>
           <option value="all" {{ 'selected' if progress_filters.department == 'all' }}>All my departments</option>
@@ -38,6 +41,7 @@
   {% if progress.chart %}
   {% set args = dict(branch_id=progress_filters.department, pg_sem=progress_filters.semester,
                      pg_tt=progress_filters.timetable, pg_phase=progress.phase) %}
+  {% set _ = args.update(progress_context|default({})) %}
   {% set pending = progress.chart | selectattr('pending') | list %}
   <div class="pg-chart">
     <div class="pg-yax">
@@ -59,7 +63,7 @@
       <div class="pg-xl">
         {% for c in progress.chart %}
         <span>{{ c.code }}
-          {% if c.pending %}
+          {% if is_hod and c.pending %}
           <a class="btn btn-sm pg-pending" aria-label="Download Pending for {{ c.label }}"
              href="{{ url_for('hod.pending_students_pdf', group=c.label, **args) }}">Download Pending</a>
           {% endif %}
@@ -74,10 +78,12 @@
     <tbody>{% for c in progress.chart %}<tr><td>{{ c.code }}</td><td>{{ c.eligible }}</td><td>{{ c.submitted }}</td><td>{{ c.pending }}</td></tr>{% endfor %}</tbody>
   </table>
   <div class="pg-downloads" role="group" aria-label="Report downloads">
-    <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.pending_progress_excel', **args) }}">Download progress summary (.xlsx)</a>
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.pending_progress_excel' if is_hod else 'dean.progress_excel', **args) }}">Download progress summary (.xlsx)</a>
+    {% if is_hod %}
     {% if pending %}
     <a class="btn btn-sm btn-accent" href="{{ url_for('hod.pending_students_pdf', **args) }}">Download pending students (.pdf)</a>
     {% else %}<span>No pending students</span>{% endif %}
+    {% endif %}
   </div>
   {% elif not progress_filters.ready %}
   <div class="pg-empty">Invalid filter. Choose an available option.</div>

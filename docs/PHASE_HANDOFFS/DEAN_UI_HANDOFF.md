@@ -1,5 +1,13 @@
 # Dean UI handoff (2026-11-22)
 
+## Dean progress chart and summary
+
+The Dean dashboard shares the HOD chart and four filters. The year selector now sits above dashboard totals. Department, semester, timetable comparison and phase refine the chart and GET /dean/progress.xlsx within the Dean's dashboard scope. Only aggregate counts are available. HOD-only pending links and permissions are unchanged. Deploy Python, templates and CSS together. No migration needed.
+
+Verified in Chromium at 390 and 1440 pixels. The following SQLite test command passed 37 tests, including access controls. Full suite and PostgreSQL not run.
+
+`PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_{hod_department_progress,dean_dashboard_counts,hod_department_selector,pending_form_filters,dean_removed_hod_departments}.py tests/test_dean_hod_scope.py::test_dashboard_has_one_view_link_per_hod_with_teachers_anchor tests/test_dean_hod_scope.py::test_out_of_scope_records_are_not_reachable tests/test_dean_hod_scope.py::test_non_dean_roles_are_refused --tb=short`
+
 ## 2026-12-14 — Teaching faculty as Dean
 
 Admin CSV import accepts an active teacher's employee ID and matching official email for a separate Dean login. HOD and Dean accounts cannot share the same employee ID. No migration needed. PostgreSQL was not tested.

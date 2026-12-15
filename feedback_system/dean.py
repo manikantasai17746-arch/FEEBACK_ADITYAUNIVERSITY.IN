@@ -135,7 +135,7 @@ def _dean_manages_hods(user):
     return row is not None
 
 
-def _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=None):
+def _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=None, *, scope_only=False):
     """Every number on the Dean dashboard, computed from real rows only."""
     from datetime import date, timedelta
 
@@ -198,6 +198,10 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=None):
     scope_forms = db.query(sql + ' ORDER BY ff.title', tuple(args))
     if hod:
         scope_forms = [f for f in scope_forms if _hod_owns(hod, dict(f))]
+    data['progress_branches'] = branches
+    data['progress_forms'] = {f['id'] for f in scope_forms}
+    if scope_only:
+        return data
     # Dropdown label "<emp id> (<department>) <title>" so forms that share the
     # same title (e.g. many "Phase 1") can be told apart.
     emp_by_form = {}
@@ -459,6 +463,17 @@ def set_department():
 @bp.route('/')
 @role_required('dean')
 def dashboard():
+    return _dashboard_view()
+
+
+@bp.get('/progress.xlsx')
+@role_required('dean')
+def progress_excel():
+    return _dashboard_view(export=True)
+
+
+def _dashboard_view(*, export=False):
+    from .hod import _progress_request
     user = current_user()
     branches = _dean_branches(user)          # just the working department, if one is picked
     branch_ids = [b['id'] for b in branches]
@@ -491,8 +506,23 @@ def dashboard():
     semester_choices = [x for x in semesters if x['id'] in semester_ids]
 
     dash = None
+    progress = progress_filters = None
+    progress_dept = request.args.get('branch_id', type=int)
     if branch_ids:
-        dash = _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=hod_pick)
+        dash = _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=hod_pick, scope_only=export)
+    if dash:
+        progress, progress_filters = _progress_request(
+            user, dash['progress_branches'], progress_dept, form_scope=dash['progress_forms'],
+            timetable_scope=(hod_pick['timetable_ids'] or None) if hod_pick else None)
+        progress['semester_options'] = [s for s in progress['semester_options'] if s['id'] in semester_ids
+                                        and (not sem_id or s['id'] == sem_id)]
+    if export:
+        from flask import send_file
+        from .progress_excel import workbook
+        if not progress or not progress['detail']:
+            abort(404)
+        return send_file(workbook(progress['detail']), as_attachment=True,
+                         download_name='feedback-progress.xlsx')
     if dash:
         if form_id and form_id not in {f['id'] for f in dash['form_options']}:
             form_id = None  # stale selection after changing year/semester
@@ -503,6 +533,9 @@ def dashboard():
 
     return render_template(
         'dean_dashboard.html', user=user, branches=branches, dash=dash,
+        progress=progress, progress_filters=progress_filters, branch_id=progress_dept,
+        progress_context=dict(academic_year_id=ay_id or '', semester_id=sem_id,
+                              hod_id=hod_pick['id'] if hod_pick else None),
         years=years, hods=hods, hod_pick=hod_pick, dept_choices=dept_choices,
         semester_choices=semester_choices, new_hod_count=len(_available_hods(user)),
         has_hods=has_hods,

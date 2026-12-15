@@ -33,6 +33,9 @@
   html.dark-mode .dd-import-t p{color:#a9b8d6}
   @media (max-width:640px){.dd-import{flex-direction:column}}
 </style>
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod_progress_chart.css') }}">
+{% endblock %}
 {% block body %}
 <div class="dd">
   {% if new_hod_count %}
@@ -72,6 +75,15 @@
   {% endif %}
   {% else %}
 
+  <form method="get" class="dd-filters" id="ddFilters">
+    <label>Academic Year
+      <select name="academic_year_id" data-autosubmit>
+        <option value="">All years</option>
+        {% for y in years %}<option value="{{ y.id }}" {{ 'selected' if filters.academic_year_id == y.id }}>{{ y.name }}</option>{% endfor %}
+      </select></label>
+    {% if filters.semester_id %}<input type="hidden" name="semester_id" value="{{ filters.semester_id }}">{% endif %}
+    {% if hod_pick %}<input type="hidden" name="hod_id" value="{{ hod_pick.id }}">{% endif %}
+  </form>
   <!-- ============ STATS BAND ============ -->
   <div class="perf-tiles perf-tiles-5">
     <div class="perf-tile" title="Within your authorised scope">
@@ -96,55 +108,10 @@
     </div>
   </div>
 
-  <!-- ============ CHART + DONUT ============ -->
-  <div class="dd-row r1">
-    <div class="card">
-      <div class="dd-card-h">
-        <h2>📊 Department-wise Feedback Progress</h2>
-        <form method="get" class="dd-filters" id="ddFilters">
-          <label>Academic Year
-            <select name="academic_year_id" data-autosubmit>
-              <option value="">All years</option>
-              {% for y in years %}<option value="{{ y.id }}" {{ 'selected' if filters.academic_year_id == y.id }}>{{ y.name }}</option>{% endfor %}
-            </select></label>
-          {% if filters.semester_id %}<input type="hidden" name="semester_id" value="{{ filters.semester_id }}">{% endif %}
-          {% if hod_pick %}<input type="hidden" name="hod_id" value="{{ hod_pick.id }}">{% endif %}
-          <label>Feedback Form
-            <select name="form_id" data-searchable data-autosubmit>
-              <option value="">All Forms</option>
-              {% for f in dash.form_options %}<option value="{{ f.id }}" {{ 'selected' if filters.form_id == f.id }}>{{ f.title }}</option>{% endfor %}
-            </select></label>
-        </form>
-      </div>
-      <div class="dd-legend">
-        <span><i class="c-e"></i>Eligible Students</span><span><i class="c-s"></i>Submitted</span><span><i class="c-p"></i>Pending</span>
-      </div>
-      {% if dash.eligible %}
-      <div class="dd-chart">
-        <div class="dd-yax">
-          {% for t in dash.chart_ticks %}<span style="top:{{ (loop.index0 * 100 / (dash.chart_ticks|length - 1)) if dash.chart_ticks|length > 1 else 0 }}%">{{ t }}</span>{% endfor %}
-        </div>
-        <div class="dd-plot">
-          <div class="dd-grid">
-            {% for t in dash.chart_ticks %}<i style="top:{{ (loop.index0 * 100 / (dash.chart_ticks|length - 1)) if dash.chart_ticks|length > 1 else 0 }}%"></i>{% endfor %}
-            <div class="dd-groups">
-              {% for c in dash.chart %}
-              <div class="dd-group" title="{{ c.code }}: {{ c.eligible }} eligible, {{ c.submitted }} submitted, {{ c.pending }} pending">
-                <div class="dd-bar c-e" style="height:{{ c.h_e }}%"><b>{{ c.eligible }}</b></div>
-                <div class="dd-bar c-s" style="height:{{ c.h_s }}%"><b>{{ c.submitted }}</b></div>
-                <div class="dd-bar c-p" style="height:{{ c.h_p }}%"><b>{{ c.pending }}</b></div>
-              </div>
-              {% endfor %}
-            </div>
-          </div>
-          <div class="dd-xl">{% for c in dash.chart %}<span>{{ c.code }}</span>{% endfor %}</div>
-        </div>
-      </div>
-      {% else %}
-      <div class="dd-empty">No published feedback forms with eligible students match these filters yet.</div>
-      {% endif %}
-    </div>
-
+  <div class="dd-row solo">
+    {% with all_branches=dash.progress_branches %}
+      {% include '_hod_progress_chart.html' %}
+    {% endwith %}
     <div class="card">
       <div class="dd-card-h"><h2>🗓️ Feedback Completion Status</h2></div>
       {% set C = 502.65 %}
@@ -219,6 +186,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/hod_progress_chart.js') }}"></script>
 <script nonce="{{ csp_nonce }}">
 /* Filters auto-submit; Export Summary prints; the logo replays its animation on click / Enter / Space. */
 (function(){
@@ -245,56 +213,6 @@
       e.preventDefault(); tw.scrollLeft = Math.max(0, Math.min(max, tw.scrollLeft + d));
     }, {passive:false});
   }
-})();
-</script>
-<script nonce="{{ csp_nonce }}">
-/* Turns <select data-searchable> into a dropdown with a search box.
-   The real <select> stays in the form (and is the fallback without JS). */
-(function(){
-  document.querySelectorAll('select[data-searchable]').forEach(function(sel){
-    var wrap = document.createElement('div'); wrap.className = 'dd-ss';
-    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'dd-ss-btn';
-    var lbl = document.createElement('span'); var car = document.createElement('span'); car.textContent = '\u25BE';
-    btn.appendChild(lbl); btn.appendChild(car);
-    var panel = document.createElement('div'); panel.className = 'dd-ss-panel';
-    var q = document.createElement('input'); q.type = 'search'; q.className = 'dd-ss-search';
-    q.placeholder = 'Search\u2026'; q.autocomplete = 'off';
-    var list = document.createElement('div'); list.className = 'dd-ss-list';
-    panel.appendChild(q); panel.appendChild(list);
-    sel.parentNode.insertBefore(wrap, sel); wrap.appendChild(btn); wrap.appendChild(panel);
-    sel.style.display = 'none';
-    var opts = Array.prototype.map.call(sel.options, function(o){ return {v:o.value, t:o.text.trim()}; });
-    var shown = [], act = -1;
-    function setLabel(){ lbl.textContent = sel.options[sel.selectedIndex].text.trim(); }
-    function render(){
-      var f = q.value.trim().toLowerCase();
-      shown = opts.filter(function(o){ return !f || o.t.toLowerCase().indexOf(f) > -1; });
-      list.innerHTML = ''; act = -1;
-      if (!shown.length){ var n = document.createElement('div'); n.className = 'dd-ss-none'; n.textContent = 'No matching forms'; list.appendChild(n); return; }
-      shown.forEach(function(o, i){
-        var d = document.createElement('div'); d.className = 'dd-ss-opt' + (o.v === sel.value ? ' sel' : '');
-        d.textContent = o.t; d.onclick = function(){ choose(o); }; list.appendChild(d);
-      });
-    }
-    function choose(o){ sel.value = o.v; setLabel(); close(); sel.dispatchEvent(new Event('change', {bubbles:true})); }
-    function open(){ wrap.classList.add('open'); q.value = ''; render(); q.focus(); }
-    function close(){ wrap.classList.remove('open'); }
-    function move(n){
-      var els = list.querySelectorAll('.dd-ss-opt'); if (!els.length) return;
-      if (act > -1) els[act].classList.remove('active');
-      act = (act + n + els.length) % els.length; els[act].classList.add('active'); els[act].scrollIntoView({block:'nearest'});
-    }
-    btn.onclick = function(){ wrap.classList.contains('open') ? close() : open(); };
-    q.oninput = render;
-    q.onkeydown = function(e){
-      if (e.key === 'ArrowDown'){ e.preventDefault(); move(1); }
-      else if (e.key === 'ArrowUp'){ e.preventDefault(); move(-1); }
-      else if (e.key === 'Enter'){ e.preventDefault(); if (act < 0 && shown.length === 1) act = 0; if (act > -1) choose(shown[act]); }
-      else if (e.key === 'Escape'){ close(); btn.focus(); }
-    };
-    document.addEventListener('click', function(e){ if (!wrap.contains(e.target)) close(); });
-    setLabel();
-  });
 })();
 </script>
 <script nonce="{{ csp_nonce }}">
