@@ -46,8 +46,7 @@
     </div>
     <button class="btn" type="submit">Save email</button>
     {% if emp.role == 'teacher' %}
-    <a class="btn btn-ghost" href="{{ url_for('photos.access_codes', q=emp_code) }}">Send or resend access code</a>
-    <div class="hint">Save the address first. Sending the code is a separate step.</div>
+    <a class="btn btn-ghost" href="{{ url_for('photos.teacher_emails', q=emp_code) }}">View in teacher emails</a>
     {% endif %}
   </form>
   <div style="margin-top:1rem;display:flex;gap:.6rem;flex-wrap:wrap">

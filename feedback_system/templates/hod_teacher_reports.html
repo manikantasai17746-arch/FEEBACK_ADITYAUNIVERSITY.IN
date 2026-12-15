@@ -122,6 +122,7 @@
   </div>
   {% endif %}
 
+  {% if public_pages_enabled %}
   <div class="card trp-link {{ 'on' if download_open }}">
     <div class="trp-linktop">
       <div><strong>Teacher report link:</strong>
@@ -143,6 +144,7 @@
       The Pending students page has its own switch.
       This link also switches off automatically when a new Phase 1 or Phase 2 form is created.</p>
   </div>
+  {% endif %}
 
   {% if teachers %}
   <div class="card">

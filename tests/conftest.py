@@ -14,6 +14,15 @@ from feedback_system import create_app
 from helpers import login
 
 
+@pytest.fixture(autouse=True)
+def _public_teacher_pages_on(monkeypatch):
+    """The public teacher pages are switched off in production. The existing tests cover the
+    dormant code, so they run with the master switch on; tests/test_teacher_public_pages_off.py
+    checks the default."""
+    from feedback_system import teacher_report
+    monkeypatch.setattr(teacher_report, 'PUBLIC_PAGES_ENABLED', True)
+
+
 @pytest.fixture(scope='session')
 def app():
     tmpdir = tempfile.mkdtemp(prefix='ffs-test-')

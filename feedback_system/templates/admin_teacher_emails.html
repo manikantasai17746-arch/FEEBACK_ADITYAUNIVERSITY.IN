@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% set admin_section = 'people' %}
+{% import '_macros.html' as m %}
+{% block title %}Teacher emails — Admin{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_teacher_emails.css') }}">
+{% endblock %}
+{% block body %}
+{{ m.back(url_for('photos.admin_list'), 'Teacher photos') }}
+<h1 class="admin-title">Teacher emails</h1>
+<p class="sub">Review and correct the email address saved for each active teacher.
+  Saving an address does not send anything to the teacher.</p>
+<noscript>Enable JavaScript to edit addresses.</noscript>
+<section class="card codes" aria-label="Active teachers">
+  <div class="codes-tools">
+    <label>Find a teacher
+      <input id="code-search" type="search" value="{{ request.args.get('q', '') }}" placeholder="Name, employee code or email">
+    </label>
+    <label>Email status
+      <select id="code-filter">
+        <option value="">All teachers</option>
+        {% for status in ['Email saved', 'No email', 'Invalid email', 'Test address'] %}
+        <option>{{ status }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <p id="code-count" class="sub"></p>
+  <div class="code-head" aria-hidden="true">
+    <span>Teacher</span><span>Email</span><span>Email status</span>
+  </div>
+  {% for t in teachers %}
+  <div class="code-row" id="teacher-{{ t.id }}" data-status="{{ t.status }}"
+       data-email="{{ t.email or '' }}" data-name="{{ t.name }}" data-code="{{ t.emp_code }}"
+       data-edit="{{ url_for('photos.edit_teacher_email', uid=t.id) }}">
+    <div class="code-person">
+      <span><strong>{{ t.name }}</strong><small>{{ t.emp_code }}</small></span>
+    </div>
+    <div class="code-email">{{ t.email or 'No address saved' }}
+      <button type="button" class="edit-address">{{ 'Edit' if t.email else 'Add' }} email</button>
+    </div>
+    <div><span class="code-status">{{ t.status }}</span></div>
+  </div>
+  {% endfor %}
+  <p id="no-teachers" class="sub" {% if teachers %}hidden{% endif %}>No matching teachers.</p>
+</section>
+<dialog class="code-dialog" id="edit-dialog" aria-labelledby="edit-title">
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2 id="edit-title">Edit teacher email</h2>
+    <p class="recipient"></p>
+    <label>Email address<input type="email" name="email" maxlength="254" required autocomplete="off"></label>
+    <p class="sub">Check the address carefully. Saving it does not send anything to the teacher.</p>
+    <div class="btn-row"><button class="btn" type="submit">Save email</button>
+      <button type="button" class="btn btn-ghost cancel">Cancel</button></div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin_teacher_emails.js') }}"></script>
+{% endblock %}

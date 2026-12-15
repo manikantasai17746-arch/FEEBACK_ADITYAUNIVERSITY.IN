@@ -2234,7 +2234,8 @@ def teacher_reports():
         semester_options=_report_semester_options(teachers),
         branch_options=branch_options if len(branch_options) > 1 else [],
         public_url=url_for('teacher_report.download', _external=True),
-        download_open=bool(mine & teacher_report.enabled_branch_ids())))
+        download_open=bool(mine & teacher_report.enabled_branch_ids()),
+        public_pages_enabled=teacher_report.PUBLIC_PAGES_ENABLED))
     response.headers['Cache-Control'] = 'no-store'
     if request.args.get('embed') == '1':
         # Only this page, only from our own site (the Overview card); the site default is DENY.

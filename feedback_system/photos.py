@@ -18,10 +18,9 @@ import hashlib
 import io
 import os
 import re
-from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape
 
-from flask import (Blueprint, Response, abort, current_app, flash, jsonify, redirect,
+from flask import (Blueprint, Response, abort, current_app, flash, redirect,
                    render_template, request, url_for)
 
 from . import db, mailer
@@ -443,29 +442,12 @@ def _change_email(uid, email):
     audit('employee.email_changed', 'users', uid)
 
 
-def _send_access_code(teacher, email):
-    """Reuse the permanent code and record only successful sends."""
-    from . import teacher_report
-    uid = teacher['id']
-    message = mailer.access_code_email(
-        teacher['name'], teacher['emp_code'], teacher_report.permanent_code(uid),
-        url_for('teacher_report.download', _external=True))
-    if not mailer.send_email(email, *message):
-        audit('teacher.access_code.failed', 'users', uid)
-        return False
-    db.execute('UPDATE teacher_access_codes SET emailed_at=CURRENT_TIMESTAMP, emailed_to=? '
-               'WHERE user_id=?', (email, uid))
-    audit('teacher.access_code.sent', 'users', uid)
-    return True
-
-
-def apply_emails_and_send_codes(rows, update_emails=False):
+def apply_emails(rows, update_emails=False):
     """Fill missing or example addresses. Other replacements require opt-in.
 
-    Blank cells make no changes. Only the manual action repeats a successful send.
+    Blank cells make no changes. Nothing is e-mailed to the teacher.
     """
-    out = {key: [] for key in ('saved', 'sent', 'no_email', 'rejected', 'failed',
-                               'kept', 'already_sent', 'placeholders')}
+    out = {key: [] for key in ('saved', 'no_email', 'rejected', 'kept', 'placeholders')}
     wanted = {}
     for row in rows:
         code = normalize_emp(row.get('emp_code'))
@@ -487,33 +469,21 @@ def apply_emails_and_send_codes(rows, update_emails=False):
                 continue
             on_file = mailer.clean_email(t['email'] or '')
             if on_file.lower() == sheet_email.lower():
-                target = on_file
-            elif on_file and not (_example_address(on_file) or update_emails):
-                out['kept'].append({**info, 'email': on_file})
-                target = on_file
-            else:
-                if _email_in_use(sheet_email, t['id']):
-                    out['rejected'].append({**info, 'reason': 'Used by another account'})
-                    continue
-                if t['email']:
-                    _change_email(t['id'], sheet_email)
-                else:
-                    db.execute('UPDATE users SET email=?, email_verified=0 WHERE id=?',
-                               (sheet_email, t['id']))
-                out['saved'].append({**info, 'email': sheet_email})
-                target = sheet_email
-            if db.query('SELECT 1 FROM teacher_access_codes WHERE user_id=? '
-                        'AND emailed_at IS NOT NULL', (t['id'],), one=True):
-                out['already_sent'].append(info)
                 continue
-            if _send_access_code(t, target):
-                out['sent'].append({**info, 'email': target})
+            if on_file and not (_example_address(on_file) or update_emails):
+                out['kept'].append({**info, 'email': on_file})
+                continue
+            if _email_in_use(sheet_email, t['id']):
+                out['rejected'].append({**info, 'reason': 'Used by another account'})
+                continue
+            if t['email']:
+                _change_email(t['id'], sheet_email)
             else:
-                out['failed'].append({**info, 'email': target})
-    if out['saved'] or out['sent']:
-        audit('photos.import.access_codes', 'users', None,
-              f"emails saved={len(out['saved'])} codes sent={len(out['sent'])} "
-              f"failed={len(out['failed'])}")
+                db.execute('UPDATE users SET email=?, email_verified=0 WHERE id=?',
+                           (sheet_email, t['id']))
+            out['saved'].append({**info, 'email': sheet_email})
+    if out['saved']:
+        audit('photos.import.emails', 'users', None, f"emails saved={len(out['saved'])}")
     return out
 
 
@@ -522,10 +492,10 @@ def import_photo_workbook(raw, actor_id, overwrite=True, update_emails=False):
     entries, no_image, problems = read_photo_workbook(raw)
     result = {'problems': problems, 'saved': [], 'replaced': [], 'skipped': [],
               'unmatched': [], 'invalid': [], 'no_image': no_image, 'warnings': [],
-              'designations': [], 'codes': None}
+              'designations': [], 'emails': None}
     if not problems:
         result['designations'] = apply_designations(entries + no_image)
-        result['codes'] = apply_emails_and_send_codes(entries + no_image, update_emails)
+        result['emails'] = apply_emails(entries + no_image, update_emails)
     if no_image and not problems:
         try:
             import zipfile
@@ -742,7 +712,7 @@ def manage(emp_code):
         next_url=request.args.get('next', ''))
 
 
-def _teacher_for_codes(uid):
+def _teacher_for_emails(uid):
     teacher = db.query("SELECT id, emp_code, name, email FROM users "
                        "WHERE id=? AND role='teacher' AND is_active=1 "
                        "AND emp_code IS NOT NULL AND TRIM(emp_code)<>''", (uid,), one=True)
@@ -751,30 +721,13 @@ def _teacher_for_codes(uid):
     return teacher
 
 
-def _last_sent(value):
-    if not value:
-        return '—'
-    sent = datetime.fromisoformat(str(value))
-    if not sent.tzinfo:
-        sent = sent.replace(tzinfo=timezone.utc)
-    return sent.astimezone(timezone(timedelta(hours=5, minutes=30))).strftime('%d %b %Y, %H:%M')
-
-
-@bp.route('/admin/photos/access-codes')
+@bp.route('/admin/photos/teacher-emails')
 @role_required('admin')
-def access_codes():
+def teacher_emails():
     rows = db.query(
-        """WITH latest AS (
-               SELECT entity_id, MAX(id) AS event_id FROM audit_log
-               WHERE entity='users' AND action IN ('teacher.access_code.sent',
-                   'teacher.access_code.failed', 'employee.email_changed') GROUP BY entity_id
-           )
-           SELECT u.id, u.name, u.emp_code, u.email, c.emailed_at, c.emailed_to, a.action
-           FROM users u LEFT JOIN teacher_access_codes c ON c.user_id=u.id
-           LEFT JOIN latest ON latest.entity_id=u.id
-           LEFT JOIN audit_log a ON a.id=latest.event_id
-           WHERE u.role='teacher' AND u.is_active=1 AND u.emp_code IS NOT NULL
-           AND TRIM(u.emp_code)<>'' ORDER BY u.name, u.emp_code""")
+        """SELECT id, name, emp_code, email FROM users
+           WHERE role='teacher' AND is_active=1 AND emp_code IS NOT NULL
+           AND TRIM(emp_code)<>'' ORDER BY name, emp_code""")
     teachers = []
     for row in rows:
         email = mailer.clean_email(row['email'])
@@ -782,44 +735,17 @@ def access_codes():
             status = 'Invalid email' if row['email'] else 'No email'
         elif _example_address(email):
             status = 'Test address'
-        elif row['action'] == 'teacher.access_code.failed':
-            status = 'Send failed'
-        elif not row['emailed_at']:
-            status = 'Not sent'
-        elif (row['emailed_to'] or '').lower() != email.lower():
-            status = 'Email changed'
         else:
-            status = 'Sent'
-        teachers.append(dict(row, status=status, last_sent=_last_sent(row['emailed_at']),
-                             eligible=bool(email and not _example_address(email))))
-    return render_template('admin_access_codes.html', teachers=teachers)
+            status = 'Email saved'
+        teachers.append(dict(row, status=status))
+    return render_template('admin_teacher_emails.html', teachers=teachers)
 
 
-@bp.route('/admin/photos/access-codes/<int:uid>/send', methods=['POST'])
-@role_required('admin')
-def send_teacher_code(uid):
-    """One confirmed recipient per request, including when sent from a selection."""
-    teacher = _teacher_for_codes(uid)
-    email = mailer.clean_email(teacher['email'])
-    if not email or _example_address(email):
-        return jsonify(error='Add a valid teacher email first.'), 400
-    if email != mailer.clean_email(request.form.get('expected_email')):
-        return jsonify(error='Email changed. Refresh before sending.'), 409
-    if _email_in_use(email, uid):
-        return jsonify(error='Email is shared by multiple accounts.'), 409
-    sent = _send_access_code(teacher, email)
-    if not sent:
-        return jsonify(error='Send failed. Check the address and retry.'), 502
-    row = db.query('SELECT emailed_at FROM teacher_access_codes WHERE user_id=?',
-                   (uid,), one=True)
-    return jsonify(sent=True, last_sent=_last_sent(row['emailed_at']))
-
-
-@bp.route('/admin/photos/access-codes/<int:uid>/email', methods=['POST'])
+@bp.route('/admin/photos/teacher-emails/<int:uid>/email', methods=['POST'])
 @role_required('admin')
 def edit_teacher_email(uid):
-    teacher = _teacher_for_codes(uid)
-    return _save_admin_email(teacher, url_for('photos.access_codes', _anchor=f'teacher-{uid}'))
+    teacher = _teacher_for_emails(uid)
+    return _save_admin_email(teacher, url_for('photos.teacher_emails', _anchor=f'teacher-{uid}'))
 
 
 @bp.route('/photos/manage/<emp_code>/email', methods=['POST'])
@@ -845,7 +771,7 @@ def _save_admin_email(emp, back):
             flash('That is already the current email.', 'success')
         else:
             _change_email(emp['id'], email)
-            flash(f'Email for {emp["name"]} changed to {email}. No code was sent.', 'success')
+            flash(f'Email for {emp["name"]} changed to {email}.', 'success')
     return redirect(back)
 
 

@@ -9,7 +9,7 @@
 <p class="sub">{{ with_photo }} of {{ total_all }} employees have a photo.
   Teachers cannot upload their own photo, so add or change it here.</p>
 <p class="btn-row"><a class="btn" href="{{ url_for('photos.admin_import') }}">Import from college Excel</a>
-  <a class="btn btn-ghost" href="{{ url_for('photos.access_codes') }}">Teacher emails &amp; access codes</a></p>
+  <a class="btn btn-ghost" href="{{ url_for('photos.teacher_emails') }}">Teacher emails</a></p>
 
 <form method="get" class="filter-bar">
   <div class="field"><label for="q">Search</label>

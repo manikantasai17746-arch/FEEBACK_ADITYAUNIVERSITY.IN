@@ -74,6 +74,18 @@ The Dean Teacher Reports page no longer shows the public link, its copy button o
 
 Both phase columns on the Dean publication page now align the status badges and action buttons across department and semester rows. The phone layout labels each phase beside its action. Publishing behavior and permissions are unchanged. Chrome checks passed at eight widths. The related test run had 37 passes and three failures that also reproduced on unchanged main at af7b858. See the Dean UI handoff.
 
+## 2026-12-15 — Public teacher report and pending pages switched off
+
+`/teacher-report` and `/teacher-pending` now refuse everyone with "This page is no longer available." (HTTP 403), before any Emp ID or access code is checked, whatever the HOD switches say. The master switch is `teacher_report.PUBLIC_PAGES_ENABLED`, off unless the environment variable `TEACHER_PUBLIC_PAGES=1` is set, so the pages can be brought back without code changes. The HOD Teacher Reports page hides its "Teacher report link" card (link, ON/OFF badge, allow/stop button) while the switch is off. Stored HOD switches, permanent codes, HOD access-code slip routes and Dean/HOD report downloads are untouched. No migration.
+
+Tests: `tests/conftest.py` turns the master switch on for the existing tests (they cover the dormant code); new `tests/test_teacher_public_pages_off.py` checks the default (both pages refuse GET and POST, HOD card hidden, card shown when switched on). The same three `tests/test_teacher_report.py` failures listed below still fail and also fail on the unchanged code. Full suite, SMTP, PostgreSQL and browser checks were not run.
+
+## 2026-12-15 — Access code e-mail sending removed
+
+Teachers are no longer e-mailed their access code, by the photo import or by Admin. Admin → Photos → **Teacher emails** (`/admin/photos/teacher-emails`) now only lists and edits teacher addresses. The permanent code, the public report and pending pages that use it, and the HOD access-code PDF and ZIP are unchanged by owner decision. No migration. Details are in [ADMIN_TEACHER_PHOTOS_HANDOFF](PHASE_HANDOFFS/ADMIN_TEACHER_PHOTOS_HANDOFF.md). The entries below dated 2026-12-13 describe the earlier sending behavior.
+
+Verified: `tests/test_admin_teacher_emails.py`, `test_permanent_access_code.py`, `test_pending_access_codes.py`, `test_report_pdf_no_access_footer.py`, `test_deadline_and_pending.py`, `test_dean_teacher_reports.py`, `test_hod_unpublished_downloads.py`, `test_photos_phase1.py` and `test_photo_import_no_limit.py` pass. In `tests/test_teacher_report.py` three tests fail (`test_pdf_has_all_categories_but_no_students_open_or_other_teachers`, `test_student_form_shows_marks_for_the_new_scale`, `test_comments_pdf_lists_written_comments_only_and_respects_the_filter`); the same three fail on the unchanged commit, so they predate this change and their cause was not investigated. The full suite did not finish within a 10-minute limit. SMTP, PostgreSQL and browser checks were not run.
+
 ## 2026-12-13 — Teacher email corrections and access code resends
 
 Admin → Photos → Teacher emails & access codes supports editing a teacher address, checking the last successful send in IST and confirming individual or selected sends. The permanent code stays the same. The photo importer replaces missing and example addresses with valid ones and offers a separate checkbox for replacing other addresses. It skips example addresses in uploads and keeps automatic sends to one per teacher.

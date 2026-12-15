@@ -1,4 +1,4 @@
-"""One permanent access code per teacher, emailed from the photo-import Email column."""
+"""One permanent access code per teacher. The photo-import Email column saves the address only."""
 import io
 import re
 
@@ -50,7 +50,7 @@ def test_code_is_stored_and_never_changes(app):
         assert teacher_report.teacher_code(uid, code, [1, 2, 3]) == first
 
 
-def test_import_emails_the_code_once(app, monkeypatch):
+def test_import_saves_the_email_and_sends_nothing(app, monkeypatch):
     a, b, c3 = _two_teacher_codes(app)
     _reset(app, [a, b, c3])
     sent = _capture(monkeypatch)
@@ -58,39 +58,29 @@ def test_import_emails_the_code_once(app, monkeypatch):
     data = _sheet_with_email([(a, 'A', 'a.teacher@college.edu'), (b, 'B', ''),
                               (c3, 'C', 'not-an-email')])
     page = _import(client, data).get_data(as_text=True)
-    assert [m[0] for m in sent] == ['a.teacher@college.edu']
-    assert 'Permanent access codes emailed' in page
+    assert not sent
+    assert 'emailed' not in page
     with app.app_context():
         uid = db.query('SELECT id FROM users WHERE emp_code=?', (a,), one=True)['id']
-        code = teacher_report.permanent_code(uid)
         assert db.query('SELECT email FROM users WHERE id=?', (uid,), one=True)['email'] \
             == 'a.teacher@college.edu'
-        assert db.query('SELECT emailed_at FROM teacher_access_codes WHERE user_id=?',
-                        (uid,), one=True)['emailed_at']
-        # B had no email, C an invalid one: nothing saved, nothing sent, no email changed.
+        assert not db.query('SELECT 1 FROM teacher_access_codes WHERE user_id=? '
+                            'AND emailed_at IS NOT NULL', (uid,), one=True)
+        # B had no email, C an invalid one: nothing saved, no email changed.
         assert not db.query('SELECT 1 FROM users WHERE emp_code IN (?,?) AND email IS NOT NULL '
                             "AND email<>''", (b, c3), one=True)
-    assert code in sent[0][2]
-    _import(client, data)                       # a second import never emails again
-    assert len(sent) == 1
-
-
-def test_row_without_email_sends_nothing(app, monkeypatch):
-    a = _two_teacher_codes(app)[0]
-    _reset(app, [a])
-    sent = _capture(monkeypatch)
-    _import(_admin_client(app), _sheet_with_email([(a, 'A', '')]))
+    _import(client, data)
     assert not sent
 
 
-def test_existing_email_is_kept_and_gets_the_code(app, monkeypatch):
+def test_existing_email_is_kept_and_nothing_is_sent(app, monkeypatch):
     a = _two_teacher_codes(app)[0]
     _reset(app, [a])
     with app.app_context():
         db.execute("UPDATE users SET email='old@college.edu' WHERE emp_code=?", (a,))
     sent = _capture(monkeypatch)
     _import(_admin_client(app), _sheet_with_email([(a, 'A', 'new@college.edu')]))
-    assert [m[0] for m in sent] == ['old@college.edu']
+    assert not sent
     with app.app_context():
         assert db.query('SELECT email FROM users WHERE emp_code=?', (a,), one=True)['email'] \
             == 'old@college.edu'
