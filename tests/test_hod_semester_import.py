@@ -304,7 +304,7 @@ def test_student_fresh_phase_after_promotion(app):
     student = app.test_client()
     login_student(student, '26A001')
     for n, year, label in [(1, YEAR, 'Semester 1'), (2, YEAR, 'Semester II (1-2)'),
-                           (3, '2027-28', 'Semester III (2-1)')]:
+                           (3, '2027-28', 'Semester III (2-1)'), (4, '2027-28', 'Semester IV (2-2)')]:
         if n > 1:
             response = client.post('/hod/import', data={
                 '_csrf': token_from(client, '/hod/import'), 'action': 'import',
@@ -316,16 +316,22 @@ def test_student_fresh_phase_after_promotion(app):
         html = student.get('/student/').get_data(as_text=True)
         assert label in html and f'Academic year {year}' in html
         assert 'Give Phase 1 feedback' in html
+        assert '<div class="num">0</div><div class="lbl">Submitted</div>' in html
+        assert '<div class="num">1</div><div class="lbl">Pending</div>' in html
+        assert 'aria-label="0 of 1 submitted"' in student.get('/student/progress').text
         if n > 1:
             assert 'Batch 2026–2030' in html
         answer(app, sid, fid, '26A001')
         assert b'Give Phase 1 feedback' not in student.get('/student/').data
+        assert 'aria-label="1 of 1 submitted"' in student.get('/student/progress').text
         with app.app_context():
             services.set_form_status(fid, 'closed', admin_user(app)['id'])
             conn = db.get_db()
             source = next(t['token'] for t in lc.list_terms(conn) if t['semester'] == n)
             lc.archive_terms(conn, [source], None, 'done', True)
         assert b'Awaiting next timetable' in student.get('/student/').data
+        assert 'aria-label="0 of 0 submitted"' in student.get('/student/progress').text
+        assert _count(app, 'submissions') == n
 
 
 @pytest.mark.parametrize('semester', [7, 8])

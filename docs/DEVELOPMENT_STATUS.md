@@ -1,5 +1,13 @@
 # Development Status
 
+## Student progress after archiving Semester 3
+
+Retained the archive exclusion already in c9d161a for /student/ and /student/progress. Extended the promotion regression through Semester 4 with the same academic year as Semester 3. Counts start fresh, archived submissions remain stored and other active enrolments remain eligible. No migration. Synthetic SQLite only, no production or full suite check.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_hod_semester_import.py -k fresh --tb=short` passed 1, 20 deselected before merging.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_hod_semester_import.py tests/test_student_dashboard_archived_term.py tests/test_student_deadline_ticker.py tests/test_student_portal_theme.py tests/test_hod_department_progress.py --tb=short -rs` passed 60, failed 1, no skips. Before merging the same command without test_student_dashboard_archived_term.py passed 55 with the same failure.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_student_portal_theme.py -k feedback_categories_on_forms_and_history_tabs --tb=short` reproduced the 302 instead of 200 on clean c9d161a (1 failed, 18 deselected).
+
 ## HOD progress by phase
 
 On /hod/ and /hod/pending, All phases shows separate Phase 1 and Phase 2 charts with a common scale and individual Excel links. A student counts as submitted once per group after any eligible submission within that phase. Unclassified forms are excluded from the comparison. Individual phase filters, Dean reporting and direct legacy combined Excel URLs retain their prior scope. No migration required. Deploy the HOD Python, template and CSS together.
