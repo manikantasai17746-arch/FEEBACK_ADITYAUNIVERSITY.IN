@@ -787,8 +787,21 @@ body.role-dean .hod-create fieldset { min-width: 0; border: 0; padding: 0; margi
 body.role-dean .hod-create legend { font-weight: 700; padding: 0; }
 body.role-dean .hod-create .btn[hidden] { display: none; }
 
-/* Performance filters: equal space between the three rows. */
-body.role-dean .dz-perf-filters .subnav { margin: 0 0 .75rem; }
+/* Three scope selectors followed by two equally wide feedback selectors. */
+@media screen {
+  body.role-dean .dz-perf-filters .dz-filters {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  body.role-dean .dz-perf-filters label { grid-column: span 2; min-width: 0; }
+  body.role-dean .dz-perf-filters label:nth-of-type(n+4) { grid-column: span 3; }
+  body.role-dean .dz-perf-filters select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+}
+@media screen and (max-width: 740px) {
+  body.role-dean .dz-perf-filters .dz-filters { display: flex; gap: .7rem; }
+  body.role-dean .dz-perf-filters label { width: 100%; }
+}
 
 body.role-dean .pending-rolls {
   display: grid;

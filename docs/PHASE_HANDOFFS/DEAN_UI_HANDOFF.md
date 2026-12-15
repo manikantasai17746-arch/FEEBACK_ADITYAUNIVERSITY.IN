@@ -1,5 +1,13 @@
 # Dean UI handoff (2026-11-22)
 
+## Dean performance filter order
+
+The shared performance template shows five dropdowns. HOD, department and semester precede faculty type and phase. Changing either of the last two preserves semester. Deploy dean_performance.html, dean_performance_filters.js and dean-theme.css together. No backend changes or migration.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_performance_interactions.py -k 'filter_order or requires_all' --tb=short` passed 2, deselected 33.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_{performance_interactions,band_downloads,bulk_result_popup,dashboard_counts,hides_archived_performance,hod_scope,request_tracking,quick_actions_inline}.py tests/test_band_excel_summary_layout.py --tb=short -rs` passed 104 with the same three existing publication and email failures in test_dean_hod_scope.py. No skips.
+- Temporary Chromium check `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/dropdown_ui.py` passed at 320, 390, 768, 1024 and 1440px with subpixel rounding tolerance. Desktop filtering, result popup and Excel download passed. Synthetic data only, no production or full-suite check.
+
 ## Dean performance filter selection
 
 - `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_quick_actions_inline.py --tb=short` passed 8. `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/inline_ui.py` (temporary Chromium check) passed filter, result modal, score band, Excel download, reset and close with the Overview URL unchanged. `node --check feedback_system/static/js/dean-performance.js` and `node --check feedback_system/static/js/dean_quick_actions.js` passed.

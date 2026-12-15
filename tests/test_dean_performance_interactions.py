@@ -611,7 +611,17 @@ def test_performance_requires_all_choices_before_scoring(app, world, monkeypatch
             for value in ('', 'invalid', '999999')]:
         page = client.get(path)
         assert page.status_code == 200
-        assert 'Select a faculty type' in page.text
+        assert 'Select an HOD, department' in page.text
         assert 'data-performance-results' not in page.text
         assert 'class="dz-stats"' not in page.text and 'band-tabs' not in page.text
         assert 'bands/download' not in page.text and 'js-view-result' not in page.text
+
+
+def test_performance_filter_order(app, world):
+    html = _login(app, 'PDEAN1').get('/dean/performance').text.split('dz-perf-filters', 1)[1]
+    order = ['<select name="hod_id"', '<select name="branch_id"', '<select name="semester_id"',
+             '<select name="category"', '>Select faculty type<', '>All<', '>Main Faculty<',
+             '>Second Faculty<', '>Lab Faculty<', '<select name="phase"', '>Select phase<',
+             '>Both phases<', '>Phase 1<', '>Phase 2<']
+    positions = [html.index(item) for item in order]
+    assert positions == sorted(positions)

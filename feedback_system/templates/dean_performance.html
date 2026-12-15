@@ -7,22 +7,8 @@
 
   {% set fargs = filters %}
   <div class="dz-card dz-perf-filters">
-    <nav class="subnav" aria-label="Feedback category">
-      {% for key, label in [('all', 'All'), ('main', 'Main Faculty'), ('lab', 'Lab Faculty'), ('second', 'Second Faculty')] %}
-      <a href="{{ url_for('dean.performance', band=band_key or none, **dict(choices, category=key)) }}"
-         {% if choices.category == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
-      {% endfor %}
-    </nav>
-    <nav class="subnav" aria-label="Feedback phase">
-      {% for key, label in [('all', 'Both phases'), ('phase1', 'Phase 1'), ('phase2', 'Phase 2')] %}
-      <a href="{{ url_for('dean.performance', band=band_key or none, **dict(choices, phase=key)) }}"
-         {% if choices.phase == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
-      {% endfor %}
-    </nav>
     <form method="get" action="{{ url_for('dean.performance') }}" class="dz-filters" data-performance-filters>
       {% if filters.academic_year_id %}<input type="hidden" name="academic_year_id" value="{{ filters.academic_year_id }}">{% endif %}
-      {% if choices.category %}<input type="hidden" name="category" value="{{ choices.category }}">{% endif %}
-      {% if choices.phase %}<input type="hidden" name="phase" value="{{ choices.phase }}">{% endif %}
       <label>HOD name
         <select name="hod_id">
           <option value="">Select HOD</option>
@@ -41,13 +27,27 @@
           <option value="all" {{ 'selected' if choices.semester_id == 'all' }}>All semesters</option>
           {% for s in semesters %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id == s.id }}>Semester {{ s.number }}</option>{% endfor %}
         </select></label>
+      <label>Faculty type
+        <select name="category">
+          <option value="">Select faculty type</option>
+          {% for key, label in [('all', 'All'), ('main', 'Main Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
+          <option value="{{ key }}" {{ 'selected' if choices.category == key }}>{{ label }}</option>
+          {% endfor %}
+        </select></label>
+      <label>Phase
+        <select name="phase">
+          <option value="">Select phase</option>
+          {% for key, label in [('all', 'Both phases'), ('phase1', 'Phase 1'), ('phase2', 'Phase 2')] %}
+          <option value="{{ key }}" {{ 'selected' if choices.phase == key }}>{{ label }}</option>
+          {% endfor %}
+        </select></label>
       <noscript><button type="submit">Apply filters</button></noscript>
       {% if band_key %}<input type="hidden" name="band" value="{{ band_key }}">{% endif %}
     </form>
   </div>
 
   {% if not ready %}
-  <p class="dz-note">Select a faculty type, phase, HOD, department and semester to view performance.</p>
+  <p class="dz-note">Select an HOD, department, semester, faculty type and phase to view performance.</p>
   {% else %}
   <div data-performance-results>
   {% if filters.branch_id or filters.hod_id %}
