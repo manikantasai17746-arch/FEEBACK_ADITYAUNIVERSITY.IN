@@ -23,31 +23,31 @@ def test_default_scoped_options(pending_page):
     assert 'Form C1' not in html and 'All Forms' not in html
     assert html.index('name="branch_id"') < html.index('name="pg_sem"')
     options = html.split('name="pg_phase"')[1].split('</select>')[0]
-    assert options.count('<option') == 2
+    assert options.count('<option') == 3
     assert '>Phase 1</option>' in options and '>Phase 2</option>' in options
-    assert 'pg_phase=phase2' in html
+    assert 'Select phase' in options and 'progress.xlsx' not in html
     assert 'pd_form_name' not in html
 
 
 def test_compare_timetables(pending_page):
-    html = pending_page('?pg_tt=compare')
+    html = pending_page('?branch_id=all&pg_sem=all&pg_tt=compare&pg_phase=phase2')
     assert 'CSE · CSE-A: 3 eligible, 2 submitted, 1 pending' in html
     assert 'MECH · MECH-A: 2 eligible, 0 submitted, 2 pending' in html
     assert 'pg_tt=compare' in html
 
 
 def test_empty_semester_has_no_download(pending_page):
-    html = pending_page('?pg_sem=99999')
+    html = pending_page('?branch_id=all&pg_sem=99999&pg_tt=all&pg_phase=phase2')
     assert 'No published feedback forms' in html
     assert 'progress.xlsx' not in html
 
 
 def test_foreign_form_is_ignored(pending_page, world):
     html = pending_page(f"?pg_form={world['eee_f1']}")
-    assert 'Form E1' not in html and 'CSE: 3 eligible' in html
+    assert 'Form E1' not in html and 'CSE: 3 eligible' not in html
 
 
-def test_old_form_id_links_select_the_phase(pending_page, world):
+def test_old_form_id_alone_does_not_show_progress(pending_page, world):
     html = pending_page(f"?form_id={world['cse_f2']}")
-    assert 'CSE: 3 eligible, 1 submitted, 2 pending' in html
+    assert 'pg-chart' not in html and 'students.xlsx' not in html
     assert 'MECH:' not in html

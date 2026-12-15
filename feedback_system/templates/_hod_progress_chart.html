@@ -2,13 +2,16 @@
 <div class="card pg-card" id="progress">
   <div class="pg-head">
     <h2><span aria-hidden="true">📊</span> Department-wise Feedback Progress</h2>
+    {% if progress.chart %}
     <div class="pg-legend">
       <span><i class="pg-e"></i>Eligible Students</span><span><i class="pg-s"></i>Submitted</span><span><i class="pg-p"></i>Pending</span>
     </div>
+    {% endif %}
     <form method="get" action="{{ url_for(request.endpoint) }}#progress" class="pg-filters" id="pgFilters">
       <label>Department
         <select name="branch_id" data-pg-autosubmit>
-          <option value="">All my departments</option>
+          <option value="">Select department</option>
+          <option value="all" {{ 'selected' if progress_filters.department == 'all' }}>All my departments</option>
           {% for b in all_branches %}<option value="{{ b.id }}" {{ 'selected' if branch_id == b.id }}>{{ b.code }}</option>{% endfor %}
         </select></label>
       {% if semester_id %}<input type="hidden" name="semester_id" value="{{ semester_id }}">{% endif %}
@@ -17,24 +20,27 @@
       {% if form_name %}<input type="hidden" name="form_name" value="{{ form_name }}">{% endif %}
       <label>Semester
         <select name="pg_sem" data-pg-autosubmit>
-          <option value="">All semesters</option>
+          <option value="">Select semester</option>
+          <option value="all" {{ 'selected' if progress_filters.semester == 'all' }}>All semesters</option>
           {% for s in progress.semester_options %}<option value="{{ s.id }}" {{ 'selected' if progress_filters.semester == s.id }}>{{ s.label or ('Sem ' ~ s.number) }}</option>{% endfor %}
         </select></label>
       <label>Timetable
         <select name="pg_tt" data-pg-autosubmit>
-          <option value="">All timetables</option>
+          <option value="">Select timetable</option>
+          <option value="all" {{ 'selected' if progress_filters.timetable == 'all' }}>All timetables</option>
           <option value="compare" {{ 'selected' if progress_filters.timetable == 'compare' }}>Compare timetables</option>
           {% for id, code in progress.timetables.items() %}<option value="{{ id }}" {{ 'selected' if progress_filters.timetable == id }}>{{ code }}</option>{% endfor %}
         </select></label>
       <label>Phase
         <select name="pg_phase" data-pg-autosubmit>
+          <option value="">Select phase</option>
           {% for key, label in progress.phases.items() %}<option value="{{ key }}" {{ 'selected' if progress.phase == key }}>{{ label }}</option>{% endfor %}
         </select></label>
       <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
     </form>
   </div>
   {% if progress.chart %}
-  {% set args = dict(branch_id=branch_id or None, pg_sem=progress_filters.semester,
+  {% set args = dict(branch_id=progress_filters.department, pg_sem=progress_filters.semester,
                      pg_tt=progress_filters.timetable, pg_phase=progress.phase) %}
   {% set pending = progress.chart | selectattr('pending') | list %}
   <div class="pg-chart">
@@ -77,6 +83,8 @@
     <a class="btn btn-sm btn-accent" href="{{ url_for('hod.pending_students_pdf', **args) }}">Download pending students (.pdf)</a>
     {% else %}<span>No pending students</span>{% endif %}
   </div>
+  {% elif not progress_filters.ready %}
+  <div class="pg-empty">Select department, semester, timetable and phase to view progress and download reports.</div>
   {% else %}
   <div class="pg-empty">No published feedback forms with eligible students match these filters yet.</div>
   {% endif %}

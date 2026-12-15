@@ -48,7 +48,7 @@ def test_categories_share_one_phase_option(app, client):
     with app.app_context():
         for form_id in fid.values():
             db.execute("UPDATE feedback_forms SET phase='phase1' WHERE id=?", (form_id,))
-    page = c.get('/hod/pending?pg_phase=phase1').get_data(as_text=True)
+    page = c.get('/hod/pending?branch_id=all&pg_sem=all&pg_tt=all&pg_phase=phase1').get_data(as_text=True)
     assert page.count('>Phase 1</option>') == 1
     assert 'name="pg_form"' not in page and 'pg_phase=phase1' in page
 

@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-15 - HOD progress filters
+
+The Overview progress panel and /hod/pending wait for explicit department, semester, timetable and phase choices. All and Compare are intentional selections. Partial links, including legacy form-only links, show filters without counts. The PDF and Excel routes return 404 for incomplete selections. No migration is needed.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_pending_form_filters.py tests/test_hod_department_selector.py tests/test_pending_all_categories.py --tb=short` ran with 26 passed and 4 skipped.
+
 ## HOD timetable pending PDF
 
 The chart's group and combined pending links now use GET /hod/pending/students.pdf. Each timetable starts on a new page, without teacher, subject, category, notes or footer. Each page contains that section's members pending in the selected chart group. Students in multiple sections can appear on multiple pages. Missing rolls are omitted. The legacy XLSX route shares the section grouping. Progress summary remains Excel. No migration required.

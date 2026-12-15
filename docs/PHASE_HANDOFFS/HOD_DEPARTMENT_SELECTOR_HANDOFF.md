@@ -1,5 +1,11 @@
 # HOD Department Selector Handoff
 
+## 2026-12-15 - HOD progress filters
+
+The Overview progress panel and /hod/pending wait for explicit department, semester, timetable and phase choices. All and Compare are intentional selections. Partial links, including legacy form-only links, show filters without counts. The PDF and Excel routes return 404 for incomplete selections. No migration is needed.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_pending_form_filters.py tests/test_hod_department_selector.py tests/test_pending_all_categories.py --tb=short` ran with 26 passed and 4 skipped.
+
 **Date:** 2026-11-30. **Status:** implemented in the working tree; not committed, not deployed. No migration.
 
 ## Behavior

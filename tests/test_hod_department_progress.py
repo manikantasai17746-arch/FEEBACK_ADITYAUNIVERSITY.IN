@@ -152,7 +152,17 @@ def test_empty_when_filters_match_nothing(app, world):
 def test_overview_page_shows_chart_without_student_identities(app, world):
     c = app.test_client()
     assert login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'}).status_code == 302
-    r = c.get('/hod/')
+    for path in ('/hod/', '/hod/pending'):
+        for missing in ('branch_id', 'pg_sem', 'pg_tt', 'pg_phase'):
+            params = dict(branch_id='all', pg_sem='all', pg_tt='all', pg_phase='phase2')
+            del params[missing]
+            page = c.get(path, query_string=params).text
+            assert 'Select department, semester, timetable and phase' in page
+            assert 'class="pg-chart"' not in page and 'class="pg-legend"' not in page
+            assert 'students.pdf' not in page and 'students.xlsx' not in page and 'progress.xlsx' not in page
+            for export in ('students.xlsx', 'progress.xlsx', 'students.pdf'):
+                assert c.get(f'/hod/pending/{export}', query_string=params).status_code == 404
+    r = c.get('/hod/?branch_id=all&pg_sem=all&pg_tt=all&pg_phase=phase2')
     assert r.status_code == 200
     html = r.get_data(as_text=True)
     assert 'Department-wise Feedback Progress' in html
@@ -162,7 +172,7 @@ def test_overview_page_shows_chart_without_student_identities(app, world):
     for roll in ('CS0', 'CS1', 'ME0', 'OUT0'):          # no respondent identity anywhere in the chart
         assert roll not in html
     # Department selector narrows the chart too; a hand-edited foreign department opens nothing.
-    one = c.get(f"/hod/?branch_id={world['MECH']}").get_data(as_text=True)
+    one = c.get(f"/hod/?branch_id={world['MECH']}&pg_sem=all&pg_tt=all&pg_phase=phase2").get_data(as_text=True)
     assert 'title="MECH:' in one and 'title="CSE:' not in one
     foreign = c.get(f"/hod/?branch_id={world['EEE']}").get_data(as_text=True)
     assert 'title="EEE:' not in foreign
@@ -177,7 +187,7 @@ def test_pending_chart_and_download(app, world):
     login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
     with app.app_context():
         tid = db_module.query("SELECT id FROM timetables WHERE code='CSE-A'", one=True)['id']
-    query = f"?pg_tt={tid}&pg_sem={world['sem']}&pg_phase=phase1"
+    query = f"?branch_id=all&pg_tt={tid}&pg_sem={world['sem']}&pg_phase=phase1"
     html = c.get('/hod/pending' + query).get_data(as_text=True)
     assert 'CSE: 3 eligible, 1 submitted, 2 pending' in html
     assert 'MECH:' not in html and 'pd-row' not in html and 'EEE-A' not in html
@@ -228,7 +238,7 @@ def test_pending_roll_downloads(app, world):
     base = '/hod/pending/students.xlsx'
     assert c.get(base).status_code != 200
     login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
-    html = c.get('/hod/?pg_tt=compare').get_data(as_text=True)
+    html = c.get('/hod/?branch_id=all&pg_sem=all&pg_tt=compare&pg_phase=phase2').get_data(as_text=True)
     assert html.index('class="pg-chart"') < html.index('students.pdf') < html.index('progress.xlsx')
     labels = html.split('class="pg-xl"')[1].split('</div>')[0]
     assert labels.count('>Download Pending</a>') == 2
@@ -237,7 +247,8 @@ def test_pending_roll_downloads(app, world):
     assert 'CS2' not in html and 'ME0' not in html
 
     def rows(**args):
-        response = c.get(base, query_string=args)
+        params = dict(branch_id='all', pg_sem='all', pg_tt='all', pg_phase='phase2')
+        response = c.get(base, query_string={**params, **args})
         assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
         return list(load_workbook(BytesIO(response.data)).active.values)[1:]
 
@@ -245,7 +256,8 @@ def test_pending_roll_downloads(app, world):
     assert [row[-1] for row in rows(pg_tt='compare')] == ['CS2', 'ME0', 'ME1']
     assert [row[-1] for row in rows(branch_id=world['CSE'], pg_phase='phase1')] == ['CS1', 'CS2']
     for args in ({'branch_id': world['EEE']}, {'group': 'EEE'}, {'pg_tt': 9999}):
-        assert c.get(base, query_string=args).status_code == 404
+        params = dict(branch_id='all', pg_sem='all', pg_tt='all', pg_phase='phase2')
+        assert c.get(base, query_string={**params, **args}).status_code == 404
 
 
 def test_section_pending_pdf(app, world):
@@ -255,7 +267,9 @@ def test_section_pending_pdf(app, world):
     url = '/hod/pending/students.pdf'
     assert c.get(url).status_code != 200
     login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
-    response = c.get(url)
+    assert c.get(url).status_code == 404
+    params = dict(branch_id='all', pg_sem='all', pg_tt='all', pg_phase='phase2')
+    response = c.get(url, query_string=params)
     assert response.mimetype == 'application/pdf'
     assert 'no-store' in response.headers['Cache-Control']
     pages = [page.extract_text() for page in PdfReader(BytesIO(response.data)).pages]
@@ -264,7 +278,7 @@ def test_section_pending_pdf(app, world):
     assert 'MECH-A' in pages[1] and 'ME0' in pages[1] and 'CS2' not in pages[1]
     for word in ('Faculty', 'Subject', 'Generated', 'Sent by', 'Note for students', 'CS0', 'EE0'):
         assert word not in ''.join(pages)
-    single = c.get(url, query_string={'pg_tt': 'compare', 'group': 'CSE · CSE-A', 'pg_phase': 'phase1'})
+    single = c.get(url, query_string={**params, 'pg_tt': 'compare', 'group': 'CSE · CSE-A', 'pg_phase': 'phase1'})
     page, = PdfReader(BytesIO(single.data)).pages
     assert 'CS1' in page.extract_text() and 'Phase 1' in page.extract_text()
     assert c.get(url, query_string={'branch_id': world['EEE']}).status_code == 404

@@ -93,7 +93,7 @@ def _progress_axis(peak):
     return top, [top - i * step for i in range(int(top // step) + 1)]
 
 
-def _department_progress(user, branches, sem_id, form_id, timetable_id=None, phase=None, *, pending_groups=None):
+def _department_progress(user, branches, sem_id, form_id, timetable_id=None, phase=None, *, pending_groups=None, options_only=False):
     """Department-wise feedback progress for the HOD Overview chart.
 
     Same counting rules as the Dean dashboard chart: only published forms (open /
@@ -134,6 +134,8 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
 
     out['timetables'] = dict(sorted(
         {f['tid']: f['tt_code'] for f in scope_forms}.items(), key=lambda item: item[1]))
+    if options_only:
+        return out
     compare = timetable_id == 'compare'
     if timetable_id and not compare:
         scope_forms = [f for f in scope_forms if f['tid'] == timetable_id]
@@ -370,7 +372,7 @@ def dashboard():
                        form_name=form_name or None,
                        phase_releases=phase_releases) if result_ids else []
     semesters = _semesters_with_data(result_ids)
-    progress, progress_filters = _progress_request(user, branches)
+    progress, progress_filters = _progress_request(user, all_branches, branch_id)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
@@ -1783,15 +1785,27 @@ def pending():
 def _progress_request(user, branches, branch_id=None, *, pending_groups=None):
     if branch_id:
         branches = [b for b in branches if b['id'] == branch_id]
-    filters = {key: request.args.get(param, type=int) for key, param in
-               [('semester', 'pg_sem'), ('form', 'pg_form'), ('timetable', 'pg_tt')]}
-    if request.endpoint == 'hod.pending' and 'pg_form' not in request.args:
-        filters['form'] = request.args.get('form_id', type=int)
-    if request.args.get('pg_tt') == 'compare':
-        filters['timetable'] = 'compare'
-    progress = _department_progress(user, branches, filters['semester'],
-                                    filters['form'], filters['timetable'], request.args.get('pg_phase'),
-                                    pending_groups=pending_groups)
+    # An explicit "all" is a selection. Empty or malformed values must not
+    # silently produce unfiltered counts or downloads.
+    def selection(name, choices):
+        raw = request.args.get(name)
+        if raw in choices:
+            return raw
+        value = request.args.get(name, type=int)
+        return value if value and value > 0 else None
+
+    department = branch_id or ('all' if request.args.get('branch_id') == 'all' else None)
+    semester = selection('pg_sem', ('all',))
+    timetable = selection('pg_tt', ('all', 'compare'))
+    phase = request.args.get('pg_phase')
+    if phase not in services.PHASE_LABELS:
+        phase = None
+    ready = bool(department and semester and timetable and phase)
+    progress = _department_progress(
+        user, branches, None if semester == 'all' else semester, None,
+        None if timetable == 'all' else timetable, phase,
+        pending_groups=pending_groups, options_only=not ready)
+    filters = dict(department=department, semester=semester, timetable=timetable, ready=ready)
     return progress, filters
 
 
@@ -1828,8 +1842,6 @@ def _pending_download(*, pdf):
     from .progress_excel import pending_workbook
     user = current_user()
     branches, branch_id, _ = _selected_branch(user)
-    if request.args.get('branch_id') and not branch_id:
-        abort(404)
     groups = {}
     progress, _ = _progress_request(user, branches, branch_id, pending_groups=groups)
     selected = request.args.get('group')
