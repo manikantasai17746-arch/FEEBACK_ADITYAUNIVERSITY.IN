@@ -133,7 +133,7 @@ def test_publication_and_teacher_reports_lists_hide_removed_departments(app):
                           'created_by) VALUES(?,?,?)', (dean_id, hid, dean_id))
     c = app.test_client()
     login(c, '/dean/login', {'emp_code': 'RDEAN', 'password': 'pass12345'})
-    for url in ('/dean/publication', '/dean/teacher-reports', '/dean/'):
+    for url in (f'/dean/publication?hod_id={hid}', '/dean/teacher-reports', '/dean/'):
         html = c.get(url).get_data(as_text=True)
         if url != '/dean/teacher-reports':     # no picker with a single department
             assert 'Dept RC' in html, url

@@ -145,8 +145,9 @@
   }
 
   body.addEventListener('submit', function (event) {
-    if (!active || active.pathname !== performancePath ||
-        !event.target.matches('[data-performance-filters]')) return;
+    if (!active) return;
+    var performanceForm = active.pathname === performancePath && event.target.matches("[data-performance-filters]");
+    if (!performanceForm && !event.target.matches("[data-publication-filter]")) return;
     event.preventDefault();
     var url = new URL(active.href);
     url.search = new URLSearchParams(new FormData(event.target));

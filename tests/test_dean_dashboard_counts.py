@@ -155,13 +155,16 @@ def test_publication_page_shows_live_summary_without_requirements(app):
     with app.app_context():
         branch = db_module.query("SELECT id FROM branches WHERE code='ZZ'", one=True)
         dean_id = _user('dean', 'PDEAN')
+        hid = _user('hod', 'PHOD')
+        db_module.execute('INSERT INTO user_department_scopes(user_id, branch_id) VALUES(?,?)',
+                          (hid, branch['id']))
         db_module.execute(
             'INSERT INTO user_department_scopes(user_id, branch_id) VALUES(?,?)',
             (dean_id, branch['id']))
     c = app.test_client()
     r = login(c, '/dean/login', {'emp_code': 'PDEAN', 'password': 'pass12345'})
     assert r.status_code == 302
-    html = c.get('/dean/publication').get_data(as_text=True)
+    html = c.get(f'/dean/publication?hod_id={hid}').get_data(as_text=True)
     assert 'Department publication summary' in html
     assert '>ZZ</td>' in html
     assert 'Requirements not configured' in html
@@ -174,7 +177,9 @@ def test_publication_view_button_opens_department_performance(app):
         teacher = db_module.query("SELECT id FROM users WHERE username='T1'", one=True)
     c = app.test_client()
     assert login(c, '/dean/login', {'emp_code': 'PDEAN', 'password': 'pass12345'}).status_code == 302
-    pub = c.get('/dean/publication').get_data(as_text=True)
+    with app.app_context():
+        hid = db_module.query("SELECT id FROM users WHERE username='PHOD'", one=True)['id']
+    pub = c.get(f'/dean/publication?hod_id={hid}').get_data(as_text=True)
     assert f'/dean/performance?branch_id={branch["id"]}' in pub       # View button
     perf = c.get(performance_url(branch_id=branch['id']))
     assert perf.status_code == 200

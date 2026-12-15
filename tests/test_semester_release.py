@@ -67,11 +67,13 @@ def dean_client(app, world, monkeypatch):
                         lambda user: [{'id': world['branch'], 'code': 'ECE', 'name': 'E',
                                        'sem_label': 'ECE'}])
     monkeypatch.setattr(dean, '_notify_hods_of_phase_release', lambda *a: (0, [], 0))
+    monkeypatch.setattr(dean, '_hod_choices', lambda *_: [
+        {'id': 99, 'name': 'Test HOD', 'emp_code': 'H99', 'branches': [world['branch']]}])
     client = app.test_client()
     with client.session_transaction() as sess:
         sess['uid'] = world['dean']
     _post = client.post
-    tok = token_from(client, '/dean/publication')
+    tok = token_from(client, '/dean/publication?hod_id=99')
     client.post = lambda path, **kw: _post(path, data={'_csrf': tok}, **kw)
     return client
 
@@ -125,7 +127,7 @@ def test_dean_releases_and_unreleases_one_semester(app, world, dean_client):
     assert r.status_code == 302
     with app.app_context():
         assert _semester_rows(b) == {(1, 'phase1')}
-    page = dean_client.get('/dean/publication').get_data(as_text=True)
+    page = dean_client.get('/dean/publication?hod_id=99').get_data(as_text=True)
     assert 'Semester 1' in page and 'Semester 3' in page
     assert f'unrel{b}phase1s1' in page and f'rel{b}phase1s3' in page
     dean_client.post(f'/dean/publication/{b}/phase1/semester/1/unrelease')
@@ -140,13 +142,13 @@ def test_semester_without_forms_is_rejected(app, world, dean_client):
         assert _semester_rows(world['branch']) == set()
 
 
-def test_whole_department_release_replaces_semester_rows(app, world, dean_client):
+def test_whole_department_release_is_removed(app, world, dean_client):
     b = world['branch']
     dean_client.post(f'/dean/publication/{b}/phase1/semester/1/release')
-    dean_client.post(f'/dean/publication/{b}/phase1/release')
+    assert dean_client.post(f'/dean/publication/{b}/phase1/release').status_code == 404
     with app.app_context():
-        assert _semester_rows(b) == set()
-        assert hod_release.released_phase_map()[b] == {'phase1'}
+        assert _semester_rows(b) == {(1, 'phase1')}
+        assert hod_release.released_phase_map()[b] == {'phase1@1'}
 
 
 def test_new_form_in_a_released_semester_revokes_only_that_release(app, world):
@@ -184,7 +186,7 @@ def test_publish_is_blocked_while_forms_are_still_open(app, world, dean_client):
     with app.app_context():
         db_module.execute("UPDATE feedback_forms SET status='open' WHERE id=?",
                           (world['forms'][1],))
-    page = dean_client.get('/dean/publication').get_data(as_text=True)
+    page = dean_client.get('/dean/publication?hod_id=99').get_data(as_text=True)
     assert f'data-release="rel{b}phase1s1"' not in page      # Sem 1 button disabled
     assert f'data-release="rel{b}phase1s3"' in page          # Sem 3 is fully closed
     assert f'data-release="rel{b}phase1"' not in page        # whole phase has an open form
@@ -196,3 +198,17 @@ def test_publish_is_blocked_while_forms_are_still_open(app, world, dean_client):
     dean_client.post(f'/dean/publication/{b}/phase1/semester/3/release')
     with app.app_context():
         assert _semester_rows(b) == {(3, 'phase1')}
+
+
+def test_old_phase_release_can_be_revoked_but_not_recreated(app, world, dean_client):
+    b = world['branch']
+    with app.app_context():
+        db_module.execute(
+            """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_at)
+               VALUES(?, 'phase1', '2026-12-02T09:00:00')""", (b,))
+    html = dean_client.get('/dean/publication?hod_id=99').get_data(as_text=True)
+    assert 'Unpublish all semesters' in html
+    assert f'/publication/{b}/phase1/release' not in html
+    assert dean_client.post(f'/dean/publication/{b}/phase1/unrelease').status_code == 302
+    with app.app_context():
+        assert b not in hod_release.released_phase_map()

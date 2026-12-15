@@ -934,3 +934,15 @@ body.role-dean .dd-qa-loading::before {
 }
 @keyframes dd-qa-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { body.role-dean .dd-qa-loading::before { animation: none; } }
+
+body.role-dean .dz-pub-filter { display: grid; gap: .45rem; font-weight: 700; }
+body.role-dean .dz-pub-filter select { width: min(100%, 26rem); min-width: 0; }
+body.role-dean .dz .dz-pub-heading {
+  text-align: center;
+  font-size: clamp(1.35rem, 2vw, 1.8rem);
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  margin: 0 0 1.2rem;
+}
+body.role-dean .dz-pub-heading span { display: block; margin-top: .3rem; font-size: .85em; }

@@ -1,4 +1,12 @@
 # Dean UI handoff (2026-11-22)
+## Dean publication by semester
+
+The standalone page and Overview Publication panel require an authorised HOD selection before rendering departmental data. Each department shows a centered heading and separate semester rows. The phase-wide publish endpoint was removed. Prior phase releases remain revocable. The HOD picker filters the view, while publication and notices still cover the department's assigned HODs for that semester and phase. Deploy Dean routes, templates and static assets together. No database migration.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_semester_release.py tests/test_dean_{hod_scope,dashboard_counts,removed_hod_departments,quick_actions_inline}.py --tb=short` passed 48 after updating old publication expectations and fixing test collection errors.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_*.py tests/test_semester_release.py tests/test_hod_release*.py --tb=short -rs` passed 177 including legacy revocation, no skips.
+- `PYTHONPATH=.:tests:/tmp/pgdeps python /tmp/check_pub.py` local synthetic Chromium smoke test passed selection, cancellation and clearing in both views. The temporary script is outside the repository.
+- `node --check feedback_system/static/js/dean_release.js` and `node --check feedback_system/static/js/dean_quick_actions.js` passed.
 
 ## Apply performance filters
 

@@ -634,7 +634,7 @@ def _release_back():
     back = request.form.get('back', '')
     if back.startswith(url_for('dean.performance') + '?'):
         return back
-    return url_for('dean.publication')
+    return url_for('dean.publication', hod_id=request.form.get('hod_id', type=int))
 
 
 def _phase_options(branch_ids):
@@ -762,42 +762,6 @@ def unrelease_semester_from_hod(branch_id, phase, semester):
     return redirect(_release_back())
 
 
-@bp.route('/publication/<int:branch_id>/<phase>/release', methods=['POST'])
-@role_required('dean')
-def release_phase_to_hod(branch_id, phase):
-    user = current_user()
-    if phase not in ('phase1', 'phase2'):
-        abort(404)
-    branch = next((b for b in _dean_branches(user) if b['id'] == branch_id), None)
-    if not branch:
-        abort(403)
-    open_n = _still_open(branch_id, phase)
-    if open_n:
-        flash(f'{phase.replace("phase", "Phase ").capitalize()} cannot be published yet: '
-              f'{open_n} form(s) are still open. Close them first.', 'warning')
-        return redirect(_release_back())
-    inserted = db.execute(
-        """INSERT INTO dean_hod_phase_releases(branch_id, phase, published_by, published_at)
-           VALUES(?,?,?,?) ON CONFLICT(branch_id, phase) DO NOTHING""",
-        (branch_id, phase, user['id'], datetime.now(timezone.utc).isoformat())).rowcount
-    db.execute('DELETE FROM dean_hod_semester_releases WHERE branch_id=? AND phase=?',
-               (branch_id, phase))
-    phase_label = phase.replace('phase', 'Phase ').capitalize()
-    if inserted:
-        sent, not_sent, eligible = _notify_hods_of_phase_release(user, branch, phase_label)
-        flash(f'{phase_label} results published to the HOD.', 'success')
-        if sent:
-            flash(f'Automatic result notice emailed to {sent} HOD(s).', 'success')
-        if not_sent:
-            flash('Could not email these HODs (missing or invalid email, or mail error): '
-                  + ', '.join(not_sent), 'warning')
-        if not eligible:
-            flash(f'No active HOD is assigned to {branch["code"]} to notify.', 'warning')
-    else:
-        flash(f'{phase_label} results are already published to the HOD.', 'success')
-    return redirect(_release_back())
-
-
 def _notify_hods_of_phase_release(user, branch, phase_label):
     from html import escape
     from io import BytesIO
@@ -918,6 +882,12 @@ def unrelease_phase_from_hod(branch_id, phase):
 def publication():
     user = current_user()
     branches = _dean_branches(user)
+    hods = [h for h in _hod_choices(user, [b['id'] for b in branches]) if h['branches']]
+    hod_id = request.args.get('hod_id', type=int)
+    selected = next((h for h in hods if h['id'] == hod_id), None)
+    if not selected:
+        return render_template('dean_publication.html', hods=hods, selected=None)
+    branches = [b for b in branches if b['id'] in selected['branches']]
     branch_ids = [b['id'] for b in branches]
     requirements_configured = False
     rows = []
@@ -945,41 +915,13 @@ def publication():
     summary = []
     if branch_ids:
         dash = _dashboard_data(user, branches, None, None, None)
-        summary = list(dash['rows']) if dash else []
-    groups = _department_groups(branches)
+        summary = [r for r in dash['rows'] if r['hod_id'] == hod_id] if dash else []
     return render_template('dean_publication.html', rows=rows, summary=summary,
                            requirements_configured=requirements_configured,
-                           branches=branches, groups=groups,
-                           phase_options=_phase_options(branch_ids),
+                           branches=branches, hods=hods, selected=selected,
                            semester_options=_semester_options(branch_ids),
                            open_counts=_open_form_counts(branch_ids),
                            released_phases=hod_release.released_phase_map())
-
-
-def _department_groups(branches):
-    """Group semester rows by department name, with the HOD name(s) once per group."""
-    groups, by_name = [], {}
-    for b in branches:
-        item = dict(b)
-        parts = item['code'].split()
-        item['sem_label'] = ' '.join(parts[1:]) if len(parts) > 1 else item['code']
-        group = by_name.get(item['name'])
-        if group is None:
-            group = {'name': item['name'], 'branches': [], 'hods': []}
-            by_name[item['name']] = group
-            groups.append(group)
-        group['branches'].append(item)
-    for group in groups:
-        ids = [x['id'] for x in group['branches']]
-        ph = _in_clause(ids)
-        group['hods'] = [r['name'] for r in db.query(
-            f"""SELECT DISTINCT u.name FROM users u
-                WHERE u.role='hod' AND u.is_active=1 AND u.id IN (
-                    SELECT hod_user_id FROM hod_allocations WHERE branch_id IN ({ph})
-                    UNION
-                    SELECT user_id FROM user_department_scopes WHERE branch_id IN ({ph}))
-                ORDER BY u.name""", tuple(ids + ids))]
-    return groups
 
 
 @bp.route('/analytics')

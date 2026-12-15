@@ -194,14 +194,17 @@ def test_band_cards_respect_the_hod_filter(app, world):
 
 def test_publication_view_links_carry_hod_and_anchor(app, world):
     c = _login(app, 'DEAN1')
-    html = c.get('/dean/publication').get_data(as_text=True)
-    links = [h.replace('&amp;', '&') for h in _view_links(html)]
-    assert len(links) == 2 and all(l.endswith('#teachers') for l in links)
-    hods = {int(re.search(r'hod_id=(\d+)', l).group(1)) for l in links}
-    assert hods == {world['hodA'], world['hodB']}
-    # each HOD row shows only its own forms (2 vs 3), not the department total (5)
-    rows = re.findall(r'<td><span class="dz-chip[^>]*>(\d+) Published', html)
-    assert sorted(rows) == ['2', '3']
+    for suffix in ('', '?hod_id=invalid', f"?hod_id={world['hodM']}"):
+        page = c.get('/dean/publication' + suffix).get_data(as_text=True)
+        assert 'Select HOD' in page and 'Dr. Mech' not in page
+        assert 'Department publication summary' not in page
+        assert 'dz-pub-heading' not in page and 'Feedback requirements' not in page
+    for hid, count in ((world['hodA'], 2), (world['hodB'], 3)):
+        html = c.get(f'/dean/publication?hod_id={hid}').get_data(as_text=True)
+        links = _view_links(html)
+        assert len(links) == 1 and f'hod_id={hid}#teachers' in links[0]
+        assert 'dz-pub-heading' in html
+        assert f'>{count} Published' in html
 
 
 def test_out_of_scope_records_are_not_reachable(app, world):
@@ -237,25 +240,25 @@ def test_phase_publications_are_independent_and_gate_hod_results(app, world):
     phase1_form = world['forms']['TA1']
     phase2_form = world['forms']['TA2']
     with app.app_context():
-        db_module.execute('DELETE FROM dean_hod_phase_releases WHERE branch_id=?',
+        db_module.execute('DELETE FROM dean_hod_semester_releases WHERE branch_id=?',
                           (world['CSE'],))
         db_module.execute('DELETE FROM dean_hod_releases WHERE branch_id=?',
                           (world['CSE'],))
-        db_module.execute("UPDATE feedback_forms SET phase='phase1' WHERE id=?",
+        db_module.execute("UPDATE feedback_forms SET status='closed', phase='phase1' WHERE id=?",
                           (phase1_form,))
-        db_module.execute("UPDATE feedback_forms SET phase='phase2' WHERE id=?",
+        db_module.execute("UPDATE feedback_forms SET status='closed', phase='phase2' WHERE id=?",
                           (phase2_form,))
 
     dean = _login(app, 'DEAN1')
-    publication = dean.get('/dean/publication')
+    publication = dean.get(f"/dean/publication?hod_id={world['hodA']}")
     assert 'Publish Phase 1' in publication.get_data(as_text=True)
     assert 'Publish Phase 2' in publication.get_data(as_text=True)
     csrf = get_csrf(publication.get_data(as_text=True))
     publish1 = dean.post(
-        f"/dean/publication/{world['CSE']}/phase1/release", data={'_csrf': csrf})
+        f"/dean/publication/{world['CSE']}/phase1/semester/3/release", data={'_csrf': csrf})
     assert publish1.status_code == 302
     with app.app_context():
-        assert released_phase_map()[world['CSE']] == {'phase1'}
+        assert released_phase_map()[world['CSE']] == {'phase1@3'}
 
     hod = app.test_client()
     assert login(hod, '/hod/login', {
@@ -274,14 +277,14 @@ def test_phase_publications_are_independent_and_gate_hod_results(app, world):
     assert 'Teacher TA2' not in performance_rows
 
     publish2 = dean.post(
-        f"/dean/publication/{world['CSE']}/phase2/release", data={'_csrf': csrf})
+        f"/dean/publication/{world['CSE']}/phase2/semester/3/release", data={'_csrf': csrf})
     assert publish2.status_code == 302
     results = hod.get(f"/hod/results?tab=main&branch_id={world['CSE']}")
     assert f"/hod/results/{phase1_form}/detail" in results.get_data(as_text=True)
     assert f"/hod/results/{phase2_form}/detail" in results.get_data(as_text=True)
 
     unpublish1 = dean.post(
-        f"/dean/publication/{world['CSE']}/phase1/unrelease", data={'_csrf': csrf})
+        f"/dean/publication/{world['CSE']}/phase1/semester/3/unrelease", data={'_csrf': csrf})
     assert unpublish1.status_code == 302
     results = hod.get(f"/hod/results?tab=main&branch_id={world['CSE']}")
     body = results.get_data(as_text=True)
@@ -296,9 +299,9 @@ def test_phase_publications_are_independent_and_gate_hod_results(app, world):
     assert 'Teacher TA2' in performance_rows
 
     with app.app_context():
-        db_module.execute('DELETE FROM dean_hod_phase_releases WHERE branch_id=?',
+        db_module.execute('DELETE FROM dean_hod_semester_releases WHERE branch_id=?',
                           (world['CSE'],))
-        db_module.execute('UPDATE feedback_forms SET phase=NULL WHERE id IN (?,?)',
+        db_module.execute("UPDATE feedback_forms SET status='open', phase=NULL WHERE id IN (?,?)",
                           (phase1_form, phase2_form))
 
 
@@ -322,12 +325,15 @@ def test_publishing_phase_emails_its_hods_once(app, world, monkeypatch):
              'inline_images': inline_images}) or True)
     with app.app_context():
         db_module.execute(
-            'DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (world['CSE'],))
+            'DELETE FROM dean_hod_semester_releases WHERE branch_id=?', (world['CSE'],))
+
+        db_module.execute("UPDATE feedback_forms SET status='closed', phase='phase1' WHERE id=?",
+                          (world['forms']['TA1'],))
 
     dean = _login(app, 'DEAN1')
-    publication = dean.get('/dean/publication')
+    publication = dean.get(f"/dean/publication?hod_id={world['hodA']}")
     csrf = get_csrf(publication.get_data(as_text=True))
-    path = f"/dean/publication/{world['CSE']}/phase1/release"
+    path = f"/dean/publication/{world['CSE']}/phase1/semester/3/release"
     first = dean.post(path, data={'_csrf': csrf}, follow_redirects=True)
 
     assert first.status_code == 200
@@ -354,8 +360,10 @@ def test_publishing_phase_emails_its_hods_once(app, world, monkeypatch):
     assert 'already published' in repeated.get_data(as_text=True)
     assert len(sent) == 2
     with app.app_context():
+        db_module.execute("UPDATE feedback_forms SET status='open', phase=NULL WHERE id=?",
+                          (world['forms']['TA1'],))
         db_module.execute(
-            'DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (world['CSE'],))
+            'DELETE FROM dean_hod_semester_releases WHERE branch_id=?', (world['CSE'],))
 
 
 def test_phase_release_reports_hod_email_failure(app, world, monkeypatch):
@@ -372,24 +380,30 @@ def test_phase_release_reports_hod_email_failure(app, world, monkeypatch):
     monkeypatch.setattr(mailer, 'send_email', fake_send)
     with app.app_context():
         db_module.execute(
-            'DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (world['CSE'],))
+            'DELETE FROM dean_hod_semester_releases WHERE branch_id=?', (world['CSE'],))
+
+        db_module.execute("UPDATE feedback_forms SET status='closed', phase='phase2' WHERE id=?",
+                          (world['forms']['TA1'],))
 
     dean = _login(app, 'DEAN1')
-    publication = dean.get('/dean/publication')
+    publication = dean.get(f"/dean/publication?hod_id={world['hodA']}")
     csrf = get_csrf(publication.get_data(as_text=True))
     response = dean.post(
-        f"/dean/publication/{world['CSE']}/phase2/release",
+        f"/dean/publication/{world['CSE']}/phase2/semester/3/release",
         data={'_csrf': csrf}, follow_redirects=True)
 
     assert response.status_code == 200
     assert sent == ['hodb@t.edu']
     assert 'Could not email these HODs' in response.get_data(as_text=True)
     with app.app_context():
+
+        db_module.execute("UPDATE feedback_forms SET status='open', phase=NULL WHERE id=?",
+                          (world['forms']['TA1'],))
         assert db_module.query(
-            'SELECT 1 FROM dean_hod_phase_releases WHERE branch_id=? AND phase=?',
+            'SELECT 1 FROM dean_hod_semester_releases WHERE branch_id=? AND phase=?',
             (world['CSE'], 'phase2'), one=True)
         db_module.execute(
-            'DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (world['CSE'],))
+            'DELETE FROM dean_hod_semester_releases WHERE branch_id=?', (world['CSE'],))
 
 
 @pytest.mark.parametrize('path', ['/dean/', '/dean/performance', '/dean/comparison',
