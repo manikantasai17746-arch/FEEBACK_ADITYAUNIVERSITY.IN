@@ -34,11 +34,14 @@
     </form>
   </div>
   {% if progress.chart %}
+  {% set args = dict(branch_id=branch_id or None, pg_sem=progress_filters.semester,
+                     pg_tt=progress_filters.timetable, pg_phase=progress.phase) %}
+  {% set pending = progress.chart | selectattr('pending') | list %}
   <div class="pg-chart">
     <div class="pg-yax">
       {% for t in progress.chart_ticks %}<span style="top:{{ (loop.index0 * 100 / (progress.chart_ticks|length - 1)) if progress.chart_ticks|length > 1 else 0 }}%">{{ t }}</span>{% endfor %}
     </div>
-    <div class="pg-plot" style="min-width:{{ progress.chart|length * 130 }}px">
+    <div class="pg-plot" style="min-width:{{ progress.chart|length * 180 }}px">
       <div class="pg-grid">
         {% for t in progress.chart_ticks %}<i style="top:{{ (loop.index0 * 100 / (progress.chart_ticks|length - 1)) if progress.chart_ticks|length > 1 else 0 }}%"></i>{% endfor %}
         <div class="pg-groups">
@@ -51,7 +54,16 @@
           {% endfor %}
         </div>
       </div>
-      <div class="pg-xl">{% for c in progress.chart %}<span>{{ c.code }}</span>{% endfor %}</div>
+      <div class="pg-xl">
+        {% for c in progress.chart %}
+        <span>{{ c.code }}
+          {% if c.pending %}
+          <a class="btn btn-sm pg-pending" aria-label="Download Pending for {{ c.label }}"
+             href="{{ url_for('hod.pending_students_excel', group=c.label, **args) }}">Download Pending</a>
+          {% endif %}
+        </span>
+        {% endfor %}
+      </div>
     </div>
   </div>
   <table class="pg-sr">
@@ -59,23 +71,10 @@
     <thead><tr><th>Department</th><th>Eligible</th><th>Submitted</th><th>Pending</th></tr></thead>
     <tbody>{% for c in progress.chart %}<tr><td>{{ c.code }}</td><td>{{ c.eligible }}</td><td>{{ c.submitted }}</td><td>{{ c.pending }}</td></tr>{% endfor %}</tbody>
   </table>
-  {% set args = dict(branch_id=branch_id or None, pg_sem=progress_filters.semester,
-                     pg_tt=progress_filters.timetable, pg_phase=progress.phase) %}
-  {% set pending = progress.chart | selectattr('pending') | list %}
   <div class="pg-downloads" role="group" aria-label="Excel downloads">
     <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.pending_progress_excel', **args) }}">Download progress summary (.xlsx)</a>
     {% if pending %}
     <a class="btn btn-sm btn-accent" href="{{ url_for('hod.pending_students_excel', **args) }}">Download pending students (.xlsx)</a>
-    {% if pending|length > 1 %}
-    <details>
-      <summary>Download pending roll numbers by chart group</summary>
-      <div>
-        {% for c in pending %}
-        <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.pending_students_excel', group=c.label, **args) }}">{{ c.label }} · {{ c.pending }} pending</a>
-        {% endfor %}
-      </div>
-    </details>
-    {% endif %}
     {% else %}<span>No pending students</span>{% endif %}
   </div>
   {% else %}

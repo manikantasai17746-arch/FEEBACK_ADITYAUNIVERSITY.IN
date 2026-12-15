@@ -229,7 +229,10 @@ def test_pending_roll_downloads(app, world):
     assert c.get(base).status_code != 200
     login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
     html = c.get('/hod/?pg_tt=compare').get_data(as_text=True)
-    assert html.index('class="pg-chart"') < html.index('progress.xlsx') < html.index('students.xlsx')
+    assert html.index('class="pg-chart"') < html.index('students.xlsx') < html.index('progress.xlsx')
+    labels = html.split('class="pg-xl"')[1].split('</div>')[0]
+    assert labels.count('>Download Pending</a>') == 2
+    assert 'aria-label="Download Pending for CSE · CSE-A"' in labels
     assert html.count('students.xlsx') == 3
     assert 'CS2' not in html and 'ME0' not in html
 

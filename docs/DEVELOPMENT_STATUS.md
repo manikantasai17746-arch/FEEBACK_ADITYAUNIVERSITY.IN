@@ -1,5 +1,9 @@
 # Development Status
 
+## Download Pending buttons
+
+Each chart group with pending students now has a direct Download Pending link under its label. The two combined downloads remain available. No backend or migration changes. Chromium verified alignment and both group downloads at 390px and 1440px. PYTHONPATH=.:tests:/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_hod_department_progress.py tests/test_pending_form_filters.py passed 13 tests. Full suite not rerun.
+
 ## HOD pending student downloads
 
 Below the chart, the progress summary and pending roll numbers have separate Excel links. GET /hod/pending/students.xlsx reuses the chart filters and HOD scope. The optional group selects one chart bar group. Compare timetables for separate timetable files. The response disables caching and excludes names and feedback content. Students without a roll number are omitted. Deploy the Python files, template and CSS together. No migration required.
