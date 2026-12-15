@@ -789,3 +789,20 @@ body.role-dean .hod-create .btn[hidden] { display: none; }
 
 /* Performance filters: equal space between the three rows. */
 body.role-dean .dz-perf-filters .subnav { margin: 0 0 .75rem; }
+
+body.role-dean .pending-rolls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: .6rem;
+  list-style: none;
+  padding: 0;
+  margin: .75rem 0 0;
+}
+body.role-dean .pending-rolls li {
+  padding: .65rem .85rem;
+  border: 1px solid var(--tt-line);
+  border-radius: .5rem;
+  background: var(--tt-paper);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}

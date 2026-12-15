@@ -227,8 +227,14 @@ def test_multi_timetable_form_respects_allocations(app, world, monkeypatch):
             monkeypatch.setattr(hod, 'scoped_timetable_ids', lambda _: [original, second])
             compare = hod._department_progress(user, branches, None, fid, 'compare')
             assert _by_label(compare)['CSE · B']['pending'] == 1
-            combined = hod._department_progress(user, branches, None, fid)
+            groups = {}
+            combined = hod._department_progress(user, branches, None, fid, pending_groups=groups)
             assert _by_label(combined)['CSE']['eligible'] == 3
+            from feedback_system.dean import _pending_report
+            with app.test_request_context('/dean/pending/students?group=CSE'):
+                preview = _pending_report(combined, groups, export='preview').get_data(as_text=True)
+                assert '2 timetables' in preview and 'CSE-A' in preview and '>B</h2>' in preview
+                assert preview.count('<li>CS2</li>') == 2 and '<li>CS0</li>' not in preview
         finally:
             con.execute('ROLLBACK TO multi_tt')
             con.execute('RELEASE multi_tt')
@@ -252,11 +258,11 @@ def test_pending_roll_downloads(app, world, dean_account):
     assert c.get(base).status_code != 200
     login(c, '/dean/login', {'emp_code': dean_account, 'password': 'pass12345'})
     html = c.get('/dean/?branch_id=all&pg_sem=all&pg_tt=compare&pg_phase=phase2').get_data(as_text=True)
-    assert html.index('class="pg-chart"') < html.index('students.pdf') < html.index('progress.xlsx')
+    assert html.index('class="pg-chart"') < html.index('/dean/pending/students?') < html.index('progress.xlsx')
     labels = html.split('class="pg-xl"')[1].split('</div>')[0]
-    assert labels.count('>Download Pending</a>') == 2
-    assert 'aria-label="Download Pending for CSE · CSE-A"' in labels
-    assert html.count('students.pdf') == 3
+    assert labels.count('>Pending Students</a>') == 2
+    assert 'aria-label="Pending Students for CSE · CSE-A"' in labels
+    assert html.count('students.pdf') == 1
     assert 'CS2' not in html and 'ME0' not in html
 
     def rows(**args):
@@ -306,7 +312,7 @@ def test_dean_progress_is_scoped_with_pending_downloads(app, world, dean_account
     chart = page.split('id="progress"')[1].split('Feedback Completion Status')[0]
     assert 'CSE · CSE-A: 3 eligible, 2 submitted, 1 pending' in chart
     assert 'MECH · MECH-A' in chart and 'EEE-A' not in chart
-    assert 'Download Pending' in chart and '/hod/pending' not in page
+    assert 'Pending Students' in chart and '/hod/pending' not in page
     assert chart.count('<a ') == 4 and '/dean/progress.xlsx?' in chart
     for path in ('students.xlsx', 'students.pdf'):
         assert c.get('/hod/pending/' + path).status_code == 403
@@ -329,3 +335,30 @@ def test_two_timetable_progress_headers():
     assert rows[2][1:5] == rows[2][5:9] == ('Submitted', 'Total Students', 'Remaining', 'Submitted %')
     assert rows[3] == ('BCA', 33, 53, 20, 62.264, 19, 40, 21, 47.5)
     assert [r[-1] for r in list(book['Pending'].values)[1:]] == [20, 21]
+
+
+def test_dean_pending_preview(app, world, dean_account):
+    from html import unescape
+    import re
+    url = '/dean/pending/students'
+    client = app.test_client()
+    assert client.get(url).status_code != 200
+    login(client, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
+    assert client.get(url).status_code == 403
+    client = app.test_client()
+    login(client, '/dean/login', {'emp_code': dean_account, 'password': 'pass12345'})
+    response = client.get(url + '?pg_phase=phase2')
+    assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
+    page = response.text
+    assert page.index('CSE-A') < page.index('CS2') < page.index('MECH-A') < page.index('ME0')
+    assert 'CS0' not in page and 'EEE-A' not in page
+    assert client.get(url + '?group=EEE').status_code == 404
+    chart = client.get('/dean/?pg_tt=compare&pg_phase=phase1').text
+    link = re.search(r'aria-label="Pending Students for CSE · CSE-A"\s+href="([^"]+)"', chart)
+    preview = client.get(unescape(link.group(1))).text
+    assert 'CS1' in preview and 'CS2' in preview and 'ME0' not in preview
+    for ext in ('pdf', 'xlsx'):
+        href = re.search(r'href="(/dean/pending/students[.]' + ext + r'[?][^"]+)"', preview)
+        target = unescape(href.group(1))
+        assert 'pg_phase=phase1' in target and 'group=CSE' in target
+        assert client.get(target).status_code == 200

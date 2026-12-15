@@ -64,8 +64,8 @@
         {% for c in progress.chart %}
         <span>{{ c.code }}
           {% if is_dean and c.pending %}
-          <a class="btn btn-sm pg-pending" aria-label="Download Pending for {{ c.label }}"
-             href="{{ url_for('dean.pending_students_pdf', group=c.label, **args) }}">Download Pending</a>
+          <a class="btn btn-sm pg-pending" aria-label="Pending Students for {{ c.label }}"
+             href="{{ url_for('dean.pending_students', group=c.label, **args) }}">Pending Students</a>
           {% endif %}
         </span>
         {% endfor %}
