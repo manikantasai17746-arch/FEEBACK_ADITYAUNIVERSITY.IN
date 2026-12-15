@@ -61,3 +61,11 @@ def test_script_and_styles_are_served(dean_client):
     assert dean_client.get('/static/js/dean_quick_actions.js').status_code == 200
     css = dean_client.get('/static/css/dean-theme.css').get_data(as_text=True)
     assert '.dd-shortcuts a.is-active' in css and '.dd-qa-panel' in css
+
+
+def test_script_never_loops_on_a_node_that_importnode_leaves_in_place(dean_client):
+    """Regression: `while (main.firstChild) importNode(main.firstChild)` never ends
+    (importNode copies, it does not move) and froze the tab on 'Loading…'."""
+    js = dean_client.get('/static/js/dean_quick_actions.js').get_data(as_text=True)
+    assert not re.search(r'while\s*\(\s*\w+\.firstChild\s*\)', js)
+    assert 'childNodes' in js

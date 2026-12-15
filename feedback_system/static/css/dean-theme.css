@@ -902,3 +902,11 @@ body.role-dean .dd-qa-head {
   margin-bottom: .75rem;
 }
 body.role-dean .dd-qa-head h3 { margin: 0; font: 700 1.15rem/1.2 var(--tt-display); }
+body.role-dean .dd-qa-loading, body.role-dean .dd-qa-slow { margin: .25rem 0; color: var(--tt-muted); }
+body.role-dean .dd-qa-loading::before {
+  content: ''; display: inline-block; width: .9rem; height: .9rem; margin-right: .5rem;
+  vertical-align: -.1rem; border: 2px solid var(--tt-line); border-top-color: var(--tt-ink);
+  border-radius: 50%; animation: dd-qa-spin .8s linear infinite;
+}
+@keyframes dd-qa-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { body.role-dean .dd-qa-loading::before { animation: none; } }
