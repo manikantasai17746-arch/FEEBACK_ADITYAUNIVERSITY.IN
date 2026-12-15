@@ -409,10 +409,14 @@ def test_phase_release_reports_hod_email_failure(app, world, monkeypatch):
 @pytest.mark.parametrize('path', ['/dean/', '/dean/performance', '/dean/comparison',
                                   '/dean/actions', '/dean/publication', '/dean/hods',
                                   '/dean/analytics', '/dean/historical'])
-def test_student_complaints_in_nav_on_all_eight_pages(app, world, path):
+def test_dean_nav_omits_quick_actions_on_all_eight_pages(app, world, path):
     c = _login(app, 'DEAN1')
     body = c.get(path).get_data(as_text=True)
-    assert 'href="/dean/student-complaints"' in body
+    nav = body.split('id="portal-navigation"', 1)[1].split('</nav>', 1)[0]
+    for route in ('performance', 'teacher-reports', 'publication', 'student-complaints'):
+        assert f'href="/dean/{route}"' not in nav
+    for route in ('', 'comparison', 'actions', 'hods'):
+        assert f'href="/dean/{route}"' in nav
     assert 'id="btnDarkMode"' in body and 'btnLargeText' in body
     assert 'Logout' in body and 'Security' in body and 'Profile' in body
 

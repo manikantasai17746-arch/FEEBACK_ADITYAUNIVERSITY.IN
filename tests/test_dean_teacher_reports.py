@@ -130,10 +130,12 @@ def test_other_roles_and_anonymous_are_refused(app, data, monkeypatch):
     assert hod_client.get('/dean/teacher-reports').status_code != 200
 
 
-def test_nav_has_the_teacher_reports_link(app, data, monkeypatch):
+def test_teacher_reports_nav_returns_to_overview(app, data, monkeypatch):
     client = _dean_client(app, data, monkeypatch)
     page = client.get('/dean/teacher-reports').get_data(as_text=True)
-    assert 'href="/dean/teacher-reports"' in page
+    header = page.split('</header>', 1)[0]
+    assert 'href="/dean/"' in header
+    assert 'href="/dean/teacher-reports"' not in header
 
 
 def test_dean_teacher_reports_has_excel_summary_button(app, data, monkeypatch):

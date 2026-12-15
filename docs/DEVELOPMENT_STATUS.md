@@ -1,4 +1,10 @@
 # Development Status
+## Dean navigation
+
+Removed Performance, Teacher Reports, Publication and Suggestions to Management from the Dean header in base.html. Overview Quick Actions and direct URLs remain available. No route, permission or database changes.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_{hod_scope,teacher_reports,quick_actions_inline}.py -k 'nav or quick_actions' --tb=short` passed 18, deselected 39.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_{hod_scope,teacher_reports,quick_actions_inline,dashboard_counts}.py tests/test_student_complaints.py --tb=short -rs` passed 86 with no skips.
 ## Dean Overview Quick Actions
 
 Teacher Report, Publication and Suggestions to Management use their existing routes inside Overview. The panel loads fresh data and binds the report and complaint controls on each render. Semester releases and complaint status changes use the same CSRF-protected forms and display the redirected result inline. Downloads retain native behavior. Deploy the templates and static files together, including the new dean_teacher_reports CSS and JS. No migration.

@@ -75,12 +75,8 @@
       {% elif current_user and current_user.role == 'dean' %}
         {% set ep = request.endpoint or '' %}
         <a class="{{ 'active' if ep == 'dean.dashboard' }}"{% if ep == 'dean.dashboard' %} aria-current="page"{% endif %} href="{{ url_for('dean.dashboard') }}">Overview</a>
-        <a class="{{ 'active' if ep.startswith('dean.performance') }}"{% if ep.startswith('dean.performance') %} aria-current="page"{% endif %} href="{{ url_for('dean.performance') }}">Performance</a>
         <a class="{{ 'active' if ep.startswith('dean.comparison') }}"{% if ep.startswith('dean.comparison') %} aria-current="page"{% endif %} href="{{ url_for('dean.comparison') }}">Comparison</a>
-        <a class="{{ 'active' if ep.startswith('dean.teacher_report') }}"{% if ep.startswith('dean.teacher_report') %} aria-current="page"{% endif %} href="{{ url_for('dean.teacher_reports') }}">Teacher Reports</a>
         <a class="{{ 'active' if ep.startswith('dean.action') }}"{% if ep.startswith('dean.action') %} aria-current="page"{% endif %} href="{{ url_for('dean.actions') }}">Actions</a>
-        <a class="{{ 'active' if ep == 'dean.publication' }}"{% if ep == 'dean.publication' %} aria-current="page"{% endif %} href="{{ url_for('dean.publication') }}">Publication</a>
-        <a class="{{ 'active' if ep in ('dean.student_complaints', 'dean.complaint_status') }}"{% if ep in ('dean.student_complaints', 'dean.complaint_status') %} aria-current="page"{% endif %} href="{{ url_for('dean.student_complaints') }}">Suggestions to Management</a>
         <a class="{{ 'active' if ep == 'dean.my_hods' }}"{% if ep == 'dean.my_hods' %} aria-current="page"{% endif %} href="{{ url_for('dean.my_hods') }}">My HODs</a>
       {% else %}
         <a href="{{ url_for('auth.student_login') }}">Student</a>
