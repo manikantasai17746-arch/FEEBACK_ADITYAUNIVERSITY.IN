@@ -1,5 +1,13 @@
 # Admin teacher photos (college Excel import) — handoff
 
+## Access code e-mail sending removed, 2026-12-15
+
+The system no longer e-mails the permanent access code to teachers. Removed: `_send_access_code` and the `/admin/photos/access-codes/<uid>/send` route, the automatic send during the photo import (`apply_emails_and_send_codes` is now `apply_emails` and only saves addresses), `mailer.access_code_email`, and the Send/Resend/Send selected controls with their batch JavaScript. The admin directory is now **Teacher emails** at `/admin/photos/teacher-emails` (route `photos.teacher_emails`; edit endpoint `/admin/photos/teacher-emails/<uid>/email`). It lists active teachers and lets the admin search, filter by email status (Email saved, No email, Invalid email, Test address) and correct an address. The import result key `codes` is now `emails` and no longer reports sent or failed counts. Assets and template were renamed to `admin_teacher_emails.*`.
+
+Unchanged on purpose: the stored permanent code (`teacher_report.permanent_code`), the public report and pending pages that ask for Emp ID plus the code, and the HOD access-code slips (`/hod/pending/access-codes.pdf` and `.zip`). Migration 48 columns `emailed_at` and `emailed_to` stay in the database for history and are no longer written. Old `teacher.access_code.sent` and `.failed` audit rows remain. No migration or dependency change.
+
+Tests: `tests/test_admin_access_codes.py` became `tests/test_admin_teacher_emails.py` (no send endpoint, no mail on import or edit); `tests/test_permanent_access_code.py` now asserts imports save the address and send nothing. The 2026-12-13 section below describes the removed sending and is historical.
+
 ## Email updates and permanent access codes, 2026-12-13
 
 Open the admin-only directory at `/admin/photos/access-codes` from Photos or the photo import results. It lists active teachers with employee codes and supports filtering by teacher, employee code, address or send status. The last successful send time is shown in IST. Sent means the mailer accepted the message. Inbox delivery is not tracked. The last failed attempt remains visible after refresh using audit history. No codes are displayed or added to the audit detail.

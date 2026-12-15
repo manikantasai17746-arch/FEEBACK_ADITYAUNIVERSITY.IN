@@ -46,9 +46,9 @@
       replace other addresses too. Changed addresses are marked unverified.</div>
   </div>
   <p class="sub" style="margin-bottom:1rem"><strong>Designation</strong> and <strong>Email</strong>
-    are optional. A valid email triggers a first send to the saved address. Blank and example
-    addresses in the file are skipped. To resend a code, use
-    <a href="{{ url_for('photos.access_codes') }}">Teacher emails &amp; access codes</a>.</p>
+    are optional. A valid email is saved on the teacher's account; nothing is sent to the teacher.
+    Blank and example addresses in the file are skipped. To review or correct addresses, use
+    <a href="{{ url_for('photos.teacher_emails') }}">Teacher emails</a>.</p>
   <button class="btn" type="submit">Import photos</button>
 </form>
 
@@ -64,18 +64,15 @@
     <tr><td>Photo rejected (not a valid JPG/PNG)</td><td>{{ result.invalid|length }}</td></tr>
     <tr><td>Rows with no picture</td><td>{{ result.no_image|length }}</td></tr>
     <tr><td>Designations saved (from the "Designation" column)</td><td>{{ result.designations|length }}</td></tr>
-    {% if result.codes %}
-    <tr><td>Emails saved on teachers</td><td>{{ result.codes.saved|length }}</td></tr>
-    <tr><td>Permanent access codes emailed</td><td>{{ result.codes.sent|length }}</td></tr>
-    <tr><td>Previously emailed · no repeat send</td><td>{{ result.codes.already_sent|length }}</td></tr>
-    <tr><td>Example emails skipped</td><td>{{ result.codes.placeholders|length }}</td></tr>
-    <tr><td>Rows with no email (nothing sent)</td><td>{{ result.codes.no_email|length }}</td></tr>
-    <tr><td>Email not valid, or used by another account</td><td>{{ result.codes.rejected|length }}</td></tr>
-    <tr><td>Email could not be sent</td><td>{{ result.codes.failed|length }}</td></tr>
+    {% if result.emails %}
+    <tr><td>Emails saved on teachers</td><td>{{ result.emails.saved|length }}</td></tr>
+    <tr><td>Example emails skipped</td><td>{{ result.emails.placeholders|length }}</td></tr>
+    <tr><td>Rows with no email</td><td>{{ result.emails.no_email|length }}</td></tr>
+    <tr><td>Email not valid, or used by another account</td><td>{{ result.emails.rejected|length }}</td></tr>
     {% endif %}
   </tbody></table></div>
 
-  <p><a class="btn btn-ghost" href="{{ url_for('photos.access_codes') }}">Review emails and resend access codes</a></p>
+  <p><a class="btn btn-ghost" href="{{ url_for('photos.teacher_emails') }}">Review teacher emails</a></p>
   <h3>Teachers still without a photo ({{ missing|length }})</h3>
   {% if missing %}
   <p class="sub">Active teachers, HODs and Deans who have no photo yet.</p>
@@ -87,12 +84,11 @@
   <p class="sub">Everyone has a photo.</p>
   {% endif %}
 
-  {% if result.codes and (result.codes.rejected or result.codes.failed or result.codes.kept) %}
+  {% if result.emails and (result.emails.rejected or result.emails.kept) %}
   <h3>Emails that need attention</h3>
   <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name</th><th>Email</th><th>Note</th></tr></thead><tbody>
-    {% for u in result.codes.rejected %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>{{ u.reason }}. Not saved, no code sent.</td></tr>{% endfor %}
-    {% for u in result.codes.failed %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>Email could not be sent. Import again later to retry.</td></tr>{% endfor %}
-    {% for u in result.codes.kept %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>The sheet had a different email. The one already on file was kept.</td></tr>{% endfor %}
+    {% for u in result.emails.rejected %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>{{ u.reason }}. Not saved.</td></tr>{% endfor %}
+    {% for u in result.emails.kept %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>The sheet had a different email. The one already on file was kept.</td></tr>{% endfor %}
   </tbody></table></div>
   {% endif %}
 

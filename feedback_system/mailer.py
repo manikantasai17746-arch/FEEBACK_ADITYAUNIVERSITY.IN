@@ -251,27 +251,6 @@ def code_email(code, purpose, minutes):
     return subject, text, html
 
 
-def access_code_email(name, emp_id, code, link):
-    """(subject, text, html) telling a teacher their permanent access code."""
-    from html import escape
-    subject = 'Your permanent access code: Aditya University Faculty Feedback'
-    text = (f'Dear {name},\n\nYour personal access code for your feedback reports is:\n\n'
-            f'    {code}\n\nUse it with your Employee ID ({emp_id}) on the report page:\n{link}\n\n'
-            'This code does not change for as long as you work at Aditya University. '
-            'Keep it private and do not share it.\n\n'
-            '— Aditya University · Faculty Feedback System')
-    html = (f'<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto">'
-            f'<h2 style="color:#0B2F6B">Aditya University</h2>'
-            f'<p>Dear {escape(name)},</p><p>Your personal access code for your feedback reports is:</p>'
-            f'<p style="font-size:30px;letter-spacing:6px;font-weight:700;color:#1558C0;'
-            f'background:#EEF3FB;padding:14px 18px;border-radius:10px;text-align:center">{escape(code)}</p>'
-            f'<p>Use it with your Employee ID (<b>{escape(emp_id)}</b>) on the '
-            f'<a href="{escape(link)}">report page</a>.</p>'
-            f'<p style="color:#5A6473">This code does not change for as long as you work at '
-            f'Aditya University. Keep it private and do not share it.</p></div>')
-    return subject, text, html
-
-
 def credentials_email(role, emp_id, name, temp_password, login_url):
     """Return (subject, text, html) with a new HOD/Dean account's first login."""
     from html import escape
