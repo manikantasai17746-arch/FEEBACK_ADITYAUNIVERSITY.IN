@@ -6,7 +6,11 @@
       <span><i class="pg-e"></i>Eligible Students</span><span><i class="pg-s"></i>Submitted</span><span><i class="pg-p"></i>Pending</span>
     </div>
     <form method="get" action="{{ url_for(request.endpoint) }}#progress" class="pg-filters" id="pgFilters">
-      {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
+      <label>Department
+        <select name="branch_id" data-pg-autosubmit>
+          <option value="">All my departments</option>
+          {% for b in all_branches %}<option value="{{ b.id }}" {{ 'selected' if branch_id == b.id }}>{{ b.code }}</option>{% endfor %}
+        </select></label>
       {% if semester_id %}<input type="hidden" name="semester_id" value="{{ semester_id }}">{% endif %}
       {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
       {% if timetable %}<input type="hidden" name="timetable" value="{{ timetable }}">{% endif %}
@@ -22,13 +26,12 @@
           <option value="compare" {{ 'selected' if progress_filters.timetable == 'compare' }}>Compare timetables</option>
           {% for id, code in progress.timetables.items() %}<option value="{{ id }}" {{ 'selected' if progress_filters.timetable == id }}>{{ code }}</option>{% endfor %}
         </select></label>
-      <label>Feedback Form
-        <select name="pg_form" data-pg-autosubmit>
-          <option value="">All Forms</option>
-          {% for f in progress.form_options %}<option value="{{ f.id }}" {{ 'selected' if progress_filters.form == f.id }}>{{ f.title }}</option>{% endfor %}
+      <label>Phase
+        <select name="pg_phase" data-pg-autosubmit>
+          {% for key, label in progress.phases.items() %}<option value="{{ key }}" {{ 'selected' if progress.phase == key }}>{{ label }}</option>{% endfor %}
         </select></label>
       {% if progress.chart %}
-      <a class="btn btn-sm" href="{{ url_for('hod.pending_progress_excel', branch_id=branch_id or None, pg_sem=progress_filters.semester, pg_tt=progress_filters.timetable, pg_form=progress_filters.form) }}">Download pending summary (.xlsx)</a>
+      <a class="btn btn-sm" href="{{ url_for('hod.pending_progress_excel', branch_id=branch_id or None, pg_sem=progress_filters.semester, pg_tt=progress_filters.timetable, pg_phase=progress.phase) }}">Download pending summary (.xlsx)</a>
       {% endif %}
       <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
     </form>

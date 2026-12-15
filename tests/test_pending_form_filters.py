@@ -20,7 +20,12 @@ def pending_page(app, world):
 def test_default_scoped_options(pending_page):
     html = pending_page()
     assert 'CSE-A' in html and 'MECH-A' in html and 'EEE-A' not in html
-    assert 'Form C1' in html and 'Form M1' in html and 'Form E1' not in html
+    assert 'Form C1' not in html and 'All Forms' not in html
+    assert html.index('name="branch_id"') < html.index('name="pg_sem"')
+    options = html.split('name="pg_phase"')[1].split('</select>')[0]
+    assert options.count('<option') == 2
+    assert '>Phase 1</option>' in options and '>Phase 2</option>' in options
+    assert 'pg_phase=phase2' in html
     assert 'pd_form_name' not in html
 
 
@@ -42,7 +47,7 @@ def test_foreign_form_is_ignored(pending_page, world):
     assert 'Form E1' not in html and 'CSE: 3 eligible' in html
 
 
-def test_old_form_id_links_still_show_that_one_form(pending_page, world):
+def test_old_form_id_links_select_the_phase(pending_page, world):
     html = pending_page(f"?form_id={world['cse_f2']}")
     assert 'CSE: 3 eligible, 1 submitted, 2 pending' in html
     assert 'MECH:' not in html

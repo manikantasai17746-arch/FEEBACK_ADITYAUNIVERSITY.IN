@@ -52,6 +52,8 @@ def _form(branch, ay, sem, tt, teacher, students, subj, status='open'):
                timetable_id, session_id, status, snapshot_subject_code, snapshot_subject_name,
                category) VALUES(?,?,?,?,?,?, ?, ?, ?, 'main')""",
         (f'Form {subj}', ay, sem, branch, tt, sid, status, subj, f'Subject {subj}'))
+    db_module.execute('UPDATE feedback_forms SET phase=? WHERE id=?',
+                      ('phase2', fid))
     db_module.execute('INSERT INTO form_sessions(form_id, session_id) VALUES(?,?)', (fid, sid))
     qid = db_module.insert_id(
         "INSERT INTO form_questions(form_id, position, text, qtype) VALUES(?,?,?,'rating')",
@@ -188,7 +190,7 @@ def test_pending_tab_is_limited_to_the_selected_department(app, world):
     cse = _page(c, f"/hod/pending?branch_id={world['CSE']}")
     assert 'CSE-A' in cse and 'MECH-A' not in cse
     # The Pending tab's own filters keep the department.
-    assert re.search(r'<input type="hidden" name="branch_id" value="%d">' % world['CSE'], cse)
+    assert re.search(r'<option value="%d" selected>CSE</option>' % world['CSE'], cse)
     assert 'EEE-A' not in _page(c, f"/hod/pending?branch_id={world['EEE']}")
 
 

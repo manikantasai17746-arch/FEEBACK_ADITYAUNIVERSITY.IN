@@ -49,6 +49,8 @@ def _form(branch, ay, sem, tt, teacher, students, subj, status='open'):
                timetable_id, session_id, status, snapshot_subject_code, snapshot_subject_name,
                category) VALUES(?,?,?,?,?,?, ?, ?, ?, 'main')""",
         (f'Form {subj}', ay, sem, branch, tt, sid, status, subj, f'Subject {subj}'))
+    db_module.execute('UPDATE feedback_forms SET phase=? WHERE id=?',
+                      ('phase1' if subj == 'C2' else 'phase2', fid))
     db_module.execute('INSERT INTO form_sessions(form_id, session_id) VALUES(?,?)', (fid, sid))
     for stu in students:
         db_module.execute(
@@ -128,7 +130,7 @@ def test_form_filter_narrows_the_bar(app, world):
         rows = _by_label(p)
         assert set(rows) == {'CSE'}
         assert (rows['CSE']['eligible'], rows['CSE']['submitted']) == (3, 1)   # only CS0 on form 2
-        assert p['form_id'] == world['cse_f2']
+        assert p['phase'] == 'phase1'
 
 
 def test_stale_form_selection_is_dropped(app, world):
@@ -136,7 +138,7 @@ def test_stale_form_selection_is_dropped(app, world):
         user = db_module.query('SELECT * FROM users WHERE id=?', (world['hod'],), one=True)
         p = hod._department_progress(user, _branches(app, world, 'CSE'), None,
                                      world['eee_f1'])      # another department's form
-        assert p['form_id'] is None
+        assert p['phase'] == 'phase2'
         assert set(_by_label(p)) == {'CSE'}
 
 
@@ -175,7 +177,7 @@ def test_pending_chart_and_download(app, world):
     login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
     with app.app_context():
         tid = db_module.query("SELECT id FROM timetables WHERE code='CSE-A'", one=True)['id']
-    query = f"?pg_tt={tid}&pg_sem={world['sem']}&pg_form={world['cse_f2']}"
+    query = f"?pg_tt={tid}&pg_sem={world['sem']}&pg_phase=phase1"
     html = c.get('/hod/pending' + query).get_data(as_text=True)
     assert 'CSE: 3 eligible, 1 submitted, 2 pending' in html
     assert 'MECH:' not in html and 'pd-row' not in html and 'EEE-A' not in html

@@ -1,9 +1,9 @@
-/* A different semester can invalidate both dependent selections. */
+/* Clear dependent filters when the department or semester changes. */
 document.querySelectorAll('select[data-pg-autosubmit]').forEach(function (select) {
   select.addEventListener('change', function () {
     var form = select.form;
-    if (select.name === 'pg_sem') form.elements.pg_tt.value = '';
-    if (select.name !== 'pg_form') form.elements.pg_form.value = '';
+    if (select.name === 'branch_id') form.elements.pg_sem.value = '';
+    if (select.name === 'branch_id' || select.name === 'pg_sem') form.elements.pg_tt.value = '';
     form.submit();
   });
 });

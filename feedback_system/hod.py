@@ -82,9 +82,6 @@ def _semesters_with_data(branch_ids):
             ORDER BY s.number""", tuple(branch_ids) * 2)
 
 
-_PROGRESS_CATEGORY_LABEL = {'main': 'Main', 'second': 'Second', 'lab': 'Lab'}
-
-
 def _progress_axis(peak):
     """(top, ticks) for the progress chart: a tidy step so there are at most 5 gridlines."""
     step = 10000
@@ -96,7 +93,7 @@ def _progress_axis(peak):
     return top, [top - i * step for i in range(int(top // step) + 1)]
 
 
-def _department_progress(user, branches, sem_id, form_id, timetable_id=None):
+def _department_progress(user, branches, sem_id, form_id, timetable_id=None, phase=None):
     """Department-wise feedback progress for the HOD Overview chart.
 
     Same counting rules as the Dean dashboard chart: only published forms (open /
@@ -107,8 +104,8 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None):
     and timetables (the same scope the Overview cards use).
     """
     branch_ids = [b['id'] for b in branches]
-    out = {'rows': [], 'chart': [], 'chart_ticks': [], 'form_options': [],
-           'semester_options': [], 'form_id': None, 'timetables': {}, 'detail': []}
+    out = {'rows': [], 'chart': [], 'chart_ticks': [], 'phase': phase, 'phases': services.PHASE_LABELS,
+           'semester_options': [], 'timetables': {}, 'detail': []}
     out['semester_options'] = _semesters_with_data(branch_ids)
     if not branch_ids:
         return out
@@ -120,8 +117,8 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None):
     else:
         tt_clause = f" AND tt.id IN ({','.join('?' * len(tts)) or 'NULL'})"
         tt_args = tuple(tts)
-    sql = f"""SELECT DISTINCT tt.id AS tid, tt.code AS tt_code, ff.id, ff.title, ff.status, ff.branch_id, ff.category,
-                     ff.semester_id, ff.snapshot_semester, ff.snapshot_subject_code
+    sql = f"""SELECT DISTINCT tt.id AS tid, tt.code AS tt_code, ff.id, ff.title, ff.phase, ff.branch_id,
+                     ff.semester_id, ff.snapshot_semester
               FROM feedback_forms ff
               JOIN form_sessions fs ON fs.form_id=ff.id
               JOIN class_sessions cs ON cs.id=fs.session_id
@@ -143,18 +140,14 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None):
     allowed = {(f['id'], f['tid']) for f in scope_forms}
     scope_forms = list({f['id']: f for f in scope_forms}.values())
 
-    def _label(f):
-        bits = [f['title'] or 'Form']
-        if f['snapshot_subject_code']:
-            bits.append(f['snapshot_subject_code'])
-        cat = _PROGRESS_CATEGORY_LABEL.get(f['category'])
-        if cat:
-            bits.append(cat)
-        return ' \u00b7 '.join(bits)
-
-    out['form_options'] = [{'id': f['id'], 'title': _label(f)} for f in scope_forms]
-    out['form_id'] = form_id if form_id in {f['id'] for f in scope_forms} else None
-    forms = [f for f in scope_forms if not out['form_id'] or f['id'] == out['form_id']]
+    # Old form links select the whole phase, within the authorized scope.
+    phases = {f['id']: f['phase'] or services.phase_from_title(f['title']) for f in scope_forms}
+    if phase not in services.PHASE_LABELS:
+        phase = phases.get(form_id)
+    if phase not in services.PHASE_LABELS:
+        phase = 'phase2' if 'phase2' in phases.values() else 'phase1'
+    out['phase'] = phase
+    forms = [f for f in scope_forms if phases[f['id']] == phase]
     if not forms:
         return out
 
@@ -1771,7 +1764,7 @@ def pending():
     branches, branch_id, _ = _selected_branch(user)
     progress, filters = _progress_request(user, branches, branch_id)
     return render_template('hod_pending.html', user=user, branch_id=branch_id,
-                           progress=progress, progress_filters=filters)
+                           all_branches=branches, progress=progress, progress_filters=filters)
 
 
 def _progress_request(user, branches, branch_id=None):
@@ -1784,8 +1777,7 @@ def _progress_request(user, branches, branch_id=None):
     if request.args.get('pg_tt') == 'compare':
         filters['timetable'] = 'compare'
     progress = _department_progress(user, branches, filters['semester'],
-                                    filters['form'], filters['timetable'])
-    filters['form'] = progress['form_id']
+                                    filters['form'], filters['timetable'], request.args.get('pg_phase'))
     return progress, filters
 
 

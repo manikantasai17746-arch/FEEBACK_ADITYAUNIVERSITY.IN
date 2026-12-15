@@ -43,14 +43,14 @@ def _three_forms(app, client):
     return c, sfa, out
 
 
-def test_all_three_categories_listed_and_selectable(app, client):
-    c, sfa, fid = _three_forms(app, client)
-    page = c.get('/hod/pending').get_data(as_text=True)
-    assert 'name="pg_form"' in page
-    for cat in ('main', 'lab', 'second'):
-        html = c.get('/hod/pending?pg_form=%d' % fid[cat]).get_data(as_text=True)
-        assert '<option value="%d" selected>' % fid[cat] in html
-        assert 'pd-row' not in html
+def test_categories_share_one_phase_option(app, client):
+    c, _, fid = _three_forms(app, client)
+    with app.app_context():
+        for form_id in fid.values():
+            db.execute("UPDATE feedback_forms SET phase='phase1' WHERE id=?", (form_id,))
+    page = c.get('/hod/pending?pg_phase=phase1').get_data(as_text=True)
+    assert page.count('>Phase 1</option>') == 1
+    assert 'name="pg_form"' not in page and 'pg_phase=phase1' in page
 
 
 def test_second_form_lists_only_its_own_second_faculty(app, client):
