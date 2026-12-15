@@ -1,4 +1,5 @@
 """Forms of a semester the HOD archived must not appear on Dean performance pages."""
+from helpers import performance_url
 import os
 import tempfile
 
@@ -63,7 +64,7 @@ def test_archived_term_forms_are_hidden_from_dean_performance(app):
     c = app.test_client()
     assert login(c, '/dean/login', {'emp_code': 'ARCH_DEAN', 'password': 'pass12345'}
                  ).status_code == 302
-    html = c.get('/dean/performance').get_data(as_text=True)
+    html = c.get(performance_url()).get_data(as_text=True)
     assert 'LIVESUB' in html
     assert 'OLDSUB' not in html
     detail = c.get(f'/dean/performance/faculty/{teacher}').get_data(as_text=True)

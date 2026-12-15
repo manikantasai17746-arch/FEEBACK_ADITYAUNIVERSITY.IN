@@ -1,4 +1,5 @@
 """Dean request-mail log and the HOD form count check (synthetic data, no SMTP)."""
+from helpers import performance_url
 import os
 import tempfile
 
@@ -129,7 +130,7 @@ def test_score_review_mail_is_logged(app, w, dean):
     with app.app_context():
         studs = [_user('student', f'RS{i}') for i in range(9)]
         fid = scored_form(w['br'], w['ay'], w['sem'], w['hodAtt'], w['T1'], studs, 'Excellent', 'X')
-    page = dean.get('/dean/performance?band=high').get_data(as_text=True)
+    page = dean.get(performance_url(band='high')).get_data(as_text=True)
     r = dean.post('/dean/performance/bands/email-hod', headers={'X-Requested-With': 'fetch'}, data={
         '_csrf': get_csrf(page), 'band': 'high', 'form_id': str(fid), 'subject': 'Review',
         'message': 'See {teachers}', 'submit_token': 't1'})

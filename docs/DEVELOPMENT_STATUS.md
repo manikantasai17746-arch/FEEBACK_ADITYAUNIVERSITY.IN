@@ -1,5 +1,15 @@
 # Development Status
 
+## Dean performance filter selection
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_quick_actions_inline.py --tb=short` passed 8. `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/inline_ui.py` (temporary Chromium check) passed filter, result modal, score band, Excel download, reset and close with the Overview URL unchanged. `node --check feedback_system/static/js/dean-performance.js` and `node --check feedback_system/static/js/dean_quick_actions.js` passed.
+
+/dean/performance requires explicit category, phase, HOD, department and semester choices before scoring or rendering results. All and Both phases count when chosen. Teacher Performance in Quick Actions keeps filter submissions and band navigation inside Overview. The standalone page remains accessible. Partial links prefill known choices. Download controls are hidden until ready. Existing direct report endpoints and permissions are unchanged. Deploy the templates, Python, dean_performance_filters.js, dean-performance.js and dean_quick_actions.js together. No schema change.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_performance_interactions.py -k 'requires_all or grid_and_band or performance_category' --tb=short` passed 3, deselected 31 after updating fixtures to explicitly select filters.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_{performance_interactions,band_downloads,bulk_result_popup,dashboard_counts,hides_archived_performance,hod_scope,request_tracking,quick_actions_inline}.py tests/test_band_excel_summary_layout.py --tb=short -rs` passed 103 after inline integration (102 before) with 3 failures and no skips. Clean dedf0de passed 101 with the same three phase publication and email failures in test_dean_hod_scope.py.
+- `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/filter_ui.py` (temporary Chromium check) passed Quick Actions, sequential selection, band navigation and clearing semester. `node --check feedback_system/static/js/dean_performance_filters.js` passed. Synthetic SQLite only. Full suite, PostgreSQL and production unverified.
+
 ## Teacher Master Import
 
 After requiring photos, `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py --tb=short` passed 8 and `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_teacher_master.py tests/test_photos_phase1.py tests/test_admin_teacher_emails.py tests/test_photo_import_missing_list.py --tb=short -rs` passed 45 with no skips.

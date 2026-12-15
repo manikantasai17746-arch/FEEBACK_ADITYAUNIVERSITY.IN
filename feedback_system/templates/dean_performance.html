@@ -8,44 +8,53 @@
   {% set fargs = filters %}
   <div class="dz-card dz-perf-filters">
     <nav class="subnav" aria-label="Feedback category">
-      {% for key, label in [(none, 'All'), ('main', 'Main Faculty'), ('lab', 'Lab Faculty'), ('second', 'Second Faculty')] %}
-      <a href="{{ url_for('dean.performance', band=band_key or none, **dict(filters, category=key)) }}"
-         {% if filters.category == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+      {% for key, label in [('all', 'All'), ('main', 'Main Faculty'), ('lab', 'Lab Faculty'), ('second', 'Second Faculty')] %}
+      <a href="{{ url_for('dean.performance', band=band_key or none, **dict(choices, category=key)) }}"
+         {% if choices.category == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
     <nav class="subnav" aria-label="Feedback phase">
-      {% for key, label in [(none, 'Both phases'), ('phase1', 'Phase 1'), ('phase2', 'Phase 2')] %}
-      <a href="{{ url_for('dean.performance', band=band_key or none, **dict(filters, phase=key)) }}"
-         {% if filters.phase == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+      {% for key, label in [('all', 'Both phases'), ('phase1', 'Phase 1'), ('phase2', 'Phase 2')] %}
+      <a href="{{ url_for('dean.performance', band=band_key or none, **dict(choices, phase=key)) }}"
+         {% if choices.phase == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
-    <form method="get" class="dz-filters">
-      {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
-      {% if filters.phase %}<input type="hidden" name="phase" value="{{ filters.phase }}">{% endif %}
+    <form method="get" action="{{ url_for('dean.performance') }}" class="dz-filters" data-performance-filters>
+      {% if filters.academic_year_id %}<input type="hidden" name="academic_year_id" value="{{ filters.academic_year_id }}">{% endif %}
+      {% if choices.category %}<input type="hidden" name="category" value="{{ choices.category }}">{% endif %}
+      {% if choices.phase %}<input type="hidden" name="phase" value="{{ choices.phase }}">{% endif %}
       <label>HOD name
-        <select name="hod_id" onchange="this.form.branch_id.value=''; this.form.semester_id.value=''; this.form.submit()">
-          <option value="">All HODs</option>
+        <select name="hod_id">
+          <option value="">Select HOD</option>
+          <option value="all" {{ 'selected' if choices.hod_id == 'all' }}>All HODs</option>
           {% for h in hods %}<option value="{{ h.id }}" {{ 'selected' if filters.hod_id == h.id }}>{{ h.name }}</option>{% endfor %}
         </select></label>
       <label>Department
-        <select name="branch_id" onchange="this.form.semester_id.value=''; this.form.submit()">
-          <option value="">All departments</option>
+        <select name="branch_id">
+          <option value="">Select department</option>
+          <option value="all" {{ 'selected' if choices.branch_id == 'all' }}>All departments</option>
           {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if filters.branch_id == b.id }}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
         </select></label>
       <label>Semester
-        <select name="semester_id" onchange="this.form.submit()">
-          <option value="">All semesters</option>
+        <select name="semester_id">
+          <option value="">Select semester</option>
+          <option value="all" {{ 'selected' if choices.semester_id == 'all' }}>All semesters</option>
           {% for s in semesters %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id == s.id }}>Semester {{ s.number }}</option>{% endfor %}
         </select></label>
+      <noscript><button type="submit">Apply filters</button></noscript>
       {% if band_key %}<input type="hidden" name="band" value="{{ band_key }}">{% endif %}
     </form>
   </div>
 
+  {% if not ready %}
+  <p class="dz-note">Select a faculty type, phase, HOD, department and semester to view performance.</p>
+  {% else %}
+  <div data-performance-results>
   {% if filters.branch_id or filters.hod_id %}
   <div class="dz-note" id="scope-banner">
     <strong>Filtered view:</strong>
     {% if dept %}department {{ dept.code }}{% endif %}{% if dept and hod_pick %} · {% endif %}{% if hod_pick %}HOD {{ hod_pick.name }}{% endif %}.
-    <a href="{{ url_for('dean.performance', academic_year_id=filters.academic_year_id, semester_id=filters.semester_id, category=filters.category) }}">Show all departments</a>
+    <a href="{{ url_for('dean.performance', **dict(choices, hod_id='all', branch_id='all')) }}">Show all departments</a>
   </div>
   {% endif %}
 
@@ -62,7 +71,7 @@
   <div class="band-tabs">
     {% for b in bands %}
     <a class="band-tab band-{{ loop.index }} {{ 'active' if b.key == band_key }}"
-       href="{{ url_for('dean.performance', band=(none if b.key == band_key else b.key), **fargs) }}#bands"
+       href="{{ url_for('dean.performance', band=(none if b.key == band_key else b.key), **choices) }}#bands"
        title="{{ 'Click again to show all faculty' if b.key == band_key else 'Show teachers in this band' }}">
       <span class="band-label">{{ b.label }}</span>
       <span class="band-count">{{ b.count }} teacher{{ '' if b.count == 1 else 's' }}</span>
@@ -78,7 +87,7 @@
   {% if active %}
   <div class="dz-card" style="margin-top:1rem">
     <h2 style="margin-top:0">{{ active.label }} <span class="muted">· {{ active.count }}</span>
-      <a class="dz-btn" style="float:right;font-size:.8rem" href="{{ url_for('dean.performance', **fargs) }}">Show all faculty</a>
+      <a class="dz-btn" style="float:right;font-size:.8rem" href="{{ url_for('dean.performance', **choices) }}">Show all faculty</a>
       <a class="dz-btn" style="float:right;font-size:.8rem;margin-right:.4rem" href="{{ url_for('dean.actions_bulk', band=band_key, **fargs) }}">Send review requests to HODs</a></h2>
     {% if active.rows %}
     <div class="band-download" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin:0 0 .8rem">
@@ -200,8 +209,11 @@
   {% endif %}
   {% endif %}
   </div>
+  </div>
+  {% endif %}
 </div>
 
+{% if ready %}
 {% include '_dean_result_dialog_host.html' %}
 
 {% if active and active.rows %}
@@ -236,8 +248,9 @@
   </form>
 </dialog>
 {% endif %}
+{% endif %}
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/dean-performance.js') }}" defer></script>
+{% block scripts %}<script src="{{ url_for('static', filename='js/dean_performance_filters.js') }}" defer></script><script src="{{ url_for('static', filename='js/dean-performance.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/band_scope_picker.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_pdf_notice.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_excel_picker.js') }}"></script>{% endblock %}

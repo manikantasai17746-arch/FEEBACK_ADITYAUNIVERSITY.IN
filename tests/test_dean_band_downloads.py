@@ -3,6 +3,7 @@
 Synthetic data only (the world built by test_dean_performance_interactions): Dean One
 oversees two CSE HODs, Dean Two a MECH HOD, so scope isolation can be checked both ways.
 """
+from helpers import performance_url
 import re
 from io import BytesIO
 
@@ -25,14 +26,14 @@ def _names(resp):
 
 def test_page_has_download_buttons_like_the_hod_page(app, world):
     c = _login(app, 'PDEAN1')
-    html = c.get('/dean/performance').get_data(as_text=True)
+    html = c.get(performance_url()).get_data(as_text=True)
     assert 'Download all bands (current filters):' in html
     assert f'href="{BASE}.xlsx?band=all"' in html
     assert 'js-band-pdf' not in html and f'href="{BASE}.pdf' not in html   # PDF is chosen in the popup
     assert 'js/band_pdf_notice.js' in html
     assert 'Download this list:' not in html                       # no band opened yet
     # an opened band also offers its own list; filters travel with every link
-    html = c.get(f"/dean/performance?band={BAND}&category=main&hod_id={world['hodA']}").get_data(as_text=True)
+    html = c.get(performance_url(band=BAND, category='main', hod_id=world['hodA'])).get_data(as_text=True)
     assert 'Download this list:' in html
     links = re.findall(rf'href="({BASE}\.(?:xlsx|pdf)\?[^"]+)"', html)
     assert len(links) == 2                                          # one Download per list

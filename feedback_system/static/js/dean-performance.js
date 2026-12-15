@@ -3,11 +3,11 @@
    - Mail teacher / Email HOD about ticked teachers / the inline composer post with fetch()
      and show the server's own result (what was delivered, skipped, created).
    Every dialog works without trusting the page: the server re-resolves scope and HODs. */
-(function () {
+function bindDeanPerformance(container) {
   'use strict';
   var doc = document;
-  function $(sel, root) { return (root || doc).querySelector(sel); }
-  function $$(sel, root) { return Array.prototype.slice.call((root || doc).querySelectorAll(sel)); }
+  function $(sel, root) { return (root || container).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || container).querySelectorAll(sel)); }
   function token() {
     try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
     return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -95,7 +95,7 @@
   if (rd) {
     bindDialog(rd);
     var slot = $('[data-rd-slot]', rd), seq = 0;
-    doc.addEventListener('click', function (e) {
+    container.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('a[data-result-url]');
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
       e.preventDefault();
@@ -229,7 +229,7 @@
       openDialog(md, trigger);
       mf.elements.subject.focus();
     }
-    doc.addEventListener('click', function (e) {
+    container.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-mail-teacher]');
       if (b) { openMail('teacher', [b.closest('.band-card')], b); }
     });
@@ -273,4 +273,6 @@
       post(band, null, rbox, sbtn);
     });
   }
-})();
+}
+
+if (!document.getElementById('ddQuickPanel')) bindDeanPerformance(document);

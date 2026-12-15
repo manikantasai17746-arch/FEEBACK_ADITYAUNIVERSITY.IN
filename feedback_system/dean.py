@@ -1960,15 +1960,28 @@ def performance():
     if hod_pick:
         dept_choices = [b for b in branches if b['id'] in hod_pick['branch_ids']]
         if branch_id not in [b['id'] for b in dept_choices]:
-            branch_id = dept_choices[0]['id'] if len(dept_choices) == 1 else None
+            branch_id = None
         scope_ids = [branch_id] if branch_id else [b['id'] for b in dept_choices]
-    semester_ids = None
+    semesters = db.query('SELECT id, number FROM semesters ORDER BY number')
     if hod_pick or branch_id:
         semester_ids = _filter_semester_ids(scope_ids, hod_pick, academic_year_id)
-        if semester_id not in semester_ids:
-            semester_id = None
-        if hod_pick and len(semester_ids) == 1:
-            semester_id = next(iter(semester_ids))
+        semesters = [s for s in semesters if s['id'] in semester_ids]
+    if semester_id not in {s['id'] for s in semesters}:
+        semester_id = None
+
+    # An explicit "all" is a choice. Missing, stale or invalid values stay unselected.
+    filters = dict(category=category, phase=phase, hod_id=hod_id,
+                   branch_id=branch_id, semester_id=semester_id)
+    choices = {k: 'all' if request.args.get(k) == 'all' else v for k, v in filters.items()}
+    ready = all(choices.values())
+    filters['academic_year_id'] = academic_year_id
+    choices['academic_year_id'] = academic_year_id
+    view = dict(user=user, branches=dept_choices, semesters=semesters, hods=hods,
+                hod_pick=hod_pick, filters=filters, choices=choices, ready=ready,
+                dept=next((b for b in branches if b['id'] == branch_id), None))
+    if not ready:
+        return render_template('dean_performance.html', **view)
+
     rows = []
     if branch_ids:
         rows = _active_scores(
@@ -1997,9 +2010,6 @@ def performance():
         for r in rows:
             r['round_label'] = (_ri.get(r['form_id']) or {}).get('label')
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
-    semesters = db.query('SELECT id, number FROM semesters ORDER BY number')
-    if semester_ids is not None:
-        semesters = [s for s in semesters if s['id'] in semester_ids]
     scored = [r['overall_score'] for r in rows
               if not r.get('hidden') and r.get('overall_score') is not None]
     summary = {
@@ -2008,7 +2018,6 @@ def performance():
         'avg': round(sum(scored) / len(scored), 1) if scored else None,
         'responded': sum((r.get('students') or 0) for r in rows),
     }
-    dept = next((b for b in branches if b['id'] == branch_id), None)
     # Score bands live on this same page (click a band to list its teachers).
     from . import mailer
     from .hod import DEFAULT_BAND_SUBJECT
@@ -2024,16 +2033,12 @@ def performance():
     return render_template(
         'dean_performance.html', released_phases=released_phases,
         phase_options=_phase_options([branch_id] if branch_id else []),
-        user=user, branches=dept_choices, rows=rows,
-        years=years, semesters=semesters, summary=summary, dept=dept,
-        hods=hods, hod_pick=hod_pick, bands=bands, active=active, band_key=band_key,
+        rows=rows, years=years, summary=summary, bands=bands, active=active, band_key=band_key,
         default_subject=DEFAULT_BAND_SUBJECT,
         default_message=_dean_default_message(band_key) if active else '',
         mail_ready=mailer.is_configured(), today=date.today().isoformat(),
         hod_subject=DEFAULT_HOD_SUBJECT, hod_message=DEFAULT_HOD_MESSAGE,
-        filters={'academic_year_id': academic_year_id, 'semester_id': semester_id,
-                 'branch_id': branch_id, 'hod_id': hod_id, 'category': category,
-                 'phase': phase})
+        **view)
 
 
 @bp.route('/performance/bands/scope', defaults={'fmt': 'scope'})

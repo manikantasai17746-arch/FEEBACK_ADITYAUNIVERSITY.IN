@@ -69,3 +69,11 @@ def test_script_never_loops_on_a_node_that_importnode_leaves_in_place(dean_clien
     js = dean_client.get('/static/js/dean_quick_actions.js').get_data(as_text=True)
     assert not re.search(r'while\s*\(\s*\w+\.firstChild\s*\)', js)
     assert 'childNodes' in js
+
+
+def test_overview_supplies_performance_controls(dean_client):
+    html = dean_client.get('/dean/').text
+    assert 'data-performance-url="/dean/performance"' in html
+    assert html.count('id="rm-overlay"') == 1
+    for script in ('dean_performance_filters', 'dean-performance', 'band_scope_picker', 'band_excel_picker'):
+        assert f'js/{script}.js' in html

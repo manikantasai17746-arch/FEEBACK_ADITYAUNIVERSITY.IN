@@ -12,6 +12,7 @@
   var heading = panel.querySelector('[data-qa-title]');
   var closeBtn = panel.querySelector('[data-qa-close]');
   var links = Array.prototype.slice.call(nav.querySelectorAll('a[href]'));
+  var performancePath = nav.dataset.performanceUrl;
   var active = null;
   var token = 0;
   var inflight = null;                /* AbortController of the request in progress */
@@ -80,29 +81,34 @@
     body.appendChild(p);
   }
 
-  function render(fragment) {
+  function render(fragment, hash) {
     body.textContent = '';
     body.appendChild(fragment.cloneNode(true));
-    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    var performance = body.querySelector('[data-performance-filters]');
+    if (performance) bindDeanPerformance(performance.closest('.dz').parentElement);
+    var target = hash === '#bands' && body.querySelector('#bands');
+    (target || panel).scrollIntoView({ behavior: 'smooth', block: target ? 'center' : 'nearest' });
   }
 
-  function open(link) {
+  function open(link, destination) {
+    var url = destination || new URL(link.href);
+    var initial = !destination;
     cancelPending();
     var mine = token;
     setActive(link);
     heading.textContent = titleOf(link);
     panel.hidden = false;
 
-    if (cache[link.href]) { render(cache[link.href]); return; }
+    if (initial && cache[link.href]) { render(cache[link.href]); return; }
 
     panel.setAttribute('aria-busy', 'true');
     showLoading(link);
     inflight = new AbortController();
 
-    fetch(link.href, { credentials: 'same-origin', signal: inflight.signal,
+    fetch(url.href, { credentials: 'same-origin', signal: inflight.signal,
                        headers: { 'X-Requested-With': 'fetch' } })
       .then(function (r) {
-        var sameDestination = new URL(r.url).pathname === new URL(link.href).pathname;
+        var sameDestination = new URL(r.url).pathname === url.pathname;
         if (!r.ok || !sameDestination) throw new Error('unavailable');
         return r.text();
       })
@@ -111,17 +117,23 @@
         var doc = new DOMParser().parseFromString(html, 'text/html');
         var main = doc.querySelector('main.container');
         if (!main) throw new Error('no content');
-        main.querySelectorAll('script, .flash').forEach(function (n) { n.remove(); });
+        main.querySelectorAll('script, .flash, #rm-overlay').forEach(function (n) { n.remove(); });
         var frag = document.createDocumentFragment();
         /* importNode copies; it does not move. Iterate a fixed snapshot, never `while (firstChild)`. */
         Array.prototype.slice.call(main.childNodes).forEach(function (n) {
           frag.appendChild(document.importNode(n, true));
         });
-        cache[link.href] = frag;
+        if (url.pathname === performancePath) {
+          // Scope event listeners to this render so replacing it drops old handlers.
+          var wrapper = document.createElement('div');
+          wrapper.appendChild(frag);
+          frag.appendChild(wrapper);
+        }
+        if (initial) cache[link.href] = frag;
         if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
         inflight = null;
         panel.removeAttribute('aria-busy');
-        render(frag);
+        render(frag, url.hash);
       })
       .catch(function (err) {
         if (mine !== token || (err && err.name === 'AbortError')) return;
@@ -131,6 +143,24 @@
         showError(link);
       });
   }
+
+  body.addEventListener('submit', function (event) {
+    if (!active || active.pathname !== performancePath ||
+        !event.target.matches('[data-performance-filters]')) return;
+    event.preventDefault();
+    var url = new URL(active.href);
+    url.search = new URLSearchParams(new FormData(event.target));
+    open(active, url);
+  });
+
+  body.addEventListener('click', function (event) {
+    if (!active || active.pathname !== performancePath || event.defaultPrevented ||
+        event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var link = event.target.closest('.dz a[href]');
+    if (!link || link.origin !== location.origin || link.pathname !== performancePath) return;
+    event.preventDefault();
+    open(active, new URL(link.href));
+  });
 
   links.forEach(function (a) {
     a.addEventListener('click', function (e) {
@@ -142,6 +172,7 @@
   });
   closeBtn.addEventListener('click', close);
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !panel.hidden) close();
-  });
+    if (e.key === 'Escape' && !panel.hidden &&
+        !document.querySelector('dialog[open], #rm-overlay:not([hidden])')) close();
+  }, true);
 })();

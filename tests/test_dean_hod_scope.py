@@ -5,6 +5,7 @@ Each Dashboard "View" link must open exactly that HOD's teachers, the score-band
 cards must name the right HOD, and records outside the Dean's scope must stay
 inaccessible.  A third HOD/department belongs to another Dean.
 """
+from helpers import performance_url
 import os
 import re
 import tempfile
@@ -156,7 +157,7 @@ def test_each_view_link_opens_exactly_that_hods_teachers(app, world):
     for link in _view_links(html):
         link = link.replace('&amp;', '&')
         hid = int(re.search(r'hod_id=(\d+)', link).group(1))
-        page = c.get(link.split('#')[0])
+        page = c.get(link.split('#')[0] + '&category=all&phase=all&semester_id=all')
         assert page.status_code == 200
         body = page.get_data(as_text=True)
         assert 'id="teachers"' in body                       # anchor target exists
@@ -170,7 +171,7 @@ def test_score_band_cards_name_the_correct_hod(app, world):
     seen = {}
     from feedback_system.hod import SCORE_BANDS
     for key, *_ in SCORE_BANDS:
-        body = c.get(f"/dean/performance?branch_id={world['CSE']}&band={key}").get_data(as_text=True)
+        body = c.get(performance_url(branch_id=world['CSE'], band=key)).get_data(as_text=True)
         # split into cards and read teacher + HOD line of each
         for card in body.split('class="band-card"')[1:]:
             tid = int(re.search(r'/dean/performance/faculty/(\d+)', card).group(1))
@@ -186,7 +187,7 @@ def test_band_cards_respect_the_hod_filter(app, world):
     from feedback_system.hod import SCORE_BANDS
     ids = set()
     for key, *_ in SCORE_BANDS:
-        body = c.get(f"/dean/performance?hod_id={world['hodB']}&band={key}").get_data(as_text=True)
+        body = c.get(performance_url(hod_id=world['hodB'], band=key)).get_data(as_text=True)
         ids |= _teacher_ids_in(body)
     assert ids == {t['TB1'], t['TB2'], t['TB3']}
 
@@ -218,7 +219,7 @@ def test_out_of_scope_records_are_not_reachable(app, world):
     assert 'Subject S-TM1' not in detail.get_data(as_text=True)
     # the other Dean sees only the MECH teacher
     c2 = _login(app, 'DEAN2')
-    assert _teacher_ids_in(c2.get('/dean/performance').get_data(as_text=True)) == {t['TM1']}
+    assert _teacher_ids_in(c2.get(performance_url()).get_data(as_text=True)) == {t['TM1']}
 
 
 def test_non_dean_roles_are_refused(app, world):
@@ -426,7 +427,7 @@ def test_performance_links_to_review_requests(app, world):
     c = _login(app, 'DEAN1')
     from feedback_system.hod import SCORE_BANDS
     key = SCORE_BANDS[-1][0]
-    body = c.get(f"/dean/performance?branch_id={world['CSE']}&band={key}").get_data(as_text=True)
+    body = c.get(performance_url(branch_id=world['CSE'], band=key)).get_data(as_text=True)
     assert '/dean/actions/bulk?' in body and f'band={key}' in body
 
 

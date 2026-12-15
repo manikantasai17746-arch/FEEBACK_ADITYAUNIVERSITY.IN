@@ -1,4 +1,5 @@
 """Dean dashboard counts each STUDENT once, not once per feedback form."""
+from helpers import performance_url
 import os
 import tempfile
 
@@ -175,7 +176,7 @@ def test_publication_view_button_opens_department_performance(app):
     assert login(c, '/dean/login', {'emp_code': 'PDEAN', 'password': 'pass12345'}).status_code == 302
     pub = c.get('/dean/publication').get_data(as_text=True)
     assert f'/dean/performance?branch_id={branch["id"]}' in pub       # View button
-    perf = c.get(f'/dean/performance?branch_id={branch["id"]}')
+    perf = c.get(performance_url(branch_id=branch['id']))
     assert perf.status_code == 200
     html = perf.get_data(as_text=True)
     assert 'Faculty Performance' in html and 'ZZ' in html

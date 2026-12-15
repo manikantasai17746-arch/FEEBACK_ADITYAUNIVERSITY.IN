@@ -3,6 +3,7 @@
 Synthetic data only.  One teacher has TWO forms for the SAME subject (Main + Lab), so
 every row must open the popup for its own form (``form_id``), never the other one.
 """
+from helpers import performance_url
 import os
 import re
 import tempfile
@@ -160,5 +161,5 @@ def test_popup_refuses_a_form_that_belongs_to_another_teacher(dean, world):
 
 
 def test_performance_page_popup_still_wired(dean):
-    html = dean.get('/dean/performance').get_data(as_text=True)
+    html = dean.get(performance_url()).get_data(as_text=True)
     assert html.count('id="rm-overlay"') == 1 and 'dean-performance.js' in html

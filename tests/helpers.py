@@ -260,3 +260,10 @@ def login_student(client, roll):
             mock.patch.object(sso, 'fetch_claims', return_value=claims), \
             mock.patch.object(sso, '_microsoft_tenant', return_value=tenant):
         return client.get('/student/sso/callback', query_string={'state': 'test-state', 'code': 'c'})
+
+
+def performance_url(**choices):
+    """Select every Dean performance filter explicitly, including aggregate options."""
+    from urllib.parse import urlencode
+    params = dict(category='all', phase='all', hod_id='all', branch_id='all', semester_id='all')
+    return '/dean/performance?' + urlencode({**params, **choices})

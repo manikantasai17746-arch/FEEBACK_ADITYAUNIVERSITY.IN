@@ -1,4 +1,5 @@
 """Teachers by Score Band Excel (HOD + Dean) uses the Feedback Summary Report layout."""
+from helpers import performance_url
 import io
 
 import pytest
@@ -231,7 +232,7 @@ def test_preview_is_limited_and_guarded(app, world):
 
 def test_pages_open_the_picker_from_every_excel_button(app, world):
     hod_page = _client(app, world['hod'], 'hod').get('/hod/performance/bands').get_data(as_text=True)
-    dean_page = _client(app, world['dean'], 'dean').get('/dean/performance').get_data(as_text=True)
+    dean_page = _client(app, world['dean'], 'dean').get(performance_url()).get_data(as_text=True)
     for page in (hod_page, dean_page):
         assert 'js/band_excel_picker.js' in page and 'js/band_pdf_notice.js' in page
         assert 'js-band-xlsx' in page

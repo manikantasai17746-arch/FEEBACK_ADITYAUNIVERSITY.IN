@@ -190,7 +190,7 @@
   {% endif %}
 
   <div class="dd-card-h" style="margin-top:1.25rem"><h2 id="dean-quick-actions">Quick Actions</h2></div>
-  <nav class="dd-shortcuts" aria-labelledby="dean-quick-actions" data-quick-actions>
+  <nav class="dd-shortcuts" aria-labelledby="dean-quick-actions" data-quick-actions data-performance-url="{{ url_for('dean.performance') }}">
     {% for endpoint, icon, title, hint in [
       ('dean.performance', 'chart', 'Teacher Performance', 'View faculty feedback scores'),
       ('dean.teacher_reports', 'doc', 'Teacher Report', 'View individual reports'),
@@ -214,7 +214,12 @@
 {% endblock %}
 
 {% block scripts %}
+{% include '_dean_result_dialog_host.html' %}
+{% for script in ['dean-performance', 'band_scope_picker', 'band_pdf_notice', 'band_excel_picker'] %}
+<script src="{{ url_for('static', filename='js/' ~ script ~ '.js') }}" defer></script>
+{% endfor %}
 <script src="{{ url_for('static', filename='js/hod_progress_chart.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dean_performance_filters.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/dean_quick_actions.js') }}" defer></script>
 <script nonce="{{ csp_nonce }}">
 /* Filters auto-submit; Export Summary prints; the logo replays its animation on click / Enter / Space. */

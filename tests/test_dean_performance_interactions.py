@@ -5,6 +5,7 @@ in-memory outbox (optionally failing).  Covers the result popup (scope, real dat
 anonymity), Mail teacher, Email HOD about ticked teachers, the optional improvement
 action, validation, delivery failure, duplicate submission and Dean scope isolation.
 """
+from helpers import performance_url
 import os
 import re
 import tempfile
@@ -114,7 +115,7 @@ def _login(app, code):
 
 
 def _band_page(c, band=BAND):
-    return c.get(f'/dean/performance?band={band}').get_data(as_text=True)
+    return c.get(performance_url(band=band)).get_data(as_text=True)
 
 
 def _post(c, path, data, page=None, json=True):
@@ -201,8 +202,8 @@ def test_popup_pdf_is_a_pdf_in_scope_only(app, world):
 
 def test_grid_and_band_cards_open_the_popup(app, world):
     c = _login(app, 'PDEAN1')
-    grid = c.get('/dean/performance').get_data(as_text=True)
-    cards = c.get(f'/dean/performance?band={BAND}').get_data(as_text=True)
+    grid = c.get(performance_url()).get_data(as_text=True)
+    cards = c.get(performance_url(band=BAND)).get_data(as_text=True)
     for html in (grid, cards):
         assert 'js-view-result' in html and 'data-url="/dean/performance/faculty/' in html
         assert 'id="rm-overlay"' in html and 'dean-performance.js' in html
@@ -233,13 +234,13 @@ def test_performance_category_filters_cards_counts_bands_and_mail(app, world, ou
 
         with template_rendered.connected_to(capture, app):
             for category, ids in expected.items():
-                page = c.get('/dean/performance', query_string={'category': category})
+                page = c.get(performance_url(category=category or 'all'))
                 assert page.status_code == 200
                 ctx = contexts[-1]
                 assert {r['form_id'] for r in ctx['rows']} == ids
                 assert ctx['summary']['forms'] == len(ids)
                 assert {r['form_id'] for b in ctx['bands'] for r in b['rows']} == ids
-            c.get('/dean/performance', query_string={'category': 'main', 'hod_id': world['hodA']})
+            c.get(performance_url(category='main', hod_id=world['hodA']))
             assert {r['form_id'] for r in contexts[-1]['rows']} == {forms['TA1']}
         payload = _teacher_payload(world, code='TA3', category='main')
         resp = _post(c, SEND, payload)
@@ -593,3 +594,24 @@ def test_non_dean_roles_cannot_post(app, world, outbox):
         r = c.post(path, data=_teacher_payload(world), headers={'X-Requested-With': 'fetch'})
         assert r.status_code in (302, 400, 401, 403)
     assert outbox.sent == []
+
+
+def test_performance_requires_all_choices_before_scoring(app, world, monkeypatch):
+    from feedback_system import dean
+    client = _login(app, 'PDEAN1')
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('Unexpected scoring for ' + path)
+
+    monkeypatch.setattr(dean, '_active_scores', unexpected)
+    monkeypatch.setattr(dean, '_dean_band_data', unexpected)
+    for path in ['/dean/performance', '/dean/performance?band=high'] + [
+            performance_url(**{key: value})
+            for key in ('category', 'phase', 'branch_id', 'hod_id', 'semester_id')
+            for value in ('', 'invalid', '999999')]:
+        page = client.get(path)
+        assert page.status_code == 200
+        assert 'Select a faculty type' in page.text
+        assert 'data-performance-results' not in page.text
+        assert 'class="dz-stats"' not in page.text and 'band-tabs' not in page.text
+        assert 'bands/download' not in page.text and 'js-view-result' not in page.text
