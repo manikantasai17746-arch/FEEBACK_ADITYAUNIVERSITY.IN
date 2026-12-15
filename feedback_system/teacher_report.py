@@ -677,6 +677,13 @@ def _branches_for_code(teacher_id, emp_code, code):
 # --------------------------------------------------------------------------- #
 # Public download page (teachers only know their own code)
 # --------------------------------------------------------------------------- #
+# Master switch for the two PUBLIC teacher pages (/teacher-report and /teacher-pending).
+# OFF by default: both pages refuse everyone, whatever the HOD switches say, and the
+# HOD "Teacher report link" card is hidden. Set TEACHER_PUBLIC_PAGES=1 to bring them back;
+# the stored HOD switches and permanent codes are untouched.
+PUBLIC_PAGES_ENABLED = os.environ.get('TEACHER_PUBLIC_PAGES', '').strip() == '1'
+_UNAVAILABLE = 'This page is no longer available.'
+
 _CLOSED = ('Teacher report downloads are not open right now. '
            'Please ask your HOD to enable them.')
 
@@ -687,6 +694,9 @@ _PENDING_CLOSED = ('The pending students page is not open right now. '
 
 @bp.route('/teacher-report', methods=['GET', 'POST'])
 def download():
+    if not PUBLIC_PAGES_ENABLED:
+        flash(_UNAVAILABLE, 'error')
+        return _page(403, closed=True)
     # The link works only while an HOD has allowed it.  When every department is
     # switched off nobody can use it, and no Emp ID / code is even checked.
     enabled = enabled_branch_ids()
@@ -766,6 +776,9 @@ def _pending_page(status, closed=False, **ctx):
 def pending():
     """Teacher sees which of their students have not submitted yet (roll numbers
     only) for every open form, and can download it as a PDF."""
+    if not PUBLIC_PAGES_ENABLED:
+        flash(_UNAVAILABLE, 'error')
+        return _pending_page(403, closed=True)
     # Its own HOD switch: off (the default) means nobody can use it.
     enabled = pending_enabled_branch_ids()
     if not enabled:

@@ -68,6 +68,12 @@ The Dean Teacher Reports page no longer shows the public link, its copy button o
 
 Both phase columns on the Dean publication page now align the status badges and action buttons across department and semester rows. The phone layout labels each phase beside its action. Publishing behavior and permissions are unchanged. Chrome checks passed at eight widths. The related test run had 37 passes and three failures that also reproduced on unchanged main at af7b858. See the Dean UI handoff.
 
+## 2026-12-15 — Public teacher report and pending pages switched off
+
+`/teacher-report` and `/teacher-pending` now refuse everyone with "This page is no longer available." (HTTP 403), before any Emp ID or access code is checked, whatever the HOD switches say. The master switch is `teacher_report.PUBLIC_PAGES_ENABLED`, off unless the environment variable `TEACHER_PUBLIC_PAGES=1` is set, so the pages can be brought back without code changes. The HOD Teacher Reports page hides its "Teacher report link" card (link, ON/OFF badge, allow/stop button) while the switch is off. Stored HOD switches, permanent codes, HOD access-code slip routes and Dean/HOD report downloads are untouched. No migration.
+
+Tests: `tests/conftest.py` turns the master switch on for the existing tests (they cover the dormant code); new `tests/test_teacher_public_pages_off.py` checks the default (both pages refuse GET and POST, HOD card hidden, card shown when switched on). The same three `tests/test_teacher_report.py` failures listed below still fail and also fail on the unchanged code. Full suite, SMTP, PostgreSQL and browser checks were not run.
+
 ## 2026-12-15 — Access code e-mail sending removed
 
 Teachers are no longer e-mailed their access code, by the photo import or by Admin. Admin → Photos → **Teacher emails** (`/admin/photos/teacher-emails`) now only lists and edits teacher addresses. The permanent code, the public report and pending pages that use it, and the HOD access-code PDF and ZIP are unchanged by owner decision. No migration. Details are in [ADMIN_TEACHER_PHOTOS_HANDOFF](PHASE_HANDOFFS/ADMIN_TEACHER_PHOTOS_HANDOFF.md). The entries below dated 2026-12-13 describe the earlier sending behavior.
