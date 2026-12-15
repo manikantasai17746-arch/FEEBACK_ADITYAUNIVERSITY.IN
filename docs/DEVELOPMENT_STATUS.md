@@ -11,6 +11,12 @@ Back up before deploying and run the normal startup migrations (50 adds timetabl
 - On clean 76a1686, `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_student_deadline_ticker.py tests/test_student_flow_changes.py tests/test_student_phase_flow.py --tb=short` reproduced those three failures, 8 passed, 4 skipped.
 - Local Chromium smoke check via temporary script `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/btech_ui.py` passed semester 1→2 and 2→3 autofill and manual year editing. Full suite not run.
 
+## 2026-12-15 - Dean pending student preview
+
+The Dean chart links to /dean/pending/students for the selected group. The page shows pending roll numbers per timetable and links to PDF and Excel for the same filters. Students pending in two timetables appear in both sections. All three views share the Dean scope and private no-store responses. HOD access remains aggregate only. No migration required.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py tests/test_pending_form_filters.py --tb=short` passed 21 tests on SQLite. No production or visual check was performed.
+
 ## 2026-12-15 - Dean dashboard chart layout
 
 The progress and completion cards share the existing two-column r1 layout above 980px and stack at smaller widths. No migration required. `python -m pytest -o addopts= -q tests/test_dean_dashboard_counts.py tests/test_hod_department_progress.py --tb=short` passed 15 tests. Browser layout was not visually verified.

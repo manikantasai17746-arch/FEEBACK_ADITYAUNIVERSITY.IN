@@ -1,5 +1,11 @@
 # HOD pending submissions
 
+## 2026-12-15 - Dean pending student preview
+
+The Dean chart links to /dean/pending/students for the selected group. The page shows pending roll numbers per timetable and links to PDF and Excel for the same filters. Students pending in two timetables appear in both sections. All three views share the Dean scope and private no-store responses. HOD access remains aggregate only. No migration required.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py tests/test_pending_form_filters.py --tb=short` passed 21 tests on SQLite. No production or visual check was performed.
+
 ## Dean-only pending student lists
 
 Supersedes earlier download permissions. Both dashboards show charts, four filters and aggregate Excel summaries. Only Deans can download roll lists at /dean/pending/students.pdf or /dean/pending/students.xlsx within their dashboard scope. The chart links to group and combined PDFs. HOD roll-list URLs including legacy teacher PDFs return 403. Deploy the routes and shared template together. No migration needed.

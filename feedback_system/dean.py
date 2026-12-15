@@ -472,6 +472,12 @@ def progress_excel():
     return _dashboard_view(export='summary')
 
 
+@bp.get('/pending/students')
+@role_required('dean')
+def pending_students():
+    return _dashboard_view(export='preview')
+
+
 @bp.get('/pending/students.pdf')
 @role_required('dean')
 def pending_students_pdf():
@@ -484,7 +490,7 @@ def pending_students_excel():
     return _dashboard_view(export='xlsx')
 
 
-def _pending_download(progress, groups, *, pdf):
+def _pending_report(progress, groups, *, export):
     from flask import send_file
     from io import BytesIO
     from . import reports
@@ -515,7 +521,16 @@ def _pending_download(progress, groups, *, pdf):
                                deadline_text=deadline, rolls=numbers))
     if not blocks:
         abort(404)
-    if pdf:
+    if export == 'preview':
+        filters = {key: request.args[key] for key in (
+            'academic_year_id', 'semester_id', 'hod_id', 'form_id', 'branch_id',
+            'pg_sem', 'pg_tt', 'pg_phase') if key in request.args}
+        response = Response(render_template(
+            'dean_pending_students.html', blocks=blocks, phase=phase,
+            group=selected, filters=filters))
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+    if export == 'pdf':
         stream = BytesIO(reports.build_pending_sections_pdf(blocks))
         filename = 'pending-students.pdf'
     else:
@@ -563,7 +578,7 @@ def _dashboard_view(*, export=None):
 
     dash = None
     progress = progress_filters = None
-    pending_groups = {} if export in ('pdf', 'xlsx') else None
+    pending_groups = {} if export in ('preview', 'pdf', 'xlsx') else None
     progress_dept = request.args.get('branch_id', type=int)
     if branch_ids:
         dash = _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=hod_pick, scope_only=bool(export))
@@ -580,7 +595,7 @@ def _dashboard_view(*, export=None):
         if not progress or not progress['detail']:
             abort(404)
         if pending_groups is not None:
-            return _pending_download(progress, pending_groups, pdf=export == 'pdf')
+            return _pending_report(progress, pending_groups, export=export)
         return send_file(workbook(progress['detail']), as_attachment=True,
                          download_name='feedback-progress.xlsx')
     if dash:
