@@ -57,7 +57,8 @@
     </div>
   </div>
 
-  <nav class="dd-shortcuts" aria-label="Dean shortcuts">
+  <div class="dd-card-h"><h2 id="dean-quick-actions">Quick Actions</h2></div>
+  <nav class="dd-shortcuts" aria-labelledby="dean-quick-actions">
     {% for endpoint, icon, title, hint in [
       ('dean.performance', 'chart', 'Teacher Performance', 'View faculty feedback scores'),
       ('dean.teacher_reports', 'doc', 'Teacher Report', 'View individual reports'),
@@ -201,16 +202,6 @@
 
   </div>
 
-  <!-- ============ QUICK ACTIONS ============ -->
-  <div class="card" style="margin-top:1.25rem">
-    <div class="dd-card-h"><h2>⚡ Quick Actions</h2></div>
-    <div class="dd-qa">
-      <a href="{{ url_for('dean.analytics') }}"><span class="q-ic ic-blue">{{ ico('chart', 24) }}</span><span><b>View Department Analytics</b><small>Detailed department-wise reports</small></span></a>
-      <a href="{{ url_for('dean.performance') }}"><span class="q-ic ic-blue">{{ ico('people', 24) }}</span><span><b>Monitor Faculty Performance</b><small>Scores and form-wise marks</small></span></a>
-      <a href="{{ url_for('dean.publication') }}"><span class="q-ic ic-blue">{{ ico('doc', 24) }}</span><span><b>View Published Reports</b><small>Access published feedback</small></span></a>
-      <a href="{{ url_for('dean.actions') }}"><span class="q-ic ic-orange">{{ ico('gear', 24) }}</span><span><b>Improvement Actions</b><small>Track follow-up actions</small></span></a>
-    </div>
-  </div>
   {% endif %}
 </div>
 {% endblock %}

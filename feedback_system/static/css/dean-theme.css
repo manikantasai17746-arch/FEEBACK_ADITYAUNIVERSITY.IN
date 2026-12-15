@@ -837,7 +837,7 @@ body.role-dean .dd-shortcuts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
-  margin: 1.25rem 0;
+  margin-bottom: 1.25rem;
 }
 body.role-dean .dd-shortcuts a {
   display: flex;
