@@ -25,7 +25,11 @@ def test_default_scoped_options(pending_page):
     options = html.split('name="pg_phase"')[1].split('</select>')[0]
     assert options.count('<option') == 3
     assert '>Phase 1</option>' in options and '>Phase 2</option>' in options
-    assert 'Select phase' in options and 'progress.xlsx' not in html
+    assert 'progress.xlsx' in html and 'students.pdf' in html
+    for label in ('All my departments', 'All semesters', 'All timetables', 'All phases'):
+        assert f'value="all" selected>{label}</option>' in html
+    assert 'Select ' not in html.split('id="pgFilters"')[1].split('</form>')[0]
+    assert 'CSE: 3 eligible, 2 submitted, 1 pending' in html
     assert 'pd_form_name' not in html
 
 
@@ -44,10 +48,10 @@ def test_empty_semester_has_no_download(pending_page):
 
 def test_foreign_form_is_ignored(pending_page, world):
     html = pending_page(f"?pg_form={world['eee_f1']}")
-    assert 'Form E1' not in html and 'CSE: 3 eligible' not in html
+    assert 'Form E1' not in html and 'CSE: 3 eligible' in html
 
 
-def test_old_form_id_alone_does_not_show_progress(pending_page, world):
+def test_old_form_id_alone_uses_defaults(pending_page, world):
     html = pending_page(f"?form_id={world['cse_f2']}")
-    assert 'pg-chart' not in html and 'students.xlsx' not in html
-    assert 'MECH:' not in html
+    assert 'pg-chart' in html and 'pg_phase=all' in html
+    assert 'MECH:' in html

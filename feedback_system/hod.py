@@ -82,6 +82,9 @@ def _semesters_with_data(branch_ids):
             ORDER BY s.number""", tuple(branch_ids) * 2)
 
 
+_PROGRESS_PHASES = {'all': 'All phases', **services.PHASE_LABELS}
+
+
 def _progress_axis(peak):
     """(top, ticks) for the progress chart: a tidy step so there are at most 5 gridlines."""
     step = 10000
@@ -104,7 +107,7 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
     and timetables (the same scope the Overview cards use).
     """
     branch_ids = [b['id'] for b in branches]
-    out = {'rows': [], 'chart': [], 'chart_ticks': [], 'phase': phase, 'phases': services.PHASE_LABELS,
+    out = {'rows': [], 'chart': [], 'chart_ticks': [], 'phase': phase, 'phases': _PROGRESS_PHASES,
            'semester_options': [], 'timetables': {}, 'detail': []}
     out['semester_options'] = _semesters_with_data(branch_ids)
     if not branch_ids:
@@ -144,12 +147,12 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
 
     # Old form links select the whole phase, within the authorized scope.
     phases = {f['id']: f['phase'] or services.phase_from_title(f['title']) for f in scope_forms}
-    if phase not in services.PHASE_LABELS:
+    if phase not in _PROGRESS_PHASES:
         phase = phases.get(form_id)
-    if phase not in services.PHASE_LABELS:
+    if phase not in _PROGRESS_PHASES:
         phase = 'phase2' if 'phase2' in phases.values() else 'phase1'
     out['phase'] = phase
-    forms = [f for f in scope_forms if phases[f['id']] == phase]
+    forms = [f for f in scope_forms if phase == 'all' or phases[f['id']] == phase]
     if not forms:
         return out
 
@@ -1785,20 +1788,19 @@ def pending():
 def _progress_request(user, branches, branch_id=None, *, pending_groups=None):
     if branch_id:
         branches = [b for b in branches if b['id'] == branch_id]
-    # An explicit "all" is a selection. Empty or malformed values must not
-    # silently produce unfiltered counts or downloads.
+    # Missing or cleared filters default to all. Reject malformed selections.
     def selection(name, choices):
-        raw = request.args.get(name)
+        raw = request.args.get(name) or 'all'
         if raw in choices:
             return raw
         value = request.args.get(name, type=int)
         return value if value and value > 0 else None
 
-    department = branch_id or ('all' if request.args.get('branch_id') == 'all' else None)
+    department = branch_id or ('all' if request.args.get('branch_id') in (None, '', 'all') else None)
     semester = selection('pg_sem', ('all',))
     timetable = selection('pg_tt', ('all', 'compare'))
-    phase = request.args.get('pg_phase')
-    if phase not in services.PHASE_LABELS:
+    phase = request.args.get('pg_phase') or 'all'
+    if phase not in _PROGRESS_PHASES:
         phase = None
     ready = bool(department and semester and timetable and phase)
     progress = _department_progress(
@@ -1861,7 +1863,7 @@ def _pending_download(*, pdf):
         for row in db.query(f"SELECT id, roll FROM users WHERE role='student' AND is_active=1 AND id IN ({ph})",
                             tuple(batch)):
             rolls[row['id']] = row['roll']
-    phase = services.PHASE_LABELS[progress['phase']]
+    phase = _PROGRESS_PHASES[progress['phase']]
     blocks = []
     for dept, sem, tt, deadline, pending in sorted(sections, key=lambda item: (item[0], item[1] or 0, item[2])):
         numbers = sorted(rolls[sid] for sid in pending if rolls.get(sid))

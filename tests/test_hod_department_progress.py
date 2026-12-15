@@ -157,11 +157,11 @@ def test_overview_page_shows_chart_without_student_identities(app, world):
             params = dict(branch_id='all', pg_sem='all', pg_tt='all', pg_phase='phase2')
             del params[missing]
             page = c.get(path, query_string=params).text
-            assert 'Select department, semester, timetable and phase' in page
-            assert 'class="pg-chart"' not in page and 'class="pg-legend"' not in page
-            assert 'students.pdf' not in page and 'students.xlsx' not in page and 'progress.xlsx' not in page
-            for export in ('students.xlsx', 'progress.xlsx', 'students.pdf'):
-                assert c.get(f'/hod/pending/{export}', query_string=params).status_code == 404
+            assert 'class="pg-chart"' in page and 'class="pg-legend"' in page
+            assert 'students.pdf' in page and 'progress.xlsx' in page
+    for export in ('students.xlsx', 'progress.xlsx', 'students.pdf'):
+        assert c.get(f'/hod/pending/{export}').status_code == 200
+        assert c.get(f'/hod/pending/{export}?pg_phase=invalid').status_code == 404
     r = c.get('/hod/?branch_id=all&pg_sem=all&pg_tt=all&pg_phase=phase2')
     assert r.status_code == 200
     html = r.get_data(as_text=True)
@@ -267,7 +267,7 @@ def test_section_pending_pdf(app, world):
     url = '/hod/pending/students.pdf'
     assert c.get(url).status_code != 200
     login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
-    assert c.get(url).status_code == 404
+    assert 'All phases' in PdfReader(BytesIO(c.get(url).data)).pages[0].extract_text()
     params = dict(branch_id='all', pg_sem='all', pg_tt='all', pg_phase='phase2')
     response = c.get(url, query_string=params)
     assert response.mimetype == 'application/pdf'

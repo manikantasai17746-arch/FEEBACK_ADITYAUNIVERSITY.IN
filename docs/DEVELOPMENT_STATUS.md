@@ -1,5 +1,11 @@
 # Development Status
 
+## HOD progress defaults
+
+Supersedes the four required selections. Missing or cleared filters default to all authorized departments, semesters, timetables and phases. All phases counts each eligible student once per group and any eligible submission counts as submitted. Downloads follow the chart. No migration required.
+
+PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_{hod_department_progress,hod_department_selector,pending_search,pending_all_categories,deadline_and_pending,pending_form_filters}.py --tb=short passed 53 with 5 skipped. Chromium verified initial defaults and department switching. Full suite and PostgreSQL not run.
+
 ## 2026-12-15 - HOD progress filters
 
 The Overview progress panel and /hod/pending wait for explicit department, semester, timetable and phase choices. All and Compare are intentional selections. Partial links, including legacy form-only links, show filters without counts. The PDF and Excel routes return 404 for incomplete selections. No migration is needed.
