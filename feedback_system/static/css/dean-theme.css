@@ -878,3 +878,27 @@ body.role-dean .dd-shortcuts a:nth-child(4) .dd-shortcut-icon { color: #6342a2; 
   body.role-dean .dd-shortcuts a { flex-direction: column; align-items: flex-start; padding: .8rem; }
   body.role-dean .dd-shortcuts strong { font-size: 1rem; }
 }
+
+/* Dean Overview Quick Actions: selected button + inline data panel */
+body.role-dean .dd-shortcuts a.is-active {
+  border-color: var(--tt-ink);
+  box-shadow: 3px 4px var(--tt-ink);
+  background: #f4f8ff;
+}
+body.role-dean .dd-qa-panel {
+  margin-top: .25rem;
+  padding: 1rem 1.1rem 1.25rem;
+  background: var(--tt-card);
+  border: 1px solid var(--tt-ink);
+  border-radius: 16px;
+  overflow-x: auto;
+}
+body.role-dean .dd-qa-panel[hidden] { display: none; }
+body.role-dean .dd-qa-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: .75rem;
+}
+body.role-dean .dd-qa-head h3 { margin: 0; font: 700 1.15rem/1.2 var(--tt-display); }
