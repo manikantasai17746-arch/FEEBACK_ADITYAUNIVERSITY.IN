@@ -806,3 +806,28 @@ body.role-dean .pending-rolls li {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+
+body.role-dean:has(#pending-students:modal) { overflow: hidden; }
+body.role-dean #pending-students {
+  width: min(960px, calc(100vw - 24px));
+  height: auto;
+  max-height: 88dvh;
+  margin: auto;
+  border-radius: 16px;
+  box-shadow: 0 18px 60px rgba(7, 30, 61, .22);
+}
+body.role-dean #pending-students[open] { display: flex; flex-direction: column; }
+body.role-dean #pending-students .pending-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin: 0;
+  padding: .85rem 1.25rem;
+  background: var(--tt-paper);
+  border-bottom: 1px solid var(--tt-line);
+}
+body.role-dean #pending-students .pending-close h2 { margin: 0; font-size: 1.2rem; }
+body.role-dean #pending-students .rd-slot { padding: 1.25rem; overscroll-behavior: contain; }
+body.role-dean .pending-content .card:last-child { margin-bottom: 0; }

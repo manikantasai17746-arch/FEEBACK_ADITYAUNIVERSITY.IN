@@ -232,9 +232,9 @@ def test_multi_timetable_form_respects_allocations(app, world, monkeypatch):
             assert _by_label(combined)['CSE']['eligible'] == 3
             from feedback_system.dean import _pending_report
             with app.test_request_context('/dean/pending/students?group=CSE'):
-                preview = _pending_report(combined, groups, export='preview').get_data(as_text=True)
-                assert '2 timetables' in preview and 'CSE-A' in preview and '>B</h2>' in preview
-                assert preview.count('<li>CS2</li>') == 2 and '<li>CS0</li>' not in preview
+                preview = _pending_report(combined, groups, export='preview')
+                assert [b['section'] for b in preview['blocks']] == ['B', 'CSE-A']
+                assert all('CS2' in b['rolls'] and 'CS0' not in b['rolls'] for b in preview['blocks'])
         finally:
             con.execute('ROLLBACK TO multi_tt')
             con.execute('RELEASE multi_tt')
@@ -258,7 +258,7 @@ def test_pending_roll_downloads(app, world, dean_account):
     assert c.get(base).status_code != 200
     login(c, '/dean/login', {'emp_code': dean_account, 'password': 'pass12345'})
     html = c.get('/dean/?branch_id=all&pg_sem=all&pg_tt=compare&pg_phase=phase2').get_data(as_text=True)
-    assert html.index('class="pg-chart"') < html.index('/dean/pending/students?') < html.index('progress.xlsx')
+    assert html.index('class="pg-chart"') < html.index('#pending-students') < html.index('progress.xlsx')
     labels = html.split('class="pg-xl"')[1].split('</div>')[0]
     assert labels.count('>Pending Students</a>') == 2
     assert 'aria-label="Pending Students for CSE · CSE-A"' in labels
@@ -347,15 +347,21 @@ def test_dean_pending_preview(app, world, dean_account):
     assert client.get(url).status_code == 403
     client = app.test_client()
     login(client, '/dean/login', {'emp_code': dean_account, 'password': 'pass12345'})
-    response = client.get(url + '?pg_phase=phase2')
-    assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
-    page = response.text
-    assert page.index('CSE-A') < page.index('CS2') < page.index('MECH-A') < page.index('ME0')
-    assert 'CS0' not in page and 'EEE-A' not in page
-    assert client.get(url + '?group=EEE').status_code == 404
+    assert client.get(url + '?group=CSE').status_code == 302
+    assert client.get('/dean/?group=EEE').status_code == 404
     chart = client.get('/dean/?pg_tt=compare&pg_phase=phase1').text
     link = re.search(r'aria-label="Pending Students for CSE · CSE-A"\s+href="([^"]+)"', chart)
-    preview = client.get(unescape(link.group(1))).text
+    target = unescape(link.group(1))
+    assert target.startswith('/dean/?') and target.endswith('#pending-students')
+    response = client.get(target)
+    assert 'no-store' in response.headers['Cache-Control']
+    assert 'Feedback Completion Status' in response.text and '<li>CS1</li>' in response.text
+    response = client.get(target, headers={'X-Pending-Panel': '1'})
+    assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
+    preview = response.text
+    assert '<dialog id="pending-students"' in chart and 'method="dialog"' in chart
+    assert 'data-close-pending' in chart and 'Feedback Completion Status' not in preview
+    assert 'class="pending-content"' in preview
     assert 'CS1' in preview and 'CS2' in preview and 'ME0' not in preview
     for ext in ('pdf', 'xlsx'):
         href = re.search(r'href="(/dean/pending/students[.]' + ext + r'[?][^"]+)"', preview)

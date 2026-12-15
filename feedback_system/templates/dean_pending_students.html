@@ -1,11 +1,7 @@
-{% extends 'base.html' %}
-{% block title %}Pending Students &mdash; Dean{% endblock %}
-{% block body %}
-<div class="dd">
-  <a href="{{ url_for('dean.dashboard', _anchor='progress', **filters) }}">&larr; Back to feedback progress</a>
+<section class="pending-content" aria-labelledby="pending-title">
   <div class="dd-card-h">
     <div>
-      <h1>Pending Students</h1>
+      <h2 id="pending-title">{{ group }}</h2>
       <p class="sub">{{ phase }} · {{ blocks|length }} timetable{{ 's' if blocks|length != 1 }}</p>
     </div>
     <div class="btn-row">
@@ -28,5 +24,4 @@
     </ul>
   </section>
   {% endfor %}
-</div>
-{% endblock %}
+</section>

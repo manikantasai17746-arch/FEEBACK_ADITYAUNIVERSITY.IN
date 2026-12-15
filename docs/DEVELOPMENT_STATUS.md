@@ -10,6 +10,18 @@ Synthetic SQLite verification only. No live data, browser, PostgreSQL or full su
 - Clean 460ebb7 with `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_hod_scope.py --tb=short` passed 18 and reproduced all three phase publication and email failures.
 - `node --check feedback_system/static/js/dean_hods.js` and `git diff --check` passed.
 
+## 2026-12-15 - Dean pending student dialog
+
+Pending Students opens a modal on Overview with an independently scrollable timetable list and a fixed Close button. PDF and Excel links remain optional. No backend or migration changes.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py tests/test_pending_form_filters.py --tb=short` passed 21 tests. A headless Chrome check with synthetic roll numbers at 390px and 1440px verified modal opening, scroll containment, Close, Escape and focus return.
+
+## 2026-12-15 - Pending students on Dean Overview
+
+The chart now loads the selected group's roll numbers below both charts on the Dean Overview. Close clears the panel. The same Overview link works without JavaScript. The previous standalone URL redirects to Overview. PDF and Excel remain optional and Dean-only. No migration required.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py tests/test_pending_form_filters.py --tb=short` passed 21 tests. Node syntax and simulated open, close and focus checks passed. Browser appearance was not verified.
+
 ## B.Tech semester progression
 
 HOD /hod/import now offers optional B.Tech identification and continuation from an archived class. Use the same active rolls with the next timetable, then open new Phase 1 forms for those sessions. Archiving alone creates no enrolments. Semesters 1–2, 3–4, 5–6 and 7–8 share a year within each pair. Semester 8 supports explicit whole-class graduation, cleared on restore. Manual import remains available. /student/ prefers live enrolments and shows the inferred four-year batch for tagged timetables. Existing data is not automatically reclassified or repaired. Batch inference assumes uninterrupted progression.
