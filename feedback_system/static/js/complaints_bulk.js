@@ -1,5 +1,5 @@
 // Bulk status controls for the Student Complaints table (Dean and Admin pages share this).
-(function () {
+function bindComplaintBulk() {
   var form = document.getElementById('complaint-bulk');
   if (!form) return;
   var all = document.getElementById('complaint-select-all');
@@ -31,4 +31,5 @@
     }
   });
   refresh();
-})();
+}
+bindComplaintBulk();

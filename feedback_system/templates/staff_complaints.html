@@ -104,9 +104,6 @@
     {% endif %}
   </section>
 </div>
-{% endblock %}
-
-{% block scripts %}
 <dialog id="complaint-excel-dialog" aria-labelledby="complaint-excel-title"
         class="card" style="width:min(980px, 94vw);max-height:90vh;overflow:auto">
   <h2 id="complaint-excel-title">Download Excel</h2>
@@ -129,7 +126,7 @@
     {% endfor %}
   </div>
   <div class="btn-row" style="flex-wrap:wrap;margin:.75rem 0">
-    <button class="btn btn-ghost" id="complaint-select-all" type="button">Select all</button>
+    <button class="btn btn-ghost" id="complaint-columns-all" type="button">Select all</button>
     <button class="btn btn-ghost" id="complaint-clear" type="button">Clear</button>
     <button class="btn btn-ghost" id="complaint-standard" type="button">Standard columns</button>
   </div>
@@ -143,6 +140,8 @@
 </dialog>
 <script id="complaint-cat-items" type="application/json">{{ cat_items|tojson }}</script>
 <script id="complaint-preview-data" type="application/json">{{ export_preview|tojson }}</script>
+{% endblock %}
+{% block scripts %}
 <script src="{{ url_for('static', filename='js/multiselect.js') }}"></script>
 <script src="{{ url_for('static', filename='js/complaints_excel_picker.js') }}"></script>
 <script src="{{ url_for('static', filename='js/complaints_bulk.js') }}"></script>

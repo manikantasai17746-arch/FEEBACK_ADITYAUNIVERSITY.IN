@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  var instances = [];
+
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -113,16 +113,16 @@
       setDisabled: function (d) { root.style.opacity = d ? '.6' : ''; root.style.pointerEvents = d ? 'none' : ''; },
       count: function () { return items.length; }
     };
-    instances.push(root);
+    root.setAttribute('data-multiselect-root', '');
     refresh();
     return api;
   }
 
   document.addEventListener('click', function (e) {
-    instances.forEach(function (b) { if (!b.contains(e.target)) b.removeAttribute('open'); });
+    document.querySelectorAll('[data-multiselect-root][open]').forEach(function (b) { if (!b.contains(e.target)) b.removeAttribute('open'); });
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') instances.forEach(function (b) { b.removeAttribute('open'); });
+    if (e.key === 'Escape') document.querySelectorAll('[data-multiselect-root][open]').forEach(function (b) { b.removeAttribute('open'); });
   });
 
   window.MultiSelect = { create: create };

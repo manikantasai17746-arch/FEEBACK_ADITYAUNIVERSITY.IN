@@ -17,7 +17,6 @@
   var token = 0;
   var inflight = null;                /* AbortController of the request in progress */
   var slowTimer = null;
-  var cache = {};                     /* href -> DocumentFragment, kept only while the panel is open */
 
   function setActive(link) {
     links.forEach(function (a) {
@@ -40,7 +39,6 @@
     setActive(null);
     panel.hidden = true;
     body.textContent = '';
-    cache = {};
   }
 
   function titleOf(link) {
@@ -83,32 +81,35 @@
 
   function render(fragment, hash) {
     body.textContent = '';
-    body.appendChild(fragment.cloneNode(true));
+    body.appendChild(fragment);
     var performance = body.querySelector('[data-performance-filters]');
     if (performance) bindDeanPerformance(performance.closest('.dz').parentElement);
+    if (body.querySelector('.trp')) bindDeanTeacherReports();
+    if (body.querySelector('#complaint-excel-dialog')) {
+      bindComplaintBulk();
+      bindComplaintExport();
+    }
     var target = hash === '#bands' && body.querySelector('#bands');
     (target || panel).scrollIntoView({ behavior: 'smooth', block: target ? 'center' : 'nearest' });
   }
 
-  function open(link, destination) {
+  function open(link, destination, postData) {
     var url = destination || new URL(link.href);
-    var initial = !destination;
     cancelPending();
     var mine = token;
     setActive(link);
     heading.textContent = titleOf(link);
     panel.hidden = false;
 
-    if (initial && cache[link.href]) { render(cache[link.href]); return; }
-
     panel.setAttribute('aria-busy', 'true');
     showLoading(link);
     inflight = new AbortController();
 
-    fetch(url.href, { credentials: 'same-origin', signal: inflight.signal,
+    fetch(url.href, { method: postData ? 'POST' : 'GET', body: postData,
+                       credentials: 'same-origin', signal: inflight.signal,
                        headers: { 'X-Requested-With': 'fetch' } })
       .then(function (r) {
-        var sameDestination = new URL(r.url).pathname === url.pathname;
+        var sameDestination = new URL(r.url).pathname === link.pathname;
         if (!r.ok || !sameDestination) throw new Error('unavailable');
         return r.text();
       })
@@ -117,7 +118,7 @@
         var doc = new DOMParser().parseFromString(html, 'text/html');
         var main = doc.querySelector('main.container');
         if (!main) throw new Error('no content');
-        main.querySelectorAll('script, .flash, #rm-overlay').forEach(function (n) { n.remove(); });
+        main.querySelectorAll('script:not([type="application/json"]), main > .flash-info, #rm-overlay').forEach(function (n) { n.remove(); });
         var frag = document.createDocumentFragment();
         /* importNode copies; it does not move. Iterate a fixed snapshot, never `while (firstChild)`. */
         Array.prototype.slice.call(main.childNodes).forEach(function (n) {
@@ -129,7 +130,6 @@
           wrapper.appendChild(frag);
           frag.appendChild(wrapper);
         }
-        if (initial) cache[link.href] = frag;
         if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
         inflight = null;
         panel.removeAttribute('aria-busy');
@@ -145,22 +145,36 @@
   }
 
   body.addEventListener('submit', function (event) {
-    if (!active) return;
-    var performanceForm = active.pathname === performancePath && event.target.matches("[data-performance-filters]");
-    if (!performanceForm && !event.target.matches("[data-publication-filter]")) return;
+    if (!active || event.defaultPrevented) return;
+    var form = event.target;
+    if (form.matches('[data-performance-filters], [data-publication-filter], .filter-bar') &&
+        form.method === 'get') {
+      event.preventDefault();
+      var url = new URL(active.href);
+      url.search = new URLSearchParams(new FormData(form));
+      open(active, url);
+      return;
+    }
+    // Only handle writes that redirect to the same Quick Action. Keep downloads native.
+    if (form.method !== 'post' || !(form.closest('.rel-dialog') ||
+        form.id === 'complaint-bulk' || form.elements.namedItem('prior_status'))) return;
+    var action = new URL(form.action);
+    if (action.origin !== location.origin || !action.pathname.startsWith(active.pathname + '/')) return;
     event.preventDefault();
-    var url = new URL(active.href);
-    url.search = new URLSearchParams(new FormData(event.target));
-    open(active, url);
+    var data = new FormData(form);
+    if (event.submitter && event.submitter.name) data.append(event.submitter.name, event.submitter.value);
+    open(active, action, data);
   });
 
   body.addEventListener('click', function (event) {
-    if (!active || active.pathname !== performancePath || event.defaultPrevented ||
-        event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    var link = event.target.closest('.dz a[href]');
-    if (!link || link.origin !== location.origin || link.pathname !== performancePath) return;
+    if (!active || event.defaultPrevented || event.button ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var link = event.target.closest('a[href]:not([download]):not([target])');
+    if (!link || link.origin !== location.origin) return;
+    var target = links.find(function (item) { return item.pathname === link.pathname; });
+    if (!target) return;
     event.preventDefault();
-    open(active, new URL(link.href));
+    open(target, new URL(link.href));
   });
 
   links.forEach(function (a) {

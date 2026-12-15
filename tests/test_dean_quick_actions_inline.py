@@ -77,3 +77,14 @@ def test_overview_supplies_performance_controls(dean_client):
     assert html.count('id="rm-overlay"') == 1
     for script in ('dean_performance_filters', 'dean-performance', 'band_scope_picker', 'band_excel_picker'):
         assert f'js/{script}.js' in html
+
+
+def test_overview_supplies_report_and_suggestion_controls(dean_client):
+    html = dean_client.get('/dean/').text
+    assert 'css/dean_teacher_reports.css' in html
+    for script in ('dean_teacher_reports', 'faculty_excel_picker', 'dean_release',
+                   'multiselect', 'complaints_excel_picker', 'complaints_bulk'):
+        assert f'js/{script}.js' in html
+    suggestions = dean_client.get('/dean/student-complaints').text.split('</main>')[0]
+    for element in ('complaint-excel-dialog', 'complaint-cat-items', 'complaint-preview-data'):
+        assert f'id="{element}"' in suggestions

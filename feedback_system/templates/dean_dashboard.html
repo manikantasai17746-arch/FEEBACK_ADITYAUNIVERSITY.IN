@@ -36,6 +36,7 @@
   @media (max-width:640px){.dd-import{flex-direction:column}}
 </style>
 {% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dean_teacher_reports.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_progress_chart.css') }}">
 {% endblock %}
 {% block body %}
@@ -215,7 +216,8 @@
 
 {% block scripts %}
 {% include '_dean_result_dialog_host.html' %}
-{% for script in ['dean-performance', 'band_scope_picker', 'band_pdf_notice', 'band_excel_picker'] %}
+{% for script in ['dean-performance', 'band_scope_picker', 'band_pdf_notice', 'band_excel_picker',
+                  'faculty_excel_picker', 'dean_teacher_reports', 'multiselect', 'complaints_excel_picker', 'complaints_bulk'] %}
 <script src="{{ url_for('static', filename='js/' ~ script ~ '.js') }}" defer></script>
 {% endfor %}
 <script src="{{ url_for('static', filename='js/hod_progress_chart.js') }}"></script>

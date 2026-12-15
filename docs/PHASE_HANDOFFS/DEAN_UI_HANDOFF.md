@@ -1,4 +1,11 @@
 # Dean UI handoff (2026-11-22)
+## Dean Overview Quick Actions
+
+Teacher Report, Publication and Suggestions to Management use their existing routes inside Overview. The panel loads fresh data and binds the report and complaint controls on each render. Semester releases and complaint status changes use the same CSRF-protected forms and display the redirected result inline. Downloads retain native behavior. Deploy the templates and static files together, including the new dean_teacher_reports CSS and JS. No migration.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_quick_actions_inline.py tests/test_bulk_complaint_status.py tests/test_dean_teacher_reports.py --tb=short` passed 41.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_*.py tests/test_*complaint*.py tests/test_semester_release.py --tb=short -rs` passed 213 without skips.
+- `PYTHONPATH=.:tests:/tmp/pgdeps python /tmp/qa_browser.py` passed in local Chromium with synthetic records and publication email stubbed. The temporary script checked report search, sorting and faculty picker, complaint filters, tabs, individual and bulk statuses, Excel dialog and publishing without leaving Overview.
 ## Dean publication by semester
 
 The standalone page and Overview Publication panel require an authorised HOD selection before rendering departmental data. Each department shows a centered heading and separate semester rows. The phase-wide publish endpoint was removed. Prior phase releases remain revocable. The HOD picker filters the view, while publication and notices still cover the department's assigned HODs for that semester and phase. Deploy Dean routes, templates and static assets together. No database migration.

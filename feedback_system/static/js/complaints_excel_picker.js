@@ -1,4 +1,4 @@
-(function () {
+function bindComplaintExport() {
   var link = document.getElementById('complaint-excel-link');
   var dialog = document.getElementById('complaint-excel-dialog');
   if (!link || !dialog || !dialog.showModal || !window.ColumnSelection || !window.MultiSelect) return;
@@ -82,7 +82,7 @@
     dialog.showModal();
   });
   dialog.addEventListener('change', render);
-  document.getElementById('complaint-select-all').addEventListener('click', function () { setAll(true); });
+  document.getElementById('complaint-columns-all').addEventListener('click', function () { setAll(true); });
   document.getElementById('complaint-clear').addEventListener('click', function () { setAll(false); });
   document.getElementById('complaint-standard').addEventListener('click', function () {
     selection.replace([]);
@@ -101,4 +101,5 @@
   });
   document.getElementById('complaint-excel-cancel').addEventListener('click', function () { dialog.close(); });
   download.addEventListener('click', function () { dialog.close(); });
-})();
+}
+bindComplaintExport();

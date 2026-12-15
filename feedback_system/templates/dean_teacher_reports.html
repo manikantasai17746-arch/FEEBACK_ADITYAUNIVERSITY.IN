@@ -1,49 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Teacher Reports — Dean{% endblock %}
 {% block head %}
-<style>
-  .trp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
-  .trp-head h1{margin:0}.trp-head .sub{margin:.3rem 0 0}
-  .trp-actions{display:flex;gap:.6rem;flex-wrap:wrap}
-  .trp-filter{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:1rem;display:flex;flex-direction:column;gap:.7rem}
-  .trp-filter fieldset{border:0;margin:0;padding:0;display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
-  .trp-filter legend{float:left;margin:0 .4rem 0 0;padding:0;font-weight:700;color:var(--navy-dark)}
-  .trp-filter legend label{display:inline;margin:0;font:inherit;color:inherit}
-  .trp-filter select{width:auto;min-width:16rem;max-width:100%;margin:0}
-  .trp-chip{display:inline-flex;align-items:center;gap:.4rem;padding:6px 14px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600;background:var(--bg)}
-  .trp-chip:has(input:checked){background:var(--navy-soft);border-color:var(--navy)}
-  .trp-chip input{accent-color:var(--navy);width:16px;height:16px}
-  .trp-filter .sub{margin:0}.trp-filter .sub.warn{color:#991b1b;font-weight:600}
-  .trp-filter .btn[disabled]{opacity:.5;cursor:not-allowed}
-  .trp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:1rem}
-  .trp-stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
-  .trp-stat small{display:block;color:var(--muted)}.trp-stat strong{font-size:1.6rem;color:var(--navy-dark)}
-  .trp-bar{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap;margin-bottom:.8rem}
-  .trp-bar input{flex:1 1 260px;max-width:420px;padding:10px 14px;border:1px solid var(--line);border-radius:999px;font:inherit}
-  .trp table{width:100%;border-collapse:collapse}
-  .trp th,.trp td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
-  .trp th{background:var(--navy-soft);font-size:.82rem}
-  .trp th button{all:unset;cursor:pointer;font-weight:700}
-  .trp th button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-  .trp th[aria-sort=ascending] button::after{content:" ▲"}.trp th[aria-sort=descending] button::after{content:" ▼"}
-  .trp tbody tr:hover{background:var(--navy-soft)}
-  .trp tr[hidden]{display:none}
-  .trp .num{text-align:center;width:130px}.trp .act{text-align:right;width:170px}
-  .trp .avg{white-space:nowrap;width:210px}
-  .trp-name{display:flex;align-items:center;gap:10px;font-weight:600}
-  .trp-av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:.8rem}
-  .trp-count{display:inline-block;min-width:30px;padding:2px 10px;border-radius:999px;background:var(--navy-soft);font-weight:700}
-  @media (max-width:640px){
-    .trp thead{display:none}
-    .trp table,.trp tbody,.trp td{display:block;width:auto}
-    .trp tr{display:grid;grid-template-columns:1fr auto;padding:10px 0;border-bottom:1px solid var(--line)}
-    .trp tr[hidden]{display:none}
-    .trp td,.trp .num,.trp .avg,.trp .act{border:0;padding:4px;width:auto;text-align:left}
-    .trp td:first-child{grid-column:1 / -1}
-    .trp .avg,.trp .act{grid-column:1 / -1}.trp .act .btn{display:block;text-align:center}
-    .trp td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:.82rem}
-  }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dean_teacher_reports.css') }}">
 {% endblock %}
 {% block body %}
 <div class="container page trp">
@@ -141,48 +99,5 @@
   {% endif %}
 </div>
 <script src="{{ url_for('static', filename='js/faculty_excel_picker.js') }}"></script>
-<script>
-(function () {
-  var filter = document.getElementById('trp-filter');
-  if (filter) {
-    var boxes = [].slice.call(filter.querySelectorAll('input[name=types], input[name=phases]')),
-        typeBoxes = [].slice.call(filter.querySelectorAll('input[name=types]')),
-        phaseBoxes = [].slice.call(filter.querySelectorAll('input[name=phases]')),
-        buttons = [].slice.call(filter.querySelectorAll('button[type=submit]')),
-        note = document.getElementById('trp-filter-note'), text = note.textContent;
-    var sync = function () {
-      var noType = !typeBoxes.some(function (b) { return b.checked; }),
-          noPhase = !phaseBoxes.some(function (b) { return b.checked; }),
-          none = noType || noPhase;
-      buttons.forEach(function (b) { b.disabled = none; });
-      note.classList.toggle('warn', none);
-      note.textContent = noPhase ? 'Tick at least one of Phase 1 or Phase 2 to download.'
-        : noType ? 'Tick at least one of Main, Second or Lab to download.' : text;
-    };
-    boxes.forEach(function (b) { b.addEventListener('change', sync); });
-    sync();
-  }
-  var body = document.getElementById('trp-rows');
-  if (!body) return;
-  var rows = [].slice.call(body.rows), search = document.getElementById('trp-search');
-  search.addEventListener('input', function () {
-    var q = search.value.trim().toLowerCase(), n = 0;
-    rows.forEach(function (r) { r.hidden = r.getAttribute('data-find').indexOf(q) < 0; if (!r.hidden) n++; });
-    document.getElementById('trp-shown').textContent = 'Showing ' + n + ' of ' + rows.length + ' teachers';
-    document.getElementById('trp-none').hidden = n > 0;
-  });
-  var heads = [].slice.call(document.querySelectorAll('.trp th[aria-sort]'));
-  heads.forEach(function (th, i) {
-    th.querySelector('button').addEventListener('click', function () {
-      var up = th.getAttribute('aria-sort') !== 'ascending';
-      heads.forEach(function (h) { h.setAttribute('aria-sort', 'none'); });
-      th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
-      [].slice.call(body.rows).sort(function (a, b) {
-        var c = a.cells[i].getAttribute('data-sort').localeCompare(b.cells[i].getAttribute('data-sort'), undefined, { numeric: true });
-        return up ? c : -c;
-      }).forEach(function (r) { body.appendChild(r); });
-    });
-  });
-})();
-</script>
+<script src="{{ url_for('static', filename='js/dean_teacher_reports.js') }}"></script>
 {% endblock %}
