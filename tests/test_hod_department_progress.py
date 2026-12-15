@@ -368,3 +368,18 @@ def test_dean_pending_preview(app, world, dean_account):
         target = unescape(href.group(1))
         assert 'pg_phase=phase1' in target and 'group=CSE' in target
         assert client.get(target).status_code == 200
+
+
+def test_dean_shortcuts_open_existing_pages(app, world, dean_account):
+    import re
+    from flask import url_for
+    client = app.test_client()
+    login(client, '/dean/login', {'emp_code': dean_account, 'password': 'pass12345'})
+    page = client.get('/dean/').text
+    cards = page.split('class="dd-shortcuts"')[1].split('</nav>')[0]
+    links = re.findall(r'href="([^"]+)"', cards)
+    with app.test_request_context():
+        assert links == [url_for('dean.' + name) for name in
+                         ('performance', 'teacher_reports', 'publication', 'student_complaints')]
+    for link in links:
+        assert client.get(link).status_code == 200, link

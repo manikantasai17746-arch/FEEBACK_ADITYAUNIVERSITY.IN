@@ -831,3 +831,50 @@ body.role-dean #pending-students .pending-close {
 body.role-dean #pending-students .pending-close h2 { margin: 0; font-size: 1.2rem; }
 body.role-dean #pending-students .rd-slot { padding: 1.25rem; overscroll-behavior: contain; }
 body.role-dean .pending-content .card:last-child { margin-bottom: 0; }
+
+/* Dean Overview shortcuts */
+body.role-dean .dd-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+body.role-dean .dd-shortcuts a {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  padding: 1.1rem 1rem;
+  background: var(--tt-card);
+  color: var(--tt-ink);
+  border: 1px solid var(--tt-line);
+  border-radius: 16px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+body.role-dean .dd-shortcuts a:is(:hover, :focus-visible) {
+  border-color: var(--tt-ink);
+  box-shadow: 3px 4px var(--tt-ink);
+}
+body.role-dean .dd-shortcuts strong { font: 700 1.1rem/1.2 var(--tt-display); }
+body.role-dean .dd-shortcuts small { display: block; margin-top: .3rem; color: var(--tt-muted); font-size: .88rem; }
+body.role-dean .dd-shortcut-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  color: #0757a4;
+  background: #eaf3ff;
+}
+body.role-dean .dd-shortcuts a:nth-child(2) .dd-shortcut-icon { color: #8a510d; background: #fff2da; }
+body.role-dean .dd-shortcuts a:nth-child(3) .dd-shortcut-icon { color: #10755d; background: #e2f6ef; }
+body.role-dean .dd-shortcuts a:nth-child(4) .dd-shortcut-icon { color: #6342a2; background: #f1ebff; }
+@media (max-width: 1100px) {
+  body.role-dean .dd-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  body.role-dean .dd-shortcuts { gap: .65rem; }
+  body.role-dean .dd-shortcuts a { flex-direction: column; align-items: flex-start; padding: .8rem; }
+  body.role-dean .dd-shortcuts strong { font-size: 1rem; }
+}

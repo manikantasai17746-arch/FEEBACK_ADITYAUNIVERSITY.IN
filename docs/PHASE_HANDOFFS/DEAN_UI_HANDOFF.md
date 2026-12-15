@@ -1,5 +1,11 @@
 # Dean UI handoff (2026-11-22)
 
+## 2026-12-15 - Dean Overview shortcuts
+
+Teacher Performance, Teacher Report, Publication and Suggestions to Management link to the existing Dean navigation destinations. The dashboard data, permissions and page filters are unchanged. No migration required.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py --tb=short` passed 17 tests, including requests to all four pages. Chrome checks of the card layout passed at 1440px and 390px.
+
 ## Dean HOD removal and employee ID reuse
 
 After CSRF and typed-name confirmation, /dean/hods/<id>/remove deletes an exclusive HOD account only when all its departments are directly assigned to the Dean. Otherwise it unlinks only. The shared Admin cleanup runs in the same transaction, removes login secrets and private question sets and preserves feedback and separate faculty rows. Existing Admin confirmation code checks remain. Re-import creates fresh credentials. No migration or retroactive deletion. Deploy Python and dean_hods.js together. Check legacy duplicate IDs with Admin before any cleanup.
