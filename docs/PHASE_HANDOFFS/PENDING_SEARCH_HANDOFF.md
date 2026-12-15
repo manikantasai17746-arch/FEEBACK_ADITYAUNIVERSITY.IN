@@ -1,5 +1,11 @@
 # HOD pending submissions
 
+## HOD pending student downloads
+
+Below the chart, the progress summary and pending roll numbers have separate Excel links. GET /hod/pending/students.xlsx reuses the chart filters and HOD scope. The optional group selects one chart bar group. Compare timetables for separate timetable files. The response disables caching and excludes names and feedback content. Students without a roll number are omitted. Deploy the Python files, template and CSS together. No migration required.
+
+PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_{hod_department_progress,hod_department_selector,pending_search,pending_all_categories,deadline_and_pending,pending_form_filters}.py passed 52 with 5 skipped. Chromium checked 390px and 1440px layouts. PostgreSQL and the full suite were not run for this change.
+
 ## Pending progress phase filter
 
 Department comes first and follows the HOD dashboard scope. Phase 1 and Phase 2 replace individual form options. Old form links select their phase. The chart and workbook default to Phase 2 when available, otherwise Phase 1. Forms without a recognized phase field or phase title are excluded. No migration required.

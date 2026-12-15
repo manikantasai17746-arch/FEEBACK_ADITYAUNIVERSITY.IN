@@ -93,7 +93,7 @@ def _progress_axis(peak):
     return top, [top - i * step for i in range(int(top // step) + 1)]
 
 
-def _department_progress(user, branches, sem_id, form_id, timetable_id=None, phase=None):
+def _department_progress(user, branches, sem_id, form_id, timetable_id=None, phase=None, *, pending_groups=None):
     """Department-wise feedback progress for the HOD Overview chart.
 
     Same counting rules as the Dean dashboard chart: only published forms (open /
@@ -200,7 +200,10 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
             label += f' · Sem {sem}'
         if tt:
             label += f' · {tt}'
-        elig, subm = map(len, groups[dept, sem, tt])
+        eligible, submitted = groups[dept, sem, tt]
+        if pending_groups is not None:
+            pending_groups[label] = (dept, sem, tt or out['timetables'].get(timetable_id), eligible - submitted)
+        elig, subm = len(eligible), len(submitted)
         rows.append({'label': label, 'eligible': elig, 'submitted': subm,
                      'pending': elig - subm})
     if not rows:
@@ -1767,7 +1770,7 @@ def pending():
                            all_branches=branches, progress=progress, progress_filters=filters)
 
 
-def _progress_request(user, branches, branch_id=None):
+def _progress_request(user, branches, branch_id=None, *, pending_groups=None):
     if branch_id:
         branches = [b for b in branches if b['id'] == branch_id]
     filters = {key: request.args.get(param, type=int) for key, param in
@@ -1777,7 +1780,8 @@ def _progress_request(user, branches, branch_id=None):
     if request.args.get('pg_tt') == 'compare':
         filters['timetable'] = 'compare'
     progress = _department_progress(user, branches, filters['semester'],
-                                    filters['form'], filters['timetable'], request.args.get('pg_phase'))
+                                    filters['form'], filters['timetable'], request.args.get('pg_phase'),
+                                    pending_groups=pending_groups)
     return progress, filters
 
 
@@ -1792,7 +1796,44 @@ def pending_progress_excel():
     if not progress['detail']:
         abort(404)
     return send_file(workbook(progress['detail']), as_attachment=True,
-                     download_name='pending-students.xlsx')
+                     download_name='feedback-progress.xlsx')
+
+
+@bp.route('/pending/students.xlsx')
+@role_required('hod')
+def pending_students_excel():
+    from flask import send_file
+    from .progress_excel import pending_workbook
+    user = current_user()
+    branches, branch_id, _ = _selected_branch(user)
+    if request.args.get('branch_id') and not branch_id:
+        abort(404)
+    groups = {}
+    progress, _ = _progress_request(user, branches, branch_id, pending_groups=groups)
+    selected = request.args.get('group')
+    if selected is not None:
+        if selected not in groups:
+            abort(404)
+        groups = {selected: groups[selected]}
+    # Resolve only pending IDs, and only for the requested chart groups.
+    ids = sorted({sid for _, _, _, pending in groups.values() for sid in pending})
+    if not ids:
+        abort(404)
+    rolls = {}
+    for offset in range(0, len(ids), 500):
+        batch = ids[offset:offset + 500]
+        ph = ','.join('?' * len(batch))
+        for row in db.query(f"SELECT id, roll FROM users WHERE role='student' AND is_active=1 AND id IN ({ph})",
+                            tuple(batch)):
+            rolls[row['id']] = row['roll']
+    phase = services.PHASE_LABELS[progress['phase']]
+    rows = [(dept, sem, tt or 'All timetables', phase, roll)
+            for dept, sem, tt, pending in groups.values()
+            for roll in sorted(rolls[sid] for sid in pending if rolls.get(sid))]
+    response = send_file(pending_workbook(rows), as_attachment=True,
+                         download_name='pending-students.xlsx')
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
 
 
 def _access_code_teachers(user):

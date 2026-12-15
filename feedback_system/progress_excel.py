@@ -69,3 +69,32 @@ def workbook(detail):
     book.save(stream)
     stream.seek(0)
     return stream
+
+
+def pending_workbook(rows):
+    """HOD-only follow-up list. Keep roll numbers as literal text."""
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Pending students'
+    sheet.freeze_panes = 'A2'
+    sheet.sheet_view.showGridLines = False
+    sheet.append(['Department', 'Semester', 'Timetable', 'Phase', 'Roll number'])
+    for col, width in zip('ABCDE', (20, 15, 32, 16, 25)):
+        sheet.column_dimensions[col].width = width
+    sheet.row_dimensions[1].height = 26
+    for cell in sheet[1]:
+        cell.fill = PatternFill('solid', fgColor='102B49')
+        cell.font = Font(color='FFFFFF', bold=True)
+        cell.alignment = Alignment(vertical='center')
+    for index, row in enumerate(rows, 2):
+        for col, value in enumerate(row, 1):
+            cell = sheet.cell(index, col, value)
+            if isinstance(value, str):
+                cell.data_type = 's'
+            if index % 2 == 0:
+                cell.fill = PatternFill('solid', fgColor='EBF4FA')
+    sheet.auto_filter.ref = sheet.dimensions
+    stream = BytesIO()
+    book.save(stream)
+    stream.seek(0)
+    return stream

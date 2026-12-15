@@ -219,3 +219,27 @@ def test_multi_timetable_form_respects_allocations(app, world, monkeypatch):
         finally:
             con.execute('ROLLBACK TO multi_tt')
             con.execute('RELEASE multi_tt')
+
+
+def test_pending_roll_downloads(app, world):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    c = app.test_client()
+    base = '/hod/pending/students.xlsx'
+    assert c.get(base).status_code != 200
+    login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
+    html = c.get('/hod/?pg_tt=compare').get_data(as_text=True)
+    assert html.index('class="pg-chart"') < html.index('progress.xlsx') < html.index('students.xlsx')
+    assert html.count('students.xlsx') == 3
+    assert 'CS2' not in html and 'ME0' not in html
+
+    def rows(**args):
+        response = c.get(base, query_string=args)
+        assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
+        return list(load_workbook(BytesIO(response.data)).active.values)[1:]
+
+    assert rows(pg_tt='compare', group='CSE · CSE-A') == [('CSE', 3, 'CSE-A', 'Phase 2', 'CS2')]
+    assert [row[-1] for row in rows(pg_tt='compare')] == ['CS2', 'ME0', 'ME1']
+    assert [row[-1] for row in rows(branch_id=world['CSE'], pg_phase='phase1')] == ['CS1', 'CS2']
+    for args in ({'branch_id': world['EEE']}, {'group': 'EEE'}, {'pg_tt': 9999}):
+        assert c.get(base, query_string=args).status_code == 404

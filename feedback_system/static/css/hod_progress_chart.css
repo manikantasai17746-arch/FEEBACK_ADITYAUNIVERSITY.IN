@@ -27,3 +27,12 @@ body.role-hod .pg-empty { padding: .9rem; text-align: center; font-size: .88rem;
 /* Table twin of the chart for screen readers (visually hidden). */
 body.role-hod .pg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media print { body.role-hod .pg-filters { display: none !important; } }
+
+body.role-hod .pg-downloads, body.role-hod .pg-downloads details div {
+  display: flex; flex-wrap: wrap; gap: .65rem; align-items: center;
+}
+body.role-hod .pg-downloads { border-top: 1px solid var(--tt-line); margin-top: 1rem; padding-top: 1rem; }
+body.role-hod .pg-downloads details { flex-basis: 100%; }
+body.role-hod .pg-downloads summary { cursor: pointer; color: var(--tt-blue); font-weight: 600; font-size: .85rem; }
+body.role-hod .pg-downloads details div { margin-top: .6rem; }
+@media print { body.role-hod .pg-downloads { display: none; } }
