@@ -14,7 +14,6 @@
     {% elif ctx.term_status == 'archived' %}<span class="stu-chip">Archived · Awaiting next timetable</span>{% endif %}
     {% if ctx.study %}
     <span class="stu-chip">B.Tech · {{ ctx.study }}</span>
-    {% if ctx.batch %}<span class="stu-chip">Batch {{ ctx.batch }}</span>{% endif %}
     {% else %}
     <span class="stu-chip">Year {{ year }} (Semester {{ ctx.semester }})</span>
     {% endif %}
