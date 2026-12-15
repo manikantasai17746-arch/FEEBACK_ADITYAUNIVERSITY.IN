@@ -1,5 +1,11 @@
 # HOD Department Selector Handoff
 
+## 2026-12-15 - Timetable progress workbook
+
+The shared Dean and HOD progress workbook labels Submitted, Total Students, Remaining and Submitted % under each timetable. Remaining equals total eligible students minus submitted students, matching the separate Pending sheet. Existing download permissions and filters are unchanged. No migration required.
+
+`python -m pytest -o addopts= -q tests/test_dean_dashboard_counts.py tests/test_hod_department_progress.py --tb=short` passed 15 tests on SQLite, including both export routes and a two-timetable workbook.
+
 ## HOD progress defaults
 
 Supersedes the four required selections. Missing or cleared filters default to all authorized departments, semesters, timetables and phases. All phases counts each eligible student once per group and any eligible submission counts as submitted. Downloads follow the chart. No migration required.

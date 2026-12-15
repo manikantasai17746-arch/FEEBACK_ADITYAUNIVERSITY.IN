@@ -196,7 +196,8 @@ def test_pending_chart_and_download(app, world):
     book = load_workbook(BytesIO(c.get(url + query).data))
     assert book.active['A1'].value == 'III SEMESTER'
     assert book.active['B2'].value == 'CSE-A'
-    assert list(book.active.values)[2] == ('CSE', 1, 3, 33.333)
+    assert list(book.active.values)[2][1:] == ('Submitted', 'Total Students', 'Remaining', 'Submitted %')
+    assert list(book.active.values)[3] == ('CSE', 1, 3, 2, 33.333)
     assert list(book['Pending'].values)[1] == ('III', 'CSE', 'CSE-A', 2)
     assert c.get(url + '?pg_tt=999999').status_code == 404
 
@@ -313,5 +314,18 @@ def test_dean_progress_is_scoped_with_pending_downloads(app, world, dean_account
     assert c.get(url, query_string={'branch_id': world['EEE']}).status_code == 404
     response = c.get(url, query_string={'branch_id': world['CSE'], 'pg_phase': 'phase1'})
     book = load_workbook(BytesIO(response.data))
-    assert list(book.active.values)[2] == ('CSE', 1, 3, 33.333)
+    assert list(book.active.values)[2][1:] == ('Submitted', 'Total Students', 'Remaining', 'Submitted %')
+    assert list(book.active.values)[3] == ('CSE', 1, 3, 2, 33.333)
     assert list(book['Pending'].values)[1:] == [('III', 'CSE', 'CSE-A', 2)]
+
+
+def test_two_timetable_progress_headers():
+    from openpyxl import load_workbook
+    from feedback_system.progress_excel import workbook
+    book = load_workbook(workbook([(1, 'BCA', 'Time Table-1', 33, 53),
+                                   (1, 'BCA', 'Time Table-2', 19, 40)]))
+    rows = list(book.active.values)
+    assert rows[1][1] == 'Time Table-1' and rows[1][5] == 'Time Table-2'
+    assert rows[2][1:5] == rows[2][5:9] == ('Submitted', 'Total Students', 'Remaining', 'Submitted %')
+    assert rows[3] == ('BCA', 33, 53, 20, 62.264, 19, 40, 21, 47.5)
+    assert [r[-1] for r in list(book['Pending'].values)[1:]] == [20, 21]

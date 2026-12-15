@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-15 - Timetable progress workbook
+
+The shared Dean and HOD progress workbook labels Submitted, Total Students, Remaining and Submitted % under each timetable. Remaining equals total eligible students minus submitted students, matching the separate Pending sheet. Existing download permissions and filters are unchanged. No migration required.
+
+`python -m pytest -o addopts= -q tests/test_dean_dashboard_counts.py tests/test_hod_department_progress.py --tb=short` passed 15 tests on SQLite, including both export routes and a two-timetable workbook.
+
 ## Dean-only pending student lists
 
 Supersedes earlier download permissions. Both dashboards show charts, four filters and aggregate Excel summaries. Only Deans can download roll lists at /dean/pending/students.pdf or /dean/pending/students.xlsx within their dashboard scope. The chart links to group and combined PDFs. HOD roll-list URLs including legacy teacher PDFs return 403. Deploy the routes and shared template together. No migration needed.

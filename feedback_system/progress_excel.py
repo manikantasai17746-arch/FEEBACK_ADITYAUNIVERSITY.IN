@@ -27,7 +27,7 @@ def workbook(detail):
             cell.data_type = 's'
         cell.fill = PatternFill('solid', fgColor=color)
         cell.font = Font(bold=bold)
-        cell.alignment = Alignment(horizontal='center', shrink_to_fit=True)
+        cell.alignment = Alignment(horizontal='center', vertical='center', shrink_to_fit=True)
         for i in range(span):
             sheet.cell(row, col+i).border = Border(left=edge, right=edge, top=edge, bottom=edge)
         sheet.row_dimensions[row].height = 22
@@ -39,14 +39,17 @@ def workbook(detail):
         label = roman[sem-1] if sem and 1 <= sem <= len(roman) else str(sem or 'Unknown')
         write(row, 1, label + ' SEMESTER', 'FFC000', True)
         row += 1
-        write(row, 1, 'Dept.', 'FCE4D6', True)
+        columns = ('Submitted', 'Total Students', 'Remaining', 'Submitted %')
         codes = sorted({tt for _, tt in data})
+        write(row, 1, 'Department', 'FCE4D6', True)
+        sheet.merge_cells(start_row=row, end_row=row+1, start_column=1, end_column=1)
         for i, code in enumerate(codes):
-            col = 2 + 3*i
-            for j in range(3):
-                sheet.column_dimensions[get_column_letter(col+j)].width = 12
-            write(row, col, code, 'E7E6E6', True, 2)
-            write(row, col+2, '%', 'E7E6E6', True)
+            col = 2 + len(columns)*i
+            write(row, col, code, 'DCE8F5', True, len(columns))
+            for j, heading in enumerate(columns):
+                sheet.column_dimensions[get_column_letter(col+j)].width = 17
+                write(row+1, col+j, heading, 'FFF2CC' if j == 2 else 'EFF4FA', True)
+        row += 1
         for dept in sorted({d for d, _ in data}):
             row += 1
             write(row, 1, dept, 'FCE4D6', True)
@@ -54,13 +57,15 @@ def workbook(detail):
                 if (dept, code) not in data:
                     continue
                 sub, total = data[dept, code]
-                col = 2 + 3*i
+                col = 2 + len(columns)*i
                 write(row, col, sub)
                 write(row, col+1, total)
-                pct = 100 * sub / total
-                write(row, col+2, round(pct, 3),
+                remaining = total - sub
+                write(row, col+2, remaining)
+                pct = 100 * sub / total if total else 0
+                write(row, col+3, round(pct, 3),
                       'C6EFCE' if pct >= 80 else 'FFEB9C' if pct >= 75 else 'FFC7CE')
-                pending.append([label, dept, code, total-sub])
+                pending.append([label, dept, code, remaining])
                 for letter in 'BC':
                     pending[f'{letter}{pending.max_row}'].data_type = 's'
         row += 2
