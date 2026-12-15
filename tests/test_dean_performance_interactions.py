@@ -619,9 +619,9 @@ def test_performance_requires_all_choices_before_scoring(app, world, monkeypatch
 
 def test_performance_filter_order(app, world):
     html = _login(app, 'PDEAN1').get('/dean/performance').text.split('dz-perf-filters', 1)[1]
-    order = ['<select name="hod_id"', '<select name="branch_id"', '<select name="semester_id"',
-             '<select name="category"', '>Select faculty type<', '>All<', '>Main Faculty<',
-             '>Second Faculty<', '>Lab Faculty<', '<select name="phase"', '>Select phase<',
-             '>Both phases<', '>Phase 1<', '>Phase 2<']
+    order = ['<select required name="hod_id"', '<select required name="branch_id"', '<select required name="semester_id"',
+             '<select required name="category"', '>Select faculty type<', '>All<', '>Main Faculty<',
+             '>Second Faculty<', '>Lab Faculty<', '<select required name="phase"', '>Select phase<',
+             '>Both phases<', '>Phase 1<', '>Phase 2<', '>Apply</button>']
     positions = [html.index(item) for item in order]
     assert positions == sorted(positions)

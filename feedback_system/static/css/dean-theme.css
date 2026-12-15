@@ -787,6 +787,17 @@ body.role-dean .hod-create fieldset { min-width: 0; border: 0; padding: 0; margi
 body.role-dean .hod-create legend { font-weight: 700; padding: 0; }
 body.role-dean .hod-create .btn[hidden] { display: none; }
 
+body.role-dean .dz-perf-filters .dz-apply {
+  grid-column: 1 / -1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .75rem;
+}
+body.role-dean .dz-apply .btn { min-width: 7rem; }
+body.role-dean .dz-apply .dz-sub { margin: 0; }
+
 /* Three scope selectors followed by two equally wide feedback selectors. */
 @media screen {
   body.role-dean .dz-perf-filters .dz-filters {

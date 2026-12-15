@@ -1,5 +1,12 @@
 # Dean UI handoff (2026-11-22)
 
+## Apply performance filters
+
+Dean performance requires five selections and Apply. Department and semester choices refresh without scoring. Editing any selection hides stale results. Deploy dean_performance.html, dean-theme.css and dean_performance_filters.js together. No migration.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_performance_interactions.py -k 'filter_order or requires_all' --tb=short` passed 2, deselected 33.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_dean_{performance_interactions,band_downloads,bulk_result_popup,dashboard_counts,hides_archived_performance,hod_scope,request_tracking,quick_actions_inline}.py tests/test_band_excel_summary_layout.py --tb=short -rs` passed 104 with three existing publication and email failures in test_dean_hod_scope.py, no skips.
+- `node --check feedback_system/static/js/dean_performance_filters.js` and temporary Chromium check `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/apply_ui.py` passed for Overview and standalone Apply, including inline results and Excel download. Synthetic data only. Production and full suite unverified.
+
 ## Dean performance filter order
 
 The shared performance template shows five dropdowns. HOD, department and semester precede faculty type and phase. Changing either of the last two preserves semester. Deploy dean_performance.html, dean_performance_filters.js and dean-theme.css together. No backend changes or migration.
