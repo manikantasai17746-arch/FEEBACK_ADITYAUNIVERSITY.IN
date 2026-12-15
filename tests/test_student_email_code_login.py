@@ -537,7 +537,7 @@ def test_staff_password_change_remains_available(app, client):
 def test_microsoft_is_primary_and_otp_is_secondary(client, sent):
     html = client.get('/student/login').get_data(as_text=True)
     assert 'Continue with Microsoft' in html
-    assert html.index('Continue with Microsoft') < html.index('Login with Email OTP')
+    assert html.index('Continue with Microsoft') < html.index('Try another way')
     assert '/student/login/code' in html
 
 def test_feedback_email_is_bound_to_session_and_verified_recipient(app, client, sent):

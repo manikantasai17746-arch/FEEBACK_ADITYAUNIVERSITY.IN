@@ -423,7 +423,7 @@
       <h2 id="lpLoginTitle-student">Welcome back</h2>
       <p class="lp-login-sub">Sign in with your college account to give feedback. Your responses are <strong>anonymous</strong> — teachers never see your name or roll number.</p>
       <a class="lp-btn lp-btn-primary lp-btn-block" id="lpStudentMicrosoft" href="{{ url_for('auth.student_sso_start', next=login_next) if login_next else url_for('auth.student_sso_start') }}">Continue with Microsoft</a>
-      <div class="lp-otp-divider">or</div>
+      <div class="lp-otp-gap"></div>
       {% if otp_step == 'verify' %}
       <form method="post" action="{{ url_for('auth.student_login_code_verify') }}" class="lp-login-form">
         {{ login_fields('student') }}
@@ -442,16 +442,19 @@
       </form>
       {% else %}
       <details{% if otp_step == 'email' %} open{% endif %}>
-        <summary class="lp-btn lp-btn-outline lp-btn-block">Login with Email OTP</summary>
-        <form method="post" action="{{ url_for('auth.student_login_code_send') }}" class="lp-login-form lp-mail-form">
-          {{ login_fields('student') }}
-          <div class="field">
-            <label for="student-otp-email">College email address</label>
-            <input type="email" id="student-otp-email" name="student_email" autocomplete="email"
-                   required maxlength="254" placeholder="rollnumber@adityauniversity.in">
-          </div>
-          <button type="submit" class="lp-btn lp-btn-outline lp-btn-block" data-busy="Sending…">Send login code</button>
-        </form>
+        <summary class="lp-mail-toggle lp-another-way">Try another way</summary>
+        <details class="lp-code-option" style="margin-top:.6rem"{% if otp_step == 'email' %} open{% endif %}>
+          <summary class="lp-btn lp-btn-outline lp-btn-block">Login with code</summary>
+          <form method="post" action="{{ url_for('auth.student_login_code_send') }}" class="lp-login-form lp-mail-form">
+            {{ login_fields('student') }}
+            <div class="field">
+              <label for="student-otp-email">College email address</label>
+              <input type="email" id="student-otp-email" name="student_email" autocomplete="email"
+                     required maxlength="254" placeholder="rollnumber@adityauniversity.in">
+            </div>
+            <button type="submit" class="lp-btn lp-btn-outline lp-btn-block" data-busy="Sending…">Send login code</button>
+          </form>
+        </details>
       </details>
       {% endif %}
     </div>
