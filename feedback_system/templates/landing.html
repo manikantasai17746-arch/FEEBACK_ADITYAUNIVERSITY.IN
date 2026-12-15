@@ -392,8 +392,8 @@
 
 <!-- Login modal (same page, blurred backdrop) -->
 {% set active_login_role = login_role or 'student' %}
-{# After a failed "send code" the email-code panel is shown instead of the Microsoft panel. #}
-{% set active_login_panel = 'student-code' if (active_login_role == 'student' and otp_step == 'email') else active_login_role %}
+{# After "send code" only the code panel is shown: enter-code form on success, email form on failure. #}
+{% set active_login_panel = 'student-verify' if (active_login_role == 'student' and otp_step == 'verify') else ('student-code' if (active_login_role == 'student' and otp_step == 'email') else active_login_role) %}
 {% macro login_fields(role) %}
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   {% if login_role == role and login_next %}
@@ -426,7 +426,13 @@
       <p class="lp-login-sub">Sign in with your college account to give feedback. Your responses are <strong>anonymous</strong> — teachers never see your name or roll number.</p>
       <a class="lp-btn lp-btn-primary lp-btn-block" id="lpStudentMicrosoft" href="{{ url_for('auth.student_sso_start', next=login_next) if login_next else url_for('auth.student_sso_start') }}">Continue with Microsoft</a>
       <div class="lp-otp-gap"></div>
-      {% if otp_step == 'verify' %}
+      <button type="button" class="lp-mail-toggle lp-another-way" id="lpStudentAnotherWay" data-show-role="student-code">Try another way</button>
+    </div>
+
+    {% if otp_step == 'verify' %}
+    <!-- Student: enter the emailed code (separate popup panel) -->
+    <div class="lp-login-panel{% if active_login_panel == 'student-verify' %} active{% endif %}" data-role="student-verify">
+      <h2 id="lpLoginTitle-student-verify" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Enter login code</h2>
       <form method="post" action="{{ url_for('auth.student_login_code_verify') }}" class="lp-login-form">
         {{ login_fields('student') }}
         <div class="field">
@@ -442,10 +448,8 @@
         <button class="lp-mail-toggle" type="submit" data-busy="Sending…">Resend code</button>
         <a class="lp-mail-toggle" href="{{ url_for('auth.student_login', next=login_next) }}">Change email</a>
       </form>
-      {% else %}
-      <button type="button" class="lp-mail-toggle lp-another-way" id="lpStudentAnotherWay" data-show-role="student-code">Try another way</button>
-      {% endif %}
     </div>
+    {% endif %}
 
     {% if otp_step != 'verify' %}
     <!-- Student: login with code (separate popup panel) -->
