@@ -368,3 +368,25 @@ def test_dean_pending_preview(app, world, dean_account):
         target = unescape(href.group(1))
         assert 'pg_phase=phase1' in target and 'group=CSE' in target
         assert client.get(target).status_code == 200
+
+
+def test_hod_all_phases_keeps_counts_and_exports_separate(app, world):
+    from html import unescape
+    import re
+    client = app.test_client()
+    login(client, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
+    for path in ('/hod/', '/hod/pending'):
+        page = client.get(path).text
+        assert page.count('class="pg-chart"') == 2
+        first, second = page.split('<h3>Phase 1</h3>')[1].split('<h3>Phase 2</h3>')
+        assert 'CSE: 3 eligible, 1 submitted, 2 pending' in first
+        assert 'CSE: 3 eligible, 2 submitted, 1 pending' in second
+        for n, panel in enumerate((first, second), 1):
+            link = unescape(re.search(r'href="([^"]*progress.xlsx[^"]*)"', panel)[1])
+            assert f'pg_phase=phase{n}' in link
+            result = client.get(link)
+            assert result.status_code == 200
+            assert f'phase{n}.xlsx' in result.headers['Content-Disposition']
+            assert client.get(path + f'?pg_phase=phase{n}').text.count('class="pg-chart"') == 1
+        mech = client.get(path, query_string={'branch_id': world['MECH']}).text
+        assert mech.count('class="pg-chart"') == 1 and 'class="pg-empty"' in mech

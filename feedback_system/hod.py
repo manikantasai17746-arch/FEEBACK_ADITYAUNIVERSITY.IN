@@ -97,7 +97,7 @@ def _progress_axis(peak):
 
 
 def _department_progress(user, branches, sem_id, form_id, timetable_id=None, phase=None, *, pending_groups=None, options_only=False,
-                         form_scope=None, timetable_scope=None):
+                         form_scope=None, timetable_scope=None, split_phases=False):
     """Department-wise feedback progress for the HOD Overview chart.
 
     Same counting rules as the Dean dashboard chart: only published forms (open /
@@ -158,6 +158,8 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
         phase = 'phase2' if 'phase2' in phases.values() else 'phase1'
     out['phase'] = phase
     forms = [f for f in scope_forms if phase == 'all' or phases[f['id']] == phase]
+    if split_phases and phase == 'all':
+        out['panels'] = [dict(out, phase=key) for key in services.PHASE_LABELS]
     if not forms:
         return out
 
@@ -186,9 +188,27 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
     group_of = {}                                        # form id -> (branch id, semester no)
     for f in forms:
         group_of[f['id']] = (f['branch_id'], sem_no.get(f['semester_id'], f['snapshot_semester']))
-    groups, details = {}, {}
-    sections = {}
     deadlines = {f['id']: f['deadline_at'] for f in forms}
+    # Reuse one scoped query result. A submission counts only in its own phase.
+    panels = out.get('panels', [out])
+    for panel in panels:
+        members = (row for row in sessions
+                   if panel['phase'] == 'all' or phases[row[0]] == panel['phase'])
+        _progress_rows(panel, members, sub_pairs, group_of, code_of, compare, deadlines, pending_groups)
+    peak = max((row['eligible'] for panel in panels for row in panel['rows']), default=0)
+    if peak:
+        top, ticks = _progress_axis(peak)
+        for panel in panels:
+            panel['chart_ticks'] = ticks
+            panel['chart'] = [dict(r, code=r['label'],
+                                   h_e=round(100.0 * r['eligible'] / top, 1),
+                                   h_s=round(100.0 * r['submitted'] / top, 1),
+                                   h_p=round(100.0 * r['pending'] / top, 1)) for r in panel['rows']]
+    return out
+
+
+def _progress_rows(out, sessions, sub_pairs, group_of, code_of, compare, deadlines, pending_groups):
+    groups, details, sections = {}, {}, {}
     for fid, sid, tid in sessions:
         bid, sem = group_of[fid]
         dept, tt = code_of[bid], out['timetables'][tid]
@@ -226,16 +246,7 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
         elig, subm = len(eligible), len(submitted)
         rows.append({'label': label, 'eligible': elig, 'submitted': subm,
                      'pending': elig - subm})
-    if not rows:
-        return out
-    top, ticks = _progress_axis(max([r['eligible'] for r in rows] + [1]))
     out['rows'] = rows
-    out['chart_ticks'] = ticks
-    out['chart'] = [dict(r, code=r['label'],
-                         h_e=round(100.0 * r['eligible'] / top, 1),
-                         h_s=round(100.0 * r['submitted'] / top, 1),
-                         h_p=round(100.0 * r['pending'] / top, 1)) for r in rows]
-    return out
 
 
 @bp.route('/')
@@ -380,7 +391,7 @@ def dashboard():
                        form_name=form_name or None,
                        phase_releases=phase_releases) if result_ids else []
     semesters = _semesters_with_data(result_ids)
-    progress, progress_filters = _progress_request(user, all_branches, branch_id)
+    progress, progress_filters = _progress_request(user, all_branches, branch_id, split_phases=True)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
@@ -1785,12 +1796,12 @@ def _pending_pdf(sections, hod_name):
 def pending():
     user = current_user()
     branches, branch_id, _ = _selected_branch(user)
-    progress, filters = _progress_request(user, branches, branch_id)
+    progress, filters = _progress_request(user, branches, branch_id, split_phases=True)
     return render_template('hod_pending.html', user=user, branch_id=branch_id,
                            all_branches=branches, progress=progress, progress_filters=filters)
 
 
-def _progress_request(user, branches, branch_id=None, *, pending_groups=None, form_scope=None, timetable_scope=None):
+def _progress_request(user, branches, branch_id=None, *, split_phases=False, pending_groups=None, form_scope=None, timetable_scope=None):
     if branch_id:
         branches = [b for b in branches if b['id'] == branch_id]
     # Missing or cleared filters default to all. Reject malformed selections.
@@ -1811,7 +1822,7 @@ def _progress_request(user, branches, branch_id=None, *, pending_groups=None, fo
     progress = _department_progress(
         user, branches, None if semester == 'all' else semester, None,
         None if timetable == 'all' else timetable, phase,
-        pending_groups=pending_groups, options_only=not ready,
+        pending_groups=pending_groups, options_only=not ready, split_phases=split_phases,
         form_scope=form_scope, timetable_scope=timetable_scope)
     filters = dict(department=department, semester=semester, timetable=timetable, ready=ready)
     return progress, filters
@@ -1828,7 +1839,8 @@ def pending_progress_excel():
     if not progress['detail']:
         abort(404)
     return send_file(workbook(progress['detail']), as_attachment=True,
-                     download_name='feedback-progress.xlsx')
+                     download_name=('feedback-progress.xlsx' if progress['phase'] == 'all'
+                                    else f"feedback-progress-{progress['phase']}.xlsx"))
 
 
 @bp.get('/pending/students.xlsx')

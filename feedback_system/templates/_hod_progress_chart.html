@@ -2,7 +2,7 @@
 <div class="card pg-card" id="progress">
   <div class="pg-head">
     <h2><span aria-hidden="true">📊</span> Department-wise Feedback Progress</h2>
-    {% if progress.chart %}
+    {% if progress.chart or progress.panels|default([])|selectattr('chart')|list %}
     <div class="pg-legend">
       <span><i class="pg-e"></i>Eligible Students</span><span><i class="pg-s"></i>Submitted</span><span><i class="pg-p"></i>Pending</span>
     </div>
@@ -38,20 +38,23 @@
       <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
     </form>
   </div>
-  {% if progress.chart %}
+  {% if progress.panels %}<div class="pg-phases">{% endif %}
+  {% for panel in progress.panels|default([progress]) %}
+  {% if progress.panels %}<section class="pg-phase"><h3>{{ progress.phases[panel.phase] }}</h3>{% endif %}
+  {% if panel.chart %}
   {% set args = dict(branch_id=progress_filters.department, pg_sem=progress_filters.semester,
-                     pg_tt=progress_filters.timetable, pg_phase=progress.phase) %}
+                     pg_tt=progress_filters.timetable, pg_phase=panel.phase) %}
   {% set _ = args.update(progress_context|default({})) %}
-  {% set pending = progress.chart | selectattr('pending') | list %}
+  {% set pending = panel.chart | selectattr('pending') | list %}
   <div class="pg-chart">
     <div class="pg-yax">
-      {% for t in progress.chart_ticks %}<span style="top:{{ (loop.index0 * 100 / (progress.chart_ticks|length - 1)) if progress.chart_ticks|length > 1 else 0 }}%">{{ t }}</span>{% endfor %}
+      {% for t in panel.chart_ticks %}<span style="top:{{ (loop.index0 * 100 / (panel.chart_ticks|length - 1)) if panel.chart_ticks|length > 1 else 0 }}%">{{ t }}</span>{% endfor %}
     </div>
-    <div class="pg-plot" style="min-width:{{ progress.chart|length * 180 }}px">
+    <div class="pg-plot" style="min-width:{{ panel.chart|length * 180 }}px">
       <div class="pg-grid">
-        {% for t in progress.chart_ticks %}<i style="top:{{ (loop.index0 * 100 / (progress.chart_ticks|length - 1)) if progress.chart_ticks|length > 1 else 0 }}%"></i>{% endfor %}
+        {% for t in panel.chart_ticks %}<i style="top:{{ (loop.index0 * 100 / (panel.chart_ticks|length - 1)) if panel.chart_ticks|length > 1 else 0 }}%"></i>{% endfor %}
         <div class="pg-groups">
-          {% for c in progress.chart %}
+          {% for c in panel.chart %}
           <div class="pg-group" title="{{ c.code }}: {{ c.eligible }} eligible, {{ c.submitted }} submitted, {{ c.pending }} pending">
             <div class="pg-bar pg-e" style="height:{{ c.h_e }}%"><b>{{ c.eligible }}</b></div>
             <div class="pg-bar pg-s" style="height:{{ c.h_s }}%"><b>{{ c.submitted }}</b></div>
@@ -61,7 +64,7 @@
         </div>
       </div>
       <div class="pg-xl">
-        {% for c in progress.chart %}
+        {% for c in panel.chart %}
         <span>{{ c.code }}
           {% if is_dean and c.pending %}
           <a class="btn btn-sm pg-pending" aria-label="Pending Students for {{ c.label }}"
@@ -73,12 +76,12 @@
     </div>
   </div>
   <table class="pg-sr">
-    <caption>Department-wise feedback progress</caption>
+    <caption>Department-wise feedback progress · {{ progress.phases[panel.phase] }}</caption>
     <thead><tr><th>Department</th><th>Eligible</th><th>Submitted</th><th>Pending</th></tr></thead>
-    <tbody>{% for c in progress.chart %}<tr><td>{{ c.code }}</td><td>{{ c.eligible }}</td><td>{{ c.submitted }}</td><td>{{ c.pending }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for c in panel.chart %}<tr><td>{{ c.code }}</td><td>{{ c.eligible }}</td><td>{{ c.submitted }}</td><td>{{ c.pending }}</td></tr>{% endfor %}</tbody>
   </table>
   <div class="pg-downloads" role="group" aria-label="Report downloads">
-    <a class="btn btn-sm btn-ghost" href="{{ url_for('dean.progress_excel' if is_dean else 'hod.pending_progress_excel', **args) }}">Download progress summary (.xlsx)</a>
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('dean.progress_excel' if is_dean else 'hod.pending_progress_excel', **args) }}">{% if progress.panels %}Download {{ progress.phases[panel.phase] }} summary (.xlsx){% else %}Download progress summary (.xlsx){% endif %}</a>
     {% if is_dean %}
     {% if pending %}
     <a class="btn btn-sm btn-accent" href="{{ url_for('dean.pending_students_pdf', **args) }}">Download pending students (.pdf)</a>
@@ -90,4 +93,7 @@
   {% else %}
   <div class="pg-empty">No published feedback forms with eligible students match these filters yet.</div>
   {% endif %}
+  {% if progress.panels %}</section>{% endif %}
+  {% endfor %}
+  {% if progress.panels %}</div>{% endif %}
 </div>

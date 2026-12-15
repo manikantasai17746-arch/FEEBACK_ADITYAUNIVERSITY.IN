@@ -35,3 +35,17 @@ body:is(.role-hod, .role-dean) .pg-downloads { border-top: 1px solid var(--tt-li
 body:is(.role-hod, .role-dean) .pg-xl span { display: flex; flex-direction: column; align-items: center; gap: .45rem; overflow-wrap: anywhere; }
 body:is(.role-hod, .role-dean) .pg-xl .pg-pending { margin-top: auto; font-size: .78rem; padding: .45rem .7rem; }
 @media print { body:is(.role-hod, .role-dean) .pg-downloads, body:is(.role-hod, .role-dean) .pg-xl .pg-pending { display: none; } }
+
+.role-hod .pg-phases {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.role-hod .pg-phase {
+  min-width: 0;
+  padding: .85rem;
+  border: 1px solid var(--tt-line);
+  border-radius: 12px;
+}
+.role-hod .pg-phase h3 { margin: 0 0 .5rem; font-size: .95rem; }

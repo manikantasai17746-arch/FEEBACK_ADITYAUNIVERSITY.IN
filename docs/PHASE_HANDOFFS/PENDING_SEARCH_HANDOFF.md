@@ -1,5 +1,13 @@
 # HOD pending submissions
 
+## HOD progress by phase
+
+On /hod/ and /hod/pending, All phases shows separate Phase 1 and Phase 2 charts with a common scale and individual Excel links. A student counts as submitted once per group after any eligible submission within that phase. Unclassified forms are excluded from the comparison. Individual phase filters, Dean reporting and direct legacy combined Excel URLs retain their prior scope. No migration required. Deploy the HOD Python, template and CSS together.
+
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_hod_department_progress.py --tb=short` passed 13.
+- `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_hod_department_progress.py tests/test_hod_archived_overview.py tests/test_hod_overview_teacher_reports_card.py tests/test_hod_publish_progress.py tests/test_dean_dashboard_counts.py tests/test_hod_dashboard_unique_counts.py --tb=short -rs` passed 26 with no skips.
+- `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/phase_ui.py` (temporary Chromium check using synthetic SQLite data) verified side-by-side at 1440px and stacked at 390px on /hod/pending. No live deployment, PostgreSQL or full suite testing.
+
 ## 2026-12-15 - Dean pending student dialog
 
 Pending Students opens a modal on Overview with an independently scrollable timetable list and a fixed Close button. PDF and Excel links remain optional. No backend or migration changes.
