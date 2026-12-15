@@ -1,84 +1,53 @@
-"""HOD pending page filters: Feedback form (Main/Second/Lab) and Form name (Phase 1 ...).
-
-Stand-in data, so it needs no seeded timetable: the page's own queries are stubbed."""
-import re
-
+"""The standalone pending page uses the same filters as the dashboard chart."""
 import pytest
 
-from feedback_system import hod, teacher_report
-
-FORMS = [
-    {'id': 1, 'title': 'Phase 1', 'status': 'open', 'category': 'main', 'deadline_at': None,
-     'subject_code': 'A', 'subject_name': 'A', 'semester': 1},
-    {'id': 2, 'title': 'Phase 2', 'status': 'open', 'category': 'main', 'deadline_at': None,
-     'subject_code': 'A', 'subject_name': 'A', 'semester': 1},
-    {'id': 3, 'title': 'Phase 1', 'status': 'open', 'category': 'lab', 'deadline_at': None,
-     'subject_code': 'A', 'subject_name': 'A', 'semester': 1},
-    {'id': 4, 'title': 'Mid Review', 'status': 'open', 'category': 'second', 'deadline_at': None,
-     'subject_code': 'B', 'subject_name': 'B', 'semester': 2},
-]
-ENTRY = {1: ('T-main-p1', '101'), 2: ('T-main-p2', '102'), 3: ('T-lab-p1', '103'),
-         4: ('T-second', '104')}
+from helpers import login
+from test_hod_department_progress import app, world  # noqa: F401
 
 
-@pytest.fixture()
-def pending_page(app, monkeypatch):
-    def entries(fid):
-        name, emp = ENTRY[fid]
-        return [{'teacher_user_id': fid, 'teacher_name': name, 'emp_code': emp,
-                 'subjects': ['S'], 'eligible': 5, 'submitted': 4, 'pending': 1,
-                 'pending_rolls': ['R1']}]
-    monkeypatch.setattr(hod, '_hod_branches', lambda u: [{'id': 1}])
-    monkeypatch.setattr(hod.db, 'query', lambda *a, **k: [dict(f) for f in FORMS])
-    monkeypatch.setattr(hod.services, 'pending_by_teacher', entries)
-    monkeypatch.setattr(hod.services, 'deadline_passed', lambda f: False)
-    monkeypatch.setattr(teacher_report, 'teacher_code', lambda *args, **kwargs: 'TESTCODE')
-    monkeypatch.setattr(teacher_report, 'enabled_branch_ids', lambda: set())
-    monkeypatch.setattr(hod, '_hod_form_or_403',
-                        lambda fid: next(f for f in FORMS if f['id'] == fid))
-    monkeypatch.setattr(hod, 'current_user', lambda: {'name': 'HOD', 'role': 'hod', 'id': 1})
+@pytest.fixture
+def pending_page(app, world):
+    client = app.test_client()
+    login(client, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
 
     def get(qs=''):
-        with app.test_request_context('/hod/pending' + qs):
-            html = hod.pending.__wrapped__()
-        teachers = re.findall(r'<strong>(T-[a-z0-9-]+)</strong>', html)
-        names = re.findall(r'<option value="([^"]+)"[^>]*>([^<]+)</option>',
-                           html.split('id="pd_form_name"')[1].split('</select>')[0]) \
-            if 'id="pd_form_name"' in html else []
-        return html, teachers, [v for v, _l in names]
+        response = client.get('/hod/pending' + qs)
+        assert response.status_code == 200
+        return response.get_data(as_text=True)
     return get
 
 
-def test_default_lists_every_open_form_and_all_names(pending_page):
-    html, teachers, names = pending_page()
-    assert teachers == ['T-lab-p1', 'T-main-p1', 'T-main-p2', 'T-second']
-    assert names == ['Mid Review', 'Phase 1', 'Phase 2']
-    assert 'name="category"' in html and 'name="form_id"' not in html
+def test_default_scoped_options(pending_page):
+    html = pending_page()
+    assert 'CSE-A' in html and 'MECH-A' in html and 'EEE-A' not in html
+    assert 'Form C1' not in html and 'All Forms' not in html
+    assert html.index('name="branch_id"') < html.index('name="pg_sem"')
+    options = html.split('name="pg_phase"')[1].split('</select>')[0]
+    assert options.count('<option') == 2
+    assert '>Phase 1</option>' in options and '>Phase 2</option>' in options
+    assert 'pg_phase=phase2' in html
+    assert 'pd_form_name' not in html
 
 
-def test_feedback_form_filter_limits_form_names_and_rows(pending_page):
-    _html, teachers, names = pending_page('?category=main')
-    assert teachers == ['T-main-p1', 'T-main-p2'] and names == ['Phase 1', 'Phase 2']
-    _html, teachers, names = pending_page('?category=second')
-    assert teachers == ['T-second'] and names == ['Mid Review']
+def test_compare_timetables(pending_page):
+    html = pending_page('?pg_tt=compare')
+    assert 'CSE · CSE-A: 3 eligible, 2 submitted, 1 pending' in html
+    assert 'MECH · MECH-A: 2 eligible, 0 submitted, 2 pending' in html
+    assert 'pg_tt=compare' in html
 
 
-def test_form_name_filter_combines_with_feedback_form(pending_page):
-    _html, teachers, _n = pending_page('?form_name=Phase+1')
-    assert teachers == ['T-lab-p1', 'T-main-p1']
-    html, teachers, _n = pending_page('?category=main&form_name=Phase+2')
-    assert teachers == ['T-main-p2']
-    assert re.search(r'<option value="Phase 2" selected', html)
+def test_empty_semester_has_no_download(pending_page):
+    html = pending_page('?pg_sem=99999')
+    assert 'No published feedback forms' in html
+    assert 'progress.xlsx' not in html
 
 
-def test_form_name_that_does_not_exist_for_the_category_is_ignored(pending_page):
-    # "Phase 2" has no Lab form: the filter falls back to all names instead of an empty page
-    _html, teachers, _n = pending_page('?category=lab&form_name=Phase+2')
-    assert teachers == ['T-lab-p1']
-    _html, teachers, _n = pending_page('?form_name=Nope')
-    assert len(teachers) == 4
+def test_foreign_form_is_ignored(pending_page, world):
+    html = pending_page(f"?pg_form={world['eee_f1']}")
+    assert 'Form E1' not in html and 'CSE: 3 eligible' in html
 
 
-def test_old_form_id_links_still_show_that_one_form(pending_page):
-    _html, teachers, names = pending_page('?form_id=2')
-    assert teachers == ['T-main-p2'] and names == ['Phase 2']
+def test_old_form_id_links_select_the_phase(pending_page, world):
+    html = pending_page(f"?form_id={world['cse_f2']}")
+    assert 'CSE: 3 eligible, 1 submitted, 2 pending' in html
+    assert 'MECH:' not in html

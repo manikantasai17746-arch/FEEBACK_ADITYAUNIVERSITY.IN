@@ -52,6 +52,8 @@ def _form(branch, ay, sem, tt, teacher, students, subj, status='open'):
                timetable_id, session_id, status, snapshot_subject_code, snapshot_subject_name,
                category) VALUES(?,?,?,?,?,?, ?, ?, ?, 'main')""",
         (f'Form {subj}', ay, sem, branch, tt, sid, status, subj, f'Subject {subj}'))
+    db_module.execute('UPDATE feedback_forms SET phase=? WHERE id=?',
+                      ('phase2', fid))
     db_module.execute('INSERT INTO form_sessions(form_id, session_id) VALUES(?,?)', (fid, sid))
     qid = db_module.insert_id(
         "INSERT INTO form_questions(form_id, position, text, qtype) VALUES(?,?,?,'rating')",
@@ -170,12 +172,13 @@ def test_other_departments_id_in_the_url_never_opens_its_data(app, world):
     assert _page(c, '/hod/?branch_id=999999').count('S-TC') >= 1
 
 
-def test_lazy_tabs_load_with_the_selected_department(app, world):
+def test_inline_progress_loads_with_the_selected_department(app, world):
     c = _client(app)
     html = _page(c, f"/hod/?branch_id={world['CSE']}")
-    assert f"/hod/pending?branch_id={world['CSE']}" in html
+    assert 'id="sec-pending"' in html and 'name="pg_tt"' in html
+    assert f'progress.xlsx?branch_id={world["CSE"]}' in html
     plain = _page(c, '/hod/')
-    assert 'data-src="/hod/pending"' in plain
+    assert 'data-src="/hod/pending"' not in plain
     # The old "Feedback Results" tab is now a plain Teacher Reports link, not a lazy panel.
     assert 'data-src="/hod/results' not in html + plain
 
@@ -183,12 +186,12 @@ def test_lazy_tabs_load_with_the_selected_department(app, world):
 def test_pending_tab_is_limited_to_the_selected_department(app, world):
     c = _client(app)
     both = _page(c, '/hod/pending')
-    assert 'S-TC' in both and 'S-TM' in both and 'S-TE' not in both
+    assert 'CSE-A' in both and 'MECH-A' in both and 'EEE-A' not in both
     cse = _page(c, f"/hod/pending?branch_id={world['CSE']}")
-    assert 'S-TC' in cse and 'S-TM' not in cse
+    assert 'CSE-A' in cse and 'MECH-A' not in cse
     # The Pending tab's own filters keep the department.
-    assert re.search(r'<input type="hidden" name="branch_id" value="%d">' % world['CSE'], cse)
-    assert 'S-TE' not in _page(c, f"/hod/pending?branch_id={world['EEE']}")
+    assert re.search(r'<option value="%d" selected>CSE</option>' % world['CSE'], cse)
+    assert 'EEE-A' not in _page(c, f"/hod/pending?branch_id={world['EEE']}")
 
 
 def test_results_tab_is_limited_and_old_branch_box_is_gone(app, world):

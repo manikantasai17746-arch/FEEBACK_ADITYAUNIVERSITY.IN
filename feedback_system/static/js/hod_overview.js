@@ -23,21 +23,6 @@
       if (r && !r.getAttribute('data-loaded')) { r.setAttribute('data-loaded', '1'); frame(r); }
       return;
     }
-    var m = document.getElementById(k === 'pending' ? 'pdMount' : '');
-    if (!m || m.getAttribute('data-loaded')) return;
-    m.setAttribute('data-loaded', '1');
-    fetch(m.getAttribute('data-src'), { credentials: 'same-origin' })
-      .then(function (r) { return r.text(); })
-      .then(function (h) {
-        var d = new DOMParser().parseFromString(h, 'text/html');
-        var main = d.querySelector('main.container') || d.body;
-        $$('.flashes,script,style', main).forEach(function (n) { n.remove(); });
-        m.innerHTML = main.innerHTML +
-          '<p class="sub" style="margin-top:1rem"><a href="' + m.getAttribute('data-src') + '">Open full page</a></p>';
-      })
-      .catch(function () {
-        m.innerHTML = '<p class="sub">Could not load. <a href="' + m.getAttribute('data-src') + '">Open full page</a></p>';
-      });
   }
   function show(k, keep) {
     tabs.forEach(function (t) {
@@ -58,7 +43,7 @@
   });
   if (tabs.length) {
     var q = location.search + location.hash, k = 'recent';
-    if (/pending/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands'; else if (/reports/.test(q)) k = 'reports';
+    if (/pending|#progress|[?&]pg_/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands'; else if (/reports/.test(q)) k = 'reports';
     else { try { k = sessionStorage.getItem('ov_sec') || k; } catch (e) {} }
     if (!document.getElementById('sec-' + k)) k = 'recent';
     show(k, true);

@@ -1,5 +1,22 @@
 # Development Status
 
+## Pending progress phase filter
+
+Department comes first and follows the HOD dashboard scope. Phase 1 and Phase 2 replace individual form options. Old form links select their phase. The chart and workbook default to Phase 2 when available, otherwise Phase 1. Forms without a recognized phase field or phase title are excluded. No migration required.
+
+PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_{hod_department_progress,hod_department_selector,pending_search,pending_all_categories,deadline_and_pending,pending_form_filters}.py passed 51 with 5 skipped. Chromium verified department switching, both phase choices and the filtered download link. The full suite and PostgreSQL were not rerun for this change.
+
+## HOD pending progress and Excel summary
+
+The Pending submissions panel and /hod/pending now show the progress chart only. This supersedes the previous teacher search, roll list and access-code controls. The teacher PDF and access routes remain unchanged. The chart uses published forms, counts a student once per group and treats any eligible submission in that group as submitted. Session timetables enforce HOD allocations even on forms spanning several timetables. Select one timetable or compare all. A student on two timetables can count in both bars.
+
+GET /hod/pending/progress.xlsx uses the same department, pg_sem, pg_tt and pg_phase filters. The first sheet shows submitted, eligible and percent by department and timetable. Green starts at 80%, yellow at 75%, and lower values are red. The Pending sheet contains counts only. Deploy the Python modules, templates and static JS together. No migration or new dependencies. PostgreSQL was not run.
+
+With PYTHONPATH=/tmp/pgdeps, python -m pytest -o addopts='' -q tests/test_{hod_department_progress,hod_department_selector,pending_search,pending_all_categories,deadline_and_pending,pending_form_filters}.py passed 51 with 5 skipped. Chromium verified tab visibility, comparison and a single timetable using synthetic data. The earlier python -m pytest -o addopts='' -q run collected the old UI assertions and reported 1502 passed, 226 skipped and 32 failed. The focused run covers the 11 superseded pending UI failures.
+
+Re-running the other 21 test IDs with python -m pytest -o addopts='' -q $(cat /tmp/remaining) on both the working tree and a clean archive of e01d602 produced the same 19 failures and 2 passes. /tmp/remaining contained the FAILED node IDs excluding test_deadline_and_pending, test_hod_department_selector and test_pending_* modules. The full suite was not rerun after updating the UI tests.
+
+
 ## 2026-12-14 — Teaching faculty as Dean
 
 Admin CSV import accepts an active teacher's employee ID and matching official email for a separate Dean login. HOD and Dean accounts cannot share the same employee ID. No migration needed. PostgreSQL was not tested.

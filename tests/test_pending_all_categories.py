@@ -43,24 +43,14 @@ def _three_forms(app, client):
     return c, sfa, out
 
 
-def test_all_three_categories_listed_and_selectable(app, client):
-    c, sfa, fid = _three_forms(app, client)
-    page = c.get('/hod/pending').get_data(as_text=True)
-    # the filter lists the feedback form NAMES (not one entry per individual form)
-    assert 'name="category"' in page and 'All feedback forms' in page
-    for key, label in (('main', 'Main Faculty Feedback'), ('second', 'Second Faculty Feedback'),
-                       ('lab', 'Lab Faculty Feedback')):
-        assert '<option value="%s"' % key in page and '>%s</option>' % label in page
+def test_categories_share_one_phase_option(app, client):
+    c, _, fid = _three_forms(app, client)
     with app.app_context():
-        main_t = db.query('SELECT emp_code FROM users WHERE id=?', (sfa['main_teacher_user_id'],),
-                          one=True)['emp_code']
-    # each category's form opens and lists its own teacher
-    for cat, emp in (('main', main_t), ('lab', main_t), ('second', sfa['second_emp_code'])):
-        html = c.get('/hod/pending?form_id=%d' % fid[cat]).get_data(as_text=True)
-        assert re.search(r'<td class="wrap"><strong>[^<]+</strong>\s*<div class="sub">%s' % re.escape(emp), html), cat
-        label = {'main': 'Main Faculty Feedback', 'second': 'Second Faculty Feedback',
-                 'lab': 'Lab Faculty Feedback'}[cat]
-        assert '<span class="badge">%s</span>' % label in html
+        for form_id in fid.values():
+            db.execute("UPDATE feedback_forms SET phase='phase1' WHERE id=?", (form_id,))
+    page = c.get('/hod/pending?pg_phase=phase1').get_data(as_text=True)
+    assert page.count('>Phase 1</option>') == 1
+    assert 'name="pg_form"' not in page and 'pg_phase=phase1' in page
 
 
 def test_second_form_lists_only_its_own_second_faculty(app, client):
