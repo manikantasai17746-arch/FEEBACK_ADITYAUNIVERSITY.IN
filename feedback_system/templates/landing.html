@@ -559,8 +559,8 @@
     }
   }
 
-  function openLogin(role) {
-    showRole(role || 'student');
+  function openLogin(role, panel) {
+    showRole(panel || role || 'student');
     overlay.hidden = false;
     document.body.classList.add('lp-login-open');
     focusPanel();
@@ -678,7 +678,7 @@
   // Back button must not restore typed credentials from the page cache
   window.addEventListener('pageshow', function (e) { if (e.persisted) resetSecrets(); });
   {% if login_role %}
-  openLogin({{ login_role|tojson }});
+  openLogin({{ login_role|tojson }}, {{ active_login_panel|tojson }});
   {% endif %}
 })();
 </script>
