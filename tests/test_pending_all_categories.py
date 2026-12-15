@@ -142,7 +142,7 @@ def test_page_says_what_the_combined_email_covers(app, client):
 def test_combined_pdf_preview_and_builder(app, client):
     c, sfa, fid = _three_forms(app, client)
     r = c.get('/hod/pending/%d/teacher/%d.pdf' % (fid['lab'], sfa['main_teacher_user_id']))
-    assert r.status_code == 200 and r.data[:5] == b'%PDF-'
+    assert r.status_code == 403
     block = {'form_title': 'F', 'category_label': 'Main Faculty Feedback', 'subjects': ['S'],
              'sections': ['T1'], 'deadline_text': 'No deadline', 'rolls': ['R1', 'R2']}
     one = reports.build_pending_rolls_pdf_combined('T', 'E1', [block])

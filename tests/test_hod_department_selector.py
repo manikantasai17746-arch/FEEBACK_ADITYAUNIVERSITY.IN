@@ -176,7 +176,7 @@ def test_inline_progress_loads_with_the_selected_department(app, world):
     c = _client(app)
     html = _page(c, f"/hod/?branch_id={world['CSE']}")
     assert 'id="sec-pending"' in html and 'name="pg_tt"' in html
-    assert 'progress.xlsx' in html and 'students.pdf' in html
+    assert 'progress.xlsx' in html and 'students.pdf' not in html
     plain = _page(c, '/hod/')
     assert 'data-src="/hod/pending"' not in plain
     # The old "Feedback Results" tab is now a plain Teacher Reports link, not a lazy panel.

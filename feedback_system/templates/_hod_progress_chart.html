@@ -1,4 +1,4 @@
-{% set is_hod = current_user.role == 'hod' %}
+{% set is_dean = current_user.role == 'dean' %}
 <div class="card pg-card" id="progress">
   <div class="pg-head">
     <h2><span aria-hidden="true">📊</span> Department-wise Feedback Progress</h2>
@@ -63,9 +63,9 @@
       <div class="pg-xl">
         {% for c in progress.chart %}
         <span>{{ c.code }}
-          {% if is_hod and c.pending %}
+          {% if is_dean and c.pending %}
           <a class="btn btn-sm pg-pending" aria-label="Download Pending for {{ c.label }}"
-             href="{{ url_for('hod.pending_students_pdf', group=c.label, **args) }}">Download Pending</a>
+             href="{{ url_for('dean.pending_students_pdf', group=c.label, **args) }}">Download Pending</a>
           {% endif %}
         </span>
         {% endfor %}
@@ -78,10 +78,10 @@
     <tbody>{% for c in progress.chart %}<tr><td>{{ c.code }}</td><td>{{ c.eligible }}</td><td>{{ c.submitted }}</td><td>{{ c.pending }}</td></tr>{% endfor %}</tbody>
   </table>
   <div class="pg-downloads" role="group" aria-label="Report downloads">
-    <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.pending_progress_excel' if is_hod else 'dean.progress_excel', **args) }}">Download progress summary (.xlsx)</a>
-    {% if is_hod %}
+    <a class="btn btn-sm btn-ghost" href="{{ url_for('dean.progress_excel' if is_dean else 'hod.pending_progress_excel', **args) }}">Download progress summary (.xlsx)</a>
+    {% if is_dean %}
     {% if pending %}
-    <a class="btn btn-sm btn-accent" href="{{ url_for('hod.pending_students_pdf', **args) }}">Download pending students (.pdf)</a>
+    <a class="btn btn-sm btn-accent" href="{{ url_for('dean.pending_students_pdf', **args) }}">Download pending students (.pdf)</a>
     {% else %}<span>No pending students</span>{% endif %}
     {% endif %}
   </div>

@@ -1,5 +1,13 @@
 # HOD pending submissions
 
+## Dean-only pending student lists
+
+Supersedes earlier download permissions. Both dashboards show charts, four filters and aggregate Excel summaries. Only Deans can download roll lists at /dean/pending/students.pdf or /dean/pending/students.xlsx within their dashboard scope. The chart links to group and combined PDFs. HOD roll-list URLs including legacy teacher PDFs return 403. Deploy the routes and shared template together. No migration needed.
+
+Chromium verified dashboard links at 390px and 1440px. Focused SQLite tests passed 72 with 5 skipped. PostgreSQL and the full suite were not run.
+
+`PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_{hod_department_progress,dean_dashboard_counts,hod_department_selector,pending_form_filters,dean_removed_hod_departments,pending_all_categories,deadline_and_pending,hod_category_pdf,pending_search}.py tests/test_dean_hod_scope.py::test_dashboard_has_one_view_link_per_hod_with_teachers_anchor tests/test_dean_hod_scope.py::test_out_of_scope_records_are_not_reachable tests/test_dean_hod_scope.py::test_non_dean_roles_are_refused --tb=short`
+
 ## HOD timetable pending PDF
 
 The chart's group and combined pending links now use GET /hod/pending/students.pdf. Each timetable starts on a new page, without teacher, subject, category, notes or footer. Each page contains that section's members pending in the selected chart group. Students in multiple sections can appear on multiple pages. Missing rolls are omitted. The legacy XLSX route shares the section grouping. Progress summary remains Excel. No migration required.

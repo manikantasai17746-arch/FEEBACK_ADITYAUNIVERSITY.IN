@@ -469,10 +469,66 @@ def dashboard():
 @bp.get('/progress.xlsx')
 @role_required('dean')
 def progress_excel():
-    return _dashboard_view(export=True)
+    return _dashboard_view(export='summary')
 
 
-def _dashboard_view(*, export=False):
+@bp.get('/pending/students.pdf')
+@role_required('dean')
+def pending_students_pdf():
+    return _dashboard_view(export='pdf')
+
+
+@bp.get('/pending/students.xlsx')
+@role_required('dean')
+def pending_students_excel():
+    return _dashboard_view(export='xlsx')
+
+
+def _pending_download(progress, groups, *, pdf):
+    from flask import send_file
+    from io import BytesIO
+    from . import reports
+    from .progress_excel import pending_workbook
+    selected = request.args.get('group')
+    if selected is not None:
+        if selected not in groups:
+            abort(404)
+        groups = {selected: groups[selected]}
+    # Resolve only pending IDs, and only for the requested chart groups.
+    sections = [item for group in groups.values() for item in group if item[-1]]
+    ids = sorted({sid for *_, pending in sections for sid in pending})
+    if not ids:
+        abort(404)
+    rolls = {}
+    for offset in range(0, len(ids), 500):
+        batch = ids[offset:offset + 500]
+        ph = ','.join('?' * len(batch))
+        for row in db.query(f"SELECT id, roll FROM users WHERE role='student' AND is_active=1 AND id IN ({ph})",
+                            tuple(batch)):
+            rolls[row['id']] = row['roll']
+    phase = progress['phases'][progress['phase']]
+    blocks = []
+    for dept, sem, tt, deadline, pending in sorted(sections, key=lambda item: (item[0], item[1] or 0, item[2])):
+        numbers = sorted(rolls[sid] for sid in pending if rolls.get(sid))
+        if numbers:
+            blocks.append(dict(department=dept, semester=sem, section=tt, phase=phase,
+                               deadline_text=deadline, rolls=numbers))
+    if not blocks:
+        abort(404)
+    if pdf:
+        stream = BytesIO(reports.build_pending_sections_pdf(blocks))
+        filename = 'pending-students.pdf'
+    else:
+        rows = [(b['department'], b['semester'], b['section'], phase, roll)
+                for b in blocks for roll in b['rolls']]
+        stream = pending_workbook(rows)
+        filename = 'pending-students.xlsx'
+    response = send_file(stream, as_attachment=True, download_name=filename)
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
+def _dashboard_view(*, export=None):
     from .hod import _progress_request
     user = current_user()
     branches = _dean_branches(user)          # just the working department, if one is picked
@@ -507,12 +563,14 @@ def _dashboard_view(*, export=False):
 
     dash = None
     progress = progress_filters = None
+    pending_groups = {} if export in ('pdf', 'xlsx') else None
     progress_dept = request.args.get('branch_id', type=int)
     if branch_ids:
-        dash = _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=hod_pick, scope_only=export)
+        dash = _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=hod_pick, scope_only=bool(export))
     if dash:
         progress, progress_filters = _progress_request(
             user, dash['progress_branches'], progress_dept, form_scope=dash['progress_forms'],
+            pending_groups=pending_groups,
             timetable_scope=(hod_pick['timetable_ids'] or None) if hod_pick else None)
         progress['semester_options'] = [s for s in progress['semester_options'] if s['id'] in semester_ids
                                         and (not sem_id or s['id'] == sem_id)]
@@ -521,6 +579,8 @@ def _dashboard_view(*, export=False):
         from .progress_excel import workbook
         if not progress or not progress['detail']:
             abort(404)
+        if pending_groups is not None:
+            return _pending_download(progress, pending_groups, pdf=export == 'pdf')
         return send_file(workbook(progress['detail']), as_attachment=True,
                          download_name='feedback-progress.xlsx')
     if dash:

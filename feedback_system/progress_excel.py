@@ -72,7 +72,7 @@ def workbook(detail):
 
 
 def pending_workbook(rows):
-    """HOD-only follow-up list. Keep roll numbers as literal text."""
+    """Dean-only follow-up list. Keep roll numbers as literal text."""
     book = Workbook()
     sheet = book.active
     sheet.title = 'Pending students'

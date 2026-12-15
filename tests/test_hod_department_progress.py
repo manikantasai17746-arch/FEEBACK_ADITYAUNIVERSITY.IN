@@ -158,10 +158,12 @@ def test_overview_page_shows_chart_without_student_identities(app, world):
             del params[missing]
             page = c.get(path, query_string=params).text
             assert 'class="pg-chart"' in page and 'class="pg-legend"' in page
-            assert 'students.pdf' in page and 'progress.xlsx' in page
-    for export in ('students.xlsx', 'progress.xlsx', 'students.pdf'):
-        assert c.get(f'/hod/pending/{export}').status_code == 200
-        assert c.get(f'/hod/pending/{export}?pg_phase=invalid').status_code == 404
+            assert 'students.pdf' not in page and 'progress.xlsx' in page
+    assert c.get('/hod/pending/progress.xlsx').status_code == 200
+    assert c.get('/hod/pending/progress.xlsx?pg_phase=invalid').status_code == 404
+    for path in ('students.pdf', 'students.xlsx'):
+        for role in ('hod', 'dean'):
+            assert c.get(f'/{role}/pending/{path}').status_code == 403
     r = c.get('/hod/?branch_id=all&pg_sem=all&pg_tt=all&pg_phase=phase2')
     assert r.status_code == 200
     html = r.get_data(as_text=True)
@@ -231,14 +233,24 @@ def test_multi_timetable_form_respects_allocations(app, world, monkeypatch):
             con.execute('RELEASE multi_tt')
 
 
-def test_pending_roll_downloads(app, world):
+@pytest.fixture(scope='module')
+def dean_account(app, world):
+    with app.app_context():
+        uid = _user('dean', 'DEANPROG')
+        for code in ('CSE', 'MECH'):
+            db_module.execute('INSERT INTO user_department_scopes(user_id,branch_id) VALUES(?,?)',
+                              (uid, world[code]))
+    return 'DEANPROG'
+
+
+def test_pending_roll_downloads(app, world, dean_account):
     from io import BytesIO
     from openpyxl import load_workbook
     c = app.test_client()
-    base = '/hod/pending/students.xlsx'
+    base = '/dean/pending/students.xlsx'
     assert c.get(base).status_code != 200
-    login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
-    html = c.get('/hod/?branch_id=all&pg_sem=all&pg_tt=compare&pg_phase=phase2').get_data(as_text=True)
+    login(c, '/dean/login', {'emp_code': dean_account, 'password': 'pass12345'})
+    html = c.get('/dean/?branch_id=all&pg_sem=all&pg_tt=compare&pg_phase=phase2').get_data(as_text=True)
     assert html.index('class="pg-chart"') < html.index('students.pdf') < html.index('progress.xlsx')
     labels = html.split('class="pg-xl"')[1].split('</div>')[0]
     assert labels.count('>Download Pending</a>') == 2
@@ -260,13 +272,13 @@ def test_pending_roll_downloads(app, world):
         assert c.get(base, query_string={**params, **args}).status_code == 404
 
 
-def test_section_pending_pdf(app, world):
+def test_section_pending_pdf(app, world, dean_account):
     from io import BytesIO
     from pypdf import PdfReader
     c = app.test_client()
-    url = '/hod/pending/students.pdf'
+    url = '/dean/pending/students.pdf'
     assert c.get(url).status_code != 200
-    login(c, '/hod/login', {'emp_code': 'HODP', 'password': 'pass12345'})
+    login(c, '/dean/login', {'emp_code': dean_account, 'password': 'pass12345'})
     assert 'All phases' in PdfReader(BytesIO(c.get(url).data)).pages[0].extract_text()
     params = dict(branch_id='all', pg_sem='all', pg_tt='all', pg_phase='phase2')
     response = c.get(url, query_string=params)
@@ -284,22 +296,17 @@ def test_section_pending_pdf(app, world):
     assert c.get(url, query_string={'branch_id': world['EEE']}).status_code == 404
 
 
-def test_dean_progress_is_scoped_and_summary_only(app, world):
+def test_dean_progress_is_scoped_with_pending_downloads(app, world, dean_account):
     from io import BytesIO
     from openpyxl import load_workbook
-    with app.app_context():
-        uid = _user('dean', 'DEANPROG')
-        for code in ('CSE', 'MECH'):
-            db_module.execute('INSERT INTO user_department_scopes(user_id,branch_id) VALUES(?,?)',
-                              (uid, world[code]))
     c = app.test_client()
     assert login(c, '/dean/login', {'emp_code': 'DEANPROG', 'password': 'pass12345'}).status_code == 302
     page = c.get('/dean/?pg_tt=compare').text
     chart = page.split('id="progress"')[1].split('Feedback Completion Status')[0]
     assert 'CSE · CSE-A: 3 eligible, 2 submitted, 1 pending' in chart
     assert 'MECH · MECH-A' in chart and 'EEE-A' not in chart
-    assert 'Download Pending' not in chart and '/hod/pending' not in page
-    assert chart.count('<a ') == 1 and '/dean/progress.xlsx?' in chart
+    assert 'Download Pending' in chart and '/hod/pending' not in page
+    assert chart.count('<a ') == 4 and '/dean/progress.xlsx?' in chart
     for path in ('students.xlsx', 'students.pdf'):
         assert c.get('/hod/pending/' + path).status_code == 403
     url = '/dean/progress.xlsx'

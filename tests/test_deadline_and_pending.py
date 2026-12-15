@@ -216,10 +216,10 @@ def test_hod_forms_displays_saved_deadline(app, pending_setup):
     assert 'No deadline' not in row
 
 
-def test_pending_pdf_has_rolls_only(app, pending_setup):
+def test_hod_cannot_download_teacher_rolls(app, pending_setup):
     r = pending_setup['hod'].get(
         f"/hod/pending/{pending_setup['fid']}/teacher/{pending_setup['teacher_id']}.pdf")
-    assert r.status_code == 200 and r.data[:5] == b'%PDF-'
+    assert r.status_code == 403
 
 
 def test_pending_page_has_no_email_controls_or_access_code(app, pending_setup):

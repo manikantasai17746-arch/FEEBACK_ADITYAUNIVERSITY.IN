@@ -1,5 +1,13 @@
 # Development Status
 
+## Dean-only pending student lists
+
+Supersedes earlier download permissions. Both dashboards show charts, four filters and aggregate Excel summaries. Only Deans can download roll lists at /dean/pending/students.pdf or /dean/pending/students.xlsx within their dashboard scope. The chart links to group and combined PDFs. HOD roll-list URLs including legacy teacher PDFs return 403. Deploy the routes and shared template together. No migration needed.
+
+Chromium verified dashboard links at 390px and 1440px. Focused SQLite tests passed 72 with 5 skipped. PostgreSQL and the full suite were not run.
+
+`PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_{hod_department_progress,dean_dashboard_counts,hod_department_selector,pending_form_filters,dean_removed_hod_departments,pending_all_categories,deadline_and_pending,hod_category_pdf,pending_search}.py tests/test_dean_hod_scope.py::test_dashboard_has_one_view_link_per_hod_with_teachers_anchor tests/test_dean_hod_scope.py::test_out_of_scope_records_are_not_reachable tests/test_dean_hod_scope.py::test_non_dean_roles_are_refused --tb=short`
+
 ## Dean progress chart and summary
 
 The Dean dashboard shares the HOD chart and four filters. The year selector now sits above dashboard totals. Department, semester, timetable comparison and phase refine the chart and GET /dean/progress.xlsx within the Dean's dashboard scope. Only aggregate counts are available. HOD-only pending links and permissions are unchanged. Deploy Python, templates and CSS together. No migration needed.

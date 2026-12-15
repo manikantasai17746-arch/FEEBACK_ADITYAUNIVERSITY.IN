@@ -25,7 +25,7 @@ def test_default_scoped_options(pending_page):
     options = html.split('name="pg_phase"')[1].split('</select>')[0]
     assert options.count('<option') == 3
     assert '>Phase 1</option>' in options and '>Phase 2</option>' in options
-    assert 'progress.xlsx' in html and 'students.pdf' in html
+    assert 'progress.xlsx' in html and 'students.pdf' not in html
     for label in ('All my departments', 'All semesters', 'All timetables', 'All phases'):
         assert f'value="all" selected>{label}</option>' in html
     assert 'Select ' not in html.split('id="pgFilters"')[1].split('</form>')[0]

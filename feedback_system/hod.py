@@ -1831,64 +1831,13 @@ def pending_progress_excel():
                      download_name='feedback-progress.xlsx')
 
 
-@bp.route('/pending/students.xlsx')
+@bp.get('/pending/students.xlsx')
+@bp.get('/pending/students.pdf')
+@bp.get('/pending/<int:fid>/teacher/<int:tid>.pdf')
 @role_required('hod')
-def pending_students_excel():
-    return _pending_download(pdf=False)
-
-
-@bp.route('/pending/students.pdf')
-@role_required('hod')
-def pending_students_pdf():
-    return _pending_download(pdf=True)
-
-
-def _pending_download(*, pdf):
-    from flask import send_file
-    from io import BytesIO
-    from . import reports
-    from .progress_excel import pending_workbook
-    user = current_user()
-    branches, branch_id, _ = _selected_branch(user)
-    groups = {}
-    progress, _ = _progress_request(user, branches, branch_id, pending_groups=groups)
-    selected = request.args.get('group')
-    if selected is not None:
-        if selected not in groups:
-            abort(404)
-        groups = {selected: groups[selected]}
-    # Resolve only pending IDs, and only for the requested chart groups.
-    sections = [item for group in groups.values() for item in group if item[-1]]
-    ids = sorted({sid for *_, pending in sections for sid in pending})
-    if not ids:
-        abort(404)
-    rolls = {}
-    for offset in range(0, len(ids), 500):
-        batch = ids[offset:offset + 500]
-        ph = ','.join('?' * len(batch))
-        for row in db.query(f"SELECT id, roll FROM users WHERE role='student' AND is_active=1 AND id IN ({ph})",
-                            tuple(batch)):
-            rolls[row['id']] = row['roll']
-    phase = _PROGRESS_PHASES[progress['phase']]
-    blocks = []
-    for dept, sem, tt, deadline, pending in sorted(sections, key=lambda item: (item[0], item[1] or 0, item[2])):
-        numbers = sorted(rolls[sid] for sid in pending if rolls.get(sid))
-        if numbers:
-            blocks.append(dict(department=dept, semester=sem, section=tt, phase=phase,
-                               deadline_text=deadline, rolls=numbers))
-    if not blocks:
-        abort(404)
-    if pdf:
-        stream = BytesIO(reports.build_pending_sections_pdf(blocks))
-        filename = 'pending-students.pdf'
-    else:
-        rows = [(b['department'], b['semester'], b['section'], phase, roll)
-                for b in blocks for roll in b['rolls']]
-        stream = pending_workbook(rows)
-        filename = 'pending-students.xlsx'
-    response = send_file(stream, as_attachment=True, download_name=filename)
-    response.headers['Cache-Control'] = 'private, no-store'
-    return response
+def retired_pending_download(fid=None, tid=None):
+    # Old bookmarks must not disclose student identities.
+    abort(403)
 
 
 def _access_code_teachers(user):
@@ -1970,30 +1919,6 @@ def pending_access_codes_zip():
     return Response(buffer.getvalue(), mimetype='application/zip', headers={
         'Content-Disposition': 'attachment; filename=faculty_access_codes.zip',
         'Cache-Control': 'no-store'})
-
-
-@bp.route('/pending/<int:fid>/teacher/<int:tid>.pdf')
-@role_required('hod')
-def pending_pdf(fid, tid):
-    """Preview/download the teacher's pending-roll PDF."""
-    from flask import Response
-    user = current_user()
-    form = _hod_form_or_403(fid)
-    entry = next((t for t in services.pending_by_teacher(fid)
-                  if t['teacher_user_id'] == tid), None)
-    if not entry:
-        abort(404)
-    cat = form['category'] or 'main'
-    sections = [{'form': dict(form), 'category': cat,
-                 'label': dict(_PENDING_GROUPS).get(cat, 'Feedback form'), 'entry': entry}]
-    if form['status'] == 'open' and not services.deadline_passed(form):
-        # every open form of this teacher in one PDF
-        sections = _teacher_pending_sections(
-            [b['id'] for b in _hod_branches(user)]).get(tid) or sections
-    pdf = _pending_pdf(sections, dict(user).get('name') or 'HOD')
-    return Response(pdf, mimetype='application/pdf', headers={
-        'Content-Disposition': f'inline; filename=pending_{fid}_{tid}.pdf'})
-
 
 
 def _hod_results_filters(request_args, tab):
