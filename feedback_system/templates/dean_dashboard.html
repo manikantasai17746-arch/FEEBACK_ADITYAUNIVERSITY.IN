@@ -17,6 +17,8 @@
 {%- elif name == 'download' %}<path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>
 {%- elif name == 'gear' %}<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.4 1a7 7 0 00-2-1.2L14 3h-4l-.5 2.7a7 7 0 00-2 1.2l-2.4-1-2 3.4 2 1.5A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.4-1a7 7 0 002 1.2L10 21h4l.5-2.7a7 7 0 002-1.2l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/>
 {%- elif name == 'check' %}<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>
+{%- elif name == 'publish' %}<path d="M3 10h5l12-6v15L8 14H3zM7 14l2 6h4l-2-5"/>
+{%- elif name == 'message' %}<path d="M3 4h18v13H9l-5 4v-4H3zM7 9h10M7 12h6"/>
 {%- elif name == 'trend' %}<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>
 {%- elif name == 'refresh' %}<path d="M20 11a8 8 0 00-14-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0014 4l2-2"/><path d="M20 20v-5h-5"/>
 {%- endif -%}
@@ -185,22 +187,35 @@
 
   </div>
 
-  <!-- ============ QUICK ACTIONS ============ -->
-  <div class="card" style="margin-top:1.25rem">
-    <div class="dd-card-h"><h2>⚡ Quick Actions</h2></div>
-    <div class="dd-qa">
-      <a href="{{ url_for('dean.analytics') }}"><span class="q-ic ic-blue">{{ ico('chart', 24) }}</span><span><b>View Department Analytics</b><small>Detailed department-wise reports</small></span></a>
-      <a href="{{ url_for('dean.performance') }}"><span class="q-ic ic-blue">{{ ico('people', 24) }}</span><span><b>Monitor Faculty Performance</b><small>Scores and form-wise marks</small></span></a>
-      <a href="{{ url_for('dean.publication') }}"><span class="q-ic ic-blue">{{ ico('doc', 24) }}</span><span><b>View Published Reports</b><small>Access published feedback</small></span></a>
-      <a href="{{ url_for('dean.actions') }}"><span class="q-ic ic-orange">{{ ico('gear', 24) }}</span><span><b>Improvement Actions</b><small>Track follow-up actions</small></span></a>
-    </div>
-  </div>
   {% endif %}
+
+  <div class="dd-card-h" style="margin-top:1.25rem"><h2 id="dean-quick-actions">Quick Actions</h2></div>
+  <nav class="dd-shortcuts" aria-labelledby="dean-quick-actions" data-quick-actions>
+    {% for endpoint, icon, title, hint in [
+      ('dean.performance', 'chart', 'Teacher Performance', 'View faculty feedback scores'),
+      ('dean.teacher_reports', 'doc', 'Teacher Report', 'View individual reports'),
+      ('dean.publication', 'publish', 'Publication', 'Manage results for HODs'),
+      ('dean.student_complaints', 'message', 'Suggestions to Management', 'Review student suggestions')
+    ] %}
+      <a href="{{ url_for(endpoint) }}">
+        <span class="dd-shortcut-icon">{{ ico(icon, 24) }}</span>
+        <span><strong>{{ title }}</strong><small>{{ hint }}</small></span>
+      </a>
+    {% endfor %}
+  </nav>
+  <section id="ddQuickPanel" class="dd-qa-panel" aria-live="polite" hidden>
+    <div class="dd-qa-head">
+      <h3 data-qa-title></h3>
+      <button type="button" class="btn btn-secondary" data-qa-close>Close</button>
+    </div>
+    <div class="dd-qa-body" data-qa-body></div>
+  </section>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/hod_progress_chart.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dean_quick_actions.js') }}" defer></script>
 <script nonce="{{ csp_nonce }}">
 /* Filters auto-submit; Export Summary prints; the logo replays its animation on click / Enter / Space. */
 (function(){

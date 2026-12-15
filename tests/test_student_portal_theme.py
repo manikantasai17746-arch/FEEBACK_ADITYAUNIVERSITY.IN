@@ -129,7 +129,7 @@ def test_dashboard_offers_one_button_per_phase_with_earliest_deadline(app, monke
         dict(common, id=4, phase='phase2', teacher_name='Later teacher', deadline_at=None),
         dict(common, id=5, teacher_name='Completed teacher', deadline_at=None, submission_id=42),
     ]
-    monkeypatch.setattr(services, 'student_forms', lambda uid: forms)
+    monkeypatch.setattr(services, 'student_forms', lambda uid, **kw: forms)
     with app.test_request_context('/student/?skip_issue=1'):
         g.user = dict(id=123456, role='student', name='Sample student')
         html = student.dashboard()

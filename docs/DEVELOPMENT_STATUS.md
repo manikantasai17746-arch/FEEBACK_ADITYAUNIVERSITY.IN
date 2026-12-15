@@ -8,6 +8,18 @@ On /hod/ and /hod/pending, All phases shows separate Phase 1 and Phase 2 charts 
 - `PYTHONPATH=/tmp/pgdeps python -m pytest -o addopts='' -q tests/test_hod_department_progress.py tests/test_hod_archived_overview.py tests/test_hod_overview_teacher_reports_card.py tests/test_hod_publish_progress.py tests/test_dean_dashboard_counts.py tests/test_hod_dashboard_unique_counts.py --tb=short -rs` passed 26 with no skips.
 - `PYTHONPATH=.:tests:/tmp/pgdeps python ../work/phase_ui.py` (temporary Chromium check using synthetic SQLite data) verified side-by-side at 1440px and stacked at 390px on /hod/pending. No live deployment, PostgreSQL or full suite testing.
 
+## 2026-12-15 - Student dashboard hides archived semesters
+
+`/student/` and `/student/progress` no longer count or list forms of an archived semester, so Pending, Submitted and Closed start afresh after a student moves to the next semester. `services.student_forms` gains `include_archived` (default `True`, so every other caller is unchanged); the two student pages pass `False`, using the existing `semester_lifecycle.archived_term_clause`. Nothing is deleted, and restoring the term brings its forms back. No migration required. A student whose only term is archived sees the empty state until the next timetable is imported.
+
+`python -m pytest -o addopts= -q tests/test_student_dashboard_archived_term.py` passed 4 tests; the dashboard and progress tests fail when the student.py change is reverted. `tests/test_student_portal_theme.py` stub updated to accept the new keyword. Four tests fail identically on clean HEAD (test_student_microsoft_login logout markup, three in test_student_phase_flow, test_feedback_categories_on_forms_and_history_tabs). The full suite was not run to completion.
+
+## 2026-12-15 - Dean Overview shortcuts
+
+Quick Actions now appears once at the bottom of Dean Overview, after HOD Publication Monitoring. It remains available when there is no department data. Teacher Performance, Teacher Report, Publication and Suggestions to Management link to the existing Dean navigation destinations. The dashboard data, permissions and page filters are unchanged. No migration required.
+
+`python -m pytest -o addopts= -q tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py --tb=short` passed 17 tests, including requests to all four pages. The tests also check for a single Quick Actions heading and removal of the old row.
+
 ## Dean HOD removal and employee ID reuse
 
 After CSRF and typed-name confirmation, /dean/hods/<id>/remove deletes an exclusive HOD account only when all its departments are directly assigned to the Dean. Otherwise it unlinks only. The shared Admin cleanup runs in the same transaction, removes login secrets and private question sets and preserves feedback and separate faculty rows. Existing Admin confirmation code checks remain. Re-import creates fresh credentials. No migration or retroactive deletion. Deploy Python and dean_hods.js together. Check legacy duplicate IDs with Admin before any cleanup.
