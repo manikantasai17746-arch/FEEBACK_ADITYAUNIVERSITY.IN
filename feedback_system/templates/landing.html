@@ -446,12 +446,11 @@
         {{ login_fields('student') }}
         <input type="hidden" name="student_email" value="{{ student_email }}">
         <button class="lp-mail-toggle" type="submit" data-busy="Sending…">Resend code</button>
-        <a class="lp-mail-toggle" href="{{ url_for('auth.student_login', next=login_next) }}">Change email</a>
+        <button class="lp-mail-toggle" type="button" id="lpStudentChangeEmail" data-show-role="student-code">Change email</button>
       </form>
     </div>
     {% endif %}
 
-    {% if otp_step != 'verify' %}
     <!-- Student: login with code (separate popup panel) -->
     <div class="lp-login-panel{% if active_login_panel == 'student-code' %} active{% endif %}" data-role="student-code">
       <h2 id="lpLoginTitle-student-code" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Login with code</h2>
@@ -460,14 +459,13 @@
         <div class="field">
           <label for="student-otp-email">College email address</label>
           <input type="email" id="student-otp-email" name="student_email" autocomplete="email"
-                 required maxlength="254" placeholder="rollnumber@adityauniversity.in">
+                 required maxlength="254" placeholder="rollnumber@adityauniversity.in"{% if student_email %} value="{{ student_email }}"{% endif %}>
         </div>
         <button type="submit" class="lp-btn lp-btn-outline lp-btn-block" data-busy="Sending…">Send login code</button>
         <div class="hint" style="margin-top:.6rem">We’ll email a 6-digit code to your college mail ID. It works for 10 minutes.</div>
       </form>
       <button type="button" class="lp-mail-toggle lp-another-way" data-show-role="student" style="margin:.7rem auto 0 0;padding-left:0;text-align:left">← Back</button>
     </div>
-    {% endif %}
 
     <!-- HOD -->
     <div class="lp-login-panel{% if active_login_role == 'hod' %} active{% endif %}" data-role="hod">
