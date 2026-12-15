@@ -392,6 +392,8 @@
 
 <!-- Login modal (same page, blurred backdrop) -->
 {% set active_login_role = login_role or 'student' %}
+{# After a failed "send code" the email-code panel is shown instead of the Microsoft panel. #}
+{% set active_login_panel = 'student-code' if (active_login_role == 'student' and otp_step == 'email') else active_login_role %}
 {% macro login_fields(role) %}
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   {% if login_role == role and login_next %}
@@ -400,7 +402,7 @@
 {% endmacro %}
 <div class="lp-login-overlay" id="lpLoginOverlay"{% if not login_role %} hidden{% endif %}>
   <div class="lp-login-backdrop" id="lpLoginBackdrop"></div>
-  <div class="lp-login-modal" role="dialog" aria-modal="true" aria-labelledby="lpLoginTitle-{{ active_login_role }}">
+  <div class="lp-login-modal" role="dialog" aria-modal="true" aria-labelledby="lpLoginTitle-{{ active_login_panel }}">
     <button type="button" class="lp-login-close" id="lpLoginClose" aria-label="Close">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
            stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
@@ -418,7 +420,7 @@
     {% endwith %}
 
     <!-- Student -->
-    <div class="lp-login-panel{% if active_login_role == 'student' %} active{% endif %}" data-role="student">
+    <div class="lp-login-panel{% if active_login_panel == 'student' %} active{% endif %}" data-role="student">
       <p class="lp-login-eyebrow">STUDENT LOGIN</p>
       <h2 id="lpLoginTitle-student">Welcome back</h2>
       <p class="lp-login-sub">Sign in with your college account to give feedback. Your responses are <strong>anonymous</strong> — teachers never see your name or roll number.</p>
@@ -441,23 +443,27 @@
         <a class="lp-mail-toggle" href="{{ url_for('auth.student_login', next=login_next) }}">Change email</a>
       </form>
       {% else %}
-      <details{% if otp_step == 'email' %} open{% endif %}>
-        <summary class="lp-mail-toggle lp-another-way">Try another way</summary>
-        <details class="lp-code-option" style="margin-top:.6rem"{% if otp_step == 'email' %} open{% endif %}>
-          <summary class="lp-btn lp-btn-outline lp-btn-block">Login with code</summary>
-          <form method="post" action="{{ url_for('auth.student_login_code_send') }}" class="lp-login-form lp-mail-form">
-            {{ login_fields('student') }}
-            <div class="field">
-              <label for="student-otp-email">College email address</label>
-              <input type="email" id="student-otp-email" name="student_email" autocomplete="email"
-                     required maxlength="254" placeholder="rollnumber@adityauniversity.in">
-            </div>
-            <button type="submit" class="lp-btn lp-btn-outline lp-btn-block" data-busy="Sending…">Send login code</button>
-          </form>
-        </details>
-      </details>
+      <button type="button" class="lp-mail-toggle lp-another-way" id="lpStudentAnotherWay" data-show-role="student-code">Try another way</button>
       {% endif %}
     </div>
+
+    {% if otp_step != 'verify' %}
+    <!-- Student: login with code (separate popup panel) -->
+    <div class="lp-login-panel{% if active_login_panel == 'student-code' %} active{% endif %}" data-role="student-code">
+      <h2 id="lpLoginTitle-student-code" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Login with code</h2>
+      <form method="post" action="{{ url_for('auth.student_login_code_send') }}" class="lp-login-form">
+        {{ login_fields('student') }}
+        <div class="field">
+          <label for="student-otp-email">College email address</label>
+          <input type="email" id="student-otp-email" name="student_email" autocomplete="email"
+                 required maxlength="254" placeholder="rollnumber@adityauniversity.in">
+        </div>
+        <button type="submit" class="lp-btn lp-btn-outline lp-btn-block" data-busy="Sending…">Send login code</button>
+        <div class="hint" style="margin-top:.6rem">We’ll email a 6-digit code to your college mail ID. It works for 10 minutes.</div>
+      </form>
+      <button type="button" class="lp-mail-toggle lp-another-way" data-show-role="student" style="margin:.7rem auto 0 0;padding-left:0;text-align:left">← Back</button>
+    </div>
+    {% endif %}
 
     <!-- HOD -->
     <div class="lp-login-panel{% if active_login_role == 'hod' %} active{% endif %}" data-role="hod">
@@ -541,16 +547,28 @@
     });
   }
 
-  function openLogin(role) {
-    showRole(role || 'student');
-    overlay.hidden = false;
-    document.body.classList.add('lp-login-open');
+  function focusPanel() {
     var panel = overlay.querySelector('.lp-login-panel.active');
     if (panel) {
       var input = panel.querySelector('input:not([type=hidden])');
       if (input) setTimeout(function () { input.focus(); }, 50);
     }
   }
+
+  function openLogin(role) {
+    showRole(role || 'student');
+    overlay.hidden = false;
+    document.body.classList.add('lp-login-open');
+    focusPanel();
+  }
+
+  // "Try another way" / "Back": swap the popup's panel without leaving the page
+  overlay.querySelectorAll('[data-show-role]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      showRole(el.getAttribute('data-show-role'));
+      focusPanel();
+    });
+  });
 
   function hidePasswords() {
     overlay.querySelectorAll('.pw-wrap input').forEach(function (i) { i.type = 'password'; });
