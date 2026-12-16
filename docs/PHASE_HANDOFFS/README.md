@@ -1,5 +1,9 @@
 # Phase Handoffs and Verification Reports
 
+## Sign-in section
+
+Removed the introductory paragraph. The heading and four sign-in buttons remain in the template. `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed one test. Login flows were unchanged and not exercised.
+
 ## Landing page privacy wording
 
 A short summary and three points cover faculty reports, the browser-only ID, separate completion tracking and identifying details in comments. Only the wording changed.
