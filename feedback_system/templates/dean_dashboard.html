@@ -25,6 +25,23 @@
 </svg>
 {%- endmacro %}
 
+{% macro quick_actions() -%}
+  <div class="dd-card-h" style="margin-top:1.25rem"><h2 id="dean-quick-actions">Quick Actions</h2></div>
+  <nav class="dd-shortcuts" aria-labelledby="dean-quick-actions">
+    {% for endpoint, icon, title, hint in [
+      ('dean.performance', 'chart', 'Teacher Performance', 'View faculty feedback scores'),
+      ('dean.teacher_reports', 'doc', 'Teacher Report', 'View individual reports'),
+      ('dean.publication', 'publish', 'Publication', 'Manage results for HODs'),
+      ('dean.student_complaints', 'message', 'Suggestions to Management', 'Review student suggestions')
+    ] %}
+      <a href="{{ url_for(endpoint) }}">
+        <span class="dd-shortcut-icon">{{ ico(icon, 24) }}</span>
+        <span><strong>{{ title }}</strong><small>{{ hint }}</small></span>
+      </a>
+    {% endfor %}
+  </nav>
+{%- endmacro %}
+
 <style>
   .dd-import{display:flex;gap:18px;align-items:flex-start;padding:26px}
   .dd-import-ic{flex:none;width:64px;height:64px;border-radius:50%;background:#eef3fc;color:#1d5fd8;display:grid;place-items:center}
@@ -75,6 +92,7 @@
     <strong>No departments to show.</strong> A department appears here once it has an active HOD. Use <em>My HODs</em> to add one, or ask Admin to assign school/department scopes to this Dean account.
   </div>
   {% endif %}
+  {{ quick_actions() }}
   {% else %}
 
   <form method="get" class="dd-filters" id="ddFilters">
@@ -149,6 +167,9 @@
     </div>
   </dialog>
 
+  <!-- ============ QUICK ACTIONS (above publication monitoring) ============ -->
+  {{ quick_actions() }}
+
   <!-- ============ PUBLICATION TABLE + ALERTS ============ -->
   <div class="dd-row solo">
     <div class="card">
@@ -188,21 +209,6 @@
   </div>
 
   {% endif %}
-
-  <div class="dd-card-h" style="margin-top:1.25rem"><h2 id="dean-quick-actions">Quick Actions</h2></div>
-  <nav class="dd-shortcuts" aria-labelledby="dean-quick-actions">
-    {% for endpoint, icon, title, hint in [
-      ('dean.performance', 'chart', 'Teacher Performance', 'View faculty feedback scores'),
-      ('dean.teacher_reports', 'doc', 'Teacher Report', 'View individual reports'),
-      ('dean.publication', 'publish', 'Publication', 'Manage results for HODs'),
-      ('dean.student_complaints', 'message', 'Suggestions to Management', 'Review student suggestions')
-    ] %}
-      <a href="{{ url_for(endpoint) }}">
-        <span class="dd-shortcut-icon">{{ ico(icon, 24) }}</span>
-        <span><strong>{{ title }}</strong><small>{{ hint }}</small></span>
-      </a>
-    {% endfor %}
-  </nav>
 </div>
 {% endblock %}
 

@@ -400,7 +400,7 @@ def test_dean_shortcuts_open_existing_pages(app, world, dean_account):
     page = client.get('/dean/').text
     assert page.count('Quick Actions') == 1
     assert 'class="dd-qa"' not in page
-    assert page.index('HOD Publication Monitoring') < page.index('Quick Actions') < page.index('class="dd-shortcuts"')
+    assert page.index('Quick Actions') < page.index('class="dd-shortcuts"') < page.index('HOD Publication Monitoring')
     cards = page.split('class="dd-shortcuts"')[1].split('</nav>')[0]
     links = re.findall(r'href="([^"]+)"', cards)
     with app.test_request_context():
