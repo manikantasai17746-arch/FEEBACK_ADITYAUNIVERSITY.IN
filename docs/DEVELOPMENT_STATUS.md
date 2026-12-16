@@ -1,5 +1,12 @@
 # Development Status
 
+## Landing page feedback animation
+
+Four icons linked by a moving light on a horizontal desktop path or vertical mobile path explain the browser-generated anonymous ID, feedback submission, Dean follow-up and HOD support. The digits are illustrative. No sign-in, submission or data changes. Edge checks covered 390px and 1160px layouts, pause, resume and reduced motion. Live deployment was not checked.
+
+- `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed 1 test.
+- `python -m pytest -o addopts='' -q tests/test_anonymity_card.py tests/test_admin_init_login.py --tb=short` passed 10 tests.
+
 ## Landing page sign-in buttons
 
 The two buttons share sizing and stack through 560px. Links and login behavior are unchanged. Edge verified equal dimensions at 320, 390, 560, 561, 650 and 1280px in a local layout fixture.

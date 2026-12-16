@@ -1,0 +1,17 @@
+"""Public feedback explanation on the landing page."""
+
+
+def test_feedback_story(client):
+    response = client.get('/')
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    story = page.split('id="how">', 1)[1].split('</section>', 1)[0]
+    scenes = story.split('<svg class="story"')[1:]
+    assert len(scenes) == 4
+    assert all('aria-hidden="true"' in scene.split('>', 1)[0] for scene in scenes)
+    assert story.count('<tspan>') == 6
+    assert 'Pause animation' in story
+    assert 'printed report' not in story
+    for scene, label in zip(scenes, ('anonymous ID', 'Submit your feedback',
+                                     'The Dean follows up', 'HODs help resolve issues')):
+        assert label in scene
