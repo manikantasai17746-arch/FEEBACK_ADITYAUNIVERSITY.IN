@@ -183,14 +183,13 @@
       {% endif %}
       <div class="dd-tw">
         <table class="dd-t">
-          <thead><tr><th>#</th><th>Department</th><th>HOD Name</th><th>Requirements</th><th>Publication Status</th><th>Submission Rate</th><th>Last Activity</th><th>Action</th></tr></thead>
+          <thead><tr><th>#</th><th>Department</th><th>HOD Name</th><th>Publication Status</th><th>Submission Rate</th><th>Last Activity</th><th>Action</th></tr></thead>
           <tbody>
           {% for r in dash.rows %}
             <tr data-branch-id="{{ r.id }}" data-hod-id="{{ r.hod_id or '' }}">
               <td>{{ r.n }}</td>
               <td title="{{ r.name }}">{{ r.label }}</td>
               <td>{{ r.hod }}</td>
-              <td><span class="dd-chip {{ 'chip-g' if r.configured else 'chip-r' }}">{{ 'Configured' if r.configured else 'Pending' }}</span></td>
               <td><span class="dd-chip {{ 'chip-g' if r.published else 'chip-o' }}" {% if r.pub_detail %}title="{{ r.pub_detail }} required forms published"{% endif %}>{{ 'Published' if r.published else 'Not Published' }}</span></td>
               <td>
                 {% if r.has_rate %}
