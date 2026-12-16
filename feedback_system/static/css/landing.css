@@ -1026,3 +1026,75 @@ body.lp-scanning .lp-header, body.lp-scanning .lp-drawer, body.lp-scanning .lp-d
 @media (prefers-reduced-motion: reduce) {
   .lp-btn, .lp-btn-primary:active { transition: none; transform: none; }
 }
+
+/* ======================================================================
+   Login popup theme: sunrise accent, rotating sun rays, Back button,
+   themed info note and panel slide-in
+   ====================================================================== */
+.lp-login-modal {
+  overflow-x: hidden;
+  background: linear-gradient(180deg, #FFF4EA 0, #fff 150px);
+  border: 1px solid rgba(245, 112, 37, .18);
+}
+/* blue -> orange accent bar across the top */
+.lp-login-modal::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  background: linear-gradient(90deg, var(--blue), var(--orange));
+}
+.lp-login-modal .lp-login-panel,
+.lp-login-modal .lp-login-flashes { position: relative; z-index: 1; }
+.lp-login-modal .lp-login-close { z-index: 2; }
+
+/* panels slide in when switching steps */
+.lp-login-panel.active { animation: lpPanelIn .3s cubic-bezier(.2, .8, .3, 1); }
+@keyframes lpPanelIn {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Back button: top-left, level with the close button */
+.lp-back {
+  display: inline-flex; align-items: center; gap: .35rem;
+  height: 36px; margin: -14px 0 .9rem -.45rem; padding: 0 .85rem 0 .6rem;
+  border: 0; border-radius: 999px; cursor: pointer;
+  background: #FFE9DA; color: var(--orange-deep);
+  font: 600 .88rem/1 var(--text);
+  transition: background .2s, color .2s, transform .15s;
+}
+.lp-back svg { transition: transform .25s cubic-bezier(.4, 1.5, .6, 1); }
+.lp-back:hover { background: var(--orange); color: #fff; }
+.lp-back:hover svg { transform: translateX(-4px); }
+.lp-back:active { transform: scale(.96); }
+.lp-back:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+/* "We'll email a 6-digit code..." message */
+.lp-code-note {
+  display: flex; align-items: flex-start; gap: .6rem; margin-top: .9rem;
+  padding: .7rem .8rem; border-radius: 12px;
+  background: #EAF2FC; border-left: 4px solid var(--orange);
+  color: var(--ink); font-size: .85rem; line-height: 1.45;
+}
+.lp-code-note svg { flex: none; margin-top: 1px; color: var(--blue); animation: lpNoteNudge 3.2s ease-in-out infinite; }
+.lp-code-note strong { color: var(--orange-deep); }
+@keyframes lpNoteNudge { 0%, 88%, 100% { transform: none; } 92% { transform: translateY(-3px) rotate(-8deg); } 96% { transform: translateY(0) rotate(6deg); } }
+
+/* nicer focus + hover on the popup's field and outline button */
+.lp-login-form input { transition: border-color .2s, box-shadow .2s; }
+.lp-login-form input:focus { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(245, 112, 37, .2); }
+.lp-btn-outline { transition: background .2s, color .2s, transform .15s; }
+.lp-btn-outline:hover { background: var(--blue); color: #fff !important; }
+.lp-btn-outline:active { transform: scale(.98); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-sun-ring, .lp-login-panel.active, .lp-code-note svg { animation: none; }
+  .lp-back, .lp-back svg, .lp-btn-outline { transition: none; }
+}
+
+/* Full sun animation (from Full_Sun_Animation.html), bottom-right corner of the popup */
+.lp-login-sun { position: absolute; bottom: -90px; right: -90px; width: 220px; height: 220px; pointer-events: none; z-index: 0; opacity: .22; }
+.lp-login-sun svg { display: block; width: 100%; height: 100%; }
+.lp-sun-body { fill: var(--orange); fill-rule: evenodd; }
+.lp-sun-logo { fill: var(--orange); stroke: var(--orange); stroke-width: .8; stroke-linejoin: round; }
+.lp-sun-ring { transform-box: fill-box; transform-origin: 50% 50%; vector-effect: non-scaling-stroke; fill: none; stroke: var(--orange); stroke-width: 1.2; opacity: 0; animation: lpSunRing 7s ease-out infinite; }
+.lp-sun-ring.b { animation-delay: 3.5s; }
+@keyframes lpSunRing { 0% { transform: scale(1); opacity: .45; } 100% { transform: scale(3.75); opacity: 0; } }
