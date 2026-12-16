@@ -11,7 +11,7 @@
         <rect x="83" y="45" width="24" height="15" rx="5" fill="#fff3e8" stroke="#e86c20"/>
         <path d="M95 51v3" stroke="#e86c20" stroke-width="3"/>
       </g>
-      <text x="74" y="77" text-anchor="middle" fill="#103d75" stroke="none" font-family="monospace" font-size="16" font-weight="600" letter-spacing="1">{% for digit in '17042007' %}<tspan>{{ digit }}</tspan>{% endfor %}</text>
+      <text y="77" text-anchor="middle" fill="#103d75" stroke="none" font-family="monospace" font-size="16" font-weight="600" letter-spacing="1">{% for pair in ('17', '04', '07') %}<tspan x="{{ 44 + 29 * loop.index0 }}">{{ pair }}</tspan>{% endfor %}</text>
     </svg>
     <h3>Get your anonymous ID</h3>
     <p>Your browser creates a random code when you start the form.</p>
