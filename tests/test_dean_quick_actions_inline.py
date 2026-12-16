@@ -78,3 +78,10 @@ def test_standalone_pages_load_their_own_scripts(dean_client):
         assert f'js/{script}.js' in suggestions
     for element in ('complaint-excel-dialog', 'complaint-cat-items', 'complaint-preview-data'):
         assert f'id="{element}"' in suggestions
+
+
+@pytest.mark.parametrize('path', ['/dean/performance', '/dean/teacher-reports',
+                                  '/dean/publication', '/dean/student-complaints'])
+def test_each_action_page_has_back_to_overview_button(dean_client, path):
+    html = dean_client.get(path).get_data(as_text=True)
+    assert re.search(r'<a class="dz-back" href="/dean/">.*?Back to Overview</a>', html, re.S)

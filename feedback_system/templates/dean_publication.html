@@ -2,7 +2,10 @@
 {% block title %}Publication Monitoring — Dean{% endblock %}
 {% block body %}
 <div class="dz">
-  <h1 class="dz-title">HOD Publication Monitoring</h1>
+  <div class="dz-head">
+    <h1 class="dz-title">HOD Publication Monitoring</h1>
+    {% include '_dean_back.html' %}
+  </div>
   <form class="dz-card dz-pub-filter" action="{{ url_for('dean.publication') }}" method="get" data-publication-filter>
     <label for="publication-hod">HOD name</label>
     <select name="hod_id" id="publication-hod">

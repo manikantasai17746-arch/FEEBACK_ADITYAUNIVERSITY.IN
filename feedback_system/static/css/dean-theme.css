@@ -914,3 +914,9 @@ body.role-dean .dz .dz-pub-heading {
   margin: 0 0 1.2rem;
 }
 body.role-dean .dz-pub-heading span { display: block; margin-top: .3rem; font-size: .85em; }
+
+/* "Back to Overview" pill on the four Quick Action pages (Performance, Teacher Reports, Publication, Suggestions). */
+body.role-dean .dz-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .6rem 1.2rem; }
+body.role-dean .dz-head > div { min-width: 0; flex: 1 1 18rem; }
+body.role-dean .dz-back { display: inline-flex; align-items: center; gap: .5rem; padding: .6rem 1.25rem; border-radius: 999px; background: var(--tt-blue); color: #fff; font-size: .95rem; font-weight: 700; line-height: 1.2; text-decoration: none; white-space: nowrap; }
+body.role-dean .dz-back:is(:hover, :focus-visible) { background: var(--tt-blue-deep); color: #fff; text-decoration: none; }

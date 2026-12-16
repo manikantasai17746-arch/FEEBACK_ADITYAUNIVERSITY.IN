@@ -2,8 +2,13 @@
 {% block title %}Faculty Performance — Dean{% endblock %}
 {% block body %}
 <div class="dz">
-  <h1 class="dz-title">Faculty Performance{% if dept %} — {{ dept.code }}{% endif %}</h1>
-  <p class="dz-sub">{% if dept %}{{ dept.name }}. {% endif %}Scores come from the central scoring service (same as HOD). Each student gives 10 marks in total; groups below the response threshold show N/A.</p>
+  <div class="dz-head">
+    <div>
+    <h1 class="dz-title">Faculty Performance{% if dept %} — {{ dept.code }}{% endif %}</h1>
+    <p class="dz-sub">{% if dept %}{{ dept.name }}. {% endif %}Scores come from the central scoring service (same as HOD). Each student gives 10 marks in total; groups below the response threshold show N/A.</p>
+    </div>
+    {% include '_dean_back.html' %}
+  </div>
 
   {% set fargs = filters %}
   <div class="dz-card dz-perf-filters">
