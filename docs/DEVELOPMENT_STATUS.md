@@ -1,4 +1,9 @@
 # Development Status
+
+## Feedback progress dropdowns
+
+The Department, Semester, Timetable and Phase selectors now use the hand cursor on HOD and Dean progress charts. Only the chart CSS changed. An isolated Edge check confirmed all eight role and selector combinations. Chrome did not start. All 14 tests passed with `python -m pytest -q tests/test_hod_department_progress.py --tb=short`.
+
 ## Dean navigation
 
 Removed Performance, Teacher Reports, Publication and Suggestions to Management from the Dean header in base.html. Overview Quick Actions and direct URLs remain available. No route, permission or database changes.

@@ -1,5 +1,9 @@
 # Phase Handoffs and Verification Reports
 
+## Feedback progress dropdowns
+
+The Department, Semester, Timetable and Phase selectors now use the hand cursor on HOD and Dean progress charts. Only the chart CSS changed. An isolated Edge check confirmed all eight role and selector combinations. Chrome did not start. All 14 tests passed with `python -m pytest -q tests/test_hod_department_progress.py --tb=short`.
+
 ## Admin desktop styling
 
 All 40 dedicated admin templates now mark their page heading. Forms, reports, people and academic pages link directly to related screens. The admin layout loads `feedback_system/static/css/admin-theme.css` through `base.html`. The dashboard adds a dedicated summary grid. Desktop browser checks covered navigation and rendering on 24 destinations. Individual workflows on every page were outside that visual check.
