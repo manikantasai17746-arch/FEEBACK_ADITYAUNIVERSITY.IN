@@ -9,7 +9,7 @@ def test_feedback_story(client):
     scenes = story.split('<svg class="story"')[1:]
     assert len(scenes) == 4
     assert all('aria-hidden="true"' in scene.split('>', 1)[0] for scene in scenes)
-    assert story.count('<tspan>') == 6
+    assert ''.join(f'<tspan>{digit}</tspan>' for digit in '17042007') in scenes[0]
     assert 'story-toggle' not in story
     assert 'Pause animation' not in story
     assert 'printed report' not in story

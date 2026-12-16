@@ -401,6 +401,8 @@ body.lp-menu-open .lp-drawer {
   .story tspan:nth-child(4) { animation-delay: .48s; }
   .story tspan:nth-child(5) { animation-delay: .64s; }
   .story tspan:nth-child(6) { animation-delay: .8s; }
+  .story tspan:nth-child(7) { animation-delay: .96s; }
+  .story tspan:nth-child(8) { animation-delay: 1.12s; }
   .story-tick { stroke-dasharray: 52; animation: story-draw 12s ease var(--start) infinite; }
 }
 @keyframes story-across {
