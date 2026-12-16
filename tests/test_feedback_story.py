@@ -14,7 +14,7 @@ def test_feedback_story(client):
     assert 'Pause animation' not in story
     assert 'printed report' not in story
     assert 'story-seal' in scenes[1]
-    assert 'sends it to the Dean' in scenes[2]
+    assert 'sends a report to the Dean' in scenes[2]
     for scene, label in zip(scenes, ('anonymous ID', 'Submit your feedback',
                                      'Department report', 'The Dean follows up', 'HODs take action')):
         assert label in scene

@@ -1,5 +1,9 @@
 # Development Status
 
+## 2026-12-16 - Landing page step descriptions shortened
+
+The five descriptions under the "You speak. We listen." icons use the shorter wording again (for example "Your browser makes a random code." and "The department sends a report to the Dean."). Only `partials/feedback_story.html` and the matching assertion in `tests/test_feedback_story.py` changed. Icons, rail, headings and animation are unchanged. No backend, route or migration change. No visual browser check; live deployment not checked.
+
 ## 2026-12-16 - Landing page heading made two-tone
 
 The "You speak. We listen." heading in `#how` now shows "You speak." in navy (`#12286b`) and "We listen." in the brand orange, via a new `.how-accent` span. Only `landing.html` and `static/css/landing.css` changed. Icons, rail, copy and step titles are unchanged. No backend, route or migration change. No visual browser check; live deployment not checked.
