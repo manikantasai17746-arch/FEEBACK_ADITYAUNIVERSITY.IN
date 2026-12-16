@@ -203,6 +203,9 @@ def _filters():
     status = request.args.get('status')
     if status in STATUSES:
         filters['status'] = status
+    phase = request.args.get('phase')
+    if phase in PHASE_ORDER:
+        filters['phase'] = phase
     if request.args.get('view') == 'archived':
         filters['view'] = 'archived'
     return filters
@@ -238,6 +241,9 @@ def _dean_rows(actor):
     if 'semester' in filters:
         conditions.append('c.semester_id=?')
         params.append(filters['semester'])
+    if 'phase' in filters:
+        conditions.append('c.phase=?')
+        params.append(filters['phase'])
     if 'status' in filters:
         conditions.append('c.status=?')
         params.append(filters['status'])

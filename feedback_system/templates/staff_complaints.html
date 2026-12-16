@@ -29,6 +29,15 @@
           {% endfor %}
         </select>
       </div>
+      <div class="field">
+        <label for="complaint-phase">Phase</label>
+        <select id="complaint-phase" name="phase">
+          <option value="">All phases</option>
+          {% for key, label in [('phase1', 'Phase 1'), ('phase2', 'Phase 2')] %}
+          <option value="{{ key }}"{% if filters.get('phase') == key %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
       {% if show_status_filter %}
       <div class="field">
         <label for="complaint-status">Status</label>

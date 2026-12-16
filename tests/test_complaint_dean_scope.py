@@ -63,3 +63,22 @@ def test_admin_still_sees_all_departments(complaint_app):
     _other_department(app)
     page = _as(app, 'ADMIN-A').get('/admin/student-complaints').get_data(as_text=True)
     assert 'Other school issue' in page
+
+
+def test_dean_phase_filter_narrows_list_and_bulk_update(complaint_app):
+    app = complaint_app
+    first = _insert(app, 10, 'pending', 'Phase one issue')
+    second = _insert(app, 10, 'pending', 'Phase two issue', category='fans')
+    with app.app_context():
+        for phase, cid in (('phase1', first), ('phase2', second)):
+            db.get_db().execute('UPDATE student_complaints SET phase=? WHERE id=?', (phase, cid))
+        db.get_db().commit()
+    dean = _as(app, 'DEAN-A')
+    page = dean.get('/dean/student-complaints?phase=phase1').get_data(as_text=True)
+    assert 'Phase one issue' in page
+    assert 'Phase two issue' not in page
+    token = get_csrf(page)
+    dean.post('/dean/student-complaints/bulk-status?phase=phase2', data={
+        '_csrf': token, 'scope': 'filtered', 'status': 'in_progress'})
+    assert _status(app, first) == 'pending'
+    assert _status(app, second) == 'in_progress'
