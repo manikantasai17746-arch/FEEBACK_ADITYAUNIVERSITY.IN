@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/answer-card.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/anonymity_card.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/loader.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/otp-boxes.css') }}">
 
 </head>
 <body class="landing-page{% if login_role %} lp-login-open{% endif %}">
@@ -451,6 +452,7 @@
 </div>
 <script src="{{ url_for('static', filename='js/vendor/zxing-library-0.20.0.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
+<script src="{{ url_for('static', filename='js/otp-boxes.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/numbers-slideshow.js') }}" defer></script>
 <script nonce="{{ csp_nonce }}">
 (function () {

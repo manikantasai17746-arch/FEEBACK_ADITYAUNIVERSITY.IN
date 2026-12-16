@@ -1,0 +1,12 @@
+/* Six-box login code. One real input sits invisibly on top, so paste and autofill keep working. */
+.otp-boxes { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; }
+.otp-boxes span {
+  display: flex; align-items: center; justify-content: center; height: 3.2rem;
+  border: 1.5px solid rgba(4, 82, 155, .35); border-radius: 10px; background: #fff;
+  color: var(--ink); font-size: 1.4rem; font-weight: 600;
+}
+.otp-boxes:focus-within span.on { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(245, 112, 37, .2); }
+.lp-login-form .otp-boxes input[type=text] {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0;
+  opacity: 0; font-size: 16px; cursor: text;
+}
