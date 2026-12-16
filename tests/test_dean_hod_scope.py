@@ -453,3 +453,29 @@ def test_same_department_and_semester_rows_are_told_apart(app, world):
     c = _login(app, 'DEAN1')
     html = c.get('/dean/').get_data(as_text=True)
     assert 'CSE · Sem 3 · CSE-A' in html and 'CSE · Sem 3 · CSE-B' in html
+
+
+def test_overview_prefills_quick_action_filters(app, world, monkeypatch):
+    # The report download filter only appears when closed reports exist.
+    monkeypatch.setattr("feedback_system.dean._report_teachers", lambda user: [
+        dict(id=1, name="Test Teacher", emp_code="T1", forms=1, dept="CSE")])
+    c = _login(app, 'DEAN1')
+    token = get_csrf(c.get('/dean/').get_data(as_text=True))
+    picks = dict(hod_id=world['hodA'], branch_id=world['CSE'], semester_id=world['sem'])
+    html = c.post('/dean/department', data=dict(_csrf=token, **picks),
+                  follow_redirects=True).get_data(as_text=True)
+    nav = re.search(r'<nav class="dd-shortcuts"[^>]*>(.*?)</nav>', html, re.S)[1]
+    expected = {
+        'performance': picks,
+        'teacher-reports': dict(branch_id=world['CSE']),
+        'publication': dict(hod_id=world['hodA']),
+        'student-complaints': dict(department=world['CSE'], semester=world['sem']),
+    }
+    for path, fields in expected.items():
+        link = re.search(rf'href="(/dean/{path}[^"]*)"', nav)[1].replace('&amp;', '&')
+        response = c.get(link)
+        assert response.status_code == 200
+        for name, value in fields.items():
+            options = re.search(rf'<select[^>]*name="{name}"[^>]*>(.*?)</select>',
+                                response.get_data(as_text=True), re.S)[1]
+            assert f'value="{value}" selected' in options, (path, name, options)

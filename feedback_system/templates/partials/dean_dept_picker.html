@@ -35,7 +35,7 @@
     <noscript><button class="btn btn-primary" type="submit">Apply</button></noscript>
   </form>
   <p class="dd-dept-note">
-    {% if dean_scope.current %}Department <b>{{ dean_scope.current.code }}</b> applies to every page you open. HOD and Semester apply to this overview.
-    {% else %}Choose an HOD first. Department and Semester then show only that HOD’s choices.{% endif %}
+    {% if dean_scope.current %}Department <b>{{ dean_scope.current.code }}</b> applies to every page you open. Quick Actions prefill matching filters.
+    {% else %}Choose an HOD first. Department and Semester then show only that HOD’s choices. Quick Actions prefill matching filters.{% endif %}
   </p>
 </section>

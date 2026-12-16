@@ -28,13 +28,22 @@
 {% macro quick_actions() -%}
   <div class="dd-card-h" style="margin-top:1.25rem"><h2 id="dean-quick-actions">Quick Actions</h2></div>
   <nav class="dd-shortcuts" aria-labelledby="dean-quick-actions">
+    {% set hod = hod_pick.id if hod_pick else none %}
+    {% set dept = dean_scope.current.id if dean_scope.current else none %}
+    {% set sem = filters.semester_id %}
+    {% set params = {
+      'dean.performance': dict(hod_id=hod, branch_id=dept, semester_id=sem),
+      'dean.teacher_reports': dict(branch_id=dept),
+      'dean.publication': dict(hod_id=hod),
+      'dean.student_complaints': dict(department=dept, semester=sem)
+    } %}
     {% for endpoint, icon, title, hint in [
       ('dean.performance', 'chart', 'Teacher Performance', 'View faculty feedback scores'),
       ('dean.teacher_reports', 'doc', 'Teacher Report', 'View individual reports'),
       ('dean.publication', 'publish', 'Publication', 'Manage results for HODs'),
       ('dean.student_complaints', 'message', 'Suggestions to Management', 'Review student suggestions')
     ] %}
-      <a href="{{ url_for(endpoint) }}">
+      <a href="{{ url_for(endpoint, **params[endpoint]) }}">
         <span class="dd-shortcut-icon">{{ ico(icon, 24) }}</span>
         <span><strong>{{ title }}</strong><small>{{ hint }}</small></span>
       </a>

@@ -1,4 +1,10 @@
 # Dean UI handoff (2026-11-22)
+## Dean Quick Action filters
+
+Overview links prefill matching fields on full pages. Performance receives HOD, department and semester. Teacher Report receives department when reports exist. Publication receives HOD within the working department. Suggestions receives department and semester. Faculty type, phase and Apply remain manual. Deploy the three changed templates together. No migration or permission changes.
+
+`/tmp/dfenv/bin/python -m pytest -o addopts="" -q --tb=short tests/test_dean_*.py tests/test_student_complaints.py` passed 181 and skipped 12. The new test uses a synthetic teacher report to show the download filter. Live deployment was not tested.
+
 ## Dean navigation
 
 Removed Performance, Teacher Reports, Publication and Suggestions to Management from the Dean header in base.html. Overview Quick Actions and direct URLs remain available. No route, permission or database changes.

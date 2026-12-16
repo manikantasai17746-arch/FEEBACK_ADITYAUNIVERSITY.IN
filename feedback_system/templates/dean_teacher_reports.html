@@ -39,12 +39,12 @@
       <label class="trp-chip"><input type="checkbox" name="types" value="second" checked> Second</label>
       <label class="trp-chip"><input type="checkbox" name="types" value="lab" checked> Lab</label>
     </fieldset>
-    {% if branches|length > 1 %}
+    {% if branches|length > 1 or (dean_scope.current and request.args.get('branch_id')) %}
     <fieldset>
       <legend><label for="trp-dept">Department</label></legend>
       <select id="trp-dept" name="branch_id" aria-label="Download reports of one department">
         <option value="">All my departments</option>
-        {% for b in branches %}<option value="{{ b.id }}">{{ b.code }} — {{ b.name }}</option>{% endfor %}
+        {% for b in branches %}<option value="{{ b.id }}"{% if b.id == (request.args.get('branch_id')|int) %} selected{% endif %}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
       </select>
     </fieldset>
     {% endif %}
