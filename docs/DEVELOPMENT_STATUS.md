@@ -2,7 +2,7 @@
 
 ## Landing page feedback animation
 
-Four icons linked by a moving light on a horizontal desktop path or vertical mobile path explain the browser-generated anonymous ID, feedback submission, Dean follow-up and HOD support. The animation shows the example `17 04 07` in three spaced pairs. Actual anonymous IDs still use six randomly generated digits. No sign-in, submission or data changes. The pause control was removed. Edge checks at 390px and 1160px confirmed automatic playback, no control and no animation with reduced motion enabled. Live deployment was not checked.
+Five illustrated steps show the anonymous ID, submission, department report, Dean review and HOD action. The gold envelope flap stays behind the sheet until it folds shut. Moving artwork shrinks within the gap between icons. Edge checks covered eight frames at 390px and 981px. The department compiles a chart and sends the report to the Dean. These are visual changes only. The animation shows the example `17 04 07` in three spaced pairs. Actual anonymous IDs still use six randomly generated digits. No sign-in, submission or data changes. The pause control was removed. Edge checks at 390px and 1160px confirmed the sealed envelope and the report in transit. Live deployment was not checked.
 
 - `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed 1 test.
 - `python -m pytest -o addopts='' -q tests/test_anonymity_card.py tests/test_admin_init_login.py --tb=short` passed 10 tests.

@@ -7,12 +7,14 @@ def test_feedback_story(client):
     page = response.get_data(as_text=True)
     story = page.split('id="how">', 1)[1].split('</section>', 1)[0]
     scenes = story.split('<svg class="story"')[1:]
-    assert len(scenes) == 4
+    assert len(scenes) == 5
     assert all('aria-hidden="true"' in scene.split('>', 1)[0] for scene in scenes)
     assert '<tspan x="44">17</tspan><tspan x="73">04</tspan><tspan x="102">07</tspan>' in scenes[0]
     assert 'story-toggle' not in story
     assert 'Pause animation' not in story
     assert 'printed report' not in story
+    assert 'story-seal' in scenes[1]
+    assert 'sends it to the Dean' in scenes[2]
     for scene, label in zip(scenes, ('anonymous ID', 'Submit your feedback',
-                                     'The Dean follows up', 'HODs help resolve issues')):
+                                     'Department report', 'The Dean follows up', 'HODs take action')):
         assert label in scene

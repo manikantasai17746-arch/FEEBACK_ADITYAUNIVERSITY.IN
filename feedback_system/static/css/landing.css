@@ -352,16 +352,16 @@ body.lp-menu-open .lp-drawer {
 /* ---------- How feedback leads to change ---------- */
 .steps {
   list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
 }
-.steps li { position: relative; padding: 0 1rem; text-align: center; }
-.steps h3 { margin: 0 0 .4rem; font: 650 1.2rem/1.25 var(--display); letter-spacing: -.01em; }
+.steps li { position: relative; padding: 0 .65rem; text-align: center; }
+.steps h3 { margin: 0 0 .4rem; font: 650 1.1rem/1.25 var(--display); letter-spacing: -.01em; }
 .steps p { margin: 0 auto; color: var(--muted); max-width: 17rem; }
 
 #how .block-title { margin-bottom: 2rem; text-align: center; }
 .steps {
   --node: 124px;
-  --rail: linear-gradient(90deg, #b7d9f5, #73baf6, #b7d9f5);
+  --rail: linear-gradient(90deg, #f4dc9c, #d49b18, #f4dc9c);
   --travel: story-across;
 }
 .story {
@@ -376,51 +376,93 @@ body.lp-menu-open .lp-drawer {
 .steps li:nth-child(2) { --start: 3s; }
 .steps li:nth-child(3) { --start: 6s; }
 .steps li:nth-child(4) { --start: 9s; }
-/* The rail joins adjacent icon centres. The opaque icons mask its ends. */
+.steps li:nth-child(5) { --start: 12s; }
+.steps li:first-child::after { background-image: url("../img/feedback-envelope.svg"); }
+.steps li:nth-child(2)::after { background-image: url("../img/feedback-sealed.svg"); }
+.steps li:nth-child(3)::after, .steps li:nth-child(4)::after { background-image: url("../img/feedback-report.svg"); }
+/* The rail joins adjacent icon centres. */
 .steps li:not(:last-child)::before, .steps li:not(:last-child)::after {
   content: ""; position: absolute; left: 50%; top: calc(var(--node) / 2);
 }
 .steps li:not(:last-child)::before {
   width: 100%; height: 2px; transform: translateY(-50%); background: var(--rail);
-  box-shadow: 0 0 7px #249fff42;
+  box-shadow: 0 0 7px #f0b52a55;
 }
 .steps li:not(:last-child)::after {
-  width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%);
-  background: white; box-shadow: 0 0 0 2px #168fff, 0 0 12px 5px #24b6ff99;
+  width: 42px; aspect-ratio: 52 / 46; pointer-events: none;
+  background-position: center; background-size: contain; background-repeat: no-repeat;
+  filter: drop-shadow(0 3px 4px #8c5b1633);
   opacity: 0;
 }
+.story-slip { transform: translateY(37px); }
+/* Fold behind the sheet until the flap reaches its hinge, then in front. */
+.story-back, .story-flap { transform-origin: 72px 43px; }
+.story-back { transform: scaleY(0); }
+.story-bars, .story-seal { transform-box: fill-box; transform-origin: center bottom; }
 @media (prefers-reduced-motion: no-preference) {
-  .steps li:not(:last-child)::after { animation: var(--travel) 12s ease-in-out var(--start) infinite; }
-  .steps li:not(:last-child)::before { animation: story-light 12s ease var(--start) infinite; }
-  .story { animation: story-halo 12s ease var(--start) infinite; }
-  .steps h3 { animation: story-title 12s ease var(--start) infinite; }
-  .story-lift { animation: story-lift 12s ease-in-out var(--start) infinite; }
-  .story tspan { animation: story-digit 12s infinite backwards; }
+  .story-slip { animation: story-insert 15s ease var(--start) infinite backwards; }
+  .story-back { animation: story-fold 15s ease var(--start) infinite backwards; }
+  .story-flap { animation: story-close 15s ease var(--start) infinite backwards; }
+  .story-seal { animation: story-stamp 15s ease var(--start) infinite backwards; }
+  .story-bars { animation: story-build 15s ease var(--start) infinite backwards; }
+  .steps li:not(:last-child)::after { animation: var(--travel) 15s ease-in-out var(--start) infinite; }
+  .steps li:not(:last-child)::before { animation: story-light 15s ease var(--start) infinite; }
+  .story { animation: story-halo 15s ease var(--start) infinite; }
+  .steps h3 { animation: story-title 15s ease var(--start) infinite; }
+  .story-lift { animation: story-lift 15s ease-in-out var(--start) infinite; }
+  .story tspan { animation: story-digit 15s infinite backwards; }
   .story tspan:nth-child(2) { animation-delay: .32s; }
   .story tspan:nth-child(3) { animation-delay: .64s; }
-  .story-tick { stroke-dasharray: 52; animation: story-draw 12s ease var(--start) infinite; }
+  .story-tick { stroke-dasharray: 52; animation: story-draw 15s ease var(--start) infinite; }
 }
+@keyframes story-insert {
+  0%, 95%, 100% { transform: translateY(0); }
+  3%, 91% { transform: translateY(37px); }
+}
+@keyframes story-fold {
+  0%, 3%, 94%, 100% { transform: scaleY(1); }
+  4.5%, 92.5% { transform: scaleY(0); }
+}
+@keyframes story-close {
+  0%, 4.5%, 92.5%, 100% { transform: scaleY(0); }
+  6%, 91% { transform: scaleY(1); }
+}
+@keyframes story-stamp {
+  0%, 5%, 91%, 100% { opacity: 0; transform: scale(.5); }
+  7%, 89% { opacity: 1; transform: scale(1); }
+}
+@keyframes story-build {
+  0%, 95%, 100% { transform: scaleY(.18); }
+  7%, 90% { transform: scaleY(1); }
+}
+/* Keep the moving artwork inside the gap, including during arrival. */
 @keyframes story-across {
-  0%, 10% { left: calc(50% + var(--node) / 2); opacity: 0; }
-  12%, 23% { opacity: 1; }
-  25%, 100% { left: calc(150% - var(--node) / 2); opacity: 0; }
+  0%, 7% { left: calc(50% + var(--node) / 2 + 6px); opacity: 0; transform: translate(-50%, -50%) rotate(-10deg) scale(.15); }
+  10%, 17% { opacity: 1; }
+  13.5% { transform: translate(-50%, -92%) rotate(6deg); }
+  20%, 100% { left: calc(150% - var(--node) / 2 - 6px); opacity: 0; transform: translate(-50%, -50%) scale(.15); }
 }
 @keyframes story-down {
-  0%, 10% { top: calc(50% + var(--node) / 2); opacity: 0; }
-  12%, 23% { opacity: 1; }
-  25%, 100% { top: calc(150% + var(--space) - var(--node) / 2); opacity: 0; }
+  0%, 7% { top: calc(50% + var(--node) / 2 + 6px); opacity: 0; transform: translate(-50%, -50%) rotate(-8deg) scale(.2); }
+  10%, 17% { opacity: 1; }
+  13.5% { top: calc(100% + var(--space) / 2); transform: translate(-50%, -50%) rotate(5deg); }
+  20%, 100% { top: calc(150% + var(--space) - var(--node) / 2 - 6px); opacity: 0; transform: translate(-50%, -50%) scale(.2); }
 }
 @keyframes story-light {
-  13%, 23% { background-color: #148bff; box-shadow: 0 0 9px 2px #20a7ff99; }
+  10%, 18% { box-shadow: 0 0 9px 2px #ffbf24a6; }
 }
 @keyframes story-halo {
-  4%, 18% {
-    border-color: #399aff;
-    box-shadow: 0 0 0 5px #d9eeff, 0 0 24px 6px #39aeff45, inset 0 0 0 5px white;
+  0%, 21%, 100% {
+    border-color: #c8e1f9;
+    box-shadow: 0 4px 16px #125ca010, inset 0 0 0 5px white;
+  }
+  3%, 15% {
+    border-color: #d79d10;
+    box-shadow: 0 0 0 5px #fff2c5, 0 0 24px 6px #ffc33861, inset 0 0 0 5px white;
   }
 }
-@keyframes story-title { 4%, 20% { color: var(--blue); } }
-@keyframes story-lift { 0%, 25%, 100% { transform: none; } 12% { transform: translateY(-5px); } }
+@keyframes story-title { 0%, 21%, 100% { color: var(--ink); } 3%, 16% { color: var(--blue); } }
+@keyframes story-lift { 0%, 20%, 100% { transform: none; } 12% { transform: translateY(-5px); } }
 @keyframes story-digit { 0%, 2% { opacity: .35; } 5%, 100% { opacity: 1; } }
 @keyframes story-draw { 0%, 20%, 100% { stroke-dashoffset: 0; } 4% { stroke-dashoffset: 52; } }
 
@@ -586,13 +628,14 @@ body.lp-menu-open .lp-drawer {
   .portals-head { position: static; }
   #how .block-title { text-align: left; margin-bottom: 1.4rem; }
   .steps {
-    --node: clamp(78px, 23vw, 102px); --space: 2rem; --travel: story-down;
-    --rail: linear-gradient(#b7d9f5, #73baf6, #b7d9f5);
+    --node: clamp(78px, 23vw, 102px); --space: 3rem; --travel: story-down;
+    --rail: linear-gradient(#f4dc9c, #d49b18, #f4dc9c);
     grid-template-columns: 1fr; grid-auto-rows: 1fr; gap: var(--space); margin-top: 1.4rem;
   }
   .steps li:not(:last-child)::before, .steps li:not(:last-child)::after {
     left: calc(var(--node) / 2); top: 50%;
   }
+  .steps li:not(:last-child)::after { width: 35px; }
   .steps li:not(:last-child)::before {
     width: 2px; height: calc(100% + var(--space)); transform: translateX(-50%);
   }
@@ -648,7 +691,7 @@ body.lp-menu-open .lp-drawer {
     font-size: .875rem; line-height: 1.45;
   }
   .steps h3, .privacy-list dt, .role-text strong { font-size: 1rem; }
-  .steps { margin-top: 1.5rem; --space: 1.65rem; }
+  .steps { margin-top: 1.5rem; }
   .steps h3, .privacy-list dt { margin-bottom: .2rem; }
   .privacy, .portals, .privacy-list { gap: 1rem; }
   .privacy-list > div { padding-left: .75rem; }
