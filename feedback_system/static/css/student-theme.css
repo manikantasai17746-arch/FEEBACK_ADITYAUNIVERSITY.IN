@@ -559,3 +559,41 @@ body.role-student .dl-urgent .dl-when { background: var(--st-bad-bg); color: var
   body.role-student .dl-ticker-list[aria-hidden="true"] { display: none; }
 }
 @media (max-width: 560px) { body.role-student .dl-ticker { margin-top: 0; } body.role-student .dl-ticker-label { padding: .5rem .7rem; font-size: .7rem; } }
+
+/* My Feedback — student details */
+body.role-student .stu-details-link {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 .75rem;
+  background: transparent;
+  border: 0;
+  color: var(--st-link);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
+body.role-student .stu-details {
+  box-sizing: border-box;
+  width: min(26rem, calc(100% - 2rem));
+  max-height: 90dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--st-line);
+  border-radius: 1rem;
+  color: var(--st-ink);
+  background: var(--st-card);
+}
+body.role-student .stu-details::backdrop { background: rgb(7 30 61 / 55%); }
+body.role-student .stu-details h2 { margin: 0; font-size: 1.25rem; }
+body.role-student .stu-details dt {
+  border-top: 1px solid var(--st-line);
+  padding-top: .65rem;
+  font-size: .82rem;
+  color: var(--st-muted);
+}
+body.role-student .stu-details dd { margin: .2rem 0 .75rem; font-weight: 600; }
+body.role-student .stu-details button { width: 100%; min-height: 44px; }

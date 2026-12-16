@@ -1,4 +1,13 @@
 # Development Status
+## Student dashboard details
+
+Deploy student_dashboard.html and student-theme.css together. The roll and Details button remain in the existing anonymous-session blur area. A native dialog groups the existing academic fields. This changes visibility only. No database changes.
+
+- `/tmp/dfenv/bin/python -m pytest -o addopts='' -q tests/test_student_dashboard_archived_term.py -k details --tb=short` passed 1, deselected 4.
+- `/tmp/dfenv/bin/python -m pytest -o addopts='' -q tests/test_student_dashboard_archived_term.py tests/test_student_flow_changes.py tests/test_student_phase_flow.py --tb=short` passed 10, skipped 4 and failed 3.
+- On a clean archive of f3994b3, `/tmp/dfenv/bin/python -m pytest -o addopts='' -q tests/test_student_phase_flow.py -k 'phase_page_shows or one_submit or missing_answer' --tb=short` reproduced all three failures (one redirect and two missing CSRF tokens), with 3 deselected.
+- Chromium at 333 and 1280 pixels passed open, long department wrapping, Close, Escape and focus return checks using synthetic data.
+
 ## Dean Quick Action filters
 
 Overview links prefill matching fields on full pages. Performance receives HOD, department and semester. Teacher Report receives department when reports exist. Publication receives HOD within the working department. Suggestions receives department and semester. Faculty type, phase and Apply remain manual. Deploy the three changed templates together. No migration or permission changes.

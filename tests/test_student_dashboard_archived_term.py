@@ -87,3 +87,18 @@ def test_dashboard_is_unchanged_while_the_semester_is_not_archived(app):
     login_as_test_user(client, 'student', 'R1')
     html = client.get('/student/').get_data(as_text=True)
     assert tiles(html) == {'Pending': 0, 'Submitted': 1, 'Closed': 0}
+
+
+def test_academic_details_are_inside_closed_dialog(app):
+    load(app, 3, '2025-26', SEM3)
+    client = app.test_client()
+    login_as_test_user(client, 'student', 'R1')
+    html = client.get('/student/').get_data(as_text=True)
+    header, dialog = html.split('<dialog class="stu-details"', 1)
+    assert 'class="stu-chip roll">R1</span>' in header
+    assert 'aria-controls="student-details">Details</button>' in header
+    assert 'TT1' not in header and '2025-26' not in header
+    assert ' open' not in dialog.split('>', 1)[0]
+    contents = dialog.split('</dialog>', 1)[0]
+    for text in ('Year and semester', 'Department', 'TT1', '2025-26', 'Close'):
+        assert text in contents

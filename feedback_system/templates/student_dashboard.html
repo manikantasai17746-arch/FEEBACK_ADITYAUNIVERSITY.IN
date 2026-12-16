@@ -10,19 +10,31 @@
 {% if ctx %}
   <div class="stu-chips">
     <span class="stu-chip roll">{{ current_user.roll }}</span>
-    {% if ctx.graduated %}<span class="stu-chip">Graduated</span>
-    {% elif ctx.term_status == 'archived' %}<span class="stu-chip">Archived · Awaiting next timetable</span>{% endif %}
-    {% if ctx.study %}
-    <span class="stu-chip">B.Tech · {{ ctx.study }}</span>
-    {% else %}
-    <span class="stu-chip">Year {{ year }} (Semester {{ ctx.semester }})</span>
-    {% endif %}
-    <span class="stu-chip stu-branch">{{ ctx.branch }}{% if ctx.branch_name and ctx.branch_name != ctx.branch %} — {{ ctx.branch_name }}{% endif %}</span>
-    <span class="stu-chip stu-tt">Timetable <b>{{ ctx.timetable }}</b></span>
-    <span class="stu-chip">Academic year {{ ctx.academic_year }}</span>
+    <button type="button" class="stu-details-link" aria-haspopup="dialog" aria-controls="student-details">Details</button>
   </div>
 {% endif %}
 </div>
+
+{% if ctx %}
+<dialog class="stu-details" id="student-details" aria-labelledby="student-details-title" closedby="any">
+  <h2 id="student-details-title">Student details</h2>
+  <dl>
+    {% if ctx.graduated or ctx.term_status == 'archived' %}
+    <dt>Status</dt>
+    <dd>{{ 'Graduated' if ctx.graduated else 'Archived · Awaiting next timetable' }}</dd>
+    {% endif %}
+    <dt>Year and semester</dt>
+    <dd>{% if ctx.study %}B.Tech · {{ ctx.study }}{% else %}Year {{ year }} (Semester {{ ctx.semester }}){% endif %}</dd>
+    <dt>Department</dt>
+    <dd>{{ ctx.branch }}{% if ctx.branch_name and ctx.branch_name != ctx.branch %} — {{ ctx.branch_name }}{% endif %}</dd>
+    <dt>Timetable</dt>
+    <dd>{{ ctx.timetable }}</dd>
+    <dt>Academic year</dt>
+    <dd>{{ ctx.academic_year }}</dd>
+  </dl>
+  <button type="button" class="btn btn-primary" autofocus>Close</button>
+</dialog>
+{% endif %}
 
 <div class="tiles mb">
   <div class="tile"><div class="num">{{ pending|length }}</div><div class="lbl">Pending</div></div>
@@ -142,4 +154,16 @@
 </div>
 {% endfor %}
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/anonymous_session.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/anonymous_session.js') }}"></script>
+{% if ctx %}
+<script nonce="{{ csp_nonce }}">
+  (() => {
+    const details = document.getElementById('student-details');
+    document.querySelector('.stu-details-link').addEventListener('click', () => {
+      if (!document.body.classList.contains('as-active')) details.showModal();
+    });
+    details.querySelector('button').addEventListener('click', () => details.close());
+  })();
+</script>
+{% endif %}
+{% endblock %}
