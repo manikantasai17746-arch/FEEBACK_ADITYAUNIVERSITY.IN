@@ -2,7 +2,7 @@
 
 ## Sign-in section
 
-Removed the introductory paragraph. The heading and four sign-in buttons remain in the template. `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed one test. Login flows were unchanged and not exercised.
+Removed the introductory paragraph and the descriptions under Student, HOD, Dean and Admin. A desktop preview confirmed that each role name aligns with its sign-in button. `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed one test. Login flows were unchanged and not exercised.
 
 ## Landing page privacy wording
 
