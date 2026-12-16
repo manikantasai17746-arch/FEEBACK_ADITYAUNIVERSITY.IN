@@ -10,7 +10,7 @@ A short summary and three points cover faculty reports, the browser-only ID, sep
 
 ## Landing page scroll animation
 
-The five feedback steps rise into view once. Desktop cards enter in sequence and mobile cards appear as they reach the viewport. The entrance waits for a scroll event. With reduced motion or JavaScript disabled, the content stays visible. Edge fixtures covered initial load, simulated scrolling at 1200px and 390px, and reduced motion. `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed one test. Live deployment was not checked.
+The five feedback steps rise into view once over 1.2 seconds each. Edge checks at 1200px and 540px confirmed the 22.5-second loop with 4.5 seconds per step. Desktop cards enter in sequence and mobile cards appear as they reach the viewport. The entrance waits for a scroll event. With reduced motion or JavaScript disabled, the content stays visible. Edge fixtures covered initial load, simulated scrolling at 1200px and 390px, and reduced motion. `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed one test. Live deployment was not checked.
 
 
 ## 2026-12-16 - Landing page step descriptions shortened

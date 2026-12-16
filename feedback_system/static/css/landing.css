@@ -364,6 +364,8 @@ body.lp-menu-open .lp-drawer {
 #how .how-accent { color: var(--orange); }
 .steps {
   --node: 124px;
+  --step-time: 4.5s;
+  --cycle: calc(5 * var(--step-time));
   --rail: linear-gradient(90deg, #fbd3ba, var(--orange), #fbd3ba);
   --travel: story-across;
 }
@@ -376,10 +378,10 @@ body.lp-menu-open .lp-drawer {
   fill: white; stroke: #154a85; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
 .steps li { --start: 0s; }
-.steps li:nth-child(2) { --start: 3s; }
-.steps li:nth-child(3) { --start: 6s; }
-.steps li:nth-child(4) { --start: 9s; }
-.steps li:nth-child(5) { --start: 12s; }
+.steps li:nth-child(2) { --start: calc(1 * var(--step-time)); }
+.steps li:nth-child(3) { --start: calc(2 * var(--step-time)); }
+.steps li:nth-child(4) { --start: calc(3 * var(--step-time)); }
+.steps li:nth-child(5) { --start: calc(4 * var(--step-time)); }
 .steps li:first-child::after { background-image: url("../img/feedback-envelope.svg"); }
 .steps li:nth-child(2)::after { background-image: url("../img/feedback-sealed.svg"); }
 .steps li:nth-child(3)::after, .steps li:nth-child(4)::after { background-image: url("../img/feedback-report.svg"); }
@@ -403,20 +405,20 @@ body.lp-menu-open .lp-drawer {
 .story-back { transform: scaleY(0); }
 .story-bars, .story-seal { transform-box: fill-box; transform-origin: center bottom; }
 @media (prefers-reduced-motion: no-preference) {
-  .story-slip { animation: story-insert 15s ease var(--start) infinite backwards; }
-  .story-back { animation: story-fold 15s ease var(--start) infinite backwards; }
-  .story-flap { animation: story-close 15s ease var(--start) infinite backwards; }
-  .story-seal { animation: story-stamp 15s ease var(--start) infinite backwards; }
-  .story-bars { animation: story-build 15s ease var(--start) infinite backwards; }
-  .steps li:not(:last-child)::after { animation: var(--travel) 15s ease-in-out var(--start) infinite; }
-  .steps li:not(:last-child)::before { animation: story-light 15s ease var(--start) infinite; }
-  .story { animation: story-halo 15s ease var(--start) infinite; }
-  .steps h3 { animation: story-title 15s ease var(--start) infinite; }
-  .story-lift { animation: story-lift 15s ease-in-out var(--start) infinite; }
-  .story tspan { animation: story-digit 15s infinite backwards; }
-  .story tspan:nth-child(2) { animation-delay: .32s; }
-  .story tspan:nth-child(3) { animation-delay: .64s; }
-  .story-tick { stroke-dasharray: 52; animation: story-draw 15s ease var(--start) infinite; }
+  .story-slip { animation: story-insert var(--cycle) ease var(--start) infinite backwards; }
+  .story-back { animation: story-fold var(--cycle) ease var(--start) infinite backwards; }
+  .story-flap { animation: story-close var(--cycle) ease var(--start) infinite backwards; }
+  .story-seal { animation: story-stamp var(--cycle) ease var(--start) infinite backwards; }
+  .story-bars { animation: story-build var(--cycle) ease var(--start) infinite backwards; }
+  .steps li:not(:last-child)::after { animation: var(--travel) var(--cycle) ease-in-out var(--start) infinite; }
+  .steps li:not(:last-child)::before { animation: story-light var(--cycle) ease var(--start) infinite; }
+  .story { animation: story-halo var(--cycle) ease var(--start) infinite; }
+  .steps h3 { animation: story-title var(--cycle) ease var(--start) infinite; }
+  .story-lift { animation: story-lift var(--cycle) ease-in-out var(--start) infinite; }
+  .story tspan { animation: story-digit var(--cycle) infinite backwards; }
+  .story tspan:nth-child(2) { animation-delay: .48s; }
+  .story tspan:nth-child(3) { animation-delay: .96s; }
+  .story-tick { stroke-dasharray: 52; animation: story-draw var(--cycle) ease var(--start) infinite; }
 }
 @keyframes story-insert {
   0%, 95%, 100% { transform: translateY(0); }
@@ -476,12 +478,12 @@ body.lp-menu-open .lp-drawer {
     opacity: 0; translate: 0 52px;
   }
   #how .steps.reveal-ready li.is-in > * {
-    transition: opacity .55s ease var(--arrival), translate .8s cubic-bezier(.2,.75,.22,1) var(--arrival);
+    transition: opacity .825s ease var(--arrival), translate 1.2s cubic-bezier(.2,.75,.22,1) var(--arrival);
   }
   #how .steps.reveal-ready li:not(.is-in)::before,
   #how .steps.reveal-ready li:not(.is-in)::after { visibility: hidden; }
   #how .steps.reveal-ready li.is-in::before {
-    transition: opacity .4s ease calc(var(--arrival) + .35s);
+    transition: opacity .6s ease calc(var(--arrival) + .525s);
   }
   #how .steps.reveal-ready li:not(.is-in)::before { opacity: 0; }
   #how .steps.reveal-ready:not(.started) li::after,
