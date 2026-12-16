@@ -2,7 +2,7 @@
 
 ## Feedback progress dropdowns
 
-The Department, Semester, Timetable and Phase selectors now use the hand cursor on HOD and Dean progress charts. Only the chart CSS changed. An isolated Edge check confirmed all eight role and selector combinations. Chrome did not start. All 14 tests passed with `python -m pytest -q tests/test_hod_department_progress.py --tb=short`.
+The Department, Semester, Timetable and Phase selectors now use the hand cursor on HOD and Dean progress charts. Only the chart CSS changed. The initial isolated check missed the global cursor override in app.css. The scoped rule now uses !important to override it. Edge checks with the rendered chart and page styles reproduced the I-beam before the fix and confirmed the pointer afterward on HOD Overview, HOD Pending and Dean Overview in both cursor modes. Text inputs kept the I-beam. Chrome did not start. All 14 tests passed with `python -m pytest -q tests/test_hod_department_progress.py --tb=short`.
 
 ## Dean navigation
 
