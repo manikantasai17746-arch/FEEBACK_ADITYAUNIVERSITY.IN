@@ -1,0 +1,91 @@
+/* Student dashboard: bold blue + orange look. Loaded only by student_dashboard.html, after
+   student-theme.css, so other student pages keep the standard theme. Colours come from the
+   existing --st-* tokens; nothing here touches the dark-mode token values. */
+
+html body.role-student {
+  --bd-blue: #0B5ED7; --bd-blue-deep: #04346E; --bd-navy: #061B3D;
+  --bd-orange: #FF6A1A; --bd-orange-2: #FF9A3C;
+  --bd-grad-blue: linear-gradient(135deg, #04346E 0%, #0B5ED7 55%, #2F8BFF 100%);
+  --bd-grad-orange: linear-gradient(135deg, #FF6A1A 0%, #FF9A3C 100%);
+  --bd-glow: 0 10px 28px rgba(11, 94, 215, .28);
+}
+
+/* ---- hero header ---- */
+/* the theme bleeds its background sideways with a huge box-shadow, which only works for a
+   flat colour; a full-width pseudo-element carries the gradient instead */
+html body.role-student .stu-head {
+  position: relative; isolation: isolate; background: none; box-shadow: none;
+  padding: 2.8rem 0 2.6rem; color: #fff;
+}
+html body.role-student .stu-head::before {
+  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%);
+  background:
+    radial-gradient(circle at 88% 8%, rgba(255, 154, 60, .55) 0, rgba(255, 154, 60, 0) 34%),
+    radial-gradient(circle at 6% 110%, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, 0) 38%),
+    var(--bd-grad-blue);
+}
+html body.role-student .stu-head > * { position: relative; }
+html body.role-student .stu-head h1 { color: #fff; font-size: clamp(2.2rem, 5vw, 3.4rem); text-shadow: 0 2px 14px rgba(4, 52, 110, .35); }
+html body.role-student .stu-head .eyebrow { display: inline-block; padding: .25rem .8rem; border-radius: 999px; background: var(--bd-grad-orange); color: #fff; letter-spacing: .1em; box-shadow: 0 4px 14px rgba(255, 106, 26, .45); }
+html body.role-student .stu-head .lead { color: rgba(255, 255, 255, .9); }
+html body.role-student .stu-chip { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .35); color: rgba(255, 255, 255, .92); backdrop-filter: blur(4px); }
+html body.role-student .stu-chip b { color: #fff; }
+html body.role-student .stu-chip.roll { background: var(--bd-grad-orange); border-color: transparent; color: #fff; box-shadow: 0 4px 14px rgba(255, 106, 26, .45); }
+
+/* ---- counts band ---- */
+html body.role-student .tiles.mb { position: relative; isolation: isolate; background: none; box-shadow: none; padding: 2.2rem 0; }
+html body.role-student .tiles.mb::before {
+  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%);
+  background: linear-gradient(120deg, var(--bd-navy) 0%, #0A2A5E 60%, #0E3F8A 100%); border-top: 4px solid var(--bd-orange);
+}
+html body.role-student .tile { position: relative; padding-left: 1rem; border-left: 3px solid rgba(255, 255, 255, .18); }
+html body.role-student .tile:nth-child(1) { border-left-color: var(--bd-orange); }
+html body.role-student .tile:nth-child(2) { border-left-color: #4CC796; }
+html body.role-student .tile:nth-child(3) { border-left-color: #FFC83D; }
+html body.role-student .tile .num, html body.role-student .tile.ok .num, html body.role-student .tile.warn .num {
+  font-size: clamp(2.2rem, 4.6vw, 3.4rem);
+  background: var(--bd-grad-orange); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html body.role-student .tile .lbl { color: rgba(255, 255, 255, .9); font-weight: 600; letter-spacing: .02em; }
+
+/* ---- section headings ---- */
+html body.role-student .stu-eyebrow { color: var(--bd-orange); font-weight: 800; }
+html body.role-student .stu-h2 { position: relative; padding-bottom: .55rem; }
+html body.role-student .stu-h2::after { content: ""; position: absolute; left: 0; bottom: 0; width: 56px; height: 4px; border-radius: 4px; background: var(--bd-grad-orange); }
+
+/* ---- pending cards ---- */
+html body.role-student #student-feedback .grid .card-tight { border: 0; box-shadow: var(--bd-glow); background: linear-gradient(180deg, var(--st-card) 0%, var(--st-paper) 100%); }
+html body.role-student #student-feedback .grid .card-tight::before { background: repeating-linear-gradient(to bottom, var(--bd-blue) 0 9px, transparent 9px 21px); }
+html body.role-student #student-feedback .card-tight .btn-accent { background: var(--bd-grad-orange); border: 0; color: #fff; font-weight: 700; box-shadow: 0 6px 16px rgba(255, 106, 26, .4); }
+html body.role-student #student-feedback .card-tight .btn-accent:hover { filter: brightness(1.06); transform: translateY(-1px); }
+
+/* ---- history category tabs ---- */
+html body.role-student .stu-cat { border: 0; background: var(--st-paper); box-shadow: inset 0 0 0 1.5px var(--st-line); transition: transform .15s, box-shadow .15s; }
+html body.role-student .stu-cat:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 2px var(--bd-blue), var(--bd-glow); }
+html body.role-student .stu-cat.is-on { background: var(--bd-grad-blue); box-shadow: var(--bd-glow); color: #fff; }
+html body.role-student .stu-cat.is-on b { color: #fff; }
+html body.role-student .stu-cat.is-on small { color: rgba(255, 255, 255, .88); }
+
+/* ---- count pills ---- */
+html body.role-student .stu-count { background: var(--st-card); border: 0; box-shadow: inset 0 0 0 1.5px var(--st-line); font-weight: 600; }
+html body.role-student .stu-count i { width: 10px; height: 10px; }
+
+/* ---- tables ---- */
+html body.role-student #student-feedback .table-wrap { border: 0; box-shadow: var(--bd-glow); padding: 0; overflow: hidden; overflow-x: auto; border-radius: 16px; }
+html body.role-student #student-feedback table.data thead th { background: #08439A; color: #fff; border: 0; letter-spacing: .08em; padding: .85rem 1rem; }
+html body.role-student #student-feedback table.data td { padding: .85rem 1rem; }
+html body.role-student #student-feedback table.data tbody tr:nth-child(even) { background: var(--st-paper); }
+html body.role-student #student-feedback table.data tbody tr:hover { background: var(--st-blue-bg); }
+
+/* ---- deadline ticker ---- */
+html body.role-student .dl-ticker { border: 0; box-shadow: var(--bd-glow); }
+html body.role-student .dl-ticker-label { background: var(--bd-grad-orange); }
+
+@media (max-width: 560px) {
+  html body.role-student .stu-head { padding: 1.6rem 0 1.5rem; }
+  html body.role-student .stu-head h1 { font-size: 1.9rem; }
+  html body.role-student .tile { padding-left: .6rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body.role-student .stu-cat, html body.role-student #student-feedback .card-tight .btn-accent { transition: none; }
+}
