@@ -1,5 +1,11 @@
 # Development Status
 
+## Admin, HOD and Dean dropdowns
+
+A role-specific rule in app.css replaces the chart-only rule below. Enabled selects use the hand pointer in both cursor modes. A local Edge fixture verified both modes for all five roles, including unchanged text fields and disabled selects. Live deployment was not checked.
+
+`python -m pytest -o addopts='' -q tests/test_admin_dashboard_filter.py tests/test_dean_dashboard_counts.py tests/test_hod_dashboard_unique_counts.py tests/test_hod_department_progress.py --tb=short` passed all 24 tests.
+
 ## Feedback progress dropdowns
 
 The Department, Semester, Timetable and Phase selectors now use the hand cursor on HOD and Dean progress charts. Only the chart CSS changed. The initial isolated check missed the global cursor override in app.css. The scoped rule now uses !important to override it. Edge checks with the rendered chart and page styles reproduced the I-beam before the fix and confirmed the pointer afterward on HOD Overview, HOD Pending and Dean Overview in both cursor modes. Text inputs kept the I-beam. Chrome did not start. All 14 tests passed with `python -m pytest -q tests/test_hod_department_progress.py --tb=short`.
