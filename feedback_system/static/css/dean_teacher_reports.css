@@ -1,3 +1,5 @@
+  .trp-titlebar{display:flex;justify-content:space-between;align-items:center;gap:.6rem 1.2rem;flex-wrap:wrap;margin-bottom:.4rem}
+  .trp-titlebar h1{margin:0}
   .trp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
   .trp-head h1{margin:0}.trp-head .sub{margin:.3rem 0 0}
   .trp-actions{display:flex;gap:.6rem;flex-wrap:wrap}
