@@ -6,6 +6,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#071E3D">
   <title>Aditya University — Faculty Feedback Portal</title>
+  {% set seo_description = 'Official Teaching-Learning (TL) feedback portal of Aditya University. Students give anonymous feedback on faculty and classes; faculty, HODs and Deans sign in to review results.' %}
+  <meta name="description" content="{{ seo_description }}">
+  <link rel="canonical" href="{{ site_url }}/">
+  {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Aditya University Faculty Feedback Portal">
+  <meta property="og:title" content="Aditya University — Faculty Feedback Portal">
+  <meta property="og:description" content="{{ seo_description }}">
+  <meta property="og:url" content="{{ site_url }}/">
+  <meta property="og:image" content="{{ site_url }}{{ url_for('static', filename='img/aditya-campus.jpg') }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json" nonce="{{ csp_nonce }}">{{ {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    'name': 'Aditya University Faculty Feedback Portal',
+    'alternateName': ['TL Feedback', 'Aditya University Teaching Learning Feedback'],
+    'url': site_url ~ '/',
+    'description': seo_description,
+    'publisher': {'@type': 'CollegeOrUniversity', 'name': 'Aditya University'}
+  }|tojson }}</script>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-emblem.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">

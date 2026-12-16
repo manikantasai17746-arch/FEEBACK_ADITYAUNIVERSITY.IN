@@ -291,6 +291,8 @@ def create_app(config=None):
     _register_jinja(app)
     _register_error_handlers(app)
     _register_security_headers(app)
+    from .seo import init_seo
+    init_seo(app)
 
     # Ensure schema exists and, on a brand-new database, import the timetable.
     with app.app_context():

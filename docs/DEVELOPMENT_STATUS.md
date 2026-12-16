@@ -1207,3 +1207,9 @@ Dean Faculty Performance (cards, bands, summary), band downloads and e-mail, res
 ## One HOD with several departments (2026-12-13)
 
 In My HODs, use **Add department** for each additional code and optional name, then submit **Add HOD** once. The first code is primary for a new account. The same form also accepts comma- or pipe-separated codes. Restoring a removed HOD now adds newly created departments to the HOD and Dean scopes. See the [Dean UI handoff](PHASE_HANDOFFS/DEAN_UI_HANDOFF.md) for the 28 passing tests and local browser checks.
+
+## Google SEO for tlfeedback.adityauniversity.in (2026-12-16)
+
+Added `feedback_system/seo.py` (`/robots.txt`, `/sitemap.xml`, `X-Robots-Tag`) and description, canonical, Open Graph and JSON-LD tags on the landing page. Only `/` on the `SITE_URL` host (default `https://tlfeedback.adityauniversity.in`) is indexable; all other pages and hosts send `noindex, nofollow`. Optional env vars: `SITE_URL`, `GOOGLE_SITE_VERIFICATION` (Search Console HTML-tag token). No schema change, no new dependencies.
+
+Verification: `tests/test_seo.py` — 4 passed. `tests/test_app.py tests/test_feedback_story.py` — 46 passed, 5 skipped, 3 failed, the same counts as before the change (`test_role_login_uses_landing_modal_on_get_and_failure` for hod, dean, admin). Full suite, PostgreSQL and the live deployment were not checked.
