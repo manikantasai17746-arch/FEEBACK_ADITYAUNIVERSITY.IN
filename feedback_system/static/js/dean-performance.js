@@ -275,4 +275,4 @@ function bindDeanPerformance(container) {
   }
 }
 
-if (!document.getElementById('ddQuickPanel')) bindDeanPerformance(document);
+bindDeanPerformance(document);
