@@ -323,6 +323,7 @@
         <path d="M6 6l12 12M18 6L6 18"/>
       </svg>
     </button>
+    <div class="lp-login-sun" aria-hidden="true">{% include 'partials/login_sun.html' %}</div>
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
         <div class="lp-login-flashes" role="alert" aria-live="polite">
@@ -367,6 +368,10 @@
 
     <!-- Student: login with code (separate popup panel) -->
     <div class="lp-login-panel{% if active_login_panel == 'student-code' %} active{% endif %}" data-role="student-code">
+      <button type="button" class="lp-back" data-show-role="student" aria-label="Back to sign-in options">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+        <span>Back</span>
+      </button>
       <h2 id="lpLoginTitle-student-code" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Login with code</h2>
       <form method="post" action="{{ url_for('auth.student_login_code_send') }}" class="lp-login-form">
         {{ login_fields('student') }}
@@ -376,9 +381,11 @@
                  required maxlength="254" placeholder="rollnumber@adityauniversity.in"{% if student_email %} value="{{ student_email }}"{% endif %}>
         </div>
         <button type="submit" class="lp-btn lp-btn-outline lp-btn-block" data-busy="Sending…">Send login code</button>
-        <div class="hint" style="margin-top:.6rem">We’ll email a 6-digit code to your college mail ID. It works for 10 minutes.</div>
+        <div class="lp-code-note" role="note">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 7 9 6.5L21 7"/></svg>
+          <span>We’ll email a 6-digit code to your college mail ID. It works for <strong>10 minutes</strong>.</span>
+        </div>
       </form>
-      <button type="button" class="lp-mail-toggle lp-another-way" data-show-role="student" style="margin:.7rem auto 0 0;padding-left:0;text-align:left">← Back</button>
     </div>
 
     <!-- HOD -->
@@ -452,6 +459,8 @@
   var closeBtn = document.getElementById('lpLoginClose');
   if (!overlay) return;
   var dialog = overlay.querySelector('[role=dialog]');
+  var sunSvg = overlay.querySelector('.lp-login-sun svg');
+  if (sunSvg && sunSvg.pauseAnimations && window.matchMedia('(prefers-reduced-motion: reduce)').matches) sunSvg.pauseAnimations();
 
   function showRole(role) {
     dialog.setAttribute('aria-labelledby', 'lpLoginTitle-' + role);
