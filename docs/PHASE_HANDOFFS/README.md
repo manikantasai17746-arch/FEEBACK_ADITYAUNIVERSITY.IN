@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Landing page sign-in buttons
+
+The two buttons share sizing and stack through 560px. Links and login behavior are unchanged. Edge verified equal dimensions at 320, 390, 560, 561, 650 and 1280px in a local layout fixture.
+
+`python -m pytest -o addopts='' -q tests/test_app.py -k landing --tb=short` on this change and baseline 5ae9cfc produced 3 failures at test_app.py line 102 (expected inline openLogin calls), 1 teacher skip and 49 deselected. Live site not checked.
+
 ## Admin, HOD and Dean dropdowns
 
 A role-specific rule in app.css replaces the chart-only rule below. Enabled selects use the hand pointer in both cursor modes. A local Edge fixture verified both modes for all five roles, including unchanged text fields and disabled selects. Live deployment was not checked.

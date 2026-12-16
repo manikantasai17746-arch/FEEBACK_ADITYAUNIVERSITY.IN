@@ -137,12 +137,15 @@ body.lp-menu-open .lp-drawer {
 @keyframes hero-rise { to { opacity: 1; transform: none; } }
 @keyframes hero-tint { to { color: var(--orange); } }
 .hero-lead { margin: 0 0 2rem; max-width: 33rem; text-wrap: pretty; font-size: 1.2rem; line-height: 1.55; color: var(--muted); }
-.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1.2rem 1.8rem; }
-.hero-link {
-  font-weight: 600; color: var(--blue);
-  text-decoration: underline !important; text-underline-offset: 4px; text-decoration-thickness: 2px;
+.hero-actions {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 31rem; gap: .875rem;
 }
-.hero-link:hover { color: var(--blue-deep); }
+.hero-actions .lp-btn { padding-inline: 1rem; text-align: center; }
+.hero-actions .hero-link {
+  background: #fff; color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue);
+}
+.hero-actions .hero-link:hover { background: var(--blue); color: #fff; }
 
 /* Decorative animated sun behind the answer sheet (from the Full Sun Animation).
    Brand orange, low opacity so the headline and sheet stay the focus.
@@ -547,9 +550,8 @@ body.lp-menu-open .lp-drawer {
   .hero-inner { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding: 1.5rem 1rem 2rem; }
   .hero h1 { font-size: clamp(1.625rem, 6vw, 2rem); margin-bottom: .65rem; }
   .hero-lead { font-size: .875rem; line-height: 1.45; margin-bottom: .85rem; }
-  .hero-actions { gap: .25rem 1rem; }
-  .hero-actions .lp-btn { width: 100%; min-height: 44px; padding: .6rem 1rem; font-size: .875rem; }
-  .hero-link { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; }
+  .hero-actions { grid-template-columns: 1fr; max-width: none; gap: .75rem; }
+  .hero-actions .lp-btn { min-height: 46px; padding: .75rem 1rem; font-size: .9375rem; }
 
   .numbers-inner { min-height: 0; gap: .5rem; padding: 1rem; }
   .numbers-logo { width: 5rem; }
@@ -852,16 +854,6 @@ body.lp-scanning .lp-header, body.lp-scanning .lp-drawer, body.lp-scanning .lp-d
 }
 
 /* ---------- Refinements (upgrade pass) ---------- */
-
-/* Hero secondary action: an outlined pill so both sign-in paths look like buttons */
-.hero-link {
-  display: inline-flex; align-items: center; justify-content: center;
-  padding: .7rem 1.25rem; border-radius: 999px;
-  border: 1.5px solid var(--blue);
-  text-decoration: none !important; font-size: 1rem;
-  transition: background-color .15s, color .15s;
-}
-.hero-link:hover { background: var(--blue); color: #fff; }
 
 /* Reassurance line under the hero buttons */
 .hero-trust {
