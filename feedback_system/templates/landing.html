@@ -226,6 +226,26 @@
 </script>
 
 <script nonce="{{ csp_nonce }}">
+// Wait for scrolling before starting the one-time card entrances.
+(function () {
+  var steps = document.querySelector('#how .steps');
+  if (!steps || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var pending = Array.from(steps.querySelectorAll('li'));
+  function revealOnScroll() {
+    var edge = window.innerHeight - 48;
+    pending = pending.filter(function (card) {
+      var bounds = card.getBoundingClientRect();
+      if (bounds.top >= edge || bounds.bottom <= 0) return true;
+      steps.classList.add('started');
+      card.classList.add('is-in');
+      return false;
+    });
+    if (!pending.length) window.removeEventListener('scroll', revealOnScroll);
+  }
+  window.addEventListener('scroll', revealOnScroll, { passive: true });
+  steps.classList.add('reveal-ready');
+})();
+
 // Start the logo entrance when the banner is reached.
 (function () {
   var logo = document.querySelector('.numbers-logo');

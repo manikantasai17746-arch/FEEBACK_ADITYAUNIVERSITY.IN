@@ -1,5 +1,10 @@
 # Phase Handoffs and Verification Reports
 
+## Landing page scroll animation
+
+The five feedback steps rise into view once. Desktop cards enter in sequence and mobile cards appear as they reach the viewport. The entrance waits for a scroll event. With reduced motion or JavaScript disabled, the content stays visible. Edge fixtures covered initial load, simulated scrolling at 1200px and 390px, and reduced motion. `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed one test. Live deployment was not checked.
+
+
 ## Landing page feedback animation
 
 Five illustrated steps show the anonymous ID, submission, department report, Dean review and HOD action. The gold envelope flap stays behind the sheet until it folds shut. Moving artwork shrinks within the gap between icons. Edge checks covered eight frames at 390px and 981px. The department compiles a chart and sends the report to the Dean. These are visual changes only. The animation shows the example `17 04 07` in three spaced pairs. Actual anonymous IDs still use six randomly generated digits. No sign-in, submission or data changes. The pause control was removed. Edge checks at 390px and 1160px confirmed the sealed envelope and the report in transit. Live deployment was not checked.

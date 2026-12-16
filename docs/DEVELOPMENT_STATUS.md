@@ -1,5 +1,10 @@
 # Development Status
 
+## Landing page scroll animation
+
+The five feedback steps rise into view once. Desktop cards enter in sequence and mobile cards appear as they reach the viewport. The entrance waits for a scroll event. With reduced motion or JavaScript disabled, the content stays visible. Edge fixtures covered initial load, simulated scrolling at 1200px and 390px, and reduced motion. `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed one test. Live deployment was not checked.
+
+
 ## 2026-12-16 - Landing page step descriptions shortened
 
 The five descriptions under the "You speak. We listen." icons use the shorter wording again (for example "Your browser makes a random code." and "The department sends a report to the Dean."). Only `partials/feedback_story.html` and the matching assertion in `tests/test_feedback_story.py` changed. Icons, rail, headings and animation are unchanged. No backend, route or migration change. No visual browser check; live deployment not checked.
