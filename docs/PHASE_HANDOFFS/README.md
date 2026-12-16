@@ -1,5 +1,13 @@
 # Phase Handoffs and Verification Reports
 
+## Landing page privacy wording
+
+A short summary and three points cover faculty reports, the browser-only ID, separate completion tracking and identifying details in comments. Only the wording changed.
+
+- `python -m pytest -o addopts='' -q tests/test_feedback_story.py tests/test_anonymity_card.py tests/test_teacher_report.py -k 'feedback_story or anonymity_card or closed or anonymous or excludes_open' --tb=short` passed 4 tests with 46 deselected.
+- `python -m pytest -o addopts='' -q tests/test_feedback_story.py tests/test_teacher_report.py::test_pdf_has_all_categories_but_no_students_open_or_other_teachers --tb=short` passed one and skipped the PDF check because pdfplumber was unavailable. A temporary pypdf extraction found both sample comments and excluded the sample roll and open subject. The full assertion failed because the expected Main Faculty Feedback heading was absent. No report changes.
+
+
 ## Landing page scroll animation
 
 The five feedback steps rise into view once. Desktop cards enter in sequence and mobile cards appear as they reach the viewport. The entrance waits for a scroll event. With reduced motion or JavaScript disabled, the content stays visible. Edge fixtures covered initial load, simulated scrolling at 1200px and 390px, and reduced motion. `python -m pytest -o addopts='' -q tests/test_feedback_story.py --tb=short` passed one test. Live deployment was not checked.
