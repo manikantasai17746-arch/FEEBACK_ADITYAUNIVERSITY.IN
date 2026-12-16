@@ -1,5 +1,11 @@
 # Development Status
 
+## 2026-12-16 - Landing page heading made two-tone
+
+The "You speak. We listen." heading in `#how` now shows "You speak." in navy (`#12286b`) and "We listen." in the brand orange, via a new `.how-accent` span. Only `landing.html` and `static/css/landing.css` changed. Icons, rail, copy and step titles are unchanged. No backend, route or migration change. No visual browser check; live deployment not checked.
+
+- `python -m pytest -o addopts='' -q tests/test_feedback_story.py tests/test_anonymity_card.py --tb=short` passed 3 tests. `git diff --check` passed.
+
 ## 2026-12-16 - Landing page "How your feedback leads to change" in orange
 
 The section heading, the rail joining the five steps, the active-step glow and the step titles now use the college orange instead of navy and gold. Only `static/css/landing.css` changed: the heading rule is scoped to `#how`, and two text tones (`--orange-text` `#C94E0A` for resting titles, `--orange-deep` `#A33C04` for the lit title) keep the 17px titles legible on white, because the brand `#F57025` is too light for small text. The icon artwork inside the circles is unchanged. No backend, route or migration change. Not committed or deployed; no visual browser check.

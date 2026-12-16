@@ -360,7 +360,8 @@ body.lp-menu-open .lp-drawer {
 .steps h3 { margin: 0 0 .4rem; font: 650 1.1rem/1.25 var(--display); letter-spacing: -.01em; color: var(--orange-text); }
 .steps p { margin: 0 auto; color: var(--muted); max-width: 17rem; }
 
-#how .block-title { margin-bottom: 2rem; text-align: center; color: var(--orange); }
+#how .block-title { margin-bottom: 2rem; text-align: center; color: #12286b; }
+#how .how-accent { color: var(--orange); }
 .steps {
   --node: 124px;
   --rail: linear-gradient(90deg, #fbd3ba, var(--orange), #fbd3ba);
