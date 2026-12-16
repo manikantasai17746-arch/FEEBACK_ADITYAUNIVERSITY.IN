@@ -389,23 +389,7 @@ body.lp-menu-open .lp-drawer {
   background: white; box-shadow: 0 0 0 2px #168fff, 0 0 12px 5px #24b6ff99;
   opacity: 0;
 }
-.story-toggle { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .story-toggle {
-    display: flex; position: relative; justify-content: center; align-items: center;
-    width: fit-content; min-height: 44px; margin: 1.2rem auto 0; color: var(--muted);
-    font: 500 .85rem var(--text);
-  }
-  .story-toggle input {
-    position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%;
-    cursor: pointer !important;
-  }
-  .story-toggle span { display: flex; align-items: center; gap: .5rem; }
-  .story-toggle span::before { content: ""; width: 3px; height: 11px; border-inline: 3px solid currentColor; box-sizing: content-box; }
-  .story-toggle span::after { content: "Pause animation"; }
-  .story-toggle input:checked + span::before { width: 0; height: 0; border: 6px solid transparent; border-left: 9px solid currentColor; border-right: 0; }
-  .story-toggle input:checked + span::after { content: "Play animation"; }
-  .story-toggle:focus-within { outline: 2px solid var(--blue); outline-offset: 3px; }
   .steps li:not(:last-child)::after { animation: var(--travel) 12s ease-in-out var(--start) infinite; }
   .steps li:not(:last-child)::before { animation: story-light 12s ease var(--start) infinite; }
   .story { animation: story-halo 12s ease var(--start) infinite; }
@@ -418,9 +402,6 @@ body.lp-menu-open .lp-drawer {
   .story tspan:nth-child(5) { animation-delay: .64s; }
   .story tspan:nth-child(6) { animation-delay: .8s; }
   .story-tick { stroke-dasharray: 52; animation: story-draw 12s ease var(--start) infinite; }
-  #how:has(.story-toggle input:checked) :is(.story, .story *, .steps h3),
-  #how:has(.story-toggle input:checked) .steps li::before,
-  #how:has(.story-toggle input:checked) .steps li::after { animation-play-state: paused; }
 }
 @keyframes story-across {
   0%, 10% { left: calc(50% + var(--node) / 2); opacity: 0; }

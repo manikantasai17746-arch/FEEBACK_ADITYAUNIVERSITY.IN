@@ -10,7 +10,8 @@ def test_feedback_story(client):
     assert len(scenes) == 4
     assert all('aria-hidden="true"' in scene.split('>', 1)[0] for scene in scenes)
     assert story.count('<tspan>') == 6
-    assert 'Pause animation' in story
+    assert 'story-toggle' not in story
+    assert 'Pause animation' not in story
     assert 'printed report' not in story
     for scene, label in zip(scenes, ('anonymous ID', 'Submit your feedback',
                                      'The Dean follows up', 'HODs help resolve issues')):
