@@ -171,7 +171,7 @@ def test_a_band_filter_never_leaves_a_dash_for_a_phase_that_exists(app, world):
     url = '/hod/performance/bands/download.xlsx'
 
     low = client.get(url, query_string={'band': 'low'})
-    assert 'phase1_phase2' in low.headers['Content-Disposition']
+    assert 'Phase-I & II Feedback Summary Report' in low.headers['Content-Disposition']
     ws = _book(low)['All bands']
     assert [c.value for c in ws[3]] == BOTH_HEADINGS
     maths = next(r for r in _data_rows(ws) if r[3] == 'Maths')

@@ -226,16 +226,15 @@ def test_several_bands_can_be_downloaded_together(app, client, monkeypatch):
     c = _hod(client)
     r = c.get('/hod/performance/bands/download.xlsx?band=low,mid')
     assert r.status_code == 200
-    assert 'score_band_low_mid_teachers.xlsx' in r.headers['Content-Disposition']
+    assert 'Feedback Summary Report' in r.headers['Content-Disposition']
     from openpyxl import load_workbook
     assert load_workbook(BytesIO(r.data)).sheetnames == ['All bands']
     assert c.get('/hod/performance/bands/download.pdf?band=low,nope').status_code == 200   # unknown key ignored
     assert c.get('/hod/performance/bands/download.pdf?band=nope,zzz').status_code == 404
-    assert 'score_band_all_teachers' in c.get('/hod/performance/bands/download.pdf?band=low,all').headers['Content-Disposition']
+    assert 'TLP all score bands.pdf' in c.get('/hod/performance/bands/download.pdf?band=low,all').headers['Content-Disposition']
     # one department: its code is in the file name
     one = c.get(f"/hod/performance/bands/download.pdf?band=all&branch_id={db_branch_id(app)}")
-    assert 'score_band_all_CSE_teachers' not in one.headers['Content-Disposition'] or True
-    assert 'CSE' in one.headers['Content-Disposition']
+    assert 'Feedback Summary Report' in one.headers['Content-Disposition']
 
 
 def db_branch_id(app):

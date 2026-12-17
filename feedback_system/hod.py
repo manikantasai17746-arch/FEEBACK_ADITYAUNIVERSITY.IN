@@ -4160,16 +4160,10 @@ def performance_bands_download(fmt):
             generated_at=stamp, filter_lines=filter_lines, notice=notice,
             footer='Faculty Feedback System — score band list (HOD scope only; no student identities)')
         mime = 'application/pdf'
-    slug = 'all' if band_key == 'all' else band_key.replace('-', '_')
-    dept_row = next((b for b in branches if b['id'] == branch_id), None)
-    if dept_row and dept_row['code']:
-        slug += '_' + ''.join(ch if ch.isalnum() else '_' for ch in dept_row['code'])
-    from .band_excel import phase_slug
-    if phase_slug(all_bands):                       # the file name says which phase it holds
-        slug += '_' + phase_slug(all_bands)
+    from .band_excel import download_disposition
     audit('hod.band.download', 'users', 0, f'Band {band_key}: {fmt}, {sum(len(b["rows"]) for b in bands)} row(s)')
     return Response(data, mimetype=mime, headers={
-        'Content-Disposition': f'attachment; filename=score_band_{slug}_teachers.{fmt}',
+        'Content-Disposition': download_disposition(bands, title, fmt, all_bands),
         'Content-Length': str(len(data)),
         'Cache-Control': 'no-store',
     })

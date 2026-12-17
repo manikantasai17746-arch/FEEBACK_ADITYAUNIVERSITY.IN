@@ -3,6 +3,7 @@ with a column picker and preview.  Kept apart from ``summary_excel``, whose own 
 has its own column choices.  No student identity is read.
 """
 import re
+from urllib.parse import quote
 from io import BytesIO
 
 from . import db, services
@@ -519,6 +520,19 @@ def build_band_workbook(bands, title, filter_lines=None, columns=None, context=N
     buffer = BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def download_disposition(bands, title, fmt, context=None):
+    """Content-Disposition that saves the file under its report heading."""
+    rows = [r for b in enrich_band_rows(bands) for r in b['rows']]
+    heading = report_heading(band_sheet_rows(rows, context_sheet_rows(bands, context)), title)
+    # Drop characters Windows does not allow in file names; collapse the double space.
+    name = ' '.join(re.sub(r'[\\/:*?"<>|]+', ' ', heading).split())[:180] + f'.{fmt}'
+    plain = name.replace('\u2013', '-').encode('ascii', 'ignore').decode()
+    value = f'attachment; filename="{plain}"'
+    if plain != name:
+        value += f"; filename*=UTF-8''{quote(name, safe='')}"
+    return value
 
 
 PREVIEW_MAX_TEACHERS = 25

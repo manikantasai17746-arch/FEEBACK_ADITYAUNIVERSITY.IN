@@ -64,7 +64,7 @@ def test_pdf_download_and_optional_notice(app, world):
     r = c.get(f'{BASE}.pdf?band={BAND}')
     assert r.status_code == 200 and r.mimetype == 'application/pdf'
     assert r.get_data()[:5] == b'%PDF-'
-    assert f'filename=score_band_{BAND}_teachers.pdf' in r.headers['Content-Disposition']
+    assert 'Feedback Summary Report' in r.headers['Content-Disposition']
     plain = len(r.get_data())
     with_notice = c.get(f'{BASE}.pdf?band={BAND}&notice=Meet+the+Dean+on+Monday')
     assert with_notice.status_code == 200 and with_notice.get_data()[:5] == b'%PDF-'
@@ -117,5 +117,5 @@ def test_scope_dialog_and_several_bands(app, world):
     c2 = _login(app, 'PDEAN2').get('/dean/performance/bands/scope').get_json()
     assert [d['code'] for d in c2['departments']] == ['MECH']
     r = c.get(f'{BASE}.xlsx?band=low,high')
-    assert r.status_code == 200 and 'score_band_low_high_teachers' in r.headers['Content-Disposition']
+    assert r.status_code == 200 and 'Feedback Summary Report' in r.headers['Content-Disposition']
     assert c.get(f'{BASE}.pdf?band=zzz').status_code == 404
