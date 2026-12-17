@@ -54,7 +54,8 @@ def read_teachers(raw):
         if photo and not picture:
             raise InvalidWorkbook(f'Row {n}: insert a JPEG or PNG in the Photo column.')
         if picture:
-            ok, msg, data, mime, ext = photos.validate_and_process(picture)
+            ok, msg, data, mime, ext = photos.validate_and_process(
+                picture, max_bytes=photos.teacher_photo_max_kb() * 1024)
             if not ok:
                 raise InvalidWorkbook(f'Row {n}: {msg}')
             picture = (f'employee_photos/{code}.{ext}', mime, data, len(data))

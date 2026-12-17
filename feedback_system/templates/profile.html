@@ -44,7 +44,7 @@
         <div>
           <label for="photoInput" class="sr-file">{{ 'Replace photo' if has_photo else 'Choose a photo' }}</label>
           <input type="file" id="photoInput" name="photo" class="sr-file" accept="image/jpeg,image/png" required>
-          <div class="hint">JPG or PNG, up to {{ max_kb // 1024 if max_kb >= 1024 else max_kb }}{{ ' MB' if max_kb >= 1024 else ' KB' }}.</div>
+          <div class="hint">JPG or PNG, up to {{ max_kb }} KB.</div>
         </div>
         <div id="photoPreviewBox" class="photo-preview" hidden>
           <p class="sub">Preview — this is how the photo will look:</p>

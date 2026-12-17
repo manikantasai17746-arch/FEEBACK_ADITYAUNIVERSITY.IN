@@ -21,7 +21,7 @@ def admin(app):
     return client
 
 
-def upload(client, rows, missing_photo_row=None):
+def upload(client, rows, missing_photo_row=None, padding=0):
     template = client.get('/admin/photos/import/template.xlsx')
     book = openpyxl.load_workbook(io.BytesIO(template.data))
     for row in rows:
@@ -31,12 +31,21 @@ def upload(client, rows, missing_photo_row=None):
             continue
         image = io.BytesIO()
         Image.new('RGB', (100, 100)).save(image, 'PNG')
+        image.write(bytes(padding))
         book.active.add_image(openpyxl.drawing.image.Image(image), f'D{n}')
     stream = io.BytesIO()
     book.save(stream)
     stream.seek(0)
     return client.post(URL, data={'_csrf': token_from(client, URL),
                                   'workbook': (stream, 'teachers.xlsx')}, follow_redirects=True)
+
+
+def test_teacher_master_photo_limit(admin, monkeypatch):
+    monkeypatch.setenv('TEACHER_PHOTO_MAX_KB', '1')
+    assert '1 KB' in admin.get(URL).text
+    response = upload(admin, [ROW], padding=1025)
+    assert response.status_code == 422
+    assert 'Row 2: The photo is too large. Maximum size is 1 KB' in response.text
 
 
 def test_independent_teachers_reused_and_retained(app, admin):

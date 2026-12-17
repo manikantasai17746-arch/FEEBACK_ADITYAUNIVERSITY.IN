@@ -93,6 +93,7 @@ vercel --prod
 |---|---|
 | `DATABASE_URL` | Supabase **pooler** string (port **6543**, `sslmode=require`) |
 | `SECRET_KEY` | a long random string (e.g. `python -c "import secrets;print(secrets.token_hex(32))"`) |
+| `TEACHER_PHOTO_MAX_KB` | Default `100` (102,400 bytes). Set a positive whole number in KB and restart or redeploy. Applies to each new or replacement teacher photo, including both Excel imports. The shared `PHOTO_MAX_KB` ceiling (default 2048) still applies. |
 | `AUTO_IMPORT` | `0` (data is already seeded) |
 | `SESSION_COOKIE_SECURE` | `1` |
 | `ADMIN_EMAIL` | your admin login (required when creating the first admin) |

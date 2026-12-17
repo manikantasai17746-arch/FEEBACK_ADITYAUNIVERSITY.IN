@@ -1,4 +1,12 @@
 # Phase Handoffs and Verification Reports
+
+## Teacher photo upload size
+
+Individual uploads and both Excel import paths check each teacher photo before re-encoding. Set `TEACHER_PHOTO_MAX_KB=100` in the application environment. Missing, invalid and nonpositive values default to 100 KB. The shared `PHOTO_MAX_KB` ceiling still applies. Restart or redeploy after a change. No migration or changes to stored photos, workbook limits or permissions. The live environment was not changed.
+
+- `python -m pytest -o addopts='' -q tests/test_photos_phase1.py tests/test_teacher_master.py -k 'photo_limit or oversize_rejected' --tb=short` passed 4, deselected 37.
+- `python -m pytest -o addopts='' -q tests/test_photos_phase1.py tests/test_teacher_master.py tests/test_photo_import_no_limit.py -k 'photo_limit or oversize_rejected or upload_replace_and_serve or excel_import or import_reads_place_in_cell or test_photo_import_no_limit or independent_teachers' --tb=short` passed 13, deselected 31.
+
 ## Student dashboard details
 
 Deploy student_dashboard.html and student-theme.css together. The roll and Details button remain in the existing anonymous-session blur area. A native dialog groups the existing academic fields. This changes visibility only. No database changes.

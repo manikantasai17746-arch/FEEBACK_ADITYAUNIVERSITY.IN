@@ -6,7 +6,7 @@
 {{ m.back(url_for('photos.admin_list'), 'Teacher photos') }}
 <h1 class="admin-title">Import teacher photos (Excel)</h1>
 <p class="sub">Insert each picture in the <strong>Photo</strong> column on the same row as the
-  teacher’s <strong>Emp.Code</strong>. You can upload multiple sheets in one Excel workbook.</p>
+  teacher’s <strong>Emp.Code</strong>. You can upload multiple sheets in one Excel workbook. Each teacher photo must be {{ teacher_photo_max_kb() }} KB or smaller.</p>
 
 <div class="card" style="display:flex;flex-wrap:wrap;align-items:center;gap:1rem">
   <div style="flex:1 1 22rem">
@@ -35,7 +35,7 @@
   <div class="field"><label for="workbook">Excel file (.xlsx)</label>
     <input type="file" id="workbook" name="workbook"
            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
-    {% if max_mb %}<div class="hint">Maximum file size {{ max_mb }} MB.</div>{% else %}<div class="hint">No file size limit.</div>{% endif %}</div>
+    {% if max_mb %}<div class="hint">Maximum file size {{ max_mb }} MB.</div>{% else %}<div class="hint">No file size limit for the workbook.</div>{% endif %}</div>
   <div class="field"><label>
     <input type="checkbox" name="overwrite" value="1" {{ 'checked' if overwrite }}>
     Replace photos that already exist</label></div>
@@ -61,7 +61,7 @@
     <tr><td>Existing photos replaced</td><td>{{ result.replaced|length }}</td></tr>
     <tr><td>Skipped (already had a photo)</td><td>{{ result.skipped|length }}</td></tr>
     <tr><td>Emp.Code not found in the system</td><td>{{ result.unmatched|length }}</td></tr>
-    <tr><td>Photo rejected (not a valid JPG/PNG)</td><td>{{ result.invalid|length }}</td></tr>
+    <tr><td>Photos rejected</td><td>{{ result.invalid|length }}</td></tr>
     <tr><td>Rows with no picture</td><td>{{ result.no_image|length }}</td></tr>
     <tr><td>Designations saved (from the "Designation" column)</td><td>{{ result.designations|length }}</td></tr>
     {% if result.emails %}

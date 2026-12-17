@@ -8,7 +8,7 @@
 <p class="sub">Add teachers before students or classes are available. Use the same employee IDs in later timetable imports.</p>
 <div class="card">
   <h2>1. Prepare the teacher list</h2>
-  <p>Enter one teacher per row with an employee ID, name and official email. A photo is required for every new teacher. Designation is optional.</p>
+  <p>Enter one teacher per row with an employee ID, name and official email. Each new teacher needs a photo of {{ teacher_photo_max_kb() }} KB or less. Designation is optional.</p>
   <p class="sub">Keep leading zeros in IDs. Insert a JPEG or PNG in the Photo column on the teacher’s row. Leave S.No blank if you prefer.</p>
   <a class="btn btn-ghost" href="{{ url_for('photos.admin_import_template', ext='xlsx') }}" data-no-loader>Download Excel template</a>
 </div>

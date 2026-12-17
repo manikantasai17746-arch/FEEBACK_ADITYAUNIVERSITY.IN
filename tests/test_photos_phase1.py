@@ -332,6 +332,39 @@ def test_admin_photo_templates_are_blank_and_excel_round_trips(admin):
     assert entries[0]['email'] == 'sample@example.org'
 
 
+def test_teacher_photo_limit(app, monkeypatch):
+    monkeypatch.delenv('TEACHER_PHOTO_MAX_KB', raising=False)
+    code, other, _ = _two_teacher_codes(app)
+    client = _admin_client(app)
+    page = client.get(f'/photos/manage/{code}').text
+    assert 'data-max-kb="100"' in page and '100 KB' in page
+    exact = _img().ljust(100 * 1024, bytes(1))
+    oversized = _img(color=(200, 0, 0)).ljust(len(exact) + 1, bytes(1))
+    assert _upload(client, code, exact).status_code == 302
+    assert 'Maximum size is 100 KB' in _upload(client, code, oversized).text
+    sheet = _sheet([(code, 'A', oversized), (other, 'B', exact)])
+    with app.app_context():
+        original = photos.get_photo(code)['data']
+        result = photos.import_photo_workbook(sheet, None)
+        assert result['invalid'][0]['emp_code'] == code
+        assert '100 KB' in result['invalid'][0]['message']
+        assert photos.get_photo(code)['data'] == original
+        assert photos.get_photo(other)
+    monkeypatch.setenv('TEACHER_PHOTO_MAX_KB', '150')
+    assert '150 KB' in client.get('/admin/photos/import').text
+    assert 'data-max-kb="150"' in client.get(f'/photos/manage/{code}').text
+    assert _upload(client, code, oversized).status_code == 302
+
+
+def test_teacher_photo_limit_config(monkeypatch):
+    for value in ('', '0', '-2', 'invalid'):
+        monkeypatch.setenv('TEACHER_PHOTO_MAX_KB', value)
+        assert photos.teacher_photo_max_kb() == 100
+    monkeypatch.setenv('TEACHER_PHOTO_MAX_KB', '75')
+    assert photos._photo_limit({'is_teacher': False}) == photos.MAX_UPLOAD_BYTES
+    assert photos._photo_limit({'is_teacher': True}) == 75 * 1024
+
+
 def test_admin_excel_import_matches_photos_by_emp_code(app):
     a, b, c3 = _two_teacher_codes(app)
     with app.app_context():

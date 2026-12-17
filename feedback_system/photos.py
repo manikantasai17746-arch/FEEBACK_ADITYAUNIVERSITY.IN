@@ -69,7 +69,8 @@ def find_employee(emp_code):
         return None
     # Prefer the role that carries a designation (HOD/Dean) for display.
     best = sorted(rows, key=lambda r: (r['role'] == 'teacher', r['id']))[0]
-    return dict(best)
+    # Multiple roles can share one employee photo.
+    return dict(best, is_teacher=any(r['role'] == 'teacher' for r in rows))
 
 
 def get_photo(emp_code):
@@ -111,13 +112,30 @@ def has_any_photo(emp_code):
     return bool(code and (photo_meta(code) or _legacy_static_path(code)))
 
 
-def validate_and_process(raw):
+@bp.app_template_global()
+def teacher_photo_max_kb():
+    """Per-photo limit, also used for the hints on both Excel import pages."""
+    try:
+        kb = int(os.environ.get('TEACHER_PHOTO_MAX_KB', '100'))
+    except ValueError:
+        kb = 100
+    return min(kb if kb > 0 else 100, MAX_UPLOAD_BYTES // 1024)
+
+
+def _photo_limit(employee):
+    if employee and employee['is_teacher']:
+        return teacher_photo_max_kb() * 1024
+    return MAX_UPLOAD_BYTES
+
+
+def validate_and_process(raw, *, max_bytes=None):
     """Validate an uploaded image and return (ok, message, data, mime, ext)."""
     if not raw:
         return False, 'Please choose a photo to upload.', None, None, None
-    if len(raw) > MAX_UPLOAD_BYTES:
-        mb = MAX_UPLOAD_BYTES / (1024 * 1024)
-        return False, f'The photo is too large. Maximum size is {mb:g} MB.', None, None, None
+    if max_bytes is None:
+        max_bytes = MAX_UPLOAD_BYTES
+    if len(raw) > max_bytes:
+        return False, f'The photo is too large. Maximum size is {max_bytes // 1024} KB.', None, None, None
     try:
         from PIL import Image, ImageOps
     except ImportError:  # pragma: no cover - Pillow is a declared dependency
@@ -147,12 +165,13 @@ def validate_and_process(raw):
     return True, '', out.getvalue(), mime, ext
 
 
-def save_photo(emp_code, raw, actor_id):
+def save_photo(emp_code, raw, actor_id, *, employee=None):
     """Validate + store (insert or replace). Returns (ok, message)."""
     code = normalize_emp(emp_code)
     if not code:
         return False, 'Invalid employee code.'
-    ok, msg, data, mime, ext = validate_and_process(raw)
+    limit = _photo_limit(employee or find_employee(code))
+    ok, msg, data, mime, ext = validate_and_process(raw, max_bytes=limit)
     if not ok:
         return False, msg
     filename = f'employee_photos/{code}.{ext}'
@@ -520,7 +539,7 @@ def import_photo_workbook(raw, actor_id, overwrite=True, update_emails=False):
         if had and not overwrite:
             result['skipped'].append(row)
             continue
-        ok, msg = save_photo(e['emp_code'], e['data'], actor_id)
+        ok, msg = save_photo(e['emp_code'], e['data'], actor_id, employee=emp)
         if not ok:
             result['invalid'].append({**row, 'message': msg})
         elif had:
@@ -671,7 +690,7 @@ def profile():
         'profile.html', emp_code=code, department=_department_of(user),
         has_photo=bool(code and (meta or _legacy_static_path(code))),
         can_upload=bool(code and can_manage(user, code)),
-        max_kb=MAX_UPLOAD_BYTES // 1024,
+        max_kb=_photo_limit(find_employee(code)) // 1024,
         forced_password_change=bool(user['role'] == 'teacher'
                                     and user.get('must_change_password')),
         pending_email=_pending_email_change(user)[0],
@@ -690,8 +709,8 @@ def manage(emp_code):
         abort(404)
     if request.method == 'POST':
         upload = request.files.get('photo')
-        raw = upload.read(MAX_UPLOAD_BYTES + 1) if upload and upload.filename else b''
-        ok, msg = save_photo(code, raw, user['id'])
+        raw = upload.read(_photo_limit(emp) + 1) if upload and upload.filename else b''
+        ok, msg = save_photo(code, raw, user['id'], employee=emp)
         if ok:
             audit('photo.upload', 'employee', emp['id'], f'by user {user["id"]}')
             flash('Photo saved.', 'success')
@@ -709,7 +728,7 @@ def manage(emp_code):
         current_email=(acct['email'] or '') if acct else '',
         email_verified=bool(acct and acct['email_verified']),
         has_photo=bool(meta or _legacy_static_path(code)),
-        max_kb=MAX_UPLOAD_BYTES // 1024, on_behalf=normalize_emp(user.get('emp_code')) != code,
+        max_kb=_photo_limit(emp) // 1024, on_behalf=normalize_emp(user.get('emp_code')) != code,
         next_url=request.args.get('next', ''))
 
 
