@@ -56,3 +56,5 @@ body:is(.role-hod, .role-dean) .pg-lo { background: #d13b32; }
 body:is(.role-hod, .role-dean) .pg-group, body:is(.role-hod, .role-dean) .pg-xl span { min-width: 120px; }
 
 .role-hod .pg-remind { margin: 0; }
+/* Room for the percentage label beside a tall Pending bar. */
+body:is(.role-hod, .role-dean) .pg-group .pg-bar:nth-child(4) { margin-left: 12px; }

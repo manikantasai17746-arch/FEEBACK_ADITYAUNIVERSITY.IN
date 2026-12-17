@@ -317,7 +317,7 @@ def test_dean_progress_is_scoped_with_pending_downloads(app, world, dean_account
     c = app.test_client()
     assert login(c, '/dean/login', {'emp_code': 'DEANPROG', 'password': 'pass12345'}).status_code == 302
     page = c.get('/dean/?pg_tt=compare').text
-    chart = page.split('id="progress"')[1].split('Feedback Completion Status')[0]
+    chart = page.split('id="progress"')[1].split('id="pending-students"')[0]
     assert 'CSE · CSE-A: 3 eligible, 2 submitted, 1 pending' in chart
     assert 'MECH · MECH-A' in chart and 'EEE-A' not in chart
     assert 'Pending Students' in chart and '/hod/pending' not in page
@@ -363,12 +363,12 @@ def test_dean_pending_preview(app, world, dean_account):
     assert target.startswith('/dean/?') and target.endswith('#pending-students')
     response = client.get(target)
     assert 'no-store' in response.headers['Cache-Control']
-    assert 'Feedback Completion Status' in response.text and '<li>CS1</li>' in response.text
+    assert 'id="progress"' in response.text and '<li>CS1</li>' in response.text
     response = client.get(target, headers={'X-Pending-Panel': '1'})
     assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
     preview = response.text
     assert '<dialog id="pending-students"' in chart and 'method="dialog" class="pending-close" data-no-loader' in chart
-    assert 'data-close-pending' in chart and 'Feedback Completion Status' not in preview
+    assert 'data-close-pending' in chart and 'Quick Actions' not in preview
     assert 'class="pending-content"' in preview
     assert 'CS1' in preview and 'CS2' in preview and 'ME0' not in preview
     for ext in ('pdf', 'xlsx'):

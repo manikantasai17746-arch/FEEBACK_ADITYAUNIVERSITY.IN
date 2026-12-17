@@ -4,7 +4,7 @@
     <h2><span aria-hidden="true">📊</span> Department-wise Feedback Progress</h2>
     {% if progress.chart or progress.panels|default([])|selectattr('chart')|list %}
     <div class="pg-legend">
-      <span><i class="pg-e"></i>Eligible Students</span><span><i class="pg-s"></i>Submitted</span><span><i class="pg-p"></i>Pending</span><span><i class="pg-hi"></i>Submission 80%+</span><span><i class="pg-mid"></i>75% to below 80%</span><span><i class="pg-lo"></i>Below 75%</span>
+      <span><i class="pg-e"></i>Eligible Students</span><span><i class="pg-s"></i>Submitted</span><span><i class="pg-p"></i>Pending</span>
     </div>
     {% endif %}
     <form method="get" action="{{ url_for(request.endpoint) }}#progress" class="pg-filters" id="pgFilters">
