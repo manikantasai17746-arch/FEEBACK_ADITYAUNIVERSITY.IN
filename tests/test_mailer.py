@@ -44,10 +44,13 @@ def test_send_email_embeds_inline_images_in_html_alternative(monkeypatch):
     assert '<img src="cid:university-qr">' in html_part.get_content()
     assert '<img src="cid:accreditation-strip">' in html_part.get_content()
     images = [part for part in message.walk() if part.get_content_type() == 'image/png']
+    # Every e-mail is shown in the themed card, which adds the sun picture.
     assert {image['Content-ID'] for image in images} == {
-        '<dean-signature>', '<university-qr>', '<accreditation-strip>'}
-    assert {image.get_content() for image in images} == {
-        b'fake-png-bytes', b'fake-qr-bytes', b'fake-accreditation-bytes'}
+        '<dean-signature>', '<university-qr>', '<accreditation-strip>', '<feedback-sun>'}
+    contents = {image['Content-ID']: image.get_content() for image in images}
+    assert contents['<dean-signature>'] == b'fake-png-bytes'
+    assert contents['<university-qr>'] == b'fake-qr-bytes'
+    assert contents['<accreditation-strip>'] == b'fake-accreditation-bytes'
 
 
 def test_import_rejection_is_private_and_next_account_still_sent(monkeypatch, caplog):
@@ -66,3 +69,32 @@ def test_import_rejection_is_private_and_next_account_still_sent(monkeypatch, ca
     assert relay.call_count == smtp.starttls.call_count == smtp.login.call_count == 2
     assert 'code=550' in caplog.text
     assert all(x not in caplog.text for x in ('one@outlook.com', 'private reason', 'password'))
+
+
+def test_every_email_is_wrapped_in_the_theme_card(monkeypatch):
+    """Plain-text, old-style HTML and themed HTML all leave as the same card."""
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, *a): pass
+        def send_message(self, message): sent.append(message)
+
+    monkeypatch.setenv('MAIL_USER', 'sender@example.com')
+    monkeypatch.setenv('MAIL_APP_PASSWORD', 'app-password')
+    monkeypatch.setenv('SMTP_PORT', '465')
+    monkeypatch.setattr(mailer.smtplib, 'SMTP_SSL', FakeSMTP)
+
+    assert mailer.send_email('a@example.com', 'Plain text only', 'Hello,\n\nA new email.')
+    assert mailer.send_email('b@example.com', 'Old style', '<h2>Old title</h2><p>Body</p>')
+    subject, text, html = mailer.code_email('123456', 'student_login', 10)
+    assert mailer.send_email('c@example.com', subject, text, html)
+    for message in sent:
+        body = message.get_body(preferencelist=('html',)).get_content()
+        assert body.count('<!--fb-card-->') == 1
+        assert 'FACULTY FEEDBACK' in body.upper() and 'cid:feedback-sun' in body
+        assert any(p.get_content_type() == 'image/png' and p['Content-ID'] == '<feedback-sun>'
+                   for p in message.walk())
+    assert 'Old title' in sent[1].get_body(preferencelist=('html',)).get_content()

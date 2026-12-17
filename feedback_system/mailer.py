@@ -133,6 +133,135 @@ def import_sender():
         connection.close()
 
 
+# --------------------------------------------------------------------------- #
+# Shared e-mail theme.  EVERY message sent by send_email() is shown in this
+# card (top colour bar, small label, navy title, cream body, footer, sun).
+# Tables and inline styles only, because Outlook ignores most other CSS.
+# New e-mails: build the body with the helpers below (or pass plain text), and
+# send_email() applies the card for you; nothing else is needed.
+# --------------------------------------------------------------------------- #
+_CARD_MARK = '<!--fb-card-->'
+_FOOTER = 'Aditya University - Faculty Feedback System'
+_P_STYLE = 'margin:0 0 14px;font-size:15px;line-height:1.6;color:#4A5A72'
+_SUN_CID = 'feedback-sun'
+
+
+def sun_image():
+    """The (content_id, bytes, mimetype) tuple for the sun watermark."""
+    with open(os.path.join(os.path.dirname(__file__), 'static', 'img', 'email-sun.png'), 'rb') as f:
+        return (_SUN_CID, f.read(), 'image/png')
+
+
+def para(html_text):
+    """One body paragraph. ``html_text`` must already be HTML-escaped."""
+    return f'<p style="{_P_STYLE}">{html_text}</p>'
+
+
+def button(link, label):
+    from html import escape
+    return ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            'style="margin:22px 0"><tr><td align="center" bgcolor="#04529C" '
+            'style="background:#04529C;border-radius:12px">'
+            f'<a href="{escape(link)}" style="display:block;padding:13px 16px;font-size:16px;'
+            f'font-weight:700;color:#FFFFFF;text-decoration:none">{escape(label)}</a>'
+            '</td></tr></table>')
+
+
+def code_box(code, danger=False):
+    from html import escape
+    bg, fg = ('#FDECEA', '#B3261E') if danger else ('#EEF3FB', '#1558C0')
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            f'style="margin:6px 0 18px"><tr><td align="center" bgcolor="{bg}" '
+            f'style="background:{bg};border-radius:12px;padding:16px 18px;font-size:32px;'
+            f'font-weight:700;letter-spacing:8px;color:{fg}">{escape(str(code))}</td></tr></table>')
+
+
+def details_box(rows):
+    """A small box of label / value rows, values lined up in one column.
+
+    ``rows`` is a list of ``(label, value)`` or ``(label, value, True)`` (monospace value).
+    """
+    from html import escape
+    out = []
+    for row in rows:
+        label, value = row[0], row[1]
+        mono = len(row) > 2 and row[2]
+        face = 'font-family:Consolas,Menlo,monospace;' if mono else ''
+        out.append(f'<tr><td style="padding:3px 18px 3px 0;font-size:15px;color:#4A5A72;'
+                   f'white-space:nowrap">{escape(str(label))}</td>'
+                   f'<td style="padding:3px 0;font-size:15px;font-weight:700;color:#0A1F3D;{face}">'
+                   f'{escape(str(value))}</td></tr>')
+    return ('<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px">'
+            '<tr><td bgcolor="#EEF3FB" style="background:#EEF3FB;border-radius:12px;padding:12px 18px">'
+            '<table role="presentation" cellpadding="0" cellspacing="0">' + ''.join(out)
+            + '</table></td></tr></table>')
+
+
+def card(title, inner, eyebrow='Faculty Feedback', danger=False, footer=_FOOTER):
+    """Wrap ``inner`` (HTML body) in the themed card. ``title`` is plain text."""
+    from html import escape
+    bar = '#B3261E' if danger else '#04529C'
+    return f"""{_CARD_MARK}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#EEF3FB" style="background:#EEF3FB"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF" style="max-width:640px;background:#FFFFFF;border:1px solid #E3E9F2;border-radius:16px;border-collapse:separate;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
+<tr><td height="5" bgcolor="{bar}" style="height:5px;font-size:0;line-height:0;background:{bar};background-image:linear-gradient(90deg,{bar} 55%,#F26F21)">&nbsp;</td></tr>
+<tr><td bgcolor="#FFF9F4" style="padding:28px 28px 0;background:#FFF9F4">
+<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1.5px;color:#4A5A72;text-transform:uppercase">{escape(eyebrow)}</p>
+<h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;color:#0A1F3D">{escape(title)}</h1>
+{inner}
+</td></tr>
+<tr><td bgcolor="#FFF9F4" style="background:#FFF9F4"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td valign="top" style="padding:0 8px 24px 28px;font-size:13px;line-height:1.5;color:#6B7A90">{footer}</td>
+<td width="130" valign="bottom" align="right" style="font-size:0;line-height:0"><img src="cid:{_SUN_CID}" width="130" height="130" alt="" style="display:block;border:0;border-radius:0 0 15px 0"></td>
+</tr></table></td></tr></table>
+</td></tr></table>"""
+
+
+def text_to_inner(text):
+    """Plain text -> escaped paragraphs (blank line = new paragraph, newline = <br>)."""
+    from html import escape
+    parts = [x.strip() for x in re.split(r'\n\s*\n', (text or '').strip()) if x.strip()]
+    return ''.join(para(escape(x).replace('\n', '<br>')) for x in parts)
+
+
+def notice_html(title, text, link=None, link_text='Open the portal', **kw):
+    """The themed card for a plain-text message, with an optional button."""
+    return card(title, text_to_inner(text) + (button(link, link_text) if link else ''), **kw)
+
+
+def _card_from_text(subject, text):
+    """Card for a message that was given as plain text only."""
+    paras = [x for x in re.split(r'\n\s*\n', (text or '').strip()) if x.strip()]
+    footer = _FOOTER
+    if paras and re.fullmatch(r'-?\s*Aditya University\s*[-·—]\s*Faculty Feedback System',
+                              paras[-1].strip()):
+        paras.pop()
+    elif paras and paras[-1].strip().lower().startswith('best wishes'):
+        footer = 'Best wishes,<br>' + _FOOTER
+        paras.pop()
+    return card(subject or 'Faculty Feedback', text_to_inner('\n\n'.join(paras)), footer=footer)
+
+
+def _adopt_legacy(subject, html):
+    """Safety net: put an old-style HTML body into the card (first heading -> title)."""
+    from html import escape
+    title = escape(subject or 'Faculty Feedback')
+    m = re.search(r'<h[1-3][^>]*>(.*?)</h[1-3]>', html, re.I | re.S)
+    if m:
+        t = re.sub(r'<[^>]+>', '', m.group(1)).strip()
+        if t and t.lower() != 'aditya university':
+            title = t
+        html = html[:m.start()] + html[m.end():]
+    html = re.sub(r'<p>', f'<p style="{_P_STYLE}">', html)
+    html = re.sub(r'<a href=', '<a style="color:#04529C" href=', html)
+    return card_raw_title(title, html)
+
+
+def card_raw_title(escaped_title, inner):
+    from html import unescape
+    return card(unescape(escaped_title), inner)
+
+
+
 def send_email(to, subject, text, html=None, attachments=None, inline_images=None, *, _batch=None):
     """Send one message. Returns True on success, False otherwise (never raises).
 
@@ -145,10 +274,16 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
     if not recipient:
         log.warning('Refusing to send mail: invalid recipient address %r', to)
         return False
-    if inline_images and not html:
-        log.error('Refusing to send inline images without an HTML e-mail body.')
-        return False
     subject = ' '.join(str(subject or '').split())      # no header injection
+    if not html:
+        if inline_images:
+            log.error('Refusing to send inline images without an HTML e-mail body.')
+            return False
+        html = _card_from_text(subject, text)
+    elif _CARD_MARK not in html:
+        html = _adopt_legacy(subject, html)
+    if f'cid:{_SUN_CID}' in html and not any(i[0] == _SUN_CID for i in (inline_images or [])):
+        inline_images = list(inline_images or []) + [sun_image()]
     user = os.environ.get('MAIL_USER')
     password = (os.environ.get('MAIL_APP_PASSWORD') or '').replace(' ', '')
     if not (user and password):
@@ -242,12 +377,10 @@ def code_email(code, purpose, minutes):
     text = (f'{lead}\n\n    {code}\n\nThe code expires in {minutes} minutes. '
             'If you did not ask for it, you can ignore this email.\n\n'
             '— Aditya University · Faculty Feedback System')
-    html = (f'<div style="font-family:Arial,sans-serif;max-width:460px;margin:auto">'
-            f'<h2 style="color:#0B2F6B">Aditya University</h2><p>{lead}</p>'
-            f'<p style="font-size:32px;letter-spacing:8px;font-weight:700;color:#1558C0;'
-            f'background:#EEF3FB;padding:14px 18px;border-radius:10px;text-align:center">{code}</p>'
-            f'<p style="color:#5A6473">Expires in {minutes} minutes. If you did not ask for this, '
-            f'ignore this email.</p></div>')
+    from html import escape
+    html = card(subject, para(escape(lead)) + code_box(code)
+                + para(f'Expires in {minutes} minutes. If you did not ask for this, ignore this email.')
+                .replace('font-size:15px', 'font-size:13px').replace('#4A5A72', '#6B7A90'))
     return subject, text, html
 
 
@@ -263,17 +396,13 @@ def credentials_email(role, emp_id, name, temp_password, login_url):
             'You will be asked to change this password the first time you sign in. '
             'Do not share it with anyone.\n\n'
             '- Aditya University - Faculty Feedback System')
-    html = (f'<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto">'
-            f'<h2 style="color:#0B2F6B">Aditya University</h2>'
-            f'<p>Hello {escape(name)},</p>'
-            f'<p>Your <b>{label}</b> account on the Faculty Feedback Portal is ready.</p>'
-            f'<table style="background:#EEF3FB;border-radius:10px;padding:12px 16px">'
-            f'<tr><td>Employee ID</td><td><b>{escape(emp_id)}</b></td></tr>'
-            f'<tr><td>Temporary password</td><td><b style="font-family:monospace">'
-            f'{escape(temp_password)}</b></td></tr></table>'
-            f'<p><a href="{escape(login_url)}">Sign in here</a></p>'
-            f'<p style="color:#5A6473">You must change this password at your first sign in. '
-            f'Do not share it with anyone.</p></div>')
+    html = card(subject,
+                para(f'Hello {escape(name)},')
+                + para(f'Your <b style="color:#0A1F3D">{label}</b> account on the Faculty Feedback Portal is ready.')
+                + details_box([('Employee ID', emp_id), ('Temporary password', temp_password, True)])
+                + button(login_url, 'Sign in here')
+                + para('You must change this password at your first sign in. '
+                       'Do not share it with anyone.'))
     return subject, text, html
 
 
@@ -288,15 +417,13 @@ def delete_code_email(code, role, emp_id, name, requested_by, minutes):
             f'The code expires in {minutes} minutes. If you did not expect this, do not share '
             'the code - the account will not be deleted.\n\n'
             '- Aditya University - Faculty Feedback System')
-    html = (f'<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto">'
-            f'<h2 style="color:#B3261E">Confirm account deletion</h2>'
-            f'<p>An administrator (<b>{escape(requested_by)}</b>) asked to '
-            f'<b>permanently delete</b> this account:</p>'
-            f'<p><b>{label}: {escape(name)} ({escape(emp_id)})</b></p>'
-            f'<p style="font-size:32px;letter-spacing:8px;font-weight:700;color:#B3261E;'
-            f'background:#FDECEA;padding:14px 18px;border-radius:10px;text-align:center">{code}</p>'
-            f'<p style="color:#5A6473">Expires in {minutes} minutes. If you did not expect this, '
-            f'do not share the code.</p></div>')
+    html = card('Confirm account deletion',
+                para(f'An administrator (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
+                     f'<b style="color:#0A1F3D">permanently delete</b> this account:')
+                + para(f'<b style="color:#0A1F3D">{label}: {escape(name)} ({escape(emp_id)})</b>')
+                + code_box(code, danger=True)
+                + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
+                danger=True)
     return subject, text, html
 
 
@@ -309,14 +436,12 @@ def delete_forms_code_email(code, count, requested_by, minutes):
             f'The code expires in {minutes} minutes. If you did not expect this, do not share '
             'the code - the forms will not be deleted.\n\n'
             '- Aditya University - Faculty Feedback System')
-    html = (f'<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto">'
-            f'<h2 style="color:#B3261E">Confirm feedback-form deletion</h2>'
-            f'<p>An administrator (<b>{escape(requested_by)}</b>) asked to '
-            f'<b>soft-delete {count} feedback form(s)</b>.</p>'
-            f'<p style="font-size:32px;letter-spacing:8px;font-weight:700;color:#B3261E;'
-            f'background:#FDECEA;padding:14px 18px;border-radius:10px;text-align:center">{code}</p>'
-            f'<p style="color:#5A6473">Expires in {minutes} minutes. If you did not expect this, '
-            f'do not share the code.</p></div>')
+    html = card('Confirm feedback-form deletion',
+                para(f'An administrator (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
+                     f'<b style="color:#0A1F3D">soft-delete {count} feedback form(s)</b>.')
+                + code_box(code, danger=True)
+                + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
+                danger=True)
     return subject, text, html
 
 
@@ -333,16 +458,14 @@ def delete_import_code_email(code, semester, academic_year, filenames, requested
             f'The code expires in {minutes} minutes. If you did not expect this, do not share '
             'the code - nothing will be deleted.\n\n'
             '- Aditya University - Faculty Feedback System')
-    html = (f'<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto">'
-            f'<h2 style="color:#B3261E">Confirm timetable import deletion</h2>'
-            f'<p>An administrator (<b>{escape(requested_by)}</b>) asked to '
-            f'<b>permanently delete</b> the imported timetable data for '
-            f'<b>Semester {semester}, {escape(academic_year)}</b>.</p>'
-            f'<p style="color:#5A6473">Files: {escape(files)}</p>'
-            f'<p style="font-size:32px;letter-spacing:8px;font-weight:700;color:#B3261E;'
-            f'background:#FDECEA;padding:14px 18px;border-radius:10px;text-align:center">{code}</p>'
-            f'<p style="color:#5A6473">Expires in {minutes} minutes. If you did not expect this, '
-            f'do not share the code.</p></div>')
+    html = card('Confirm timetable import deletion',
+                para(f'An administrator (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
+                     f'<b style="color:#0A1F3D">permanently delete</b> the imported timetable data for '
+                     f'<b style="color:#0A1F3D">Semester {semester}, {escape(academic_year)}</b>.')
+                + para(f'Files: {escape(files)}')
+                + code_box(code, danger=True)
+                + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
+                danger=True)
     return subject, text, html
 
 
@@ -358,16 +481,15 @@ def account_removed_email(role, name, emp_id):
             'We truly appreciate the time and effort you gave.\n\n'
             'If you believe this was done by mistake, please contact the administrator.\n\n'
             'Best wishes,\nAditya University - Faculty Feedback System')
-    html = (f'<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto">'
-            f'<h2 style="color:#0B2F6B">Aditya University</h2>'
-            f'<p>Dear {escape(name)},</p>'
-            f'<p>Your <b>{label}</b> account (Employee ID: <b>{escape(str(emp_id))}</b>) on the '
-            f'Faculty Feedback Portal has been removed by the administrator.</p>'
-            f'<p>Thank you for your contribution and support to the Faculty Feedback System. '
-            f'We truly appreciate the time and effort you gave.</p>'
-            f'<p style="color:#5A6473">If you believe this was done by mistake, please '
-            f'contact the administrator.</p>'
-            f'<p>Best wishes,<br>Aditya University - Faculty Feedback System</p></div>')
+    html = card(f'Your {label} account has been removed',
+                para(f'Dear {escape(name)},')
+                + para(f'Your <b style="color:#0A1F3D">{label}</b> account (Employee ID: '
+                       f'<b style="color:#0A1F3D">{escape(str(emp_id))}</b>) on the Faculty Feedback '
+                       'Portal has been removed by the administrator.')
+                + para('Thank you for your contribution and support to the Faculty Feedback System. '
+                       'We truly appreciate the time and effort you gave.')
+                + para('If you believe this was done by mistake, please contact the administrator.'),
+                footer='Best wishes,<br>' + _FOOTER)
     return subject, text, html
 
 
@@ -466,38 +588,26 @@ def pending_feedback_email(name, link):
         'Please give your honest review of your teachers. Your name is completely hidden, '
         'so your teachers will not know who wrote the feedback.',
         'If you have already submitted it, you can ignore this e-mail.'], link)
-    p = 'style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#4A5A72"'
-    html = f"""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#EEF3FB" style="background:#EEF3FB"><tr><td align="center" style="padding:28px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF" style="max-width:640px;background:#FFFFFF;border:1px solid #E3E9F2;border-radius:16px;border-collapse:separate;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
-<tr><td height="5" bgcolor="#04529C" style="height:5px;font-size:0;line-height:0;background:#04529C;background-image:linear-gradient(90deg,#04529C 55%,#F26F21)">&nbsp;</td></tr>
-<tr><td bgcolor="#FFF9F4" style="padding:28px 28px 0;background:#FFF9F4">
-<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1.5px;color:#4A5A72">FEEDBACK REMINDER</p>
-<h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;color:#0A1F3D">Your feedback is pending</h1>
-<p {p}>Dear {escape(name)},</p>
-<p {p}>Our records show that you have not submitted your faculty feedback yet.</p>
-<p {p}>Please sign in to the Faculty Feedback Portal and complete it before the deadline.</p>
-<p {p}>Please give your honest review of your teachers. Your responses are <b style="color:#0A1F3D">anonymous</b> &#8212; your name is completely hidden, so your teachers will not know who wrote the feedback.</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0"><tr><td align="center" bgcolor="#04529C" style="background:#04529C;border-radius:12px">
-<a href="{escape(link)}" style="display:block;padding:13px 16px;font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none">Give feedback</a>
-</td></tr></table>
-<p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#6B7A90">If you have already submitted it, you can ignore this e-mail.</p>
-</td></tr>
-<tr><td bgcolor="#FFF9F4" style="background:#FFF9F4"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td valign="top" style="padding:0 8px 24px 28px;font-size:13px;line-height:1.5;color:#6B7A90">Best wishes,<br>Aditya University - Faculty Feedback System</td>
-<td width="130" valign="bottom" align="right" style="font-size:0;line-height:0"><img src="cid:feedback-sun" width="130" height="130" alt="" style="display:block;border:0;border-radius:0 0 15px 0"></td>
-</tr></table></td></tr></table>
-</td></tr></table>"""
-    with open(os.path.join(os.path.dirname(__file__), 'static', 'img', 'email-sun.png'), 'rb') as f:
-        sun = f.read()
+    b = 'style="color:#0A1F3D"'
+    html = card('Your feedback is pending',
+                para(f'Dear {escape(name)},')
+                + para('Our records show that you have not submitted your faculty feedback yet.')
+                + para('Please sign in to the Faculty Feedback Portal and complete it before the deadline.')
+                + para(f'Please give your honest review of your teachers. Your responses are <b {b}>anonymous</b> '
+                       '&#8212; your name is completely hidden, so your teachers will not know who wrote the feedback.')
+                + button(link, 'Give feedback')
+                + para('If you have already submitted it, you can ignore this e-mail.')
+                .replace('font-size:15px', 'font-size:13px').replace('#4A5A72', '#6B7A90'),
+                eyebrow='Feedback reminder', footer='Best wishes,<br>' + _FOOTER)
     return ('Reminder: please submit your faculty feedback', text, html, None,
-            [('feedback-sun', sun, 'image/png')])
+            [sun_image()])
 
 
 def _stamp():
     return datetime.utcnow().strftime('%d %b %Y, %H:%M UTC')
 
 
-def _portal_mail(recipient, paragraphs, link=None, link_text='Open the portal'):
+def _portal_mail(recipient, paragraphs, link=None, link_text='Open the portal', title=None):
     """Shared (text, html) body for the short portal notices below.
 
     ``paragraphs`` is a list of plain strings.  Everything is HTML-escaped in the HTML
@@ -508,12 +618,10 @@ def _portal_mail(recipient, paragraphs, link=None, link_text='Open the portal'):
     if link:
         text += f'\n\n{link_text}: {link}'
     text += '\n\nBest wishes,\nAditya University - Faculty Feedback System\n'
-    html = ('<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto">'
-            '<h2 style="color:#0B2F6B">Aditya University</h2>'
-            f'<p>Dear {escape(recipient)},</p>'
-            + ''.join(f'<p>{escape(p)}</p>' for p in paragraphs)
-            + (f'<p><a href="{escape(link)}">{escape(link_text)}</a></p>' if link else '')
-            + '<p>Best wishes,<br>Aditya University - Faculty Feedback System</p></div>')
+    html = card(title or 'Faculty Feedback portal',
+                para(f'Dear {escape(recipient)},') + ''.join(para(escape(p)) for p in paragraphs)
+                + (button(link, link_text) if link else ''),
+                footer='Best wishes,<br>' + _FOOTER)
     return text, html
 
 
@@ -551,7 +659,8 @@ def semester_status_email(recipient, labels, action, actor_name, actor_role, lin
                  'It is active again, so feedback can be opened for it.']
         if reason:
             paras.append(f'Reason recorded: {reason}')
-    text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive')
+    text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive',
+                              title=subject)
     return subject, text, html
 
 
@@ -570,7 +679,8 @@ def unarchive_decision_email(recipient, label, approved, admin_name, note=None, 
                  'from the Import and Archive page if circumstances change.']
     if note:
         paras.append(f'Administrator comment: {note}')
-    text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive')
+    text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive',
+                              title=subject)
     return subject, text, html
 
 
@@ -584,7 +694,8 @@ def unarchive_request_sent_email(recipient, labels, reason=None, link=None):
     if reason:
         paras.append(f'Your reason: {reason}')
     paras.append('You will receive another e-mail when each request is approved or rejected.')
-    text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive')
+    text, html = _portal_mail(recipient or 'HOD', paras, link, 'Open Import and Archive',
+                              title=subject)
     return subject, text, html
 
 
@@ -599,5 +710,5 @@ def unarchive_request_received_email(recipient, hod_name, labels, reason=None, l
         paras.append(f'Reason: {reason}')
     paras.append('Please sign in to approve or reject the request.')
     text, html = _portal_mail(recipient or 'Administrator', paras, link,
-                              'Review unarchive requests')
+                              'Review unarchive requests', title=subject)
     return subject, text, html

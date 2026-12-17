@@ -3136,8 +3136,7 @@ def my_actions_reply():
                 f"\n\nReply:\n{reply}\n\nOpen: {url_for('dean.actions', _external=True)}")
         try:
             mailer.send_email(to, 'HOD reply on feedback review', body,
-                              '<div style="font-family:Arial,sans-serif;white-space:pre-wrap">'
-                              + escape(body) + '</div>')
+                              mailer.notice_html('HOD reply on feedback review', body))
         except Exception:
             pass
     flash(f'Reply sent to the Dean on {done} action(s).' if done else
@@ -4292,41 +4291,31 @@ def performance_bands_download(fmt):
 BAND_CATEGORY_LABELS = {'main': 'Main Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
 
 
-def _band_email_html(body, score, subject_label='', category_label=''):
-    """Branded HTML body for a score-band email (tables + inline CSS, so Gmail and Outlook show it)."""
+def _band_email_html(body, score, subject_label='', category_label='', title=None):
+    """Score-band e-mail in the shared themed card (see mailer.card)."""
     from html import escape
+    from . import mailer
     try:
         s = float(score)
     except (TypeError, ValueError):
         s = 0.0
     colour = '#15803d' if s > 85 else ('#a16207' if s > 75 else '#b91c1c')
     paragraphs = [p.strip() for p in (body or '').split('\n\n') if p.strip()]
-    body_html = ''.join(
-        '<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#1f2937">'
-        + escape(p).replace('\n', '<br>') + '</p>'
-        for p in paragraphs)
-    return (
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;padding:24px 0">'
-        '<tr><td align="center">'
-        '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Arial,Helvetica,sans-serif">'
-        '<tr><td style="background:#0b2f6b;padding:22px 28px">'
-        '<div style="color:#ffffff;font-size:18px;font-weight:700">Aditya University</div>'
-        '<div style="color:#c7d2fe;font-size:13px;margin-top:2px">Faculty Feedback</div>'
-        '</td></tr>'
-        '<tr><td style="padding:26px 28px 8px">' + body_html + '</td></tr>'
-        '<tr><td style="padding:4px 28px 6px">'
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">'
-        '<tr><td style="padding:14px 18px;font-size:13px;color:#475569">Subject<br>'
-        '<strong style="font-size:14px;color:#0f172a">' + escape(subject_label or '') + '</strong>'
-        + ('<br><span style="font-size:12px;color:#0b2f6b;font-weight:700">' + escape(category_label) + ' feedback</span>' if category_label else '')
-        + '</td>'
-        '<td align="right" style="padding:14px 18px;font-size:13px;color:#475569">Feedback score<br>'
-        '<strong style="font-size:22px;color:' + colour + '">' + ('%.2f%%' % s) + '</strong></td></tr>'
-        '</table></td></tr>'
-        '<tr><td style="padding:18px 28px 24px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0">'
-        'This message is from the Aditya University Faculty Feedback system. Student responses are anonymous.'
-        '</td></tr>'
-        '</table></td></tr></table>')
+    body_html = ''.join(mailer.para(escape(p).replace('\n', '<br>')) for p in paragraphs)
+    cat = (f'<br><span style="font-size:12px;color:#04529C;font-weight:700">{escape(category_label)} '
+           'feedback</span>') if category_label else ''
+    score_box = (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px">'
+        '<tr><td bgcolor="#EEF3FB" style="background:#EEF3FB;border-radius:12px;padding:14px 18px;'
+        'border-right:6px solid #FFF9F4;font-size:13px;color:#4A5A72">Subject<br>'
+        f'<strong style="font-size:14px;color:#0A1F3D">{escape(subject_label or "")}</strong>{cat}</td>'
+        '<td align="right" bgcolor="#EEF3FB" style="background:#EEF3FB;border-radius:12px;'
+        'padding:14px 18px;font-size:13px;color:#4A5A72">Feedback score<br>'
+        f'<strong style="font-size:24px;color:{colour}">{s:.2f}%</strong></td></tr></table>')
+    note = mailer.para('This message is from the Aditya University Faculty Feedback system. '
+                       'Student responses are anonymous.').replace('font-size:15px', 'font-size:13px') \
+        .replace('#4A5A72', '#6B7A90')
+    return mailer.card(title or 'Your feedback score', body_html + score_box + note)
 
 
 @bp.route('/performance/bands/send', methods=['POST'])
@@ -4414,7 +4403,7 @@ def performance_bands_send():
             return t
         subj = _fill(subject_tpl)
         body = _fill(message_tpl)
-        html = _band_email_html(body, score, subject_label, BAND_CATEGORY_LABELS.get(r.get('category'), ''))
+        html = _band_email_html(body, score, subject_label, BAND_CATEGORY_LABELS.get(r.get('category'), ''), title=subj)
         if mailer.send_email(to, subj, body, html):
             sent += 1
         else:

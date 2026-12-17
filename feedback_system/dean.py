@@ -1558,9 +1558,13 @@ def actions_bulk_create():
             text = (f"Dear {u['name'] or 'HOD'},\n\n{dean_name} has sent you {len(items)} "
                     f"feedback review request(s):\n{lines}\n\nPlease check each one and reply "
                     f"with the improvement:\n{link}\n\nAditya University - Faculty Feedback")
-            html = ('<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">'
-                    '<h3 style="color:#0B2F6B">New feedback review requests</h3>'
-                    f'<div style="white-space:pre-wrap">{escape(text)}</div></div>')
+            html = mailer.card(
+                'New feedback review requests',
+                mailer.para(f"Dear {escape(u['name'] or 'HOD')},")
+                + mailer.para(f'{escape(dean_name)} has sent you {len(items)} feedback review request(s):')
+                + mailer.details_box([(n, f'{s}: {sc}%') for n, s, sc in items])
+                + mailer.para('Please check each one and reply with the improvement.')
+                + mailer.button(link, 'Open the requests'))
             try:
                 if mailer.send_email(to, f'{len(items)} feedback review request(s) from the Dean',
                                      text, html):
@@ -1634,12 +1638,14 @@ def _notify_hod_assigned(owner_id, title, description, priority, due_date, dean_
                 f"Due date: {due_date or 'not set'}\n\n{description or ''}\n\n"
                 f"Open your actions and update the progress here:\n{link}\n\n"
                 "Aditya University - Faculty Feedback")
-        html = ('<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">'
-                '<h3 style="color:#0B2F6B">New improvement action assigned</h3>'
-                f'<p><b>{escape(title)}</b><br>Priority: {escape(priority)} &middot; '
-                f'Due: {escape(due_date or "not set")}</p>'
-                f'<div style="white-space:pre-wrap">{escape(description or "")}</div>'
-                f'<p><a href="{escape(link)}">Open my actions</a></p></div>')
+        html = mailer.card(
+            'New improvement action assigned',
+            mailer.para(f"Dear {escape(hod['name'] or 'HOD')},")
+            + mailer.para(f'{escape(dean_name)} has assigned you a new improvement action.')
+            + mailer.details_box([('Title', title), ('Priority', priority),
+                                  ('Due date', due_date or 'not set')])
+            + (mailer.para(escape(description)) if description else '')
+            + mailer.button(link, 'Open my actions'))
         return mailer.send_email(to, f'Action assigned: {title}', text, html)
     except Exception:
         return False
@@ -2462,10 +2468,11 @@ def performance_bands_send():
         values = {'{name}': r.get('teacher_name') or 'Faculty', '{score}': f'{score:.2f}',
                   '{subject}': subject_label, '{dean}': dean_name, '{hod}': r.get('hod_names') or ''}
         body = _fill(ctx['message_tpl'], values)
+        mail_subject = _fill(ctx['subject_tpl'], values)
         html = _band_email_html(body, score, subject_label,
-                                BAND_CATEGORY_LABELS.get(r.get('category'), ''))
+                                BAND_CATEGORY_LABELS.get(r.get('category'), ''), title=mail_subject)
         try:
-            ok = mailer.send_email(to, _fill(ctx['subject_tpl'], values), body, html)
+            ok = mailer.send_email(to, mail_subject, body, html)
         except Exception:
             ok = False
         if ok:
@@ -2650,8 +2657,7 @@ def request_feedback_form():
             note, f'Regards,\n{dean_name}') if part)
         ok, status = False, 'no_email'
         if mailer.is_valid_email(to):
-            html = (f'<div style="white-space:pre-wrap;font-family:Arial,sans-serif">{escape(body)}</div>'
-                    f'<p><a href="{escape(link)}">Open Form Management</a></p>')
+            html = mailer.notice_html(subject, body, link, 'Open Form Management')
             try:
                 ok = mailer.send_email(to, subject, f'{body}\n\n{link}', html)
             except Exception:
@@ -2723,9 +2729,7 @@ def performance_bands_email_hod():
             hod_no_email += 1
             entry['status'] = 'no_email'
         else:
-            html = ('<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">'
-                    f'<div style="white-space:pre-wrap">{escape(body)}</div>'
-                    f'<p><a href="{escape(link)}">Open my actions</a></p></div>')
+            html = mailer.notice_html(subject, body, link, 'Open my actions')
             try:
                 ok = mailer.send_email(to, subject, body, html)
             except Exception:
