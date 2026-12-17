@@ -460,10 +460,10 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
 
     path = '/dean/student-complaints/export.xlsx'
     wb = workbook(dean.get(path))
-    assert wb.sheetnames == ['III Semester', 'V Semester']
-    first = wb['III Semester']
-    assert first['A2'].value == 'Suggestions to Management (III Semester)'
-    assert first['A3'].value == 'COMPUTER SCIENCE'
+    assert wb.sheetnames == ['Computer Science']
+    first = wb['Computer Science']
+    assert first['A2'].value == 'Suggestions to Management'
+    assert first['A3'].value.startswith('COMPUTER SCIENCE')
     assert first['A3'].fill.fgColor.rgb.endswith('FFFF00')
     assert first.page_setup.orientation == 'portrait'
     assert first.page_setup.paperSize == int(first.PAPERSIZE_A4)
@@ -472,10 +472,6 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     assert first['B5'].value.startswith("'=HYPERLINK") and first['B5'].data_type == 's'
     assert first['B5'].alignment.wrap_text and first['F5'].value == 'Pending'
     assert 'Student A' not in str(list(first.values))
-    second = wb['V Semester']
-    assert second['A3'].value == 'COMPUTER SCIENCE'
-    assert 'ELECTRONICS' not in str(list(wb.active.values)).upper()
-
     # Electronics is outside this Dean's school: nothing from it, not even its name.
     wb = workbook(dean.get(path, query_string={'department': 2, 'semester': 2}))
     text = str(list(wb.active.values))
@@ -540,7 +536,7 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
     assert wb.sheetnames == ['Fans', 'Lighting', 'Hostel']
     fans = wb['Fans']
     assert fans['A2'].value == 'Suggestions to Management \u00b7 Fans'
-    assert fans['A3'].value == 'COMPUTER SCIENCE \u00b7 III SEMESTER' and fans['B5'].value == 'Fan A'
+    assert fans['A3'].value.endswith('III SEMESTER') and fans['B5'].value == 'Fan A'
     assert 'Fan C' not in text(fans) and 'ELECTRONICS' not in text(fans).upper()
     assert 'Light B' not in text(fans) and 'Hostel B' not in text(wb['Lighting'])
 
@@ -549,9 +545,9 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
     assert wb.sheetnames == ['Hostel'] and 'Hostel B' in text(wb.active)
     assert book(split='category', categories='fans,hostel').sheetnames == ['Fans', 'Hostel']
 
-    # Filter without splitting keeps the per-semester layout.
+    # Filter without splitting keeps the per-branch layout.
     wb = book(categories='lighting,hostel')
-    assert wb.sheetnames == ['V Semester'] and 'Fan' not in text(wb.active)
+    assert wb.sheetnames == ['Computer Science'] and 'Fan' not in text(wb.active)
     assert 'Light B' in text(wb.active) and 'Hostel B' in text(wb.active)
 
     # Nothing selected -> a clear empty sheet, never an error or someone else's rows.
@@ -559,8 +555,8 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
         ws = book(**query).active
         assert 'No complaints match these filters.' in text(ws) and 'Fan' not in text(ws)
 
-    # Default (no parameters) is unchanged: per-semester sheets with every category.
-    assert book().sheetnames == ['III Semester', 'V Semester']
+    # Default (no parameters) is unchanged: per-branch sheets with every category.
+    assert book().sheetnames == ['Computer Science']
 
 
 def test_form_button_says_next_until_the_last_form(complaint_app):
@@ -684,3 +680,20 @@ def test_top_bar_is_only_logout_while_giving_feedback(complaint_app):
         state['feedback_id_ok'] = True
     done = student.get(f'/student/form/{form_id}').get_data(as_text=True)
     assert '>My Feedback<' in done and 'Logout (' in done
+
+
+def test_export_has_one_sheet_per_branch_in_time_table_order():
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from feedback_system import complaints
+
+    def row(branch_id, branch, timetable):
+        return dict(department_id=branch_id, department=branch, semester=1, timetable=timetable,
+                    description='x', category='fans', hod_name=None, status='pending',
+                    created_at='2026-12-16 10:00:00')
+
+    rows = [row(2, 'MCA', 'Time Table-1'), row(1, 'BCA', 'Time Table-10'), row(1, 'BCA', 'Time Table-2')]
+    wb = load_workbook(BytesIO(complaints.build_xlsx(rows)))
+    assert wb.sheetnames == ['BCA', 'MCA']
+    bands = [c.value for c in wb['BCA']['A'] if str(c.value).startswith('BCA')]
+    assert [b.split()[-1] for b in bands] == ['TABLE-2', 'TABLE-10']

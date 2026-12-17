@@ -1,4 +1,5 @@
 """Student issue reports, independent of faculty feedback and its answers."""
+import re
 from datetime import datetime
 from io import BytesIO
 from itertools import groupby
@@ -266,12 +267,22 @@ def _dean_rows(actor):
     ) AS hod_name"""
     rows = db.query("""
         SELECT c.id, c.category, c.description, c.status, c.created_at,
-               s.number AS semester, b.name AS department, b.id AS department_id
+               s.number AS semester, b.name AS department, b.id AS department_id,
+               COALESCE(t.name, '') AS timetable
     """ + hod_name + """
         FROM student_complaints c JOIN semesters s ON s.id=c.semester_id
         JOIN branches b ON b.id=c.branch_id
+        LEFT JOIN timetables t ON t.id=c.timetable_id
     """ + where + ' ORDER BY c.created_at DESC, c.id DESC', tuple(params))
+    # Branch wise, then semester and time table; the sort is stable, so newest stays first.
+    rows = sorted(rows, key=lambda r: (r['department'].casefold(), r['department_id'],
+                                       r['semester'], _timetable_key(r['timetable'])))
     return filters, rows
+
+
+def _timetable_key(name):
+    """Natural order, so Time Table-2 comes before Time Table-10."""
+    return [int(part) if part.isdigit() else part.casefold() for part in re.split(r'(\d+)', name)]
 
 
 def _check_staff(actor):
@@ -327,8 +338,13 @@ def _excel_text(value):
 
 
 def _export_order(rows):
-    return sorted(rows, key=lambda row: (row['semester'], row['department'].casefold(),
-                                         row['department_id']))
+    return sorted(rows, key=lambda row: (row['department'].casefold(), row['department_id'],
+                                         row['semester'], _timetable_key(row['timetable'])))
+
+
+def _sheet_name(branch):
+    """Excel sheet names allow at most 31 characters and none of [ ] : * ? / \\"""
+    return re.sub(r'[\[\]:*?/\\]+', ' ', branch).strip()[:31] or 'Branch'
 
 
 def _export_values(index, complaint):
@@ -361,12 +377,13 @@ def _preview_groups(rows):
     order = _category_order(rows)
     for key in sorted(order, key=order.get):
         sample = _export_order([row for row in rows if row['category'] == key])[:PREVIEW_LIMIT]
-        for (_, semester, department), complaints in groupby(
-                sample, key=lambda row: (row['department_id'], row['semester'], row['department'])):
+        for (_, semester, department, timetable), complaints in groupby(
+                sample, key=lambda row: (row['department_id'], row['semester'], row['department'],
+                                         row['timetable'])):
             groups.append({
                 'category': key,
                 'title': f'{_category_label(key)} \u2014 Suggestions to Management ({_roman(semester)} Semester)',
-                'department': department.upper(),
+                'department': ' \u00b7 '.join(filter(None, (department, timetable))).upper(),
                 'rows': [_export_values(index, row) for index, row in enumerate(complaints, 1)],
             })
     return groups
@@ -388,7 +405,7 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
     """Portrait workbook with the reference's logo, semester title and department bands.
 
     ``split`` puts every complaint category on its own sheet (department/semester bands inside)
-    instead of one sheet per semester.
+    instead of one sheet per branch. Within a branch, rows follow Time Table order.
     """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -422,11 +439,16 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
                   for key in sorted({r['category'] for r in ordered}, key=order.get)]
     else:
         split = False
-        semesters = {number: list(group) for number, group in
-                     groupby(ordered, key=lambda r: r['semester'])} or {semester: []}
-        sheets = [(f'{_roman(number)} Semester' if number else 'Suggestions to Management',
-                   f' ({_roman(number)} Semester)' if number else '', complaints)
-                  for number, complaints in semesters.items()]
+        sheets = []
+        for _, group in groupby(ordered, key=lambda r: r['department_id']):
+            group = list(group)
+            numbers = {r['semester'] for r in group}
+            sheets.append((_sheet_name(group[0]['department']),
+                           f' ({_roman(min(numbers))} Semester)' if len(numbers) == 1 else '',
+                           group))
+        if not sheets:
+            sheets = [(f'{_roman(semester)} Semester' if semester else 'Suggestions to Management',
+                       f' ({_roman(semester)} Semester)' if semester else '', [])]
     wb = Workbook()
     wb.remove(wb.active)
     for sheet_name, suffix, complaints in sheets:
@@ -448,12 +470,13 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
         ws.sheet_properties.pageSetUpPr.fitToPage = True
         ws.print_title_rows = '1:2'
         row_number = 3
-        by_department = (lambda r: (r['semester'], r['department_id'])) if split \
-            else (lambda r: r['department_id'])
+        mixed = len({r['semester'] for r in complaints}) > 1
+        by_department = lambda r: (r['semester'], r['department_id'], r['timetable'])
         for _, group in groupby(complaints, key=by_department):
             group = list(group)
-            band = group[0]['department'].upper()
-            if split:
+            band = ' \u00b7 '.join(filter(None, (group[0]['department'],
+                                                group[0]['timetable']))).upper()
+            if split or mixed:
                 band += f' \u00b7 {_roman(group[0]["semester"])} SEMESTER'
             text_band(ws, row_number, band, 12, yellow, bold=True)
             ws.row_dimensions[row_number].height = 24

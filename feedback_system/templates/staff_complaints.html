@@ -85,7 +85,7 @@
           {% for complaint in rows %}
           <tr>
             <td><input type="checkbox" name="complaint_ids" value="{{ complaint.id }}" form="complaint-bulk" aria-label="Select complaint {{ complaint.id }}"></td>
-            <td>{{ complaint.department }}</td>
+            <td>{{ complaint.department }}{% if complaint.timetable %}<br><small>{{ complaint.timetable }}</small>{% endif %}</td>
             <td>{{ complaint.semester }}</td>
             <td>{{ complaint.hod_name or 'Unassigned' }}</td>
             <td>{{ categories[complaint.category] }}</td>
