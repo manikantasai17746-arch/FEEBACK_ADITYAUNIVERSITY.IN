@@ -468,13 +468,14 @@ def pending_feedback_email(name, link):
         'If you have already submitted it, you can ignore this e-mail.'], link)
     p = 'style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#4A5A72"'
     html = f"""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#EEF3FB" style="background:#EEF3FB"><tr><td align="center" style="padding:28px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF" style="max-width:480px;background:#FFFFFF;border:1px solid #E3E9F2;border-radius:16px;border-collapse:separate;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF" style="max-width:640px;background:#FFFFFF;border:1px solid #E3E9F2;border-radius:16px;border-collapse:separate;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
 <tr><td height="5" bgcolor="#04529C" style="height:5px;font-size:0;line-height:0;background:#04529C;background-image:linear-gradient(90deg,#04529C 55%,#F26F21)">&nbsp;</td></tr>
 <tr><td bgcolor="#FFF9F4" style="padding:28px 28px 0;background:#FFF9F4">
 <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1.5px;color:#4A5A72">FEEDBACK REMINDER</p>
 <h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;color:#0A1F3D">Your feedback is pending</h1>
 <p {p}>Dear {escape(name)},</p>
-<p {p}>Our records show that you have not submitted your faculty feedback yet. Please sign in with your college account and complete it before the deadline.</p>
+<p {p}>Our records show that you have not submitted your faculty feedback yet.</p>
+<p {p}>Please sign in to the Faculty Feedback Portal and complete it before the deadline.</p>
 <p {p}>Please give your honest review of your teachers. Your responses are <b style="color:#0A1F3D">anonymous</b> &#8212; your name is completely hidden, so your teachers will not know who wrote the feedback.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0"><tr><td align="center" bgcolor="#04529C" style="background:#04529C;border-radius:12px">
 <a href="{escape(link)}" style="display:block;padding:13px 16px;font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none">Give feedback</a>
