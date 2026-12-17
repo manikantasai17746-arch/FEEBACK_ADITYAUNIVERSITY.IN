@@ -716,7 +716,6 @@ def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice
     def decorate(canvas, _doc):
         canvas.saveState()
         canvas.setFont('Times-Roman', 8)
-        canvas.drawString(doc.leftMargin, 7 * mm, footer or 'Faculty Feedback System')
         canvas.drawRightString(page[0] - doc.rightMargin, 7 * mm, f'Page {canvas.getPageNumber()}')
         canvas.restoreState()
 

@@ -70,9 +70,9 @@ def _numbered_canvas(footer_text):
             pdfcanvas.Canvas.save(self)
 
         def _draw_footer(self, total):
+            # Page number only: the descriptive footer text (``footer_text``) is no longer printed.
             self.setFont('Helvetica', 7.5)
             self.setFillColor(MUTED)
-            self.drawString(12 * mm, 8 * mm, footer_text)
             self.drawRightString(self._pagesize[0] - 12 * mm, 8 * mm,
                                  f'Page {self._pageNumber} of {total}')
     return NumberedCanvas
