@@ -133,7 +133,7 @@
     </div>
     <div class="perf-tile">
       <div><div class="num">{{ dash.rate }}%</div><div class="lbl">Submission Rate</div>
-        <div class="tile-bar"><i style="width:{{ dash.rate }}%"></i></div></div>
+        <div class="tile-bar"><i class="{{ 'rt-g' if dash.rate >= 80 else ('rt-o' if dash.rate >= 75 else 'rt-r') }}" style="width:{{ dash.rate }}%"></i></div></div>
     </div>
   </div>
 
@@ -144,7 +144,7 @@
     <div class="card">
       <div class="dd-card-h"><h2>🗓️ Feedback Completion Status</h2></div>
       {% set C = 502.65 %}
-      <div class="dd-donut{% if dash.rate > 85 %} dd-donut-high{% elif dash.rate > 75 %} dd-donut-mid{% endif %}">
+      <div class="dd-donut{% if dash.rate >= 80 %} dd-donut-high{% elif dash.rate >= 75 %} dd-donut-mid{% else %} dd-donut-low{% endif %}">
         <div class="dd-donut-w">
           <svg width="190" height="190" viewBox="0 0 200 200" role="img" aria-label="{{ dash.rate }}% submitted">
             <circle class="trk" cx="100" cy="100" r="80" fill="none" stroke-width="24"/>
@@ -202,7 +202,7 @@
               <td><span class="dd-chip {{ 'chip-g' if r.published else 'chip-o' }}" {% if r.pub_detail %}title="{{ r.pub_detail }} required forms published"{% endif %}>{{ 'Published' if r.published else 'Not Published' }}</span></td>
               <td>
                 {% if r.has_rate %}
-                <div class="dd-rate"><b>{{ r.rate }}%</b><span><i class="{{ 'rt-g' if r.rate >= 70 else ('rt-o' if r.rate >= 60 else 'rt-r') }}" style="width:{{ r.rate }}%"></i></span></div>
+                <div class="dd-rate"><b>{{ r.rate }}%</b><span><i class="{{ 'rt-g' if r.rate >= 80 else ('rt-o' if r.rate >= 75 else 'rt-r') }}" style="width:{{ r.rate }}%"></i></span></div>
                 {% else %}<span class="muted">No data</span>{% endif %}
               </td>
               <td>{{ r.last or '—' }}</td>

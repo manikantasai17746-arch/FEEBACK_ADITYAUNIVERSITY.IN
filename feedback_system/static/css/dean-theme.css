@@ -497,8 +497,9 @@ body.role-dean .dd-donut { --submitted-color: var(--tt-blue); display: flex; gap
 body.role-dean .dd-donut-w { position: relative; width: 190px; height: 190px; flex: none; }
 body.role-dean .dd-donut-w svg { transform: rotate(-90deg); }
 body.role-dean .dd-donut-w .trk { stroke: var(--tt-line); }
-body.role-dean .dd-donut-mid { --submitted-color: #66b96c; }
-body.role-dean .dd-donut-high { --submitted-color: #15803d; }
+body.role-dean .dd-donut-low { --submitted-color: #d13b32; }
+body.role-dean .dd-donut-mid { --submitted-color: #ea6a12; }
+body.role-dean .dd-donut-high { --submitted-color: #22a447; }
 body.role-dean .dd-donut-w .val { stroke: var(--submitted-color); }
 body.role-dean .dd-donut .c-s { background: var(--submitted-color); }
 body.role-dean .dd-donut-c { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
@@ -920,3 +921,8 @@ body.role-dean .dz-head { display: flex; flex-wrap: wrap; align-items: flex-star
 body.role-dean .dz-head > div { min-width: 0; flex: 1 1 18rem; }
 body.role-dean .dz-back { display: inline-flex; align-items: center; gap: .5rem; padding: .6rem 1.25rem; border-radius: 999px; background: var(--tt-blue); color: #fff; font-size: .95rem; font-weight: 700; line-height: 1.2; text-decoration: none; white-space: nowrap; }
 body.role-dean .dz-back:is(:hover, :focus-visible) { background: var(--tt-blue-deep); color: #fff; text-decoration: none; }
+
+/* Submission rate ranges: 80+ green, 75+ orange, below 75 red. */
+body.role-dean .dd-rate .rt-g, body.role-dean .perf-tile .tile-bar .rt-g { background: #22a447; }
+body.role-dean .dd-rate .rt-o, body.role-dean .perf-tile .tile-bar .rt-o { background: #ea6a12; }
+body.role-dean .dd-rate .rt-r, body.role-dean .perf-tile .tile-bar .rt-r { background: #d13b32; }
