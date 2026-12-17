@@ -100,34 +100,14 @@ def test_every_email_is_wrapped_in_the_theme_card(monkeypatch):
     assert 'Old title' in sent[1].get_body(preferencelist=('html',)).get_content()
 
 
-def test_codes_and_passwords_get_the_copy_icon_but_other_boxes_do_not():
+def test_codes_and_passwords_select_in_one_tap_but_other_boxes_do_not():
     _, _, code_html = mailer.code_email('482913', 'student_login', 10)
     _, _, cred_html = mailer.credentials_email('hod', '1234', 'Dr. Sample', 'Temp#8841', 'https://x.test')
     _, _, del_html = mailer.delete_code_email('731502', 'hod', '1234', 'Dr. Sample', 'a@x.test', 10)
-    assert code_html.count('cid:copy-icon') == 1 and 'user-select:all' in code_html
-    assert cred_html.count('cid:copy-icon') == 2          # employee ID and temporary password
-    assert del_html.count('cid:copy-icon') == 1
+    assert code_html.count('-webkit-user-select:all') == 1 and 'select it, then copy' in code_html
+    assert cred_html.count('-webkit-user-select:all') == 2 and 'select it, then copy' in cred_html
+    assert del_html.count('-webkit-user-select:all') == 1
     plain = mailer.card('Other', mailer.details_box([('Title', 'Improve labs'), ('Priority', 'High')]))
-    assert 'cid:copy-icon' not in plain
-
-
-def test_copy_icon_picture_is_attached_only_when_used(monkeypatch):
-    sent = []
-
-    class FakeSMTP:
-        def __init__(self, *a, **k): pass
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def login(self, *a): pass
-        def send_message(self, message): sent.append(message)
-
-    monkeypatch.setenv('MAIL_USER', 'sender@example.com')
-    monkeypatch.setenv('MAIL_APP_PASSWORD', 'app-password')
-    monkeypatch.setenv('SMTP_PORT', '465')
-    monkeypatch.setattr(mailer.smtplib, 'SMTP_SSL', FakeSMTP)
-    subject, text, html = mailer.code_email('482913', 'student_login', 10)
-    assert mailer.send_email('a@example.com', subject, text, html)
-    assert mailer.send_email('b@example.com', 'Plain', 'Hello')
-    ids = lambda m: {p['Content-ID'] for p in m.walk() if p.get_content_type() == 'image/png'}
-    assert ids(sent[0]) == {'<feedback-sun>', '<copy-icon>'}
-    assert ids(sent[1]) == {'<feedback-sun>'}
+    assert 'user-select' not in plain
+    for html in (code_html, cred_html, del_html):
+        assert 'copy-icon' not in html      # no picture that looks like a button but does nothing

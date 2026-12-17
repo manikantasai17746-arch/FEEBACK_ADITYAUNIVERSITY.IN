@@ -144,7 +144,6 @@ _CARD_MARK = '<!--fb-card-->'
 _FOOTER = 'Aditya University - Faculty Feedback System'
 _P_STYLE = 'margin:0 0 14px;font-size:15px;line-height:1.6;color:#4A5A72'
 _SUN_CID = 'feedback-sun'
-_COPY_CID = 'copy-icon'
 
 
 def sun_image():
@@ -153,15 +152,7 @@ def sun_image():
         return (_SUN_CID, f.read(), 'image/png')
 
 
-def copy_icon_image():
-    """The (content_id, bytes, mimetype) tuple for the small copy icon."""
-    with open(os.path.join(os.path.dirname(__file__), 'static', 'img', 'email-copy-icon.png'), 'rb') as f:
-        return (_COPY_CID, f.read(), 'image/png')
-
-
 _SELECT = 'user-select:all;-webkit-user-select:all;'
-_COPY_IMG = (f'<img src="cid:copy-icon" width="20" height="20" alt="Copy" '
-             'style="display:inline-block;width:20px;height:20px;border:0;vertical-align:middle">')
 
 
 def para(html_text):
@@ -180,24 +171,23 @@ def button(link, label):
 
 
 def code_box(code, danger=False):
-    """The big code box. The number selects in one tap/double-click and a small copy icon
-    sits beside it (a picture only: mail apps cannot run a copy command)."""
+    """The big code box. The number selects in one tap or double-click, so the phone or
+    computer offers Copy straight away (mail apps cannot run a real copy button)."""
     from html import escape
     bg, fg = ('#FDECEA', '#B3261E') if danger else ('#EEF3FB', '#1558C0')
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
             f'style="margin:6px 0 18px"><tr><td align="center" bgcolor="{bg}" '
             f'style="background:{bg};border-radius:12px;padding:16px 18px;font-size:32px;'
             f'font-weight:700;letter-spacing:8px;color:{fg}">'
-            f'<span style="{_SELECT}vertical-align:middle">{escape(str(code))}</span>'
-            f'<span style="letter-spacing:0">&nbsp;&nbsp;</span>{_COPY_IMG}</td></tr></table>')
+            f'<span style="{_SELECT}">{escape(str(code))}</span></td></tr></table>')
 
 
 def details_box(rows, copy=False):
     """A small box of label / value rows, values lined up in one column.
 
     ``rows`` is a list of ``(label, value)`` or ``(label, value, True)`` (monospace value).
-    With ``copy=True`` each value selects in one tap and gets a small copy icon (use it only
-    for things a person has to copy, such as an ID or a temporary password).
+    With ``copy=True`` each value selects in one tap or double-click (use it only for things
+    a person has to copy, such as an ID or a temporary password).
     """
     from html import escape
     out = []
@@ -208,9 +198,7 @@ def details_box(rows, copy=False):
         out.append(f'<tr><td style="padding:3px 18px 3px 0;font-size:15px;color:#4A5A72;'
                    f'white-space:nowrap">{escape(str(label))}</td>'
                    f'<td style="padding:3px 0;font-size:15px;font-weight:700;color:#0A1F3D;{face}">'
-                   f'<span style="{_SELECT if copy else ""}">{escape(str(value))}</span></td>'
-                   + (f'<td style="padding:3px 0 3px 10px">{_COPY_IMG}</td>' if copy else '')
-                   + '</tr>')
+                   f'<span style="{_SELECT if copy else ""}">{escape(str(value))}</span></td></tr>')
     return ('<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px">'
             '<tr><td bgcolor="#EEF3FB" style="background:#EEF3FB;border-radius:12px;padding:12px 18px">'
             '<table role="presentation" cellpadding="0" cellspacing="0">' + ''.join(out)
@@ -302,9 +290,8 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
         html = _card_from_text(subject, text)
     elif _CARD_MARK not in html:
         html = _adopt_legacy(subject, html)
-    for cid, load in ((_SUN_CID, sun_image), (_COPY_CID, copy_icon_image)):
-        if f'cid:{cid}' in html and not any(i[0] == cid for i in (inline_images or [])):
-            inline_images = list(inline_images or []) + [load()]
+    if f'cid:{_SUN_CID}' in html and not any(i[0] == _SUN_CID for i in (inline_images or [])):
+        inline_images = list(inline_images or []) + [sun_image()]
     user = os.environ.get('MAIL_USER')
     password = (os.environ.get('MAIL_APP_PASSWORD') or '').replace(' ', '')
     if not (user and password):
@@ -423,6 +410,8 @@ def credentials_email(role, emp_id, name, temp_password, login_url):
                 + para(f'Your <b style="color:#0A1F3D">{label}</b> account on the Faculty Feedback Portal is ready.')
                 + details_box([('Employee ID', emp_id), ('Temporary password', temp_password, True)],
                             copy=True)
+                + para('Tap or double-click the Employee ID or the password to select it, then copy.')
+                .replace('font-size:15px', 'font-size:13px').replace('#4A5A72', '#6B7A90')
                 + button(login_url, 'Sign in here')
                 + para('You must change this password at your first sign in. '
                        'Do not share it with anyone.'))
