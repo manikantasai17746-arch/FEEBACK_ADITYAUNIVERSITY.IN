@@ -153,45 +153,8 @@
     </div>
   </dialog>
 
-  <!-- ============ QUICK ACTIONS (above publication monitoring) ============ -->
+  <!-- ============ QUICK ACTIONS ============ -->
   {{ quick_actions() }}
-
-  <!-- ============ PUBLICATION TABLE + ALERTS ============ -->
-  <div class="dd-row solo">
-    <div class="card">
-      <div class="dd-card-h">
-        <h2>👥 HOD Publication Monitoring</h2>
-        <a class="dd-viewall" href="{{ url_for('dean.publication') }}">View All</a>
-      </div>
-      {% if not (dash.rows | selectattr('configured') | list) %}
-      <div class="dd-note"><strong>Requirements not configured.</strong> Administrators must define feedback requirements
-        (department, year, semester, deadline) before publication progress can be fully calculated.</div>
-      {% endif %}
-      <div class="dd-tw">
-        <table class="dd-t">
-          <thead><tr><th>#</th><th>Department</th><th>HOD Name</th><th>Publication Status</th><th>Submission Rate</th><th>Last Activity</th><th>Action</th></tr></thead>
-          <tbody>
-          {% for r in dash.rows %}
-            <tr data-branch-id="{{ r.id }}" data-hod-id="{{ r.hod_id or '' }}">
-              <td>{{ r.n }}</td>
-              <td title="{{ r.name }}">{{ r.label }}</td>
-              <td>{{ r.hod }}</td>
-              <td><span class="dd-chip {{ 'chip-g' if r.published else 'chip-o' }}" {% if r.pub_detail %}title="{{ r.pub_detail }} required forms published"{% endif %}>{{ 'Published' if r.published else 'Not Published' }}</span></td>
-              <td>
-                {% if r.has_rate %}
-                <div class="dd-rate"><b>{{ r.rate }}%</b><span><i class="{{ 'rt-g' if r.rate >= 80 else ('rt-o' if r.rate >= 75 else 'rt-r') }}" style="width:{{ r.rate }}%"></i></span></div>
-                {% else %}<span class="muted">No data</span>{% endif %}
-              </td>
-              <td>{{ r.last or '—' }}</td>
-              <td><a class="dd-view" href="{{ url_for('dean.performance', branch_id=r.id, hod_id=r.hod_id, _anchor='teachers') }}" aria-label="View faculty performance for {{ r.label }}{% if r.hod_id %}, HOD {{ r.hod }}{% endif %}">View</a></td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-  </div>
 
   {% endif %}
 </div>

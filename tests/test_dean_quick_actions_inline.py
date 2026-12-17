@@ -95,9 +95,8 @@ def test_teacher_reports_back_button_is_beside_the_title_not_in_the_actions_row(
     assert actions and 'Back to Overview' not in actions.group(1)
 
 
-def test_quick_actions_come_before_hod_publication_monitoring(dean_client):
+def test_dashboard_has_quick_actions_and_no_hod_publication_monitoring(dean_client):
     html = dean_client.get('/dean/').get_data(as_text=True)
     assert html.count('Quick Actions') == 1
     assert 'class="dd-shortcuts"' in html
-    if 'HOD Publication Monitoring' in html:
-        assert html.index('Quick Actions') < html.index('HOD Publication Monitoring')
+    assert 'HOD Publication Monitoring' not in html
