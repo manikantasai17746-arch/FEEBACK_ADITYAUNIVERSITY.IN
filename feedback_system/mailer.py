@@ -455,8 +455,9 @@ def pending_feedback_email(name, link):
     """Return (subject, text, html) reminding a student to submit pending feedback."""
     text, html = _portal_mail(name or 'Student', [
         'Our records show that you have not submitted your faculty feedback yet.',
-        'Please sign in to the Faculty Feedback Portal and complete it before the deadline. '
-        'Your responses are anonymous.',
+        'Please sign in to the Faculty Feedback Portal and complete it before the deadline.',
+        'Please give your honest review of your teachers. Your name is completely hidden, '
+        'so your teachers will not know who wrote the feedback.',
         'If you have already submitted it, you can ignore this e-mail.'], link)
     return 'Reminder: please submit your faculty feedback', text, html
 
