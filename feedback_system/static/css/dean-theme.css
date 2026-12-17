@@ -926,3 +926,12 @@ body.role-dean .dz-back:is(:hover, :focus-visible) { background: var(--tt-blue-d
 body.role-dean .dd-rate .rt-g, body.role-dean .perf-tile .tile-bar .rt-g { background: #22a447; }
 body.role-dean .dd-rate .rt-o, body.role-dean .perf-tile .tile-bar .rt-o { background: #ea6a12; }
 body.role-dean .dd-rate .rt-r, body.role-dean .perf-tile .tile-bar .rt-r { background: #d13b32; }
+
+/* Overall download: highlighted in blue, at the top right above the score bands. */
+body.role-dean .dz-dl-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1.2rem; margin: .2rem 0 .7rem; }
+body.role-dean .dz-dl-all p { flex: 1 1 24rem; margin: 0; }
+body.role-dean .dz-dl-all a.dz-btn { margin-left: auto; white-space: nowrap; background: #1d4ed8; border-color: #1d4ed8; color: #fff !important; font-weight: 700; padding: .65rem 1.4rem; box-shadow: 0 4px 12px rgba(29,78,216,.35); }
+body.role-dean .dz-dl-all a.dz-btn:hover { background: #1e40af; border-color: #1e40af; }
+body.role-dean .dz-dl-all a.dz-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+
+@media (max-width: 600px) { body.role-dean .dz-dl-all a.dz-btn { width: 100%; justify-content: center; text-align: center; } }

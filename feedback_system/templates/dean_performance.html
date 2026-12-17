@@ -74,7 +74,10 @@
   </div>
 
   <div id="bands"></div>
-  <p class="dz-sub" style="margin:.2rem 0 .6rem">Click a band to see the teachers whose feedback score falls in that range, lowest first. Use <strong>View result</strong> to open a teacher's full result.</p>
+  <div class="dz-dl-all">
+    <p class="dz-sub">Click a band to see the teachers whose feedback score falls in that range, lowest first. Use <strong>View result</strong> to open a teacher's full result.</p>
+    <a class="dz-btn js-band-xlsx" href="{{ url_for('dean.performance_bands_download', fmt='xlsx', band='all', **fargs) }}">⬇ Download all bands</a>
+  </div>
 
   <div class="band-tabs">
     {% for b in bands %}
@@ -85,10 +88,6 @@
       <span class="band-count">{{ b.count }} teacher{{ '' if b.count == 1 else 's' }}</span>
     </a>
     {% endfor %}
-  </div>
-  <div class="band-download" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.9rem">
-    <span class="muted" style="font-size:.85rem">Download all bands (current filters):</span>
-    <a class="dz-btn js-band-xlsx" style="font-size:.8rem" href="{{ url_for('dean.performance_bands_download', fmt='xlsx', band='all', **fargs) }}">⬇ Download</a>
   </div>
 
   <div id="teachers" class="dz-anchor">
