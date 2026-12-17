@@ -201,6 +201,7 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
         for panel in panels:
             panel['chart_ticks'] = ticks
             panel['chart'] = [dict(r, code=r['label'],
+                                   pct=round(100.0 * r['submitted'] / r['eligible'], 1),
                                    h_e=round(100.0 * r['eligible'] / top, 1),
                                    h_s=round(100.0 * r['submitted'] / top, 1),
                                    h_p=round(100.0 * r['pending'] / top, 1)) for r in panel['rows']]

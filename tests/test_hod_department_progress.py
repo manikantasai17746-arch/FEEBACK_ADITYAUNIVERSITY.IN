@@ -122,6 +122,14 @@ def test_each_student_counted_once_and_outsiders_ignored(app, world):
         assert (rows['MECH']['eligible'], rows['MECH']['submitted'], rows['MECH']['pending']) == (2, 0, 2)
 
 
+def test_each_department_has_submission_percentage(app, world):
+    with app.test_request_context():
+        p = hod._department_progress(_hod_user(app, world), _branches(app, world, 'CSE', 'MECH'), None, None)
+    assert p['chart']
+    for c in p['chart']:
+        assert c['pct'] == round(100.0 * c['submitted'] / c['eligible'], 1)
+
+
 def test_form_filter_narrows_the_bar(app, world):
     with app.app_context():
         user = db_module.query('SELECT * FROM users WHERE id=?', (world['hod'],), one=True)
