@@ -10,7 +10,8 @@ from . import unarchive_requests
 from .feedback_categories import ScopeError
 from .security import (audit, current_user, role_required, require_branch_access,
                        scoped_branch_ids_or_none, scoped_branches, csrf_token,
-                       scoped_timetable_ids, pick_department, timetable_scope_sql)
+                       scoped_timetable_ids, pick_department, student_college_email,
+                       timetable_scope_sql)
 
 bp = Blueprint('hod', __name__, url_prefix='/hod')
 
@@ -1917,7 +1918,7 @@ def pending_remind():
     after = cursors.pop(key, 0)
     todo = [i for i in ids if i > after] or ids
     people = db.query(
-        f"SELECT id, name, email FROM users WHERE id IN ({','.join('?' * len(todo))}) ORDER BY id",
+        f"SELECT id, name, roll, email FROM users WHERE id IN ({','.join('?' * len(todo))}) ORDER BY id",
         tuple(todo))
 
     link = url_for('auth.landing', _external=True)
@@ -1927,7 +1928,10 @@ def pending_remind():
         for person in people:
             if time.monotonic() - started > _REMIND_SECONDS or streak >= 5:
                 break
-            to = mailer.clean_email(person['email'])
+            # A student's college address is their roll number; the stored
+            # address is only used when there is no roll number.
+            to = (mailer.clean_email(student_college_email(person['roll']))
+                  or mailer.clean_email(person['email']))
             if not to:
                 no_email += 1
             elif send(to, *mailer.pending_feedback_email(person['name'], link)):

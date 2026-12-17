@@ -31,12 +31,13 @@ def client(app, world):  # noqa: F811
 
 def test_only_pending_students_in_scope_are_mailed(app, client, outbox):
     assert _post(app, client, '?pg_phase=phase2').status_code == 302
-    assert sorted(outbox) == ['cs2@t.edu', 'me0@t.edu', 'me1@t.edu']
+    assert sorted(outbox) == ['cs2@adityauniversity.in', 'me0@adityauniversity.in',
+                              'me1@adityauniversity.in']
 
 
 def test_department_filter(app, world, client, outbox):  # noqa: F811
     _post(app, client, f"?pg_phase=phase2&branch_id={world['MECH']}")
-    assert sorted(outbox) == ['me0@t.edu', 'me1@t.edu']
+    assert sorted(outbox) == ['me0@adityauniversity.in', 'me1@adityauniversity.in']
 
 
 def test_closed_forms_send_nothing(app, world, client, outbox):  # noqa: F811
@@ -74,3 +75,14 @@ def test_button_hidden_when_forms_are_closed(app, client, change):
     finally:
         with app.app_context():
             db_module.execute("UPDATE feedback_forms SET status='open', deadline_at=NULL")
+
+
+def test_student_without_stored_email_gets_roll_address(app, world, client, outbox):  # noqa: F811
+    with app.app_context():
+        db_module.execute("UPDATE users SET email=NULL WHERE username='ME0'")
+    try:
+        _post(app, client, f"?pg_phase=phase2&branch_id={world['MECH']}")
+        assert 'me0@adityauniversity.in' in outbox
+    finally:
+        with app.app_context():
+            db_module.execute("UPDATE users SET email='me0@t.edu' WHERE username='ME0'")
