@@ -418,6 +418,7 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.page import PageMargins
 
     from .summary_excel import _add_logo, _lines, _roman
 
@@ -476,7 +477,13 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
         ws.page_setup.fitToWidth = 1
         ws.page_setup.fitToHeight = 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
-        ws.print_title_rows = '1:2'
+        # Only the title repeats on later pages, so the logo (row 1) prints once.
+        ws.print_title_rows = '2:2'
+        # Margins in cm (openpyxl takes inches); table centred horizontally.
+        ws.page_margins = PageMargins(**{side: cm / 2.54 for side, cm in (
+            ('left', .5), ('right', .5), ('top', .5), ('bottom', .5),
+            ('header', 1.3), ('footer', 1.3))})
+        ws.print_options.horizontalCentered = True
         row_number = 3
         mixed = len({r['semester'] for r in complaints}) > 1
         by_department = lambda r: (r['semester'], r['department_id'], r['timetable'])
