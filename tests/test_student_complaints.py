@@ -329,7 +329,7 @@ def test_student_category_reaches_dean_and_export(complaint_app, category, label
     dean = _portal(complaint_app, 'dean', 'DEAN-A')
     path = '/dean/student-complaints'
     assert label in dean.get(path).get_data(as_text=True)
-    workbook = load_workbook(BytesIO(dean.get(path + '/export.xlsx').data))
+    workbook = load_workbook(BytesIO(dean.get(path + '/export.xlsx?cols=serial,description,category').data))
     assert workbook.active['C5'].value == label
     assert workbook.active['B5'].value == expected
 
@@ -459,7 +459,10 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
         return load_workbook(BytesIO(response.data))
 
     path = '/dean/student-complaints/export.xlsx'
-    wb = workbook(dean.get(path))
+    plain = workbook(dean.get(path)).active
+    assert [c.value for c in plain[4]] == ['S.No', 'Description']
+
+    wb = workbook(dean.get(path, query_string={'cols': 'serial,description,category,hod,date,status'}))
     assert wb.sheetnames == ['Computer Science']
     first = wb['Computer Science']
     assert first['A2'].value == 'Suggestions to Management'
@@ -496,7 +499,7 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     assert hod.get(path).status_code == 403
     assert _portal(app, 'student', 'STUDENT-A').get(path).status_code == 403
     with app.app_context():
-        assert len(db.query("SELECT 1 FROM audit_log WHERE action='complaint.export'")) == 5
+        assert len(db.query("SELECT 1 FROM audit_log WHERE action='complaint.export'")) == 6
 
 
 def test_export_category_filter_and_sheet_per_category(complaint_app):
@@ -521,7 +524,7 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
     assert 'Which categories do you want?' in page
     assert 'id="complaint-cat-ms"' in page and 'Separate sheet for each category' in page
     assert 'Fans (1)' in page and 'Hostel (1)' in page
-    assert '"category": "fans"' in page.replace('&#34;', '"') or '"category":"fans"' in page
+    assert '"category_key": "fans"' in page.replace('&#34;', '"') or '"category_key":"fans"' in page
 
     def book(**query):
         response = dean.get(path + '/export.xlsx', query_string=query)

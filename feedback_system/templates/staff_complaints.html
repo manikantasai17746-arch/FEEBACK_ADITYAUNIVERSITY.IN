@@ -127,11 +127,11 @@
     <button class="btn btn-ghost btn-sm" id="complaint-cat-clear" type="button">Clear categories</button>
     <button class="btn btn-ghost btn-sm" id="complaint-cat-used" type="button">Only with complaints</button>
   </div>
-  <label style="display:flex;gap:.5rem;align-items:center;margin:.5rem 0"><input type="checkbox" id="complaint-split" checked style="width:auto;margin:0"> Separate sheet for each category</label>
+  <label style="display:flex;gap:.5rem;align-items:center;margin:.5rem 0"><input type="checkbox" id="complaint-split" style="width:auto;margin:0"> Separate sheet for each category</label>
   <p class="sub">Tick columns in the order you want them to appear.</p>
   <div class="btn-row" style="flex-wrap:wrap">
     {% for key, column in export_columns.items() %}
-      <label><input type="checkbox" name="col" value="{{ key }}" checked> {{ column[0] }}</label>
+      <label><input type="checkbox" name="col" value="{{ key }}"{% if key in standard_columns %} checked{% endif %}> {{ column[0] }}</label>
     {% endfor %}
   </div>
   <div class="btn-row" style="flex-wrap:wrap;margin:.75rem 0">

@@ -35,7 +35,20 @@ function bindComplaintExport() {
     if (split.checked) url.searchParams.set('split', 'category'); else url.searchParams.delete('split');
     download.href = url.toString();
 
-    var shown = groups.filter(function (group) { return chosen.indexOf(group.category) !== -1; });
+    // All chosen categories together, unless a separate sheet per category is ticked.
+    var wanted = split.checked ? chosen.map(function (key) { return [key]; }) : [chosen];
+    var shown = [];
+    wanted.forEach(function (categories) {
+      groups.forEach(function (group) {
+        var rows = group.rows.filter(function (row) { return categories.indexOf(row.category_key) !== -1; });
+        if (!rows.length) return;
+        shown.push({
+          title: (split.checked ? rows[0].category + ' \u2014 ' : '') + group.title,
+          department: group.department,
+          rows: rows.map(function (row, index) { return Object.assign({}, row, {serial: index + 1}); })
+        });
+      });
+    });
     var total = chosen.reduce(function (sum, key) { return sum + (counts[key] || 0); }, 0);
     var visible = shown.reduce(function (sum, group) { return sum + group.rows.length; }, 0);
     status.textContent = !total ? 'No complaints match these filters.' :
@@ -86,7 +99,8 @@ function bindComplaintExport() {
   document.getElementById('complaint-clear').addEventListener('click', function () { setAll(false); });
   document.getElementById('complaint-standard').addEventListener('click', function () {
     selection.replace([]);
-    setAll(true);
+    boxes.forEach(function (box) { box.checked = box.value === 'serial' || box.value === 'description'; });
+    render();
   });
   function setCats(keys) {
     catMenu.setSelected(keys);

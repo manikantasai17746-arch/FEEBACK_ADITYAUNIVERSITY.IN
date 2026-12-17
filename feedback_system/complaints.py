@@ -37,6 +37,7 @@ EXPORT_COLUMNS = {
     'date': ('Date', 24), 'status': ('Status', 15),
 }
 PREVIEW_LIMIT = 50
+STANDARD_COLUMNS = ('serial', 'description')
 
 
 def report_context(student_id):
@@ -322,7 +323,7 @@ def staff_list(actor):
         'staff_complaints.html', rows=rows, categories=CATEGORIES, statuses=STATUSES,
         endpoints=endpoints, show_status_filter=actor['role'] == 'admin',
         view_tabs=view_tabs, current_view=current_view,
-        export_columns=EXPORT_COLUMNS, export_preview=_preview_groups(rows),
+        export_columns=EXPORT_COLUMNS, standard_columns=STANDARD_COLUMNS, export_preview=_preview_groups(rows),
         preview_limit=PREVIEW_LIMIT,
         category_counts={key: sum(1 for row in rows if row['category'] == key) for key in CATEGORIES},
         departments=sorted(scoped_branches(actor, all_departments=True), key=lambda b: b['name'])
@@ -370,22 +371,29 @@ def _category_label(key):
 
 
 def _preview_groups(rows):
-    """Preview tables, one set per category (each limited), so the dialog can filter by category."""
+    """Preview tables by branch and Time Table, with all categories together.
+
+    At most PREVIEW_LIMIT rows per category; each row keeps its category key so the dialog
+    can filter, or regroup into one set of tables per category.
+    """
     from .summary_excel import _roman
 
+    used = {}
+    sample = []
+    for row in _export_order(rows):
+        used[row['category']] = used.get(row['category'], 0) + 1
+        if used[row['category']] <= PREVIEW_LIMIT:
+            sample.append(row)
     groups = []
-    order = _category_order(rows)
-    for key in sorted(order, key=order.get):
-        sample = _export_order([row for row in rows if row['category'] == key])[:PREVIEW_LIMIT]
-        for (_, semester, department, timetable), complaints in groupby(
-                sample, key=lambda row: (row['department_id'], row['semester'], row['department'],
-                                         row['timetable'])):
-            groups.append({
-                'category': key,
-                'title': f'{_category_label(key)} \u2014 Suggestions to Management ({_roman(semester)} Semester)',
-                'department': ' \u00b7 '.join(filter(None, (department, timetable))).upper(),
-                'rows': [_export_values(index, row) for index, row in enumerate(complaints, 1)],
-            })
+    for (_, semester, department, timetable), complaints in groupby(
+            sample, key=lambda row: (row['department_id'], row['semester'], row['department'],
+                                     row['timetable'])):
+        groups.append({
+            'title': f'Suggestions to Management ({_roman(semester)} Semester)',
+            'department': ' \u00b7 '.join(filter(None, (department, timetable))).upper(),
+            'rows': [dict(_export_values(index, row), category_key=row['category'])
+                     for index, row in enumerate(complaints, 1)],
+        })
     return groups
 
 
@@ -398,7 +406,7 @@ def _category_keys(raw):
 
 def _column_keys(raw):
     requested = dict.fromkeys(key.strip() for key in (raw or '').split(','))
-    return tuple(key for key in requested if key in EXPORT_COLUMNS) or tuple(EXPORT_COLUMNS)
+    return tuple(key for key in requested if key in EXPORT_COLUMNS) or STANDARD_COLUMNS
 
 
 def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
@@ -423,7 +431,7 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
         if fill:
             cell.fill = fill
 
-    columns = columns or tuple(EXPORT_COLUMNS)
+    columns = columns or STANDARD_COLUMNS
     headers, widths = zip(*(EXPORT_COLUMNS[key] for key in columns))
     if sum(widths) < 48:
         widths = tuple(round(width * 48 / sum(widths)) for width in widths)
