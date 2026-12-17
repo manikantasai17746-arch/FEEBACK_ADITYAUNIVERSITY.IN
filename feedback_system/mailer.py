@@ -217,7 +217,7 @@ def details_box(rows, copy=False):
             + '</table></td></tr></table>')
 
 
-def card(title, inner, eyebrow='Faculty Feedback', danger=False, footer=_FOOTER):
+def card(title, inner, eyebrow='TL Feedback', danger=False, footer=_FOOTER):
     """Wrap ``inner`` (HTML body) in the themed card. ``title`` is plain text."""
     from html import escape
     bar = '#B3261E' if danger else '#04529C'
@@ -225,7 +225,7 @@ def card(title, inner, eyebrow='Faculty Feedback', danger=False, footer=_FOOTER)
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF" style="max-width:640px;background:#FFFFFF;border:1px solid #E3E9F2;border-radius:16px;border-collapse:separate;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
 <tr><td height="5" bgcolor="{bar}" style="height:5px;font-size:0;line-height:0;background:{bar};background-image:linear-gradient(90deg,{bar} 55%,#F26F21)">&nbsp;</td></tr>
 <tr><td bgcolor="#FFF9F4" style="padding:28px 28px 0;background:#FFF9F4">
-<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1.5px;color:#4A5A72;text-transform:uppercase">{escape(eyebrow)}</p>
+<p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1.5px;color:#4A5A72;text-transform:uppercase">{escape(eyebrow.upper())}</p>
 <h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;color:#0A1F3D">{escape(title)}</h1>
 {inner}
 </td></tr>

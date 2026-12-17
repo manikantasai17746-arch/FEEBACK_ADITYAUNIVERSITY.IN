@@ -2,7 +2,7 @@
 
 ## E-mail theme (all e-mails, including teacher mail)
 
-Every message sent through `mailer.send_email()` is shown in one themed card: top colour bar, small "FACULTY FEEDBACK" label, navy title, cream body, footer line and the sun picture. The card lives in `feedback_system/mailer.py` (`card`, `para`, `button`, `code_box`, `details_box`, `notice_html`). Plain-text-only and old-style HTML messages are wrapped automatically, so a new e-mail needs no extra work: pass the text (and optionally HTML built with those helpers). Deletion-code e-mails use the red variant (`danger=True`). The score-band e-mail sent to teachers (Dean and HOD) uses the same card; its old navy header is gone.
+Every message sent through `mailer.send_email()` is shown in one themed card: top colour bar, small "TL FEEDBACK" label, navy title, cream body, footer line and the sun picture. The card lives in `feedback_system/mailer.py` (`card`, `para`, `button`, `code_box`, `details_box`, `notice_html`). Plain-text-only and old-style HTML messages are wrapped automatically, so a new e-mail needs no extra work: pass the text (and optionally HTML built with those helpers). Deletion-code e-mails use the red variant (`danger=True`). The score-band e-mail sent to teachers (Dean and HOD) uses the same card; its old navy header is gone.
 
 Codes and temporary passwords carry a small copy icon (`email-copy-icon.png`, attached automatically). It is a picture only, since mail apps cannot run a copy command: the number itself selects in one tap or double-click. Use `details_box(rows, copy=True)` or `code_box()` for anything a person must copy.
 

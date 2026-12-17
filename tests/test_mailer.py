@@ -94,7 +94,7 @@ def test_every_email_is_wrapped_in_the_theme_card(monkeypatch):
     for message in sent:
         body = message.get_body(preferencelist=('html',)).get_content()
         assert body.count('<!--fb-card-->') == 1
-        assert 'FACULTY FEEDBACK' in body.upper() and 'cid:feedback-sun' in body
+        assert '>TL FEEDBACK<' in body and 'cid:feedback-sun' in body
         assert any(p.get_content_type() == 'image/png' and p['Content-ID'] == '<feedback-sun>'
                    for p in message.walk())
     assert 'Old title' in sent[1].get_body(preferencelist=('html',)).get_content()
