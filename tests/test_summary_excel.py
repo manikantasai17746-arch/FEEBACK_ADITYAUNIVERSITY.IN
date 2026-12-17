@@ -68,7 +68,7 @@ def test_hod_downloads_a_sheet_laid_out_like_the_college_summary(app, data, monk
     assert ws['A2'].value.startswith('DEPARTMENT OF  AAA\n')
     assert 'I Sem Phase-I Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
-        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Branch-Section',
+        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Section',
         'Total Eligible Students', 'Responded Students', 'Phase-I %',
         'Overall Percentage']
     assert ws['B4'].value == 'Name E100' and ws['A4'].value == 1 and ws['C4'].value == 'E100'
@@ -270,7 +270,7 @@ def test_workbook_for_the_combined_report_has_the_three_new_columns():
     ws = book['BCA']
     assert 'I Sem Phase-I & II Feedback Summary Report(2026-27)' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
-        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Branch-Section',
+        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Section',
         'Total Eligible Students', 'Responded Students', 'Phase-I %', 'Phase-II %',
         'Subject Overall', 'Overall Percentage']
     assert [ws.cell(r, 6).value for r in (4, 5, 6)] == ['Phase-I & II'] * 3   # Phase column

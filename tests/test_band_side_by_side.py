@@ -8,7 +8,7 @@ from feedback_system import band_excel, db
 from test_band_excel_summary_layout import _book, _client, _data_rows, world  # noqa: F401
 from test_teacher_report import NEW, _insert, _user, app, data  # noqa: F401
 
-BOTH_HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Branch-Section',
+BOTH_HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Section',
                  'Total Eligible Students', 'Responded Students', 'Phase-I %', 'Phase-II %',
                  'Subject Overall', 'Overall Percentage']
 
@@ -79,7 +79,7 @@ def test_a_single_phase_keeps_the_current_layout():
 def test_a_subject_with_one_phase_shows_a_dash_and_uses_that_score():
     rows = [r for r in _mockup_rows() if not (r['category'] == 'lab' and r['phase'] == 'phase1')]
     ws = _sheet(rows)
-    lab = next(r for r in _data_rows(ws) if r[4] == 'ECE - VII-A' and r[9] == 85.0)
+    lab = next(r for r in _data_rows(ws) if r[4] == 'VII-A' and r[9] == 85.0)
     assert lab[7] == '-' and lab[8] == 85.0                 # no Phase-I row
     assert ws['K5'].value == pytest.approx((80.90 + 85.00) / 2)
 

@@ -3,10 +3,10 @@
 One workbook, one sheet per department, laid out like the college's manual
 "III Sem Phase-I Feedback Summary Report" sheets:
 
-    S.no | Staff Name | Employee ID | Subject Name | Semester | Phase | Branch-Section |
+    S.no | Staff Name | Employee ID | Subject Name | Semester | Phase | Section |
     Total Eligible Students | Responded Students | Total Percentage | Overall Percentage
 
-Branch-Section reads "CSE - Time Table-1" (department code, then the section).
+Section reads "Time Table-1" (the department is in the sheet heading).
 Overall Percentage is the teacher's overall average over the rows listed for them on
 that sheet, worked out exactly like the Overall Average of the teacher PDF (simple mean
 of the row scores; rows without responses are left out), merged over the teacher's rows.
@@ -252,7 +252,7 @@ def _combined_rows(ids, report, categories, releases=None, archived=False):
 # (key, heading, width)
 _COLUMNS = (('sno', 'S.no', 8), ('name', 'Staff Name', 30), ('emp_code', 'Employee ID', 14),
             ('subject', 'Subject Name', 52), ('semester', 'Semester', 11),
-            ('phase', 'Phase', 14), ('section', 'Branch-Section', 24), ('eligible', 'Total Eligible Students', 16),
+            ('phase', 'Phase', 14), ('section', 'Section', 24), ('eligible', 'Total Eligible Students', 16),
             ('responded', 'Responded Students', 16), ('percent', 'Total Percentage', 16),
             ('overall', 'Overall Percentage', 16))
 # Optional, not ticked by default.  'questions' expands into one column per question.
@@ -311,6 +311,19 @@ def _question_scores(form_id, session_ids):
             text = f'{text} ({seen[text]})'
         out.append((text, c['score']))
     return out
+
+
+def section_label(text):
+    """'MCA - Time Table-1' -> 'Time Table-1': the Section column shows the section only.
+
+    The branch code stays in the row's ``section`` text (the department heading and the
+    row keys read it); only the cell shows without it.  Several sections: 'A; B'."""
+    labels = []
+    for part in (text or '').split('; '):
+        label = part.split(' - ', 1)[-1].strip()
+        if label and label not in labels:
+            labels.append(label)
+    return '; '.join(labels)
 
 
 def _dash(value):
@@ -450,7 +463,8 @@ def build_workbook(sheets, report, columns=None):
             for index, r in enumerate(items[:1] if per_teacher else items):
                 band = band_for(r['percent'])
                 values = dict(
-                    r, percent=r['percent'] if r['percent'] is not None else '-',
+                    r, section=section_label(r['section']),
+                    percent=r['percent'] if r['percent'] is not None else '-',
                     not_responded=r['eligible'] - r['responded'],
                     response_rate=(round(r['responded'] * 100 / r['eligible'], 2)
                                    if r['eligible'] else '-'),

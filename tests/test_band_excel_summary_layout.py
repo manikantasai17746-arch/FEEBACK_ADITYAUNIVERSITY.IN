@@ -9,7 +9,7 @@ from feedback_system import band_excel, db
 from test_teacher_report import NEW, OLD, _form, _insert, _user, app, data  # noqa: F401
 
 HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name',
-            'Branch-Section', 'Total Eligible Students', 'Responded Students',
+            'Section', 'Total Eligible Students', 'Responded Students',
             'Phase-I %', 'Overall Percentage']
 
 
@@ -108,7 +108,7 @@ def test_eligible_responded_section_semester_and_category(app, world):
     assert len(rows) == 1
     _s, name, emp, subject, section, eligible, responded, total, overall = rows[0]
     assert (name, emp, subject) == ('Name E100', 'E100', 'Maths Lab')
-    assert section.startswith('AAA - BCA-T')                          # "<department> - <timetable>"
+    assert section.startswith('BCA-T') and 'AAA' not in section        # section only, no department code
     assert responded == 2 and eligible >= responded                   # never below responded
     assert total == pytest.approx(62.5) and overall == pytest.approx(62.5)
     # Semester and Phase are no longer standard columns but still work when ticked.

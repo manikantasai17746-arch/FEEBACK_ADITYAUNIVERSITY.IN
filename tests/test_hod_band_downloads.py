@@ -81,7 +81,7 @@ def test_unit_pdf_and_xlsx_builders():
     assert ws['A1'].value.startswith('DEPARTMENT OF') and 'Applicable' not in ws['A1'].value
     assert 'Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
-        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Branch-Section',
+        'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Phase', 'Section',
         'Total Eligible Students', 'Responded Students', 'Total Percentage',
         'Overall Percentage']
     rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]

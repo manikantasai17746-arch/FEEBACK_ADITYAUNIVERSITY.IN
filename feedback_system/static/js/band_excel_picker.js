@@ -9,7 +9,7 @@
   var COLS = [
     ['sno', 'S.no', 1], ['staff', 'Staff Name', 1], ['emp', 'Employee ID', 1],
     ['subject', 'Subject Name', 1],
-    ['section', 'Branch-Section', 1], ['eligible', 'Total Eligible Students', 1],
+    ['section', 'Section', 1], ['eligible', 'Total Eligible Students', 1],
     ['responded', 'Responded Students', 1], ['total', 'Total Percentage', 1],
     ['overall', 'Overall Percentage', 1], ['semester', 'Semester', 0],
     ['phase', 'Phase', 0], ['email', 'Email', 0],

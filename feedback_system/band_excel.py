@@ -8,7 +8,7 @@ from io import BytesIO
 
 from . import db, services
 from .analytics import band_for
-from .summary_excel import (_AY_SQL, _JOIN_SQL, _add_logo, _clean, _lines, _mean2,
+from .summary_excel import (_AY_SQL, _JOIN_SQL, _add_logo, _clean, _lines, _mean2, section_label,
                             _phase_label, _roman, _sheet_title)
 from .teacher_report import _CATEGORY, overall_average
 
@@ -20,7 +20,7 @@ from .teacher_report import _CATEGORY, overall_average
 _COLS = {
     'sno': ('S.no', 8), 'staff': ('Staff Name', 34), 'emp': ('Employee ID', 14),
     'subject': ('Subject Name', 54), 'semester': ('Semester', 11),
-    'section': ('Branch-Section', 31), 'eligible': ('Total Eligible Students', 16),
+    'section': ('Section', 31), 'eligible': ('Total Eligible Students', 16),
     'responded': ('Responded Students', 16), 'total': ('Total Percentage', 16),
     'overall': ('Overall Percentage', 16), 'email': ('Email', 32),
     'band': ('Score Band', 28), 'type': ('Feedback Type', 24),
@@ -155,6 +155,7 @@ def _expand(columns, rows):
 def _row_values(r):
     """{column key: value} of one summary row ('-' / None handled by the caller)."""
     values = {k: r[k] for k in _PLAIN_ROW_KEYS}
+    values['section'] = section_label(r['section'])       # section only, no branch code
     values['total'] = r['percent']
     if r.get('both'):
         values.update(phase1=r.get('p1'), phase2=r.get('p2'), subject_overall=r['percent'])
@@ -247,7 +248,7 @@ def _write_sheet(ws, heading, subtitle, rows, notes=None, columns=DEFAULT_COLUMN
                     c.number_format = '0.00'
             # Tall enough for a long subject or (single-row teacher) a long name.
             lines = max(_lines(r['subject'], _COLS['subject'][1]) if 'subject' in pos else 1,
-                        _lines(r['section'], _COLS['section'][1]) if 'section' in pos else 1,
+                        _lines(section_label(r['section']), _COLS['section'][1]) if 'section' in pos else 1,
                         _lines(g['teacher'], _COLS['staff'][1])
                         if 'staff' in pos and len(items) == 1 else 1)
             ws.row_dimensions[row_no].height = max(22, 17 * lines + 6)
