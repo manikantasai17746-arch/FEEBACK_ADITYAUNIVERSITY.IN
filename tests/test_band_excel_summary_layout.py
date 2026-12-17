@@ -8,8 +8,8 @@ from openpyxl import load_workbook
 from feedback_system import band_excel, db
 from test_teacher_report import NEW, OLD, _form, _insert, _user, app, data  # noqa: F401
 
-HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester',
-            'Phase', 'Branch-Section', 'Total Eligible Students', 'Responded Students',
+HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name',
+            'Branch-Section', 'Total Eligible Students', 'Responded Students',
             'Phase-I %', 'Overall Percentage']
 
 
@@ -85,13 +85,13 @@ def test_rows_are_grouped_per_teacher_with_overall_percentage(app, world):
             break                                       # end of the table
         if r[1]:                                        # a new teacher starts here
             groups.append([i, []])
-        groups[-1][1].append(r[9])
+        groups[-1][1].append(r[7])
     assert len(groups) >= 3                             # E100, E200, E300
     for first, scores in groups:
         # Overall Percentage = mean of that teacher's listed rows, merged over them.
-        assert ws.cell(first, 11).value == pytest.approx(round(sum(scores) / len(scores), 2))
+        assert ws.cell(first, 9).value == pytest.approx(round(sum(scores) / len(scores), 2))
         if len(scores) > 1:
-            assert f'K{first}:K{first + len(scores) - 1}' in merged
+            assert f'I{first}:I{first + len(scores) - 1}' in merged
             assert f'B{first}:B{first + len(scores) - 1}' in merged
     e100 = next(g for g in groups if ws.cell(g[0], 2).value == 'Name E100')
     assert 73.33 in [round(x, 2) for x in e100[1]] and 62.5 in e100[1]   # main + lab Maths
@@ -106,12 +106,16 @@ def test_eligible_responded_section_semester_and_category(app, world):
         '/hod/performance/bands/download.xlsx?category=lab'))['All bands']
     rows = _data_rows(ws)
     assert len(rows) == 1
-    _s, name, emp, subject, sem, phase, section, eligible, responded, total, overall = rows[0]
-    assert (name, emp, subject, sem) == ('Name E100', 'E100', 'Maths Lab', 'I')
-    assert phase == 'Phase-I'                                         # every row says its phase
+    _s, name, emp, subject, section, eligible, responded, total, overall = rows[0]
+    assert (name, emp, subject) == ('Name E100', 'E100', 'Maths Lab')
     assert section.startswith('AAA - BCA-T')                          # "<department> - <timetable>"
     assert responded == 2 and eligible >= responded                   # never below responded
     assert total == pytest.approx(62.5) and overall == pytest.approx(62.5)
+    # Semester and Phase are no longer standard columns but still work when ticked.
+    ticked = _book(_client(app, world['hod'], 'hod').get(
+        '/hod/performance/bands/download.xlsx?category=lab&cols=staff,semester,phase'))['All bands']
+    assert [x.value for x in ticked[3]] == ['Staff Name', 'Semester', 'Phase']
+    assert [x.value for x in ticked[4]] == ['Name E100', 'I', 'Phase-I']  # every row says its phase
 
 
 def test_band_sheets_and_filters_stay_the_same(app, world):
@@ -119,7 +123,7 @@ def test_band_sheets_and_filters_stay_the_same(app, world):
     book = _book(client.get('/hod/performance/bands/download.xlsx?band=low'))
     assert book.sheetnames == ['All bands']
     low = _data_rows(book['All bands'])
-    assert low and all(r[9] <= 74.5 for r in low)
+    assert low and all(r[7] <= 74.5 for r in low)
     assert 'TLP below 75 %' in book['All bands']['A2'].value
     notes = [r[0] for r in book['All bands'].iter_rows(values_only=True)
              if isinstance(r[0], str) and r[0].startswith(('HOD scope', 'Score band', 'Generated'))]
@@ -148,6 +152,26 @@ def test_pick_columns_is_safe_and_keeps_request_order():
     assert band_excel.pick_columns(['overall,staff,overall']) == ('overall', 'staff')
     assert band_excel.pick_columns(['email', 'sno', 'STAFF']) == ('email', 'sno', 'staff')
     assert 'email' not in default and 'email' in band_excel.ALL_COLUMN_KEYS
+
+
+def test_semester_and_phase_are_optional_not_standard_columns():
+    default = band_excel.DEFAULT_COLUMN_KEYS
+    assert 'semester' not in default and 'phase' not in default
+    assert {'semester', 'phase'} <= set(band_excel.ALL_COLUMN_KEYS)   # still selectable
+    assert band_excel.pick_columns(['semester,phase']) == ('semester', 'phase')
+    ticked = {key: on for key, _label, on in band_excel.column_options()}
+    assert ticked['semester'] is False and ticked['phase'] is False
+    assert [k for k, on in ticked.items() if on] == list(default)
+
+
+def test_picker_dialog_ticks_the_same_standard_columns_as_the_download():
+    """The dialog (band_excel_picker.js) and the server must agree on the standard columns."""
+    import re
+    from pathlib import Path
+    js = (Path(band_excel.__file__).parent / 'static' / 'js' / 'band_excel_picker.js').read_text()
+    cols = re.findall(r"\['([a-z_]+)', '[^']+', ([01])\]", js)
+    assert [k for k, on in cols if on == '1'] == list(band_excel.DEFAULT_COLUMN_KEYS)
+    assert {k for k, _on in cols} == set(band_excel.ALL_COLUMN_KEYS)
 
 
 def test_excel_holds_only_the_ticked_columns(app, world):
@@ -195,10 +219,10 @@ def test_preview_is_the_same_data_as_the_file(app, world):
         prev_rows = [r for g in pv['groups'] for r in g['rows']]
         assert len(prev_rows) == len(file_rows) == sum(len(g['rows']) for g in pv['groups'])
         assert [r['subject'] for r in prev_rows] == [r[3] for r in file_rows]
-        assert [r['total'] for r in prev_rows] == [r[9] for r in file_rows]
+        assert [r['total'] for r in prev_rows] == [r[7] for r in file_rows]
         firsts = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[1]]
         assert [g['staff'] for g in pv['groups']] == [r[1] for r in firsts]
-        assert [g['overall'] for g in pv['groups']] == [r[10] for r in firsts]
+        assert [g['overall'] for g in pv['groups']] == [r[8] for r in firsts]
         # columns, band and filters are honoured exactly like the download
         pv = c.get(f'/{role}/performance/bands/preview?band=low&category=lab&cols=sno,phase,staff,email').get_json()
         assert [x['key'] for x in pv['columns']] == ['sno', 'phase', 'staff', 'email']

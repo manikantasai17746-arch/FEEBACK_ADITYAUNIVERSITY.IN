@@ -8,7 +8,7 @@ from feedback_system import band_excel, db
 from test_band_excel_summary_layout import _book, _client, _data_rows, world  # noqa: F401
 from test_teacher_report import NEW, _insert, _user, app, data  # noqa: F401
 
-BOTH_HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Semester', 'Branch-Section',
+BOTH_HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Branch-Section',
                  'Total Eligible Students', 'Responded Students', 'Phase-I %', 'Phase-II %',
                  'Subject Overall', 'Overall Percentage']
 
@@ -51,25 +51,26 @@ def test_both_phases_become_one_side_by_side_row_per_subject():
     assert [c.value for c in ws[3]] == BOTH_HEADINGS
     rows = _data_rows(ws)
     assert len(rows) == 4                                   # 8 phase rows -> 4 subject rows
-    # S.no, name, id, subject, sem, section, eligible, responded, P1, P2, Subject Overall, Overall
+    # S.no, name, id, subject, section, eligible, responded, P1, P2, Subject Overall, Overall
     anitha = next(r for r in rows if r[3] == 'Digital Communication')
-    assert anitha[8:11] == (94.17, 69.29, 81.73)
-    assert (anitha[6], anitha[7]) == (5, 4)                 # larger responded of the two phases
-    assert ws['L4'].value == 81.73
+    assert anitha[7:10] == (94.17, 69.29, 81.73)
+    assert (anitha[5], anitha[6]) == (5, 4)                 # larger responded of the two phases
+    assert ws['K4'].value == 81.73
     # Karthik: two subjects, merged S.no / name / id / Overall = mean of the two Subject Overall
-    assert (ws['K5'].value, ws['K6'].value) == (80.90, 77.50)
-    assert ws['L5'].value == 79.20
-    assert {'A5:A6', 'B5:B6', 'C5:C6', 'L5:L6'} <= {str(m) for m in ws.merged_cells.ranges}
+    assert (ws['J5'].value, ws['J6'].value) == (80.90, 77.50)
+    assert ws['K5'].value == 79.20
+    assert {'A5:A6', 'B5:B6', 'C5:C6', 'K5:K6'} <= {str(m) for m in ws.merged_cells.ranges}
     # Kavya: 78.035 rounds half up to 78.04
-    assert (ws['I7'].value, ws['J7'].value, ws['K7'].value, ws['L7'].value) == (82.50, 73.57, 78.04, 78.04)
-    assert ws['I4'].number_format == '0.00' and ws['K4'].number_format == '0.00'
+    assert (ws['H7'].value, ws['I7'].value, ws['J7'].value, ws['K7'].value) == (82.50, 73.57, 78.04, 78.04)
+    assert ws['H4'].number_format == '0.00' and ws['J4'].number_format == '0.00'
 
 
 def test_a_single_phase_keeps_the_current_layout():
     one = [r for r in _mockup_rows() if r['phase'] == 'phase1']
     ws = _sheet(one)
     headings = [c.value for c in ws[3]]
-    assert 'Phase' in headings and 'Phase-I %' in headings and 'Total Percentage' not in headings
+    assert 'Phase' not in headings and 'Semester' not in headings        # no longer standard columns
+    assert 'Phase-I %' in headings and 'Total Percentage' not in headings
     assert 'Phase-II %' not in headings and 'Subject Overall' not in headings
     assert ws['A2'].value.startswith('V, VII Sem Phase-I Feedback Summary Report(2026-27)')
     assert len(_data_rows(ws)) == 4                         # one row per form, as before
@@ -78,9 +79,9 @@ def test_a_single_phase_keeps_the_current_layout():
 def test_a_subject_with_one_phase_shows_a_dash_and_uses_that_score():
     rows = [r for r in _mockup_rows() if not (r['category'] == 'lab' and r['phase'] == 'phase1')]
     ws = _sheet(rows)
-    lab = next(r for r in _data_rows(ws) if r[5] == 'ECE - VII-A' and r[10] == 85.0)
-    assert lab[8] == '-' and lab[9] == 85.0                 # no Phase-I row
-    assert ws['L5'].value == pytest.approx((80.90 + 85.00) / 2)
+    lab = next(r for r in _data_rows(ws) if r[4] == 'ECE - VII-A' and r[9] == 85.0)
+    assert lab[7] == '-' and lab[8] == 85.0                 # no Phase-I row
+    assert ws['K5'].value == pytest.approx((80.90 + 85.00) / 2)
 
 
 def test_picked_columns_follow_the_same_substitution():
@@ -147,7 +148,7 @@ def test_download_route_merges_both_phases_but_one_phase_stays_as_is(app, world)
     only2 = _book(client.get(url, query_string={'form_id': fid2}))['All bands']
     for ws in (only1, only2):                               # one phase picked: unchanged layout
         headings = [c.value for c in ws[3]]
-        assert 'Phase' in headings and 'Subject Overall' not in headings
+        assert 'Phase' not in headings and 'Subject Overall' not in headings
     p1 = maths_row(only1)[[c.value for c in only1[3]].index('Phase-I %')]
     p2 = maths_row(only2)[[c.value for c in only2[3]].index('Phase-II %')]
 
@@ -156,11 +157,11 @@ def test_download_route_merges_both_phases_but_one_phase_stays_as_is(app, world)
     assert headings == BOTH_HEADINGS
     assert 'Phase-I & II Feedback Summary Report' in both['A2'].value
     row = maths_row(both)
-    assert (row[8], row[9]) == (p1, p2)
-    assert row[10] == pytest.approx((p1 + p2) / 2, abs=0.006)
+    assert (row[7], row[8]) == (p1, p2)
+    assert row[9] == pytest.approx((p1 + p2) / 2, abs=0.006)
     # every other subject only has Phase-I data: dash for Phase-II, Subject Overall == Phase-I
     other = next(r for r in _data_rows(both) if r[3] != 'Maths')
-    assert other[9] == '-' and other[10] == other[8]
+    assert other[8] == '-' and other[9] == other[7]
 
 
 def test_a_band_filter_never_leaves_a_dash_for_a_phase_that_exists(app, world):
@@ -175,13 +176,13 @@ def test_a_band_filter_never_leaves_a_dash_for_a_phase_that_exists(app, world):
     ws = _book(low)['All bands']
     assert [c.value for c in ws[3]] == BOTH_HEADINGS
     maths = next(r for r in _data_rows(ws) if r[3] == 'Maths')
-    assert (maths[8], maths[9]) == (73.33, 100.0)           # Phase-II came from the other band
-    assert maths[10] == pytest.approx(86.67, abs=0.006)
+    assert (maths[7], maths[8]) == (73.33, 100.0)           # Phase-II came from the other band
+    assert maths[9] == pytest.approx(86.67, abs=0.006)
 
     ws = _book(client.get(url, query_string={'band': 'high'}))['All bands']
     maths = next(r for r in _data_rows(ws) if r[3] == 'Maths')
-    assert (maths[8], maths[9]) == (73.33, 100.0)           # the screenshot case: Phase-I filled in
-    assert maths[10] == pytest.approx(86.67, abs=0.006)
+    assert (maths[7], maths[8]) == (73.33, 100.0)           # the screenshot case: Phase-I filled in
+    assert maths[9] == pytest.approx(86.67, abs=0.006)
     # the band still decides which subjects are listed: the 62.5 'Maths Lab' row is not in 'high'
     assert all(r[3] != 'Maths Lab' for r in _data_rows(ws))
 

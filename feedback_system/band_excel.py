@@ -12,9 +12,10 @@ from .summary_excel import (_AY_SQL, _JOIN_SQL, _add_logo, _clean, _lines, _mean
                             _phase_label, _roman, _sheet_title)
 from .teacher_report import _CATEGORY, overall_average
 
-# key -> (heading, width).  The first eleven are the college's Summary Report columns, in
-# order, plus Phase (so a download always says which phase its data belongs to); the rest
-# are optional extras of the score-band download (off by default).
+# key -> (heading, width).  The standard columns are the college's Summary Report columns, in
+# order; the rest (Semester, Phase, Email, ...) are optional extras of the score-band
+# download (off by default).  Semester and Phase are not standard columns: the report
+# heading already names them (see ``report_heading``).
 # ``questions`` expands into one column per question.
 _COLS = {
     'sno': ('S.no', 8), 'staff': ('Staff Name', 34), 'emp': ('Employee ID', 14),
@@ -30,11 +31,11 @@ _COLS = {
     # Only in the side-by-side Phase-I & II file, where they stand in for Total Percentage.
     'phase1': ('Phase-I %', 14), 'phase2': ('Phase-II %', 14),
     'subject_overall': ('Subject Overall', 16)}
-DEFAULT_COLUMN_KEYS = ('sno', 'staff', 'emp', 'subject', 'semester', 'phase', 'section',
+DEFAULT_COLUMN_KEYS = ('sno', 'staff', 'emp', 'subject', 'section',
                        'eligible', 'responded', 'total', 'overall')
 ALL_COLUMN_KEYS = DEFAULT_COLUMN_KEYS + (
-    'email', 'band', 'type', 'not_responded', 'response_rate', 'subject_code',
-    'department', 'academic_year', 'questions')
+    'semester', 'phase', 'email', 'band', 'type', 'not_responded', 'response_rate',
+    'subject_code', 'department', 'academic_year', 'questions')
 # Row values that need no special handling.
 _PLAIN_ROW_KEYS = ('subject', 'semester', 'section', 'eligible', 'responded', 'band', 'type',
                    'not_responded', 'response_rate', 'subject_code', 'department',
@@ -495,7 +496,7 @@ def build_band_workbook(bands, title, filter_lines=None, columns=None, context=N
     """Excel for the Teachers by Score Band downloads, in the Feedback Summary Report
     layout: a single 'All bands' sheet (every band, one teacher group per teacher).
     ``bands`` rows should come from :func:`enrich_band_rows` (rows without it still work; section / eligible then fall back to blank / responses).
-    ``columns``: keys to include (see :func:`pick_columns`); default is the ten standard ones.
+    ``columns``: keys to include (see :func:`pick_columns`); default is the nine standard ones.
     """
     from openpyxl import Workbook
 
