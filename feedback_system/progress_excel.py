@@ -12,11 +12,6 @@ def workbook(detail):
     sheet.title = 'Progress'
     sheet.sheet_view.showGridLines = False
     sheet.column_dimensions['A'].width = 21
-    pending = book.create_sheet('Pending')
-    pending.append(['Semester', 'Department', 'Timetable', 'Pending'])
-    pending.freeze_panes = 'A2'
-    for col in 'ABCD':
-        pending.column_dimensions[col].width = 23
     edge = Side(style='thin', color='222222')
 
     def write(row, col, value, color='FFFFFF', bold=False, span=1):
@@ -65,11 +60,7 @@ def workbook(detail):
                 pct = 100 * sub / total if total else 0
                 write(row, col+3, round(pct, 3),
                       'C6EFCE' if pct >= 80 else 'FFEB9C' if pct >= 75 else 'FFC7CE')
-                pending.append([label, dept, code, remaining])
-                for letter in 'BC':
-                    pending[f'{letter}{pending.max_row}'].data_type = 's'
         row += 2
-    pending.auto_filter.ref = pending.dimensions
     stream = BytesIO()
     book.save(stream)
     stream.seek(0)
