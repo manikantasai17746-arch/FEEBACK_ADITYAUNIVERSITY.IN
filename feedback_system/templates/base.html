@@ -117,7 +117,7 @@
       {% endif %}
       {% if current_user %}
         {% from '_logout_form.html' import logout_form with context %}
-        {{ logout_form('Logout' if (current_user.role == 'student' and feedback_flow) else 'Logout (' ~ current_user.name ~ ')', 'nav-user nav-logout') }}
+        {{ logout_form('Logout', 'nav-user nav-logout') }}
       {% endif %}
     </nav>
   </div>

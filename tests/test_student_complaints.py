@@ -660,10 +660,10 @@ def test_top_bar_is_only_logout_while_giving_feedback(complaint_app):
     app = complaint_app
     student = _portal(app, 'student', 'STUDENT-A')
     form_id = _publish(app, 1)
-    # The dashboard keeps the full navigation and the signed-in name.
+    # The dashboard keeps the full navigation; Logout never shows the name.
     dashboard = student.get('/student/').get_data(as_text=True)
     assert '>My Feedback<' in dashboard and '>Notifications<' in dashboard
-    assert '>Security<' in dashboard and 'Logout (' in dashboard
+    assert '>Security<' in dashboard and '>Logout<' in dashboard and 'Logout (' not in dashboard
     # The open form: only Logout, with no name or roll number.
     page = student.get(f'/student/form/{form_id}').get_data(as_text=True)
     assert '>My Feedback<' not in page and '>Notifications<' not in page
@@ -682,7 +682,7 @@ def test_top_bar_is_only_logout_while_giving_feedback(complaint_app):
     with student.session_transaction() as state:
         state['feedback_id_ok'] = True
     done = student.get(f'/student/form/{form_id}').get_data(as_text=True)
-    assert '>My Feedback<' in done and 'Logout (' in done
+    assert '>My Feedback<' in done and '>Logout<' in done and 'Logout (' not in done
 
 
 def test_export_has_one_sheet_per_branch_in_time_table_order():
