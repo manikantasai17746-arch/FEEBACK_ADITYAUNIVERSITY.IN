@@ -523,9 +523,13 @@ def build_band_workbook(bands, title, filter_lines=None, columns=None, context=N
 
 
 def download_disposition(bands, title, fmt, context=None):
-    """Content-Disposition that saves the file under its report heading."""
+    """Content-Disposition that saves the file under its department and report heading."""
     rows = [r for b in enrich_band_rows(bands) for r in b['rows']]
-    heading = report_heading(band_sheet_rows(rows, context_sheet_rows(bands, context)), title)
+    sheet_rows = band_sheet_rows(rows, context_sheet_rows(bands, context))
+    heading = report_heading(sheet_rows, title)
+    dept = _department_text(sheet_rows)
+    if dept:
+        heading = f'{dept} - {heading}'
     # Drop characters Windows does not allow in file names; collapse the double space.
     name = ' '.join(re.sub(r'[\\/:*?"<>|]+', ' ', heading).split())[:180] + f'.{fmt}'
     plain = name.replace('\u2013', '-').encode('ascii', 'ignore').decode()
