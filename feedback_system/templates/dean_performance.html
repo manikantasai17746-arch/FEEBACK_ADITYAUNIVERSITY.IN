@@ -97,10 +97,6 @@
       <a class="dz-btn" style="float:right;font-size:.8rem" href="{{ url_for('dean.performance', **choices) }}">Show all faculty</a>
       <a class="dz-btn" style="float:right;font-size:.8rem;margin-right:.4rem" href="{{ url_for('dean.actions_bulk', band=band_key, **fargs) }}">Send review requests to HODs</a></h2>
     {% if active.rows %}
-    <div class="band-download" style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin:0 0 .8rem">
-      <span class="muted" style="font-size:.85rem">Download this list:</span>
-      <a class="dz-btn js-band-xlsx" style="font-size:.8rem" href="{{ url_for('dean.performance_bands_download', fmt='xlsx', band=band_key, **fargs) }}">⬇ Download</a>
-    </div>
     <form method="post" action="{{ url_for('dean.performance_bands_send') }}" id="band-mail-form"
           data-hod-url="{{ url_for('dean.performance_bands_email_hod') }}"
           data-hod-subject="{{ hod_subject }}" data-hod-message="{{ hod_message }}">

@@ -1983,6 +1983,11 @@ def performance():
         **view)
 
 
+def _id_list(raw):
+    """'3,5,x,7' -> [3, 5, 7]: the department ids ticked in the band download dialog."""
+    return [int(x) for x in (raw or '').split(',') if x.strip().isdigit()]
+
+
 @bp.route('/performance/bands/scope', defaults={'fmt': 'scope'})
 @bp.route('/performance/bands/preview', defaults={'fmt': 'preview'})
 @bp.route('/performance/bands/download.<fmt>')
@@ -2009,9 +2014,13 @@ def performance_bands_download(fmt):
     branch_id = request.args.get('branch_id', type=int)
     hod_id = request.args.get('hod_id', type=int)
     category = _performance_category(request.args)
+    picked_ids = _id_list(request.args.get('branch_ids'))
     bands, branches, hods = _dean_band_data(
-        user, branch_id, hod_id, academic_year_id, semester_id, category)
+        user, branch_id, hod_id, academic_year_id, semester_id, category, branch_ids=picked_ids)
     dept = next((b for b in branches if b['id'] == branch_id), None)
+    dept_label = (dept['code'] if dept else
+                  ', '.join(b['code'] for b in branches if b['id'] in picked_ids)
+                  if picked_ids and not branch_id else '') or 'All departments'
     hod_pick = next((h for h in hods if h['id'] == hod_id), None)
 
     if fmt == 'scope':
@@ -2051,7 +2060,7 @@ def performance_bands_download(fmt):
         f'Dean scope: {scope}',
         f'Score band: {band_name}',
         f"Category: {BAND_CATEGORY_LABELS.get(category, 'All')}",
-        f"Department: {dept['code'] if dept else 'All departments'}",
+        f"Department: {dept_label}",
         f"HOD: {hod_pick['name'] if hod_pick else 'All HODs'}",
         f"Academic year: {year_label or 'All years'}",
         f"Semester: {sem_label or 'All semesters'}",
@@ -2156,7 +2165,8 @@ def _hod_owns(hod, row):
             row.get('semester_id')) in hod['triples']
 
 
-def _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, category, phase=None):
+def _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, category, phase=None,
+                    branch_ids=None):
     """Score bands for the Dean. Each row carries teacher email, department, HOD name(s)."""
     from . import scoring
     from .hod import SCORE_BANDS
@@ -2164,6 +2174,8 @@ def _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, cate
     allowed = [b['id'] for b in branches]
     hods = _band_hods(user)
     scope_ids = [branch_id] if branch_id in allowed else allowed
+    if branch_ids and not branch_id:             # several departments ticked in the download dialog
+        scope_ids = [b for b in allowed if b in branch_ids] or allowed
     hod_pick = next((h for h in hods if h['id'] == hod_id), None)
     if hod_pick:
         scope_ids = [b for b in scope_ids if b in hod_pick['branch_ids']]

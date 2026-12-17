@@ -4182,6 +4182,10 @@ def performance_bands_download(fmt):
         category = ''
     if branch_id and branch_id not in branch_ids:
         branch_id = None
+    # Several departments ticked in the download dialog: only ids inside this HOD's own scope.
+    picked = [int(x) for x in (request.args.get('branch_ids') or '').split(',') if x.strip().isdigit()]
+    picked = [b for b in branch_ids if b in picked] if not branch_id else []
+    band_scope = picked or branch_ids
     timetables, subjects = _band_filter_options(branch_ids, semester_id)
     if timetable_id and timetable_id not in {t['id'] for t in timetables}:
         timetable_id = None
@@ -4195,7 +4199,7 @@ def performance_bands_download(fmt):
         form_name = ''
     overall = request.args.get('overall') == '1'     # Comparison page: overall % per subject
 
-    bands = _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
+    bands = _band_data(band_scope, branch_id, academic_year_id, semester_id, form_id,
                        timetable_id=timetable_id, subject_code=subject_code,
                        category=category or None,
                        timetable_code=timetable or None,
@@ -4234,7 +4238,7 @@ def performance_bands_download(fmt):
     filter_lines = [
         f'HOD scope: {scope}',
         f"Score band: {band_name}",
-        f"Department: {next((b['code'] for b in branches if b['id'] == branch_id), 'All departments')}",
+        f"Department: {next((b['code'] for b in branches if b['id'] == branch_id), None) or (', '.join(b['code'] for b in branches if b['id'] in picked) if picked else 'All departments')}",
         f"Category: {BAND_CATEGORY_LABELS.get(category, 'All')}",
         f"Semester: {sem_label or 'All semesters'}",
     ]

@@ -1,13 +1,13 @@
 /* Score-band downloads, step 1: "What do you want to download?"
    Any Excel / PDF link of the score-band section (class "js-band-xlsx" / "js-band-pdf") first
    asks which score bands to include and, when there is more than one department, whether to
-   take all departments in one file or one department at a time.  Then the link carries on as
+   take all departments in one file, or just the departments that are ticked.  Then the link carries on as
    before (the Excel column picker or the PDF notice box) with the answer in the address.
    The choices come from ".../bands/scope"; if that cannot be loaded, or the browser has no
    <dialog>, the link simply behaves as it always did. */
 (function () {
   'use strict';
-  var dlg, bandBox, deptBox, deptWrap, okBtn, errorLine, titleEl, link, scope, bands = {}, ALL = 'all';
+  var dlg, bandBox, deptBox, deptWrap, okBtn, errorLine, titleEl, link, scope, bands = {}, depts = {}, ALL = 'all';
 
   function el(tag, css, text) {
     var n = document.createElement(tag);
@@ -57,8 +57,11 @@
   function chosenBands() {
     return scope.bands.filter(function (b) { return bands[b.key].checked; }).map(function (b) { return b.key; });
   }
+  function chosenDepts() {
+    return scope.departments.filter(function (d) { return depts[d.id].checked; }).map(function (d) { return d.id; });
+  }
   function fill(startBand, startBranch) {
-    bandBox.textContent = ''; deptBox.textContent = ''; errorLine.textContent = ''; bands = {};
+    bandBox.textContent = ''; deptBox.textContent = ''; errorLine.textContent = ''; bands = {}; depts = {};
     var all = document.createElement('input'); all.type = 'checkbox';
     var every = (startBand === ALL);
     scope.bands.forEach(function (b) {
@@ -80,14 +83,22 @@
     var many = scope.departments.length > 1;
     deptWrap.hidden = !many;
     if (!many) return;
-    var mk = function (value, text, hint, on) {
-      var rb = document.createElement('input'); rb.type = 'radio'; rb.name = 'bspDept'; rb.value = value; rb.checked = on;
-      deptBox.appendChild(row(rb, text, hint));
-    };
-    mk('0', 'All departments', 'One file with every department together.', !startBranch);
+    var allDept = document.createElement('input'); allDept.type = 'checkbox';
     scope.departments.forEach(function (d) {
-      mk(String(d.id), d.name || d.code, 'Only this department. Repeat for the next one to download them one by one.',
-         startBranch === d.id);
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = String(d.id);
+      cb.checked = !startBranch || startBranch === d.id;   // no department picked on the page = all ticked
+      cb.addEventListener('change', function () {
+        allDept.checked = chosenDepts().length === scope.departments.length; errorLine.textContent = '';
+      });
+      depts[d.id] = cb;
+    });
+    allDept.checked = chosenDepts().length === scope.departments.length;
+    allDept.addEventListener('change', function () {
+      scope.departments.forEach(function (d) { depts[d.id].checked = allDept.checked; }); errorLine.textContent = '';
+    });
+    deptBox.appendChild(row(allDept, 'All departments', 'One file with every department together.'));
+    scope.departments.forEach(function (d) {
+      var r = row(depts[d.id], d.name || d.code); r.style.paddingLeft = '1.4rem'; deptBox.appendChild(r);
     });
   }
   function go() {
@@ -96,9 +107,11 @@
     var u = new URL(link.getAttribute('href'), window.location.href);
     u.searchParams.set('band', keys.length === scope.bands.length ? ALL : keys.join(','));
     if (scope.departments.length > 1) {
-      var picked = dlg.querySelector('input[name="bspDept"]:checked');
-      if (picked && picked.value !== '0') u.searchParams.set('branch_id', picked.value);
-      else u.searchParams.delete('branch_id');
+      var ids = chosenDepts();
+      if (!ids.length) { errorLine.textContent = 'Tick at least one department.'; return; }
+      u.searchParams.delete('branch_id'); u.searchParams.delete('branch_ids');
+      if (ids.length === 1) u.searchParams.set('branch_id', String(ids[0]));          // one department
+      else if (ids.length < scope.departments.length) u.searchParams.set('branch_ids', ids.join(','));
     }
     var next = document.createElement('a');                 // same kind of link, already answered
     next.className = link.className; next.dataset.scoped = '1';

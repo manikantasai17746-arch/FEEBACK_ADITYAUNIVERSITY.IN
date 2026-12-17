@@ -32,14 +32,14 @@ def test_page_has_download_buttons_like_the_hod_page(app, world):
     assert 'js-band-pdf' not in html and f'href="{BASE}.pdf' not in html   # PDF is chosen in the popup
     assert 'js/band_pdf_notice.js' in html
     assert 'Download this list:' not in html                       # no band opened yet
-    # an opened band also offers its own list; filters travel with every link
+    # an opened band has no separate per-list button; filters travel with the remaining link
     html = c.get(performance_url(band=BAND, category='main', hod_id=world['hodA'])).get_data(as_text=True)
-    assert 'Download this list:' in html
+    assert 'Download this list:' not in html
     links = re.findall(rf'href="({BASE}\.(?:xlsx|pdf)\?[^"]+)"', html)
-    assert len(links) == 2                                          # one Download per list
+    assert len(links) == 1                                          # only "Download all bands"
     for link in links:
         assert 'category=main' in link and f"hod_id={world['hodA']}" in link
-    assert sum(f'band={BAND}&' in link for link in links) == 1 and sum('band=all&' in link for link in links) == 1
+        assert 'band=all&' in link
 
 
 def test_excel_lists_only_this_deans_teachers(app, world):
@@ -84,6 +84,13 @@ def test_filters_narrow_the_file_and_foreign_ids_are_ignored(app, world):
     assert 'Teacher TM1' not in text and 'Teacher TA1' in text
     text, _ = _names(c.get(f"{BASE}.xlsx?band=all&hod_id={world['hodM']}"))
     assert 'Teacher TM1' not in text
+
+
+def test_ticked_departments_never_widen_the_scope(app, world):
+    c = _login(app, 'PDEAN1')
+    # branch_ids = the departments ticked in the download dialog; a foreign id is ignored
+    text, _ = _names(c.get(f"{BASE}.xlsx?band=all&branch_ids={world['MECH']},999999,x"))
+    assert 'Teacher TM1' not in text and 'Teacher TA1' in text
 
 
 def test_bad_requests_and_other_roles(app, world):
