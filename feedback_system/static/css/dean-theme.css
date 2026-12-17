@@ -726,6 +726,10 @@ body.role-dean .dz-rel-cell .dz-btn:disabled { cursor: not-allowed; background: 
 body.role-dean .dz-rel-cell .dz-pub-go { background: #1d4ed8; border-color: #1d4ed8; color: #fff !important; font-weight: 700; box-shadow: 0 3px 10px rgba(29,78,216,.3); }
 body.role-dean .dz-rel-cell .dz-pub-go:hover { background: #1e40af; border-color: #1e40af; }
 body.role-dean .dz-rel-cell .dz-pub-go:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+body.role-dean .dz-rel-cell .dz-btn[data-release^="unrel"] { background: #fdecea; border-color: #f3b8b2; color: #b42318 !important; }
+body.role-dean .dz-rel-cell .dz-btn[data-release^="unrel"]:hover { border-color: #b42318; }
+html.dark-mode body.role-dean .dz-rel-cell .dz-btn[data-release^="unrel"] { background: #3a1512; border-color: #7a2a24; color: #ffb4ab !important; }
+html.dark-mode body.role-dean .dz-rel-cell .dz-btn[data-release^="unrel"]:hover { border-color: #ffb4ab; }
 body.role-dean .dz-rel-hint { font-size: .75rem; color: var(--tt-muted); }
 @container (max-width: 34rem) {
   body.role-dean .dz-rel-row { grid-template-columns: minmax(0, 1fr); }
