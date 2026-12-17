@@ -704,72 +704,32 @@ body.role-dean .dz-btn.rel-btn { background: var(--tt-ink); border-color: var(--
 body.role-dean .dz-btn.rel-btn-danger { background: #b42318; border-color: #b42318; color: #fff !important; font-weight: 700; }
 body.role-dean .dz-btn.rel-btn:hover, body.role-dean .dz-btn.rel-btn-danger:hover { opacity: .9; }
 
-/* Publish phase results to HOD — table layout */
-body.role-dean .dz-release { container-type: inline-size; }
-body.role-dean .dz-rel-t { min-width: 0; table-layout: fixed; }
-body.role-dean .dz-rel-t th:first-child { width: 26%; }
-body.role-dean .dz-rel-t :is(th, td) {
-  vertical-align: middle;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-body.role-dean .dz-rel-t :is(th:not(:first-child), [data-phase]) { text-align: center; }
-@container (width > 34rem) {
-  body.role-dean .dz-rel-t :is(th, td):nth-child(3) {
-    border-inline-start: 2px solid var(--tt-field);
-  }
-}
-body.role-dean .dz-rel-cell {
-  display: grid;
-  grid-template-columns: 8rem 10rem;
-  align-items: center;
-  justify-content: center;
-  gap: .65rem;
-}
-body.role-dean .dz-rel-cell .dz-btn {
-  width: 100%;
-  min-height: 2.25rem;
-  padding: .4rem .6rem;
-  text-align: center;
-}
-body.role-dean .dz-rel-cell .dz-btn:disabled {
-  cursor: not-allowed;
-  background: var(--tt-paper);
-  color: var(--tt-muted) !important;
-  border-color: var(--tt-line);
-}
-@container (max-width: 56rem) {
-  body.role-dean .dz-rel-cell { grid-template-columns: min(100%, 10rem); gap: .4rem; }
-  body.role-dean .dz-rel-cell .dz-chip { justify-self: center; }
-}
+/* Publish phase results to HOD — department cards with phase tiles */
+body.role-dean .dz-pub-dept { padding: .9rem 1.1rem; }
+body.role-dean .dz-pub-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0 0 .75rem; }
+body.role-dean .dz .dz-pub-top .dz-pub-heading { text-align: left; font-size: 1.15rem; margin: 0; }
+body.role-dean .dz-pub-top .dz-pub-heading span { margin-top: .1rem; font-size: .8em; font-weight: 600; color: var(--tt-muted); }
+body.role-dean .dz-pub-slim { padding: .6rem 1.1rem; }
+body.role-dean .dz-pub-slim .dz-pub-top { margin: 0; }
+body.role-dean .dz-pub-slim .dz-empty { display: none; }
+body.role-dean .dz-pub-slim .dz-pub-top::after { content: "No semesters to publish"; color: var(--tt-muted); font-size: .85rem; }
+body.role-dean .dz-chip.dz-n { background: var(--tt-paper); color: var(--tt-muted); }
+body.role-dean .dz-rel-grid { container-type: inline-size; display: grid; gap: .5rem; }
+body.role-dean .dz-rel-row { display: grid; grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; align-items: stretch; }
+body.role-dean .dz-rel-sem { align-self: center; font-size: .85rem; color: var(--tt-muted); }
+body.role-dean .dz-rel-tile { display: flex; flex-direction: column; gap: .35rem; justify-content: center; min-height: 4.2rem; padding: .55rem .7rem; border: 1px solid var(--tt-line); border-radius: 10px; }
+body.role-dean .dz-rel-tile small { font-size: .75rem; color: var(--tt-muted); }
+body.role-dean .dz-rel-na { border-style: dashed; align-items: center; color: var(--tt-muted); font-size: .85rem; }
+body.role-dean .dz-rel-cell { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .6rem; }
+body.role-dean .dz-rel-cell .dz-btn { padding: .3rem .9rem; font-size: .82rem; white-space: nowrap; }
+body.role-dean .dz-rel-cell .dz-btn:disabled { cursor: not-allowed; background: var(--tt-paper); color: var(--tt-muted) !important; border-color: var(--tt-line); }
+body.role-dean .dz-rel-cell .dz-pub-go { background: #1d4ed8; border-color: #1d4ed8; color: #fff !important; font-weight: 700; box-shadow: 0 3px 10px rgba(29,78,216,.3); }
+body.role-dean .dz-rel-cell .dz-pub-go:hover { background: #1e40af; border-color: #1e40af; }
+body.role-dean .dz-rel-cell .dz-pub-go:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+body.role-dean .dz-rel-hint { font-size: .75rem; color: var(--tt-muted); }
 @container (max-width: 34rem) {
-  body.role-dean .dz-rel-t { display: block; }
-  body.role-dean .dz-rel-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  body.role-dean .dz-rel-t :is(tbody, tr, td) { display: block; }
-  body.role-dean .dz-rel-t tr td[data-phase]:nth-child(2) {
-    border-bottom: 2px solid var(--tt-field);
-  }
-  body.role-dean .dz-rel-t td[data-phase] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    align-items: center;
-    gap: .25rem .5rem;
-    padding: .65rem;
-  }
-  body.role-dean .dz-rel-t td[data-phase]::before {
-    content: attr(data-phase);
-    font-weight: 650;
-  }
-  body.role-dean .dz-rel-cell { display: contents; }
-  body.role-dean .dz-rel-cell .dz-chip { grid-column: 1; padding-inline: .45rem; }
-  body.role-dean .dz-rel-cell .dz-btn {
-    grid-area: 1 / 2 / 3;
-    min-height: 2.75rem;
-    padding-inline: .35rem;
-    white-space: normal;
-    text-wrap: balance;
-  }
-  body.role-dean .dz-rel-t td:first-child { background: var(--tt-paper); }
+  body.role-dean .dz-rel-row { grid-template-columns: minmax(0, 1fr); }
+  body.role-dean .dz-rel-sem { align-self: start; }
 }
 @media (max-width: 26rem) {
   body.role-dean .dz-card:has(.dz-release) { padding: .8rem; }

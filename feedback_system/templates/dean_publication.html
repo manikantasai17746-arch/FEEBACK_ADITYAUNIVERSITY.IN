@@ -22,48 +22,63 @@
   {% for b in branches %}
   {% set rel = released_phases.get(b.id, []) %}
   {% set sems = semester_options.get(b.id, {}) %}
-  <section class="dz-card">
-    <h2 class="dz-pub-heading">{{ b.name }}{% if b.code != b.name %} ({{ b.code }}){% endif %}
-      <span>HOD: {{ selected.name }}</span>
-    </h2>
+  {% set ns = namespace(total=0, done=0) %}
+  {% for sem, sem_phases in sems.items() %}{% for phase in sem_phases %}
+    {% set ns.total = ns.total + 1 %}
+    {% if phase in rel or '*' in rel or (phase ~ '@' ~ sem) in rel %}{% set ns.done = ns.done + 1 %}{% endif %}
+  {% endfor %}{% endfor %}
+  <section class="dz-card dz-pub-dept{% if not sems %} dz-pub-slim{% endif %}">
+    <div class="dz-pub-top">
+      <h2 class="dz-pub-heading">{{ b.name }}{% if b.code != b.name %} ({{ b.code }}){% endif %}
+        <span>HOD: {{ selected.name }}</span>
+      </h2>
+      {% if sems %}<span class="dz-chip dz-n dz-pub-count">{{ ns.done }} of {{ ns.total }} published</span>{% endif %}
+    </div>
     {% for phase in ['phase1', 'phase2'] if phase in rel %}
       <p>Phase {{ phase[-1] }} was published for all semesters.
         <button type="button" class="dz-btn" data-release="unrel{{ b.id }}{{ phase }}">Unpublish all semesters</button>
       </p>
     {% endfor %}
     {% if sems %}
-    <div class="dz-tw dz-release">
-      <table class="dz-t dz-rel-t">
-        <thead><tr><th>Semester</th><th>Phase 1</th><th>Phase 2</th></tr></thead>
-        <tbody>
-          {% for sem, sem_phases in sems.items() %}
-          <tr class="dz-rel-sem">
-            <td><b>Semester {{ sem }}</b></td>
-            {% for phase in ['phase1', 'phase2'] %}
-              {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
-              <td data-phase="{{ phase_label }}">
-              {% if phase not in sem_phases %}
-                <span class="muted">Not available</span>
-              {% elif phase in rel or '*' in rel %}
-                <span class="dz-chip dz-g">Published (all semesters)</span>
-              {% elif (phase ~ '@' ~ sem) in rel %}
-                <span class="dz-rel-cell">
-                  <span class="dz-chip dz-g">Published</span>
-                  <button type="button" class="dz-btn" data-release="unrel{{ b.id }}{{ phase }}s{{ sem }}">Unpublish</button>
-                </span>
+    <div class="dz-release dz-rel-grid">
+      {% for sem, sem_phases in sems.items() %}
+      <div class="dz-rel-row">
+        <b class="dz-rel-sem">Sem {{ sem }}</b>
+        {% for phase in ['phase1', 'phase2'] %}
+          {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
+          {% if phase not in sem_phases %}
+          <div class="dz-rel-tile dz-rel-na" data-phase="{{ phase_label }}">{{ phase_label }} · Not available</div>
+          {% elif phase in rel or '*' in rel %}
+          <div class="dz-rel-tile" data-phase="{{ phase_label }}">
+            <small>{{ phase_label }}</small>
+            <span class="dz-chip dz-g">Published (all semesters)</span>
+          </div>
+          {% elif (phase ~ '@' ~ sem) in rel %}
+          <div class="dz-rel-tile" data-phase="{{ phase_label }}">
+            <small>{{ phase_label }}</small>
+            <span class="dz-rel-cell">
+              <span class="dz-chip dz-g">Published</span>
+              <button type="button" class="dz-btn" data-release="unrel{{ b.id }}{{ phase }}s{{ sem }}">Unpublish</button>
+            </span>
+          </div>
+          {% else %}
+          {% set n_open = open_counts.get(b.id ~ ':' ~ phase ~ ':' ~ sem, 0) %}
+          <div class="dz-rel-tile" data-phase="{{ phase_label }}">
+            <small>{{ phase_label }}</small>
+            <span class="dz-rel-cell">
+              <span class="dz-chip {{ 'dz-o' if n_open else 'dz-n' }}">{{ 'Forms still open' if n_open else 'Not published' }}</span>
+              {% if n_open %}
+              <button type="button" class="dz-btn" disabled title="Close all Semester {{ sem }} forms first">Publish Sem {{ sem }}</button>
               {% else %}
-                <span class="dz-rel-cell">
-                  {% set n_open = open_counts.get(b.id ~ ':' ~ phase ~ ':' ~ sem, 0) %}
-                  <span class="dz-chip dz-o">{{ 'Forms still open' if n_open else 'Not published' }}</span>
-                  <button type="button" class="dz-btn" {% if n_open %}disabled title="Close all Semester {{ sem }} forms first"{% else %}data-release="rel{{ b.id }}{{ phase }}s{{ sem }}"{% endif %}>Publish Sem {{ sem }}</button>
-                </span>
+              <button type="button" class="dz-btn dz-pub-go" data-release="rel{{ b.id }}{{ phase }}s{{ sem }}">Publish Sem {{ sem }}</button>
               {% endif %}
-              </td>
-            {% endfor %}
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+            </span>
+            {% if n_open %}<span class="dz-rel-hint">Close Semester {{ sem }} forms first</span>{% endif %}
+          </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% endfor %}
     </div>
     {% else %}
     <p class="dz-empty">No semesters available for publication.</p>
