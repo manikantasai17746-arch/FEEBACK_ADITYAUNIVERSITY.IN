@@ -114,14 +114,10 @@
     {% if hod_pick %}<input type="hidden" name="hod_id" value="{{ hod_pick.id }}">{% endif %}
   </form>
   <!-- ============ STATS BAND ============ -->
-  <div class="perf-tiles perf-tiles-5">
+  <div class="perf-tiles">
     <div class="perf-tile" title="Within your authorised scope">
       <div><div class="num">{{ dash.branch_count }}</div><div class="lbl">{{ 'Department shown' if dean_scope and dean_scope.current else 'Authorised Departments' }}</div>
         {% if dean_scope and dean_scope.current %}<span class="tile-sub">of {{ dean_scope.options|length }} authorised</span>{% endif %}</div>
-    </div>
-    <div class="perf-tile">
-      <div><div class="num">{{ dash.hod_count }}</div><div class="lbl">Active HODs</div>
-        <span class="tile-sub">{{ dash.hod_onboarded }} / {{ dash.hod_count }} onboarded</span></div>
     </div>
     <div class="perf-tile">
       <div><div class="num">{{ dash.active_forms }}</div><div class="lbl">Active Feedback Forms</div>
