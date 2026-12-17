@@ -451,6 +451,16 @@ def security_notice(to, name, event):
 
 
 
+def pending_feedback_email(name, link):
+    """Return (subject, text, html) reminding a student to submit pending feedback."""
+    text, html = _portal_mail(name or 'Student', [
+        'Our records show that you have not submitted your faculty feedback yet.',
+        'Please sign in to the Faculty Feedback Portal and complete it before the deadline. '
+        'Your responses are anonymous.',
+        'If you have already submitted it, you can ignore this e-mail.'], link)
+    return 'Reminder: please submit your faculty feedback', text, html
+
+
 def _stamp():
     return datetime.utcnow().strftime('%d %b %Y, %H:%M UTC')
 

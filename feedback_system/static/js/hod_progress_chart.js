@@ -8,6 +8,16 @@ document.querySelectorAll('select[data-pg-autosubmit]').forEach(function (select
   });
 });
 
+// Confirm before e-mailing students, and block a double click while it sends.
+document.querySelectorAll('form[data-pg-confirm]').forEach(function (form) {
+  form.addEventListener('submit', function (event) {
+    if (!window.confirm(form.dataset.pgConfirm)) { event.preventDefault(); return; }
+    var button = form.querySelector('button');
+    button.disabled = true;
+    button.textContent = 'Sending…';
+  });
+});
+
 // Load only the selected Dean group. The same link renders the full Overview without JS.
 const pendingPanel = document.getElementById('pending-students');
 if (pendingPanel && pendingPanel.showModal) {

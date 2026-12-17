@@ -1,5 +1,6 @@
 """HOD portal — department-scoped form management and results."""
 import json
+import os
 from flask import (Blueprint, abort, current_app, flash, g, jsonify, redirect,
                    render_template, request, url_for)
 
@@ -1842,6 +1843,116 @@ def pending_progress_excel():
     return send_file(workbook(progress['detail']), as_attachment=True,
                      download_name=('feedback-progress.xlsx' if progress['phase'] == 'all'
                                     else f"feedback-progress-{progress['phase']}.xlsx"))
+
+
+# One click sends for at most this long, so the request ends before a serverless
+# timeout. If students are left over, the next click continues after the last one.
+_REMIND_SECONDS = 40
+
+
+def _open_form_ids(branch_ids):
+    """Forms of these departments that students can still submit."""
+    if not branch_ids:
+        return set()
+    ph = ','.join('?' * len(branch_ids))
+    return {f['id'] for f in db.query(
+        f"""SELECT id, deadline_at FROM feedback_forms
+            WHERE branch_id IN ({ph}) AND is_deleted=0 AND status='open'""",
+        tuple(branch_ids)) if not services.deadline_passed(f)}
+
+
+@bp.context_processor
+def _remind_context():
+    def remindable_phases():
+        user = current_user()
+        branches, branch_id, scope_ids = _selected_branch(user)
+        open_ids = _open_form_ids(scope_ids)
+        if not open_ids:
+            return set()
+        progress, _ = _progress_request(user, branches, branch_id, split_phases=True,
+                                        form_scope=open_ids)
+        return {panel['phase'] for panel in progress.get('panels', [progress])
+                if any(row['pending'] for row in panel['rows'])}
+    return {'remindable_phases': remindable_phases}
+
+
+@bp.post('/pending/remind')
+@role_required('hod')
+def pending_remind():
+    """E-mail the students behind the Pending bar who can still submit.
+
+    Uses the chart's own scope and counting, limited to open forms whose deadline
+    has not passed. The HOD only ever sees counts, never who the students are.
+    """
+    import time
+    from flask import session
+    from . import mailer
+    user = current_user()
+    branches, branch_id, scope_ids = _selected_branch(user)
+    args = {k: request.args[k] for k in ('branch_id', 'pg_sem', 'pg_tt', 'pg_phase')
+            if k in request.args}
+    if request.form.get('from') == 'pending':
+        back = url_for('hod.pending', _anchor='progress', **args)
+    else:
+        back = url_for('hod.dashboard', _anchor='pending', **args)
+    if not current_app.testing and os.environ.get('VERCEL') and not mailer.is_configured():
+        flash('E-mail is not set up yet. Ask the administrator to configure it.', 'error')
+        return redirect(back)
+
+    open_ids = _open_form_ids(scope_ids)
+    groups = {}
+    _, filters = _progress_request(user, branches, branch_id,
+                                   pending_groups=groups, form_scope=open_ids)
+    if not filters['ready']:
+        abort(400)
+    ids = sorted({sid for rows in groups.values() for row in rows for sid in row[4]})
+    if not ids:
+        flash('No students to remind: nobody is pending on a feedback form that is still open.',
+              'warning')
+        return redirect(back)
+
+    key = '|'.join([str(user['id'])] + [args.get(k) or 'all'
+                   for k in ('branch_id', 'pg_sem', 'pg_tt', 'pg_phase')])
+    cursors = dict(session.get('remind_after') or {})
+    after = cursors.pop(key, 0)
+    todo = [i for i in ids if i > after] or ids
+    people = db.query(
+        f"SELECT id, name, email FROM users WHERE id IN ({','.join('?' * len(todo))}) ORDER BY id",
+        tuple(todo))
+
+    link = url_for('auth.landing', _external=True)
+    sent = failed = no_email = done = streak = 0
+    started = time.monotonic()
+    with mailer.import_sender() as send:
+        for person in people:
+            if time.monotonic() - started > _REMIND_SECONDS or streak >= 5:
+                break
+            to = mailer.clean_email(person['email'])
+            if not to:
+                no_email += 1
+            elif send(to, *mailer.pending_feedback_email(person['name'], link)):
+                sent += 1
+                streak = 0
+            else:
+                failed += 1
+                streak += 1
+            done += 1
+            after = person['id']
+    left = len(people) - done
+    if left and streak < 5:
+        cursors[key] = after
+    session['remind_after'] = cursors
+    audit('hod.pending.remind', 'branches', branch_id,
+          f'Feedback reminders: sent {sent}, failed {failed}, no email {no_email}, left {left}')
+    if sent:
+        flash(f'Reminder e-mail sent to {sent} student(s).', 'success')
+    if no_email:
+        flash(f'{no_email} student(s) have no valid e-mail address on file and were skipped.', 'warning')
+    if failed:
+        flash(f'{failed} e-mail(s) could not be sent. Check the mail settings.', 'error')
+    if left and streak < 5:
+        flash(f'{left} student(s) are left. Click the button again to continue.', 'warning')
+    return redirect(back)
 
 
 @bp.get('/pending/students.xlsx')

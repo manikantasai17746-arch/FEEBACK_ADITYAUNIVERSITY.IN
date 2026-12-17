@@ -54,3 +54,5 @@ body:is(.role-hod, .role-dean) .pg-hi { background: #22a447; }
 body:is(.role-hod, .role-dean) .pg-mid { background: #ea6a12; }
 body:is(.role-hod, .role-dean) .pg-lo { background: #d13b32; }
 body:is(.role-hod, .role-dean) .pg-group, body:is(.role-hod, .role-dean) .pg-xl span { min-width: 120px; }
+
+.role-hod .pg-remind { margin: 0; }
