@@ -12,13 +12,23 @@
     <form class="filter-bar" method="get" action="{{ url_for(endpoints.page) }}">
       <input type="hidden" name="view" value="{{ current_view }}">
       <div class="field">
-        <label for="complaint-department">Department</label>
-        <select id="complaint-department" name="department">
-          <option value="">All departments</option>
-          {% for department in departments %}
-          <option value="{{ department.id }}"{% if department.id == filters.get('department') %} selected{% endif %}>{{ department.name }}</option>
-          {% endfor %}
-        </select>
+        <label id="complaint-department-label">Department</label>
+        {% set picked = filters.get('department', []) %}
+        <details class="ms" id="complaint-department-ms" aria-labelledby="complaint-department-label"
+                 data-all-label="All departments" data-noun="departments">
+          <summary class="ms-summary"><span class="ms-label">All departments</span><span aria-hidden="true">▾</span></summary>
+          <div class="ms-panel">
+            <input class="ms-search" type="search" placeholder="Search…" autocomplete="off" aria-label="Search departments">
+            <label class="ms-row ms-all"><input type="checkbox" class="ms-all-cb"> Select all</label>
+            <div class="ms-list">
+              {% for department in departments %}
+              <label class="ms-row" data-text="{{ department.name|lower }}">
+                <input type="checkbox" class="ms-cb" name="department" value="{{ department.id }}" data-label="{{ department.name }}"{% if department.id in picked %} checked{% endif %}> {{ department.name }}
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+        </details>
       </div>
       <div class="field">
         <label for="complaint-semester">Semester</label>
@@ -154,4 +164,5 @@
 <script src="{{ url_for('static', filename='js/multiselect.js') }}"></script>
 <script src="{{ url_for('static', filename='js/complaints_excel_picker.js') }}"></script>
 <script src="{{ url_for('static', filename='js/complaints_bulk.js') }}"></script>
+<script src="{{ url_for('static', filename='js/complaints_department_filter.js') }}"></script>
 {% endblock %}

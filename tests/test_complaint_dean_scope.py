@@ -82,3 +82,23 @@ def test_dean_phase_filter_narrows_list_and_bulk_update(complaint_app):
         '_csrf': token, 'scope': 'filtered', 'status': 'in_progress'})
     assert _status(app, first) == 'pending'
     assert _status(app, second) == 'in_progress'
+
+
+def test_admin_department_filter_accepts_several_departments(complaint_app):
+    """The department filter is a set of checkboxes: ?department=a&department=b shows both."""
+    app = complaint_app
+    other_id, _ = _other_department(app)
+    _insert(app, 10, 'pending', 'My department issue')
+    admin = _as(app, 'ADMIN-A')
+    path = '/admin/student-complaints'
+    only_other = admin.get(path, query_string={'department': other_id}).get_data(as_text=True)
+    assert 'Other school issue' in only_other and 'My department issue' not in only_other
+    with app.app_context():
+        ids = [row['id'] for row in db.query('SELECT id FROM branches ORDER BY id')]
+    both = admin.get(path, query_string={'department': ids}).get_data(as_text=True)
+    assert 'Other school issue' in both and 'My department issue' in both
+    assert both.count('name="department"') == len(ids)
+    assert both.count(' checked') >= len(ids)
+    # Junk values are ignored; the export honours the same repeated parameter.
+    assert admin.get(path, query_string={'department': ['x', '-1']}).status_code == 200
+    assert admin.get(path + '/export.xlsx', query_string={'department': ids}).status_code == 200

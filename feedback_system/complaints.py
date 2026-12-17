@@ -198,10 +198,16 @@ def submit(student_id):
 
 def _filters():
     filters = {}
-    for key in ('department', 'semester'):
-        selection = request.args.get(key, type=int)
-        if selection is not None and 0 < selection <= 2147483647:
-            filters[key] = selection
+    # Departments are multi-select (?department=1&department=3); a single value still works.
+    departments = []
+    for raw in request.args.getlist('department'):
+        if raw.isdigit() and 0 < int(raw) <= 2147483647 and int(raw) not in departments:
+            departments.append(int(raw))
+    if departments:
+        filters['department'] = departments
+    selection = request.args.get('semester', type=int)
+    if selection is not None and 0 < selection <= 2147483647:
+        filters['semester'] = selection
     status = request.args.get('status')
     if status in STATUSES:
         filters['status'] = status
@@ -238,8 +244,8 @@ def _dean_rows(actor):
         else:
             conditions.append('1=0')
     if 'department' in filters:
-        conditions.append('c.branch_id=?')
-        params.append(filters['department'])
+        conditions.append('c.branch_id IN (%s)' % ','.join('?' * len(filters['department'])))
+        params.extend(filters['department'])
     if 'semester' in filters:
         conditions.append('c.semester_id=?')
         params.append(filters['semester'])
@@ -539,10 +545,12 @@ def export_xlsx(actor):
     sem = db.query('SELECT number FROM semesters WHERE id=?', (filters['semester'],), one=True) \
         if 'semester' in filters and not rows else None
     # Only name a department in the header if this actor may see it.
-    branch = db.query('SELECT name FROM branches WHERE id=?', (filters['department'],), one=True) \
-        if 'department' in filters and not rows and _can_see(actor, filters['department']) else None
+    seen = [d for d in filters.get('department', []) if _can_see(actor, d)]
+    branches = db.query('SELECT name FROM branches WHERE id IN (%s) ORDER BY name' % ','.join('?' * len(seen)),
+                        tuple(seen)) if seen and not rows else []
+    department_label = ', '.join(b['name'] for b in branches) or None
     data = build_xlsx(rows, semester=sem['number'] if sem else None,
-                      department=branch['name'] if branch else None,
+                      department=department_label,
                       columns=_column_keys(request.args.get('cols')), split=split)
     audit('complaint.export', 'student_complaints', 0,
           f'xlsx, {len(rows)} row(s)' + (', sheet per category' if split else ''), actor=actor)
