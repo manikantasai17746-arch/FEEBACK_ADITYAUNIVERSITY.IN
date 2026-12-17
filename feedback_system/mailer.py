@@ -452,7 +452,8 @@ def security_notice(to, name, event):
 
 
 def pending_feedback_email(name, link):
-    """Return (subject, text, html) reminding a student to submit pending feedback.
+    """Return the send_email arguments reminding a student to submit pending feedback:
+    (subject, text, html, attachments, inline_images).
 
     The HTML follows the student login card. It uses tables and inline styles
     because Outlook ignores most other CSS.
@@ -469,7 +470,7 @@ def pending_feedback_email(name, link):
     html = f"""<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#EEF3FB" style="background:#EEF3FB"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF" style="max-width:480px;background:#FFFFFF;border:1px solid #E3E9F2;border-radius:16px;border-collapse:separate;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
 <tr><td height="5" bgcolor="#04529C" style="height:5px;font-size:0;line-height:0;background:#04529C;background-image:linear-gradient(90deg,#04529C 55%,#F26F21)">&nbsp;</td></tr>
-<tr><td bgcolor="#FFF9F4" style="padding:28px 28px 24px;background:#FFF9F4">
+<tr><td bgcolor="#FFF9F4" style="padding:28px 28px 0;background:#FFF9F4">
 <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1.5px;color:#4A5A72">FEEDBACK REMINDER</p>
 <h1 style="margin:0 0 18px;font-size:26px;line-height:1.25;color:#0A1F3D">Your feedback is pending</h1>
 <p {p}>Dear {escape(name)},</p>
@@ -479,10 +480,16 @@ def pending_feedback_email(name, link):
 <a href="{escape(link)}" style="display:block;padding:13px 16px;font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none">Give feedback</a>
 </td></tr></table>
 <p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#6B7A90">If you have already submitted it, you can ignore this e-mail.</p>
-<p style="margin:0;font-size:13px;line-height:1.5;color:#6B7A90">Best wishes,<br>Aditya University - Faculty Feedback System</p>
-</td></tr></table>
+</td></tr>
+<tr><td bgcolor="#FFF9F4" style="background:#FFF9F4"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td valign="top" style="padding:0 8px 24px 28px;font-size:13px;line-height:1.5;color:#6B7A90">Best wishes,<br>Aditya University - Faculty Feedback System</td>
+<td width="130" valign="bottom" align="right" style="font-size:0;line-height:0"><img src="cid:feedback-sun" width="130" height="130" alt="" style="display:block;border:0;border-radius:0 0 15px 0"></td>
+</tr></table></td></tr></table>
 </td></tr></table>"""
-    return 'Reminder: please submit your faculty feedback', text, html
+    with open(os.path.join(os.path.dirname(__file__), 'static', 'img', 'email-sun.png'), 'rb') as f:
+        sun = f.read()
+    return ('Reminder: please submit your faculty feedback', text, html, None,
+            [('feedback-sun', sun, 'image/png')])
 
 
 def _stamp():
