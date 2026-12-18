@@ -34,7 +34,7 @@
       </h2>
       {% if sems %}<span class="dz-chip dz-n dz-pub-count">{{ ns.done }} of {{ ns.total }} published</span>{% endif %}
     </div>
-    {% for phase in ['phase1', 'phase2'] if phase in rel and not g.report_period %}
+    {% for phase in ['phase1', 'phase2'] if phase in rel %}
       <p>Phase {{ phase[-1] }} was published for all semesters.
         <button type="button" class="dz-btn" data-release="unrel{{ b.id }}{{ phase }}">Unpublish all semesters</button>
       </p>
@@ -58,7 +58,7 @@
             <small>{{ phase_label }}</small>
             <span class="dz-rel-cell">
               <span class="dz-chip dz-g">Published</span>
-              {% if not g.report_period %}<button type="button" class="dz-btn" data-release="unrel{{ b.id }}{{ phase }}s{{ sem }}">Unpublish</button>{% endif %}
+              <button type="button" class="dz-btn" data-release="unrel{{ b.id }}{{ phase }}s{{ sem }}">Unpublish</button>
             </span>
           </div>
           {% else %}
@@ -67,12 +67,10 @@
             <small>{{ phase_label }}</small>
             <span class="dz-rel-cell">
               <span class="dz-chip {{ 'dz-o' if n_open else 'dz-n' }}">{{ 'Forms still open' if n_open else 'Not published' }}</span>
-              {% if not g.report_period %}
               {% if n_open %}
               <button type="button" class="dz-btn" disabled title="Close all Semester {{ sem }} forms first">Publish Sem {{ sem }}</button>
               {% else %}
               <button type="button" class="dz-btn dz-pub-go" data-release="rel{{ b.id }}{{ phase }}s{{ sem }}">Publish Sem {{ sem }}</button>
-              {% endif %}
               {% endif %}
             </span>
             {% if n_open %}<span class="dz-rel-hint">Close Semester {{ sem }} forms first</span>{% endif %}
@@ -86,7 +84,6 @@
     <p class="dz-empty">No semesters available for publication.</p>
     {% endif %}
 
-      {% if not g.report_period %}
       {% for phase in ['phase1', 'phase2'] if phase in rel %}
         {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
         <dialog id="unrel{{ b.id }}{{ phase }}" class="rel-dialog">
@@ -128,7 +125,6 @@
         </dialog>
         {% endfor %}
       {% endfor %}
-      {% endif %}
   </section>
   {% endfor %}
   {% endif %}

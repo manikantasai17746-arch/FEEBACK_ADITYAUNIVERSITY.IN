@@ -42,9 +42,7 @@ def _dean_branches(user, all_departments=False):
     # One query (was: scope-ids query + branches query).  When the Dean picked a
     # working department on the dashboard this is just that department; pass
     # all_departments=True for the Dean's full list (the picker, HOD imports).
-    branches = scoped_branches(user, all_departments=all_departments)
-    selected = lifecycle.report_period().get('branch_id')
-    return [b for b in branches if all_departments or not selected or b['id'] == selected]
+    return scoped_branches(user, all_departments=all_departments)
 
 
 def _limit_hods_to_working_dept(user, rows, key='id'):
@@ -122,7 +120,7 @@ def _dean_hods(user, branch_ids):
 
 
 def _active_scores(*args, **kwargs):
-    """Faculty scores in the selected reporting period."""
+    """Faculty score rows minus forms of archived terms (history the HOD archived)."""
     from . import scoring
     from .hod import _hod_active_score_rows
     return _hod_active_score_rows(scoring.faculty_scores_for_branches(*args, **kwargs))
@@ -154,7 +152,7 @@ def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=No
         if not owners:
             return []
     where = [f'f.branch_id IN ({_in_clause(ids)})', 'f.is_deleted=0',
-             "f.status IN ('draft','open','closed')", lifecycle.report_form_clause('f')]
+             "f.status IN ('draft','open','closed')", 'NOT ' + lifecycle.archived_form_clause('f')]
     args = list(ids)
     for field, value in [('academic_year_id', year), ('semester_id', semester), ('id', fid)]:
         if value is not None:
@@ -290,7 +288,7 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=None, *, scope_o
                      ff.academic_year_id, ff.semester_id, ff.timetable_id
               FROM feedback_forms ff
               WHERE ff.branch_id IN ({ph}) AND ff.is_deleted=0
-                AND {lifecycle.report_form_clause('ff')}
+                AND NOT {lifecycle.archived_form_clause('ff')}
                 AND ff.status IN ('open','closed','archived')"""
     args = list(branch_ids)
     if ay_id:
@@ -391,7 +389,7 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=None, *, scope_o
               FROM feedback_requirements fr
               LEFT JOIN feedback_forms ff ON ff.id=fr.matched_form_id
               WHERE fr.branch_id IN ({ph}) AND fr.status != 'cancelled'
-                AND {lifecycle.report_term_clause('fr')}"""
+                AND NOT {lifecycle.archived_term_clause('fr')}"""
     args = list(branch_ids)
     if ay_id:
         sql += ' AND fr.academic_year_id=?'
@@ -656,9 +654,7 @@ def _dashboard_view(*, export=None):
     semesters = db.query('SELECT id, number, label FROM semesters ORDER BY number')
 
     # Filters: a missing parameter means "default"; an empty one means "All".
-    if lifecycle.report_period():
-        ay_id = lifecycle.report_period()['academic_year_id']
-    elif 'academic_year_id' in request.args:
+    if 'academic_year_id' in request.args:
         ay_id = request.args.get('academic_year_id', type=int)
     else:
         active = [y for y in years if y['is_active']]
@@ -759,7 +755,7 @@ def _phase_options(branch_ids):
         f"""SELECT DISTINCT branch_id, phase FROM feedback_forms
             WHERE branch_id IN ({placeholders}) AND phase IN ('phase1','phase2')
               AND is_deleted=0 AND status IN ('open','closed','archived')
-              AND {lifecycle.report_form_clause('feedback_forms')}
+              AND NOT {lifecycle.archived_form_clause('feedback_forms')}
             ORDER BY branch_id, phase""",
         tuple(branch_ids))
     for row in rows:
@@ -780,7 +776,7 @@ def _open_form_counts(branch_ids):
               FROM feedback_forms f LEFT JOIN semesters sm ON sm.id=f.semester_id
              WHERE f.branch_id IN ({placeholders}) AND f.phase IN ('phase1','phase2')
                AND f.is_deleted=0 AND f.status='open'
-               AND {lifecycle.report_form_clause('f')}
+               AND NOT {lifecycle.archived_form_clause('f')}
              GROUP BY f.branch_id, f.phase, sem""", tuple(branch_ids))
     for r in rows:
         for key in (f"{r['branch_id']}:{r['phase']}:", f"{r['branch_id']}:{r['phase']}:{r['sem']}"):
@@ -805,7 +801,7 @@ def _semester_options(branch_ids):
               FROM feedback_forms f LEFT JOIN semesters sm ON sm.id=f.semester_id
              WHERE f.branch_id IN ({placeholders}) AND f.phase IN ('phase1','phase2')
                AND f.is_deleted=0 AND f.status IN ('open','closed','archived')
-               AND {lifecycle.report_form_clause('f')}
+               AND NOT {lifecycle.archived_form_clause('f')}
              ORDER BY f.branch_id, semester_number, f.phase""",
         tuple(branch_ids))
     for row in rows:
@@ -1025,11 +1021,9 @@ def analytics():
                        SUM(CASE WHEN f.category='second' THEN 1 ELSE 0 END) AS second_forms,
                        (SELECT COUNT(*) FROM submissions s
                         JOIN feedback_forms ff ON ff.id=s.form_id
-                        WHERE ff.branch_id=b.id AND ff.is_deleted=0
-                          AND {lifecycle.report_form_clause('ff')}) AS response_count
+                        WHERE ff.branch_id=b.id AND ff.is_deleted=0) AS response_count
                 FROM branches b
                 LEFT JOIN feedback_forms f ON f.branch_id=b.id AND f.is_deleted=0
-                  AND {lifecycle.report_form_clause('f')}
                   AND f.status IN ('open','closed','archived')
                 WHERE b.id IN ({ph})
                 GROUP BY b.id, b.code, b.name
@@ -1042,13 +1036,13 @@ def analytics():
 @bp.route('/historical')
 @role_required('dean')
 def historical():
-    """Faculty results term by term within the Dean's scope (within the selected reporting period)."""
+    """Faculty results term by term within the Dean's scope (archived semesters are hidden)."""
     from . import analytics
     user = current_user()
     branches = _dean_branches(user)
     branch_ids = [b['id'] for b in branches]
     args = analytics.history_args(request.args)
-    args['term_status'] = 'archived' if lifecycle.report_period() else 'active'
+    args['term_status'] = 'active'      # archived semesters never reach the Dean
     branch_id = request.args.get('branch_id', type=int)
     scope_ids = [branch_id] if branch_id in branch_ids else branch_ids
     profiles = analytics.term_history(scope_ids, **args)
@@ -2319,7 +2313,7 @@ def _filter_semester_ids(branch_ids, hod, academic_year_id=None):
               FROM feedback_forms
               WHERE branch_id IN ({_in_clause(branch_ids)}) AND is_deleted=0
                 AND status IN ('open','closed','archived')
-                AND {lifecycle.report_form_clause('feedback_forms')}"""
+                AND NOT {lifecycle.archived_form_clause('feedback_forms')}"""
     args = list(branch_ids)
     if academic_year_id:
         sql += ' AND academic_year_id=?'

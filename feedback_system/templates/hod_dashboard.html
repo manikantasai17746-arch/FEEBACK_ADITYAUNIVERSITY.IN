@@ -20,8 +20,7 @@
   </div>
 </div>
 
-{% include 'partials/report_period.html' %}
-{% if all_branches and not g.report_period %}
+{% if all_branches %}
 <form method="get" action="{{ url_for('hod.dashboard') }}" class="card dept-pick" style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin:0 0 1rem">
   <label for="deptPick" style="font-weight:600;font-size:.85rem;display:inline;margin:0">Department</label>
   <select id="deptPick" name="branch_id" aria-label="Show data for one of my departments" onchange="this.form.semester_id.value='';this.form.submit()" style="width:auto;max-width:100%;min-width:260px;margin:0">
@@ -59,9 +58,7 @@
       </div>
       <hr>
       <div class="nb-foot">
-        {% if g.report_period %}
-          <span>Archived semester</span>
-        {% elif c.key == 'main' %}
+        {% if c.key == 'main' %}
           <a class="btn btn-sm" href="{{ url_for('hod_feedback.main_list', branch_id=branch_id) }}">Open Main</a>
         {% elif c.key == 'second' %}
           <a class="btn btn-sm" href="{{ url_for('hod_feedback.second_list', branch_id=branch_id) }}">Open Second</a>

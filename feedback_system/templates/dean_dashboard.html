@@ -84,8 +84,7 @@
     </div>
   </div>
 
-  {% include 'partials/report_period.html' %}
-  {% if not g.report_period and dean_scope and (dean_scope.options|length > 1 or hods|length > 1) %}{% include 'partials/dean_dept_picker.html' %}{% endif %}
+  {% if dean_scope and (dean_scope.options|length > 1 or hods|length > 1) %}{% include 'partials/dean_dept_picker.html' %}{% endif %}
 
   {% if not branches or not dash %}
   {% if not has_hods %}
@@ -106,7 +105,6 @@
   {{ quick_actions() }}
   {% else %}
 
-  {% if not g.report_period %}
   <form method="get" class="dd-filters" id="ddFilters">
     <label>Academic Year
       <select name="academic_year_id" data-autosubmit>
@@ -116,7 +114,6 @@
     {% if filters.semester_id %}<input type="hidden" name="semester_id" value="{{ filters.semester_id }}">{% endif %}
     {% if hod_pick %}<input type="hidden" name="hod_id" value="{{ hod_pick.id }}">{% endif %}
   </form>
-  {% endif %}
   <!-- ============ STATS BAND ============ -->
   <div class="perf-tiles">
     <div class="perf-tile" title="Within your authorised scope">
@@ -145,7 +142,7 @@
 
   <section id="recent-forms" style="scroll-margin-top:6rem">
     {% from '_hod_recent_forms.html' import hod_recent_forms with context %}
-    {{ hod_recent_forms(recent_forms, url_for('dean.dashboard'), dean=true, show_actions=not g.report_period) }}
+    {{ hod_recent_forms(recent_forms, url_for('dean.dashboard'), dean=true) }}
   </section>
 
   <dialog id="pending-students" class="rd-dialog" aria-label="Pending Students" {% if pending_panel %}open{% endif %}>

@@ -18,8 +18,7 @@ from collections import Counter
 from io import BytesIO
 from xml.sax.saxutils import escape
 
-from flask import g, has_request_context, Blueprint, Response, abort, jsonify, render_template, request
-from . import semester_lifecycle as lifecycle
+from flask import Blueprint, Response, abort, jsonify, render_template, request
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -101,7 +100,6 @@ def departments(branches):
     ids = [int(b['id']) for b in branches]
     if not ids:
         return []
-    period_sql = lifecycle.report_term_clause('t') if has_request_context() and 'report_period' in g else '1=1'
     rows = db.query(
         f"""SELECT u.id AS teacher_id, u.name AS teacher_name, u.emp_code,
                    u.designation, u.email, t.branch_id,
@@ -115,7 +113,6 @@ def departments(branches):
               LEFT JOIN semesters sm ON sm.id=t.semester_id
               LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
              WHERE cs.is_deleted=0 AND t.is_deleted=0
-               AND {period_sql}
                AND u.role='teacher' AND u.is_active=1
                AND t.branch_id IN ({','.join('?' * len(ids))})""", tuple(ids))
     people = {}                                 # (branch, teacher) -> accumulator
@@ -183,8 +180,7 @@ def branches_for(user, branch_id=None):
     if user['role'] == 'admin':
         rows = all_branches()
     else:
-        selected = lifecycle.report_period().get('branch_id')
-        rows = [dict(b) for b in scoped_branches(user) if not selected or b['id'] == selected]
+        rows = [dict(b) for b in scoped_branches(user)]
     if branch_id is None:
         return rows
     if user['role'] != 'admin':

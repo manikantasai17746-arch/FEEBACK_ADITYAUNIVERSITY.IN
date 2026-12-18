@@ -84,14 +84,3 @@ def test_archived_term_forms_are_hidden_from_dean_performance(app):
         page = c.get(url)
         assert page.status_code == 200
         assert 'OLDSUB' not in page.get_data(as_text=True)
-
-    from helpers import get_csrf
-    token = get_csrf(html)
-    assert c.post('/report-period', data=dict(_csrf=token, period='previous', academic_year_id=ay,
-                                               semester_id=sem_old, branch_id=branch_id)).status_code == 302
-    assert c.get('/dean/').status_code == 200
-    detail = c.get(f'/dean/performance/faculty/{teacher}').get_data(as_text=True)
-    assert 'OLDSUB' in detail and 'LIVESUB' not in detail
-    assert c.get(f'/dean/performance/faculty/{teacher}/result?form_id={form_ids["LIVESUB"]}').status_code == 404
-    assert c.get(f'/dean/performance/faculty/{teacher}/result?form_id={form_ids["OLDSUB"]}').status_code == 200
-    assert 'Excel summary' not in c.get('/dean/teacher-reports').get_data(as_text=True)

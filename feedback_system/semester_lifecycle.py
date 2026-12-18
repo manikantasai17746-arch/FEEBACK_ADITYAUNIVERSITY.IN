@@ -85,46 +85,30 @@ def any_archived(conn):
         "SELECT 1 FROM semester_lifecycle WHERE status='archived' LIMIT 1").fetchone() is not None
 
 
-def report_period():
-    from flask import g, has_request_context
-    return g.get('report_period', {}) if has_request_context() else {}
-
-
-def report_term_clause(alias='t'):
-    period = report_period()
-    return archived_term_clause(alias, period) if period else 'NOT ' + archived_term_clause(alias)
-
-
-def report_form_clause(alias='f'):
-    period = report_period()
-    return archived_form_clause(alias, period) if period else 'NOT ' + archived_form_clause(alias)
-
-
-def archived_term_clause(alias='t', period=None):
+def archived_term_clause(alias='t'):
     """SQL predicate: the timetable ``alias`` belongs to an archived term.
 
     Usable in any query that already joins ``timetables``; adds no parameters.
     """
-    extra = ''.join(f' AND sl.{field}={int(period[field])}'
-                    for field in ('academic_year_id', 'semester_id', 'branch_id')
-                    if period and field in period)
     return ("EXISTS (SELECT 1 FROM semester_lifecycle sl WHERE sl.status='archived' "
             f"AND sl.academic_year_id={alias}.academic_year_id "
             f"AND sl.semester_id={alias}.semester_id "
-            f"AND sl.branch_id={alias}.branch_id{extra})")
+            f"AND sl.branch_id={alias}.branch_id)")
 
 
-def archived_form_clause(alias='f', period=None):
+def archived_form_clause(alias='f'):
     """SQL predicate: form ``alias`` is associated with any archived term."""
     return (
-        f"({archived_term_clause(alias, period)} "
+        "(EXISTS (SELECT 1 FROM semester_lifecycle sl "
+        f"WHERE sl.status='archived' AND sl.academic_year_id={alias}.academic_year_id "
+        f"AND sl.semester_id={alias}.semester_id AND sl.branch_id={alias}.branch_id) "
         "OR EXISTS (SELECT 1 FROM class_sessions cs "
         "JOIN timetables t ON t.id=cs.timetable_id "
-        f"WHERE cs.id={alias}.session_id AND {archived_term_clause('t', period)}) "
+        f"WHERE cs.id={alias}.session_id AND {archived_term_clause('t')}) "
         "OR EXISTS (SELECT 1 FROM form_sessions fs "
         "JOIN class_sessions cs ON cs.id=fs.session_id "
         "JOIN timetables t ON t.id=cs.timetable_id "
-        f"WHERE fs.form_id={alias}.id AND {archived_term_clause('t', period)}))"
+        f"WHERE fs.form_id={alias}.id AND {archived_term_clause('t')}))"
     )
 
 
