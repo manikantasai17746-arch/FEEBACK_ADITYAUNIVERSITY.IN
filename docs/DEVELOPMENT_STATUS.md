@@ -1,5 +1,9 @@
 # Development Status
 
+## Dean overview link placement
+
+All four Dean Quick Action pages place Back to Overview above the title, aligned left. The shared Suggestions template keeps the link exclusive to the Dean.
+
 ## Suggestion print headings and category order
 
 Suggestion exports repeat column labels on later print pages. The title prints once per sheet. Categories sort A to Z within each timetable, in the picker and on category tabs.

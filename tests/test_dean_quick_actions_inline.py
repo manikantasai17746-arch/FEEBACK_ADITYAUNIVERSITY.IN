@@ -84,13 +84,15 @@ def test_standalone_pages_load_their_own_scripts(dean_client):
                                   '/dean/publication', '/dean/student-complaints'])
 def test_each_action_page_has_back_to_overview_button(dean_client, path):
     html = dean_client.get(path).get_data(as_text=True)
+    assert html.count('class="dz-back"') == 1
+    assert html.index('class="dz-back"') < html.index('<h1')
     assert re.search(r'<a class="dz-back" href="/dean/">.*?Back to Overview</a>', html, re.S)
 
 
-def test_teacher_reports_back_button_is_beside_the_title_not_in_the_actions_row(dean_client):
+def test_teacher_reports_back_button_is_outside_the_title_and_actions(dean_client):
     html = dean_client.get('/dean/teacher-reports').get_data(as_text=True)
     bar = re.search(r'<div class="trp-titlebar">(.*?)</div>', html, re.S)
-    assert bar and 'Teacher Reports' in bar.group(1) and 'Back to Overview' in bar.group(1)
+    assert bar and 'Teacher Reports' in bar.group(1) and 'Back to Overview' not in bar.group(1)
     actions = re.search(r'<div class="trp-actions">(.*?)</div>', html, re.S)
     assert actions and 'Back to Overview' not in actions.group(1)
 

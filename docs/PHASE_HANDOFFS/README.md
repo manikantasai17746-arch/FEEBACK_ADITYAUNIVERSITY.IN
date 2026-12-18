@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Dean overview link placement
+
+All four Dean Quick Action pages place Back to Overview above the title, aligned left. The shared Suggestions template keeps the link exclusive to the Dean.
+
+Deploy the four templates and Dean theme together. `python -m pytest -o addopts="" -q --tb=short tests/test_dean_quick_actions_inline.py tests/test_admin_student_complaints.py` passed 15 tests. Local Chrome checks at 375 and 1440 pixels verified matching left edges and a gap above each heading. The full suite was not run.
+
 ## Suggestion print headings and category order
 
 Suggestion exports repeat column labels on later print pages. The title prints once per sheet. Categories sort A to Z within each timetable, in the picker and on category tabs.
