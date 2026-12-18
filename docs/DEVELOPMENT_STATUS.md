@@ -1,5 +1,13 @@
 # Development Status
 
+## Teacher report order
+
+Dean and HOD score band downloads and previews rank teachers by Overall Percentage ascending across selected departments. Equal scores retain alphabetical order. Missing scores come last.
+
+## Department picker alignment
+
+Dean and HOD Excel and PDF score band dialogs now lay out department checkboxes from left to right. All departments stays on its own line.
+
 ## A4 suggestion reports
 
 The shared Dean and Admin suggestion export gives extra width to descriptions, reduces excess row spacing and sets the print area on every A4 portrait sheet.

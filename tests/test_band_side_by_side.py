@@ -55,13 +55,13 @@ def test_both_phases_become_one_side_by_side_row_per_subject():
     anitha = next(r for r in rows if r[3] == 'Digital Communication')
     assert anitha[7:10] == (94.17, 69.29, 81.73)
     assert (anitha[5], anitha[6]) == (5, 4)                 # larger responded of the two phases
-    assert ws['K4'].value == 81.73
+    assert ws['K7'].value == 81.73
     # Karthik: two subjects, merged S.no / name / id / Overall = mean of the two Subject Overall
     assert (ws['J5'].value, ws['J6'].value) == (80.90, 77.50)
     assert ws['K5'].value == 79.20
     assert {'A5:A6', 'B5:B6', 'C5:C6', 'K5:K6'} <= {str(m) for m in ws.merged_cells.ranges}
     # Kavya: 78.035 rounds half up to 78.04
-    assert (ws['H7'].value, ws['I7'].value, ws['J7'].value, ws['K7'].value) == (82.50, 73.57, 78.04, 78.04)
+    assert (ws['H4'].value, ws['I4'].value, ws['J4'].value, ws['K4'].value) == (82.50, 73.57, 78.04, 78.04)
     assert ws['H4'].number_format == '0.00' and ws['J4'].number_format == '0.00'
 
 
@@ -81,7 +81,7 @@ def test_a_subject_with_one_phase_shows_a_dash_and_uses_that_score():
     ws = _sheet(rows)
     lab = next(r for r in _data_rows(ws) if r[4] == 'VII-A' and r[9] == 85.0)
     assert lab[7] == '-' and lab[8] == 85.0                 # no Phase-I row
-    assert ws['K5'].value == pytest.approx((80.90 + 85.00) / 2)
+    assert ws['K6'].value == pytest.approx((80.90 + 85.00) / 2)
 
 
 def test_picked_columns_follow_the_same_substitution():
@@ -96,14 +96,17 @@ def test_preview_and_pdf_use_the_same_side_by_side_rows(app, monkeypatch):
     monkeypatch.setattr(band_excel, 'enrich_band_rows', lambda bands: bands)
     bands = [{'key': 'all', 'label': 'All', 'rows': _mockup_rows()}]
     with app.app_context():
-        monkeypatch.setattr(band_excel, 'band_sheet_rows', band_excel.band_sheet_rows)
+        first = band_excel.preview_payload(bands, 'Summary', limit=1)
+        assert first['groups'][0]['overall'] == 78.04
         payload = band_excel.preview_payload(bands, 'Teachers by Score Band \u2014 All score bands')
         assert [c['key'] for c in payload['columns']][-4:] == ['phase1', 'phase2', 'subject_overall', 'overall']
         assert 'phase' not in [c['key'] for c in payload['columns']]
-        assert [g['overall'] for g in payload['groups']] == [81.73, 79.2, 78.04]
+        assert [g['overall'] for g in payload['groups']] == [78.04, 79.2, 81.73]
         assert payload['groups'][1]['rows'][0]['phase1'] == 72.5
         pdf = band_excel.build_band_summary_pdf(bands, 'Teachers by Score Band \u2014 All score bands')
-    assert pdf.startswith(b'%PDF')
+    from pypdf import PdfReader
+    text = PdfReader(io.BytesIO(pdf)).pages[0].extract_text()
+    assert text.index('EMP9130') < text.index('EMP9139') < text.index('EMP9125')
 
 
 def _add_phase2(app, world):

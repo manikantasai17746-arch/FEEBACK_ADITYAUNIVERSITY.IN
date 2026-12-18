@@ -95,10 +95,10 @@ def test_rows_are_grouped_per_teacher_with_overall_percentage(app, world):
             assert f'B{first}:B{first + len(scores) - 1}' in merged
     e100 = next(g for g in groups if ws.cell(g[0], 2).value == 'Name E100')
     assert 73.33 in [round(x, 2) for x in e100[1]] and 62.5 in e100[1]   # main + lab Maths
-    # S.no counts teachers (not rows) and staff are listed A-Z.
-    names = [r[1] for r in rows if isinstance(r[0], int)]
-    assert names == sorted(names)
-    assert [r[0] for r in rows if isinstance(r[0], int)] == list(range(1, len(names) + 1))
+    # S.no counts teachers (not rows) and overall percentages increase.
+    totals = [r[8] for r in rows if isinstance(r[0], int)]
+    assert totals == sorted(totals)
+    assert [r[0] for r in rows if isinstance(r[0], int)] == list(range(1, len(totals) + 1))
 
 
 def test_eligible_responded_section_semester_and_category(app, world):
@@ -240,7 +240,7 @@ def test_preview_is_limited_and_guarded(app, world):
         one = band_excel.preview_payload(bands, 'T', limit=1)
     assert full['total_teachers'] >= 3 and one['total_teachers'] == full['total_teachers']
     assert one['shown_teachers'] == 1 and one['truncated'] is True
-    assert one['groups'][0]['staff'] == full['groups'][0]['staff']       # A-Z, same first teacher
+    assert one['groups'][0]['staff'] == full['groups'][0]['staff']       # same lowest overall score
     hod = _client(app, world['hod'], 'hod')
     assert hod.get('/hod/performance/bands/preview?band=nope').status_code == 404
     assert app.test_client().get('/hod/performance/bands/preview').status_code in (302, 401, 403)

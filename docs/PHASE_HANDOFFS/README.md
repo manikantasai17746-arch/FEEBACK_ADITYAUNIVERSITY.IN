@@ -1,5 +1,23 @@
 # Phase Handoffs and Verification Reports
 
+## Teacher report order
+
+Dean and HOD score band downloads and previews rank teachers by Overall Percentage ascending across selected departments. Equal scores retain alphabetical order. Missing scores come last.
+
+The preview calculates all matching teacher groups before applying its display limit. Large previews may take longer. Redeploy the app without a migration.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_band_side_by_side.py tests/test_band_excel_summary_layout.py tests/test_band_portrait_heading.py` passed 28 tests.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_band_portrait_heading.py` passed 5 tests including the added single-phase ordering case. Visually checked a generated PDF.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_dean_band_downloads.py tests/test_hod_band_downloads.py` initially had 15 passes, two failures and one skip. Updated HOD tests for ascending scores and current default columns. The same command with `-rs` then passed 17 with one skipped because pdfplumber is unavailable. The full suite was not run.
+
+## Department picker alignment
+
+Dean and HOD Excel and PDF score band dialogs now lay out department checkboxes from left to right. All departments stays on its own line.
+
+Deploy the updated band_scope_picker.js. No schema changes. Local Chrome checks with sample departments verified alignment, no horizontal overflow and selected department IDs at 1280, 390 and 320 pixels for both themes (three, two and one per row). The live site was not tested.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_dean_band_downloads.py tests/test_hod_band_downloads.py -k scope` passed 4 tests with 14 deselected. The full suite was not run.
+
 ## A4 suggestion reports
 
 Apply the patch to e733e48 and redeploy. No database changes. Regenerate existing exports to pick up the new layout. Excel fits each sheet to one page across and allows additional pages vertically.

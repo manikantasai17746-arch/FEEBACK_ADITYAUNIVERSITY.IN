@@ -59,3 +59,14 @@ def test_excel_is_a4_portrait_12pt_with_the_heading():
         assert ws['A3'].font.size == 12 and ws['B4'].font.size == 12
         assert ws.page_setup.orientation == 'portrait'
         assert int(ws.page_setup.paperSize) == 9          # A4
+
+
+def test_single_phase_ranks_across_departments_by_teacher_mean():
+    bands = _bands()
+    bands[0]['rows'].append(_row(1, 'ALLAM BALAJI VAMSI', 'Lab', 'BCA III SEM - Time Table-2', 99))
+    sheet = load_workbook(io.BytesIO(be.build_band_workbook(bands, TITLE))).active
+    assert [sheet['I4'].value, sheet['I5'].value] == [94.35, 96.17]
+    assert [sheet['A4'].value, sheet['A5'].value, sheet['A6'].value] == [1, 2, None]
+    pdf = PdfReader(io.BytesIO(be.build_band_summary_pdf(bands, TITLE)))
+    text = pdf.pages[0].extract_text()
+    assert text.index('94.35') < text.index('96.17')

@@ -171,11 +171,15 @@ def _group_rows(rows):
         if not groups or groups[-1]['teacher_id'] != r['teacher_id']:
             groups.append({'teacher_id': r['teacher_id'], 'items': []})
         groups[-1]['items'].append(r)
-    for serial, g in enumerate(groups, 1):
+    for g in groups:
         first = g['items'][0]
-        g.update(serial=serial, teacher=first['teacher'], emp_code=first['emp_code'],
+        g.update(teacher=first['teacher'], emp_code=first['emp_code'],
                  email=first.get('email') or '',
                  overall=overall_average([{'average': r['percent']} for r in g['items']]))
+    # Keep subjects together and retain the alphabetical order for equal scores.
+    groups.sort(key=lambda g: (g['overall'] is None, g['overall']))
+    for serial, group in enumerate(groups, 1):
+        group['serial'] = serial
     return groups
 
 
@@ -547,30 +551,16 @@ PREVIEW_MAX_TEACHERS = 25
 def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS, context=None):
     """What the Excel would contain, as JSON-ready data for the on-screen preview.
 
-    Same rows, order, merged teacher cells and Overall Percentage as the file.  Only the
-    first ``limit`` teachers (A-Z) are enriched and returned, so the preview stays quick;
-    ``total_teachers`` / ``truncated`` say so.  Counts only - no student identity.
+    Rank complete teacher groups before limiting the preview. Section and phase
+    data can affect how subjects merge and therefore the final overall percentage.
     """
     columns = pick_columns(columns) if columns else DEFAULT_COLUMN_KEYS
-    raw = [r for b in bands for r in b['rows']]
-    keyed = sorted(raw, key=lambda r: (_clean(r.get('teacher_name') or 'Faculty').lower(),
-                                       str(r.get('teacher_user_id') or r.get('teacher_emp_code')
-                                           or r.get('teacher_name'))))
-
-    def tkey(r):
-        return r.get('teacher_user_id') or r.get('teacher_emp_code') or r.get('teacher_name')
-
-    order = []
-    for r in keyed:
-        if tkey(r) not in order:
-            order.append(tkey(r))
-    keep = set(order[:limit])
-    limited = [dict(b, rows=[r for r in b['rows'] if tkey(r) in keep]) for b in bands]
-    rows = band_sheet_rows([r for b in enrich_band_rows(limited) for r in b['rows']],
-                           context_sheet_rows(limited, context))
+    rows = band_sheet_rows([r for b in enrich_band_rows(bands) for r in b['rows']],
+                           context_sheet_rows(bands, context))
     columns = _expand(columns, rows)
+    ranked = _group_rows(rows)
     groups = []
-    for g in _group_rows(rows):
+    for g in ranked[:limit]:
         groups.append({
             'serial': g['serial'], 'staff': g['teacher'], 'emp': g['emp_code'],
             'email': g['email'], 'overall': g['overall'],
@@ -579,8 +569,8 @@ def preview_payload(bands, title, columns=None, limit=PREVIEW_MAX_TEACHERS, cont
             'department': _department_text(rows),
             'columns': [{'key': k, 'label': _label(k, rows), 'teacher': k in TEACHER_COLUMN_KEYS}
                         for k in columns],
-            'groups': groups, 'total_teachers': len(order), 'shown_teachers': len(groups),
-            'truncated': len(order) > len(groups)}
+            'groups': groups, 'total_teachers': len(ranked), 'shown_teachers': len(groups),
+            'truncated': len(ranked) > len(groups)}
 
 
 def build_band_summary_pdf(bands, title, filter_lines=None, columns=None, notice='',

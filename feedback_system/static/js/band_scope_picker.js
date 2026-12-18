@@ -97,8 +97,14 @@
       scope.departments.forEach(function (d) { depts[d.id].checked = allDept.checked; }); errorLine.textContent = '';
     });
     deptBox.appendChild(row(allDept, 'All departments', 'One file with every department together.'));
+    var grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.75rem),1fr));' +
+      'column-gap:.75rem;padding-left:1.4rem;overflow-wrap:anywhere');
+    deptBox.appendChild(grid);
     scope.departments.forEach(function (d) {
-      var r = row(depts[d.id], d.name || d.code); r.style.paddingLeft = '1.4rem'; deptBox.appendChild(r);
+      var r = row(depts[d.id], d.name || d.code);
+      r.style.alignItems = 'center';
+      r.style.margin = '0';
+      grid.appendChild(r);
     });
   }
   function go() {
