@@ -160,30 +160,14 @@ def para(html_text):
     return f'<p style="{_P_STYLE}">{html_text}</p>'
 
 
-def button(link, label, colour='#04529C', margin='22px 0'):
+def button(link, label):
     from html import escape
     return ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-            f'style="margin:{margin}"><tr><td align="center" bgcolor="{colour}" '
-            f'style="background:{colour};border-radius:12px">'
+            'style="margin:22px 0"><tr><td align="center" bgcolor="#04529C" '
+            'style="background:#04529C;border-radius:12px">'
             f'<a href="{escape(link)}" style="display:block;padding:13px 16px;font-size:16px;'
             f'font-weight:700;color:#FFFFFF;text-decoration:none">{escape(label)}</a>'
             '</td></tr></table>')
-
-
-def copy_code_button(code, danger=False):
-    """A "Copy code" button that opens the portal's copy page, or '' when it cannot be built.
-
-    Mail apps cannot run a copy command, so the button opens /copy-code, which has a real Copy
-    button. The code rides after the ``#`` (never sent to a server). The link is built ONLY from
-    the APP_BASE_URL setting, never from the request's Host header, so a forged Host header can
-    never point a code at someone else's site.
-    """
-    base = (os.environ.get('APP_BASE_URL') or '').strip().rstrip('/')
-    digits = str(code or '')
-    if not base.startswith(('https://', 'http://')) or not digits.isdigit() or not 4 <= len(digits) <= 10:
-        return ''
-    return button(f'{base}/copy-code#c={digits}', 'Copy code',
-                  colour='#B3261E' if danger else '#04529C', margin='0 0 16px')
 
 
 def code_box(code, danger=False):
@@ -402,11 +386,8 @@ def code_email(code, purpose, minutes):
             'If you did not ask for it, you can ignore this email.\n\n'
             '— Aditya University · Faculty Feedback System')
     from html import escape
-    has_button = bool(copy_code_button(code))
-    pick = ('Tap Copy code, or tap or double-click the code to select it. ' if has_button
-            else 'Tap or double-click the code to select it, then copy. ')
-    html = card(subject, para(escape(lead)) + code_box(code) + copy_code_button(code)
-                + para(f'{pick}Expires in {minutes} minutes. '
+    html = card(subject, para(escape(lead)) + code_box(code)
+                + para(f'Tap or double-click the code to select it, then copy. Expires in {minutes} minutes. '
                      'If you did not ask for this, ignore this email.')
                 .replace('font-size:15px', 'font-size:13px').replace('#4A5A72', '#6B7A90'))
     return subject, text, html
@@ -452,7 +433,7 @@ def delete_code_email(code, role, emp_id, name, requested_by, minutes):
                 para(f'An administrator (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
                      f'<b style="color:#0A1F3D">permanently delete</b> this account:')
                 + para(f'<b style="color:#0A1F3D">{label}: {escape(name)} ({escape(emp_id)})</b>')
-                + code_box(code, danger=True) + copy_code_button(code, danger=True)
+                + code_box(code, danger=True)
                 + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
                 danger=True)
     return subject, text, html
@@ -470,7 +451,7 @@ def delete_forms_code_email(code, count, requested_by, minutes):
     html = card('Confirm feedback-form deletion',
                 para(f'An administrator (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
                      f'<b style="color:#0A1F3D">soft-delete {count} feedback form(s)</b>.')
-                + code_box(code, danger=True) + copy_code_button(code, danger=True)
+                + code_box(code, danger=True)
                 + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
                 danger=True)
     return subject, text, html
@@ -494,7 +475,7 @@ def delete_import_code_email(code, semester, academic_year, filenames, requested
                      f'<b style="color:#0A1F3D">permanently delete</b> the imported timetable data for '
                      f'<b style="color:#0A1F3D">Semester {semester}, {escape(academic_year)}</b>.')
                 + para(f'Files: {escape(files)}')
-                + code_box(code, danger=True) + copy_code_button(code, danger=True)
+                + code_box(code, danger=True)
                 + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
                 danger=True)
     return subject, text, html
