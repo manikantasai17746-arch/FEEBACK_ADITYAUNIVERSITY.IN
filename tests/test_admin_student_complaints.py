@@ -64,8 +64,7 @@ def test_admin_page_filters_exports_and_updates_status(complaint_app):
     assert admin.post(f'/dean/student-complaints/{open_id}/status', data=change).status_code == 403
 
     inbox = _as(app, 'STUDENT-A').get('/student/notifications').get_data(as_text=True)
-    assert 'The administration updated your Lighting complaint from Pending to In Progress.' in inbox
-    assert 'The Dean updated' not in inbox
+    assert f'Complaint #{open_id}' not in inbox
 
 
 def test_student_complaints_admin_routes_reject_other_roles(complaint_app):

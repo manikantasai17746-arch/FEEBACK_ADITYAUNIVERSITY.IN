@@ -2,7 +2,14 @@
 
 ## Dean suggestion updates
 
-Individual and bulk status changes in feedback_system/complaints.py now notify the reporting student only for Admin actions. Dean actions still update status, archival and audit records. Existing inbox messages remain. Deploy the updated app without a migration.
+Admin and Dean status updates no longer create student notifications. Single and bulk actions still update status, archives and audit records. Existing inbox entries remain. The inbox description now omits complaint updates. Deploy without a migration.
+
+Verification on the local checkout based on fe15499
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py::test_complaint_status_updates_are_silent tests/test_admin_student_complaints.py tests/test_bulk_complaint_status.py` passed all 9 cases.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py tests/test_archive_complaints.py tests/test_complaint_dean_scope.py tests/test_student_portal_theme.py::test_notifications_page_renders_and_lists_items tests/test_student_portal_theme.py::test_mark_as_read_removes_only_the_selected_notification` passed all 39 cases. The full suite was not run.
+
+Earlier Dean-only verification follows for reference.
 
 Verification on the local checkout based on fa9b2fd
 

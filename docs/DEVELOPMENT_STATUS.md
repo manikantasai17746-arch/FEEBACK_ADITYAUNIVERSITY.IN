@@ -2,7 +2,7 @@
 
 ## Dean suggestion updates
 
-Dean changes to suggestion status no longer create student inbox entries. Admin alerts continue for individual and bulk changes. See [verification](PHASE_HANDOFFS/README.md#dean-suggestion-updates).
+Admin and Dean suggestion status changes no longer create student inbox entries, including bulk changes. See [verification](PHASE_HANDOFFS/README.md#dean-suggestion-updates).
 
 ## E-mail theme (all e-mails, including teacher mail)
 

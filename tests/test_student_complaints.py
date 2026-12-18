@@ -393,7 +393,7 @@ def test_staff_filters_and_status_updates(complaint_app):
 
 
 @pytest.mark.parametrize('role,staff_id', [('dean', 40), ('admin', 50)])
-def test_complaint_status_notifications_by_role(complaint_app, role, staff_id):
+def test_complaint_status_updates_are_silent(complaint_app, role, staff_id):
     app = complaint_app
     with app.app_context():
         complaint_id = db.execute_returning_id("""
@@ -425,25 +425,12 @@ def test_complaint_status_notifications_by_role(complaint_app, role, staff_id):
         })
         assert response.status_code == expected
     html = reporter.get(inbox).get_data(as_text=True)
-    if role == 'dean':
-        assert title not in html
-        with app.app_context():
-            assert db.query('SELECT status FROM student_complaints WHERE id=?',
-                            (complaint_id,), one=True)['status'] == 'resolved'
-            assert not db.query('SELECT id FROM notifications')
-        return
-    assert title in html and '2 unread' in html
-    assert 'The administration updated your Lighting complaint from Pending to In Progress.' in html
-    assert 'The administration updated your Lighting complaint from In Progress to Resolved.' in html
-    assert 'Private complaint details' not in html
+    assert title not in html
     assert title not in other.get(inbox).get_data(as_text=True)
     with app.app_context():
-        notices = db.query('SELECT id, user_id, title FROM notifications ORDER BY id')
-        assert [(n['user_id'], n['title']) for n in notices] == [
-            (10, f'{title} · In Progress'), (10, f'{title} · Resolved')]
-    html = reporter.post(f"{inbox}/{notices[0]['id']}/read", data={'_csrf': get_csrf(html)},
-                         follow_redirects=True).get_data(as_text=True)
-    assert f'{title} · In Progress' not in html and f'{title} · Resolved' in html
+        assert db.query('SELECT status FROM student_complaints WHERE id=?',
+                        (complaint_id,), one=True)['status'] == 'resolved'
+        assert not db.query('SELECT id FROM notifications')
 
 
 def test_staff_can_download_complaints_as_excel(complaint_app):

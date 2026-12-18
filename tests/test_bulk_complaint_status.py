@@ -36,7 +36,7 @@ def _csrf(client, path):
     return get_csrf(client.get(path).get_data(as_text=True))
 
 
-def test_admin_updates_ticked_complaints_and_notifies_students(complaint_app):
+def test_admin_updates_ticked_complaints_without_notifying_students(complaint_app):
     app = complaint_app
     first = _insert(app, 10, 'pending', 'Projector broken')
     second = _insert(app, 11, 'pending', 'Lights flicker')
@@ -49,7 +49,7 @@ def test_admin_updates_ticked_complaints_and_notifies_students(complaint_app):
     assert response.status_code == 302
     assert _status(app, first) == 'in_progress' and _status(app, second) == 'pending'
     inbox = _as(app, 'STUDENT-A').get('/student/notifications').get_data(as_text=True)
-    assert 'The administration updated your Lighting complaint from Pending to In Progress.' in inbox
+    assert f'Complaint #{first}' not in inbox
 
 
 def test_filtered_scope_changes_only_matching_rows(complaint_app):

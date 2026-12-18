@@ -564,17 +564,6 @@ def export_xlsx(actor):
         })
 
 
-def _notify_admin_status_change(conn, actor, row, complaint_id, previous, status):
-    if actor['role'] != 'admin' or row['student_user_id'] is None:
-        return
-    category = CATEGORIES.get(row['category'], 'college issue')
-    conn.execute("""
-        INSERT INTO notifications(user_id, kind, title, body) VALUES (?, 'info', ?, ?)
-    """, (row['student_user_id'], f'Complaint #{complaint_id} · {STATUSES[status]}',
-          f'The administration updated your {category} complaint from {STATUSES[previous]} '
-          f'to {STATUSES[status]}.'))
-
-
 def update_status(actor, complaint_id):
     _check_staff(actor)
     complaint = db.query('SELECT status, branch_id FROM student_complaints WHERE id=?',
@@ -592,10 +581,8 @@ def update_status(actor, complaint_id):
                 UPDATE student_complaints
                 SET status=?, archived_at=CASE WHEN ?='resolved' THEN CAST(CURRENT_TIMESTAMP AS TEXT) ELSE NULL END
                 WHERE id=? AND status=? AND status<>?
-                RETURNING student_user_id, category
+                RETURNING id
             """, (status, status, complaint_id, prior_status, status)).fetchone()
-            if updated is not None:
-                _notify_admin_status_change(conn, actor, updated, complaint_id, prior_status, status)
             conn.commit()
         except Exception:
             conn.rollback()
@@ -633,7 +620,7 @@ def bulk_update_status(actor):
     try:
         placeholders = ','.join('?' * len(ids))
         changed = conn.execute(f"""
-            SELECT id, student_user_id, category, status FROM student_complaints
+            SELECT id FROM student_complaints
             WHERE id IN ({placeholders}) AND status<>?
         """, (*ids, status)).fetchall()
         for item in changed:
@@ -642,7 +629,6 @@ def bulk_update_status(actor):
                 SET status=?, archived_at=CASE WHEN ?='resolved' THEN CAST(CURRENT_TIMESTAMP AS TEXT) ELSE NULL END
                 WHERE id=?
             """, (status, status, item['id']))
-            _notify_admin_status_change(conn, actor, item, item['id'], item['status'], status)
         conn.commit()
     except Exception:
         conn.rollback()
