@@ -1,5 +1,28 @@
 # Phase Handoffs and Verification Reports
 
+## Unified Teacher Import
+
+Admin Teachers and Photos open /admin/teachers/import with Add or Update selected. Both and Add use the same six-column template, one sheet, up to 5,000 rows, the normal request limit and 64 MiB expanded workbook limit. They commit as a batch. Combined mode matches by employee code, updates active teachers only and preserves existing names. Existing photos and non-placeholder email replacements require opt-in. Nonblank designations update automatically.
+
+Update retains the legacy /admin/photos/import handler and multi-sheet support with per-row results, including staff photo matching for HOD and Dean. Valid records can be saved independently. Deploy admin.py, teacher_master.py, photos.py, the templates and teacher-import.css together. No migration.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_teacher_master.py` passed 12 tests.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_teacher_master.py tests/test_photos_phase1.py tests/test_admin_teacher_emails.py tests/test_photo_import_missing_list.py tests/test_photo_import_no_limit.py tests/test_admin_teacher_directory.py tests/test_admin_teacher_assignments.py tests/test_faculty_directory.py` passed 86, skipped 7. Optional pdfplumber unavailable.
+- Chrome checked switching between all modes at 1280 and 375 px on local rendered pages. SQLite only. Full suite, live uploads and PostgreSQL not tested.
+
+## Admin teacher toolbar
+
+The vacancies and faculty details links now match the Import teachers button. All three stack on phones. Deploy admin_teachers.html and admin-teachers.css together. Routes unchanged.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_admin_teacher_directory.py tests/test_admin_no_pagination.py tests/test_admin_teacher_assignments.py` passed 3 tests. Local Chrome checked 320, 375, 930 and 1280 px with sample accounts. Full suite and live deployment untested.
+
+## Admin assignment rooms
+
+Room No. follows Period in Admin teacher assignments. Lab and Second Faculty rooms fall back to the session room. Combined roles show distinct rooms once. Missing rooms display a dash. Deploy services.py and admin_teacher_detail.html together. No migration.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_admin_teacher_assignments.py` passed 1 test.
+- `python -m pytest -o addopts="" -q --tb=short (Get-ChildItem tests/test_admin_teacher*.py).FullName tests/test_admin_dashboard_filter.py tests/test_admin_no_pagination.py` passed 13 tests. SQLite only. Full suite, browser and PostgreSQL untested.
+
 ## Admin teacher directory
 
 Admin Teachers groups each name and employee code with a lazy-loaded portrait or initials. Clicking a portrait opens the uncropped image from the existing authenticated endpoint. Stats, leave/replacement and photo management are under More. Deploy the updated template, admin.py, photos.py and admin-teachers.css/js together. No migration.

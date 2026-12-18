@@ -1,22 +1,126 @@
 {% extends 'base.html' %}
 {% import '_macros.html' as m %}
-{% block title %}Teacher Master Import — Admin{% endblock %}
+{% block title %}Teacher Import — Admin{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-import.css') }}">
+{% endblock %}
 {% block body %}
-{{ m.back(url_for('admin.teachers'), 'Teachers') }}
-<h1 class="admin-title">Teacher Master Import</h1>
-<p class="sub">Add teachers before students or classes are available. Use the same employee IDs in later timetable imports.</p>
+{% set modes = [('add', 'Add new teachers'), ('update', 'Update existing teachers'), ('both', 'Add and update teachers')] %}
+<section class="teacher-import">
+  {{ m.back(url_for('admin.teachers'), 'Teachers') }}
+  <div class="import-heading">
+    <h1>Teacher Import</h1>
+    <a class="btn" href="{{ url_for('photos.admin_import_template', ext='xlsx') }}" download data-no-loader>Download Excel template</a>
+  </div>
+  <nav aria-label="Import mode">
+    {% for key, label in modes %}
+    <a href="{{ url_for('admin.teacher_master_import', mode=key) }}" {% if mode == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% if result and result.problems %}
+  <div class="flash flash-error" role="alert">{% for problem in result.problems %}<p>{{ problem }}</p>{% endfor %}</div>
+  {% endif %}
+  <form method="post" class="card" enctype="multipart/form-data"
+        action="{{ url_for('photos.admin_import' if mode == 'update' else 'admin.teacher_master_import') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="mode" value="{{ mode }}">
+    <h2>Workbook requirements</h2>
+    {% if mode != 'update' %}
+    <p>New teachers need an employee code, name, official email and photo. Designation is optional.
+      {% if mode == 'add' %}Existing teachers are skipped.{% endif %}</p>
+    <p class="sub">Use one sheet with up to 5,000 teachers. Duplicate codes or emails stop the entire import.
+      {% if config.MAX_CONTENT_LENGTH %}Upload limit {{ "%g" | format(config.MAX_CONTENT_LENGTH / 1048576) }} MB.{% endif %}</p>
+    {% else %}
+    <p>Match existing staff by employee code. Unknown codes are skipped. You can use multiple sheets.</p>
+    <p class="sub">No file size limit in the app for update workbooks. Valid updates can be saved even if other rows are rejected.</p>
+    {% endif %}
+    <p class="sub">Keep leading zeros in Emp.Code. Insert a JPEG or PNG of {{ teacher_photo_max_kb() }} KB or less in the Photo column on the same row.</p>
+    {% if mode != 'add' %}
+    <fieldset>
+      <legend>Existing teachers</legend>
+      <p class="sub">Names stay unchanged. Blank cells keep current values. A supplied designation replaces the current one.</p>
+      <label><input type="checkbox" name="overwrite" value="1" {% if request.form.get('overwrite') == '1' %}checked{% endif %}> Replace existing photos</label>
+      <label><input type="checkbox" name="update_emails" value="1" {% if request.form.get('update_emails') == '1' %}checked{% endif %}> Replace existing email addresses</label>
+      <p class="sub">Blank or example addresses are filled automatically. Changed emails are marked unverified. No email is sent.</p>
+      {% if mode == 'update' %}<p class="sub">Photos also apply to matching HOD and Dean accounts. <a href="{{ url_for('photos.teacher_emails') }}">Review teacher emails</a></p>{% endif %}
+    </fieldset>
+    {% endif %}
+    <div class="field"><label for="workbook">Excel workbook (.xlsx)</label>
+      <input id="workbook" name="workbook" type="file" accept=".xlsx" required></div>
+    <button class="btn" type="submit">{{ dict(modes)[mode] }}</button>
+  </form>
+  <p class="sub">Need a <a href="{{ url_for('photos.admin_import_template', ext='csv') }}" download>CSV header</a>? Save as .xlsx before inserting photos or uploading.</p>
+</section>
+{% if result and not result.problems %}
 <div class="card">
-  <h2>1. Prepare the teacher list</h2>
-  <p>Enter one teacher per row with an employee ID, name and official email. Each new teacher needs a photo of {{ teacher_photo_max_kb() }} KB or less. Designation is optional.</p>
-  <p class="sub">Keep leading zeros in IDs. Insert a JPEG or PNG in the Photo column on the teacher’s row. Leave S.No blank if you prefer.</p>
-  <a class="btn btn-ghost" href="{{ url_for('photos.admin_import_template', ext='xlsx') }}" data-no-loader>Download Excel template</a>
+  <h2>Import finished</h2>
+  {% for w in result.warnings %}<div class="flash flash-error">{{ w }}</div>{% endfor %}
+  <div class="table-wrap"><table class="data"><tbody>
+    <tr><td>New photos added</td><td>{{ result.saved|length }}</td></tr>
+    <tr><td>Existing photos replaced</td><td>{{ result.replaced|length }}</td></tr>
+    <tr><td>Skipped (already had a photo)</td><td>{{ result.skipped|length }}</td></tr>
+    <tr><td>Emp.Code not found in the system</td><td>{{ result.unmatched|length }}</td></tr>
+    <tr><td>Photos rejected</td><td>{{ result.invalid|length }}</td></tr>
+    <tr><td>Rows with no picture</td><td>{{ result.no_image|length }}</td></tr>
+    <tr><td>Designations saved (from the "Designation" column)</td><td>{{ result.designations|length }}</td></tr>
+    {% if result.emails %}
+    <tr><td>Emails saved on teachers</td><td>{{ result.emails.saved|length }}</td></tr>
+    <tr><td>Example emails skipped</td><td>{{ result.emails.placeholders|length }}</td></tr>
+    <tr><td>Rows with no email</td><td>{{ result.emails.no_email|length }}</td></tr>
+    <tr><td>Email not valid, or used by another account</td><td>{{ result.emails.rejected|length }}</td></tr>
+    {% endif %}
+  </tbody></table></div>
+
+  <p><a class="btn btn-ghost" href="{{ url_for('photos.teacher_emails') }}">Review teacher emails</a></p>
+  <h3>Teachers still without a photo ({{ missing|length }})</h3>
+  {% if missing %}
+  <p class="sub">Active teachers, HODs and Deans who have no photo yet.</p>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name</th><th>Role</th><th>Action</th></tr></thead><tbody>
+    {% for e in missing %}<tr><td>{{ e.emp_code }}</td><td class="wrap">{{ e.name }}</td><td>{{ e.role|title }}</td>
+      <td><a class="btn btn-ghost btn-sm" href="{{ url_for('photos.manage', emp_code=e.emp_code, next=url_for('photos.admin_list', status='without')) }}">Add photo</a></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}
+  <p class="sub">Everyone has a photo.</p>
+  {% endif %}
+
+  {% if result.emails and (result.emails.rejected or result.emails.kept) %}
+  <h3>Emails that need attention</h3>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name</th><th>Email</th><th>Note</th></tr></thead><tbody>
+    {% for u in result.emails.rejected %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>{{ u.reason }}. Not saved.</td></tr>{% endfor %}
+    {% for u in result.emails.kept %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.email }}</td><td>The sheet had a different email. The one already on file was kept.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+
+  {% if result.unmatched %}
+  <h3>Not found in the system</h3>
+  <p class="sub">These Emp.Codes have no active teacher/HOD/Dean account, so no photo was saved.</p>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name in sheet</th></tr></thead><tbody>
+    {% for u in result.unmatched %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+
+  {% if result.invalid %}
+  <h3>Photos rejected</h3>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name</th><th>Reason</th></tr></thead><tbody>
+    {% for u in result.invalid %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.message }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+
+  {% if result.no_image %}
+  <h3>Rows without a picture</h3>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name in sheet</th><th>Sheet</th><th>Row</th></tr></thead><tbody>
+    {% for u in result.no_image %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.sheet }}</td><td>{{ u.row }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+
+  {% set done = result.saved + result.replaced %}
+  {% if done %}
+  <h3>Saved</h3>
+  <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name</th><th>Name in sheet</th></tr></thead><tbody>
+    {% for u in done %}<tr><td>{{ u.emp_code }}</td><td>{{ u.name }}</td><td>{{ u.sheet_name }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+  <p><a class="btn btn-ghost btn-sm" href="{{ url_for('photos.admin_list') }}">View all photos</a></p>
 </div>
-<form class="card" method="post" enctype="multipart/form-data">
-  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <h2>2. Import new teachers</h2>
-  <p>Existing teachers are skipped. Duplicate IDs or emails within the file stop the entire import. No sign-in credentials are sent.</p>
-  <div class="field"><label for="workbook">Completed Excel workbook</label>
-    <input id="workbook" name="workbook" type="file" accept=".xlsx" required></div>
-  <button class="btn btn-primary" type="submit">Import teachers</button>
-</form>
+{% endif %}
 {% endblock %}

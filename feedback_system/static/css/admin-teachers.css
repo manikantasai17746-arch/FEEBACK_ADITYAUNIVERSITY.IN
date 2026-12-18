@@ -8,8 +8,9 @@
 .teachers-heading, .teachers-tools, .teachers-bar { flex-wrap: wrap; }
 .teachers-heading { margin: 1rem 0; }
 .teachers-heading h1 { margin: 0; font-size: 2rem; }
-.teachers-tools { gap: .65rem 1.25rem; font-size: .9rem; font-weight: 600; }
-.teachers-tools a:not(.btn), .teachers-bar a { color: var(--accent); }
+.teachers-tools { gap: .6rem; }
+.teachers-tools .btn { min-height: 2.4rem; padding-inline: 1rem; }
+.teachers-bar a { color: var(--accent); }
 .teachers-panel { margin-top: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--card); }
 .teachers-bar { padding: 1rem 1.25rem; font-size: .9rem; color: var(--muted); }
 .teachers-bar form { flex: 1 1 21rem; max-width: 32rem; gap: .5rem; }
@@ -74,8 +75,8 @@
   .teachers-bar { padding: 1rem; }
 }
 @media (max-width: 540px) {
-  .teachers-tools { font-size: .85rem; }
-  .teachers-tools .btn { order: -1; }
+  .teachers-tools { width: 100%; }
+  .teachers-tools .btn { width: 100%; justify-content: center; }
   .teacher-row { grid-template-columns: auto 1fr auto; }
   .teacher-id { grid-column: 1 / -1; }
   .teacher-state { grid-row: 2; }

@@ -1,0 +1,32 @@
+.teacher-import { max-width: 56rem; margin: 0 auto 1.5rem; }
+.teacher-import .import-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 1rem; flex-wrap: wrap; margin: 1.2rem 0;
+}
+.teacher-import h1 { margin: 0; font-size: 2rem; }
+.teacher-import nav {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem;
+  border-radius: 14px; padding: .35rem; margin-bottom: 1rem; background: var(--navy-soft);
+}
+.teacher-import nav a {
+  display: grid; place-items: center; padding: .8rem .45rem; border-radius: 10px;
+  text-align: center; font-weight: 600; color: var(--ink);
+}
+.teacher-import nav a[aria-current] { background: var(--admin-action); color: white; }
+.teacher-import h2 { font-size: 1.35rem; }
+.teacher-import .card { padding: clamp(1rem,3vw,1.75rem); }
+.teacher-import fieldset { margin: 1rem 0; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.teacher-import legend { color: var(--ink); font-weight: 600; }
+.teacher-import fieldset label { display: block; margin: .6rem 0; cursor: pointer; }
+.teacher-import .field { margin: 1.2rem 0; }
+.teacher-import input[type=file] { width: 100%; padding: .45rem; font-size: .95rem; }
+.teacher-import input::file-selector-button {
+  padding: .6rem 1rem; margin-right: .7rem; font: inherit; font-weight: 600;
+  background: var(--navy-soft); color: var(--accent); cursor: pointer;
+  border-radius: 6px; border: 1px solid var(--line);
+}
+.teacher-import input::file-selector-button:hover { border-color: var(--accent); }
+@media (max-width: 640px) {
+  .teacher-import nav { grid-template-columns: 1fr; }
+  .teacher-import nav a { padding: .65rem; }
+}

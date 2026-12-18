@@ -1,4 +1,4 @@
-"""Admin-only creation of faculty records before timetable import."""
+"""Admin teacher creation and combined imports, committed as one batch."""
 import io
 import secrets
 from zipfile import ZipFile
@@ -6,14 +6,14 @@ from zipfile import ZipFile
 from openpyxl import load_workbook
 
 from . import db, mailer, photos
-from .security import hash_password
+from .security import hash_password, insert_audit
 
 
 class InvalidWorkbook(ValueError):
     pass
 
 
-def read_teachers(raw):
+def read_teachers(raw, *, combined=False):
     with ZipFile(io.BytesIO(raw)) as archive:
         if sum(entry.file_size for entry in archive.infolist()) > 64 * 1024 * 1024:
             raise InvalidWorkbook('Workbook too large. Split the teachers across smaller files.')
@@ -43,11 +43,11 @@ def read_teachers(raw):
             continue
         code = photos.normalize_emp(emp)
         address = mailer.clean_email(email).lower()
-        if not code or not name or len(name) > 120 or len(designation) > 120:
+        if not code or (not combined and not name) or len(name) > 120 or len(designation) > 120:
             raise InvalidWorkbook(f'Row {n}: check employee ID, name and designation.')
-        if not address or photos._example_address(address):
+        if (email or not combined) and (not address or photos._example_address(address)):
             raise InvalidWorkbook(f'Row {n}: enter a valid official email.')
-        if code in codes or address in emails:
+        if code in codes or (address and address in emails):
             raise InvalidWorkbook(f'Row {n}: duplicate employee ID or email in this file.')
         codes.add(code)
         emails.add(address)
@@ -65,16 +65,36 @@ def read_teachers(raw):
     return records
 
 
-def import_teachers(records, actor_id):
+def _update_teacher(conn, teacher, record, actor_id, overwrite, update_emails):
+    n, code, _, designation, email, picture = record
+    uid = teacher['id']
+    changed = False
+    if designation and designation != teacher['designation']:
+        conn.execute('UPDATE users SET designation=? WHERE id=?', (designation, uid))
+        changed = True
+    previous = mailer.clean_email(teacher['email'] or '').lower()
+    if email and email != previous and (not previous or photos._example_address(previous) or update_emails):
+        if photos._email_in_use(email, uid):
+            raise InvalidWorkbook(f'Row {n}: email belongs to another account.')
+        photos.change_email_in_transaction(conn, uid, email)
+        insert_audit(conn, 'employee.email_changed', 'users', uid)
+        changed = True
+    if picture and (overwrite or not photos.has_any_photo(code)):
+        photos.store_validated_photo(conn, code, picture, actor_id)
+        changed = True
+    return changed
+
+
+def import_teachers(records, actor_id, *, combined=False, overwrite=False, update_emails=False):
     conn = db.get_db()
     accounts, pictures = [], []
-    skipped = 0
+    skipped = updated = 0
     try:
-        owners, teachers = set(), set()
+        owners, teachers = set(), {}
         emails = set()
-        for u in conn.execute('SELECT role, username, emp_code, email FROM users'):
+        for u in conn.execute('SELECT id, role, username, emp_code, email, designation, is_active FROM users'):
             if u['role'] == 'teacher' and u['emp_code']:
-                teachers.add(u['emp_code'].strip().upper())
+                teachers[u['emp_code'].strip().upper()] = u
             for key in (u['username'], u['emp_code']):
                 if key:
                     owners.add(key.strip().upper())
@@ -82,10 +102,18 @@ def import_teachers(records, actor_id):
                 emails.add(u['email'].strip().lower())
         # Faculty password sign-in is retired. Do not issue a shared password.
         disabled_password = hash_password(secrets.token_urlsafe(32))
-        for n, code, name, designation, email, picture in records:
+        for record in records:
+            n, code, name, designation, email, picture = record
             if code in teachers:
-                skipped += 1
+                teacher = teachers[code]
+                if combined and teacher['is_active'] and _update_teacher(
+                        conn, teacher, record, actor_id, overwrite, update_emails):
+                    updated += 1
+                else:
+                    skipped += 1
                 continue
+            if not name or not email:
+                raise InvalidWorkbook(f'Row {n}: a new teacher requires a name and official email.')
             if code in owners or email in emails:
                 raise InvalidWorkbook(f'Row {n}: employee ID or email belongs to another account.')
             if not picture:
@@ -105,4 +133,4 @@ def import_teachers(records, actor_id):
     except Exception:
         conn.rollback()
         raise
-    return len(accounts), skipped
+    return len(accounts), updated, skipped

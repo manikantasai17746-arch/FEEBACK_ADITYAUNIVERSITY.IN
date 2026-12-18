@@ -21,7 +21,7 @@ def admin(app):
     return client
 
 
-def upload(client, rows, missing_photo_row=None, padding=0):
+def upload(client, rows, missing_photo_row=None, padding=0, **options):
     template = client.get('/admin/photos/import/template.xlsx')
     book = openpyxl.load_workbook(io.BytesIO(template.data))
     for row in rows:
@@ -36,7 +36,7 @@ def upload(client, rows, missing_photo_row=None, padding=0):
     stream = io.BytesIO()
     book.save(stream)
     stream.seek(0)
-    return client.post(URL, data={'_csrf': token_from(client, URL),
+    return client.post(URL, data={**options, '_csrf': token_from(client, URL),
                                   'workbook': (stream, 'teachers.xlsx')}, follow_redirects=True)
 
 
@@ -100,3 +100,50 @@ def test_missing_photo_blocks_entire_batch(app, admin):
     with app.app_context():
         assert not db.query("SELECT id FROM users WHERE role='teacher'")
         assert not db.query('SELECT 1 FROM employee_photos')
+
+
+def test_unified_import_modes(admin):
+    for mode in ('add', 'update', 'both'):
+        page = admin.get(URL + '?mode=' + mode)
+        assert page.status_code == 200
+        assert f'name="mode" value="{mode}"' in page.text
+        assert '/admin/photos/import/template.xlsx' in page.text
+        assert ('name="overwrite"' in page.text) == (mode != 'add')
+    assert upload(admin, [ROW], mode='invalid').status_code == 400
+    assert upload(admin, [ROW], mode='update').status_code == 200
+    assert 'Teachers created: 1' in upload(admin, [ROW], mode='add').text
+
+
+def test_combined_import_preserves_and_replaces(app, admin):
+    upload(admin, [ROW])
+    with app.app_context():
+        db.execute("UPDATE employee_photos SET data=? WHERE emp_code='0071'", (b'original',))
+        db.execute("UPDATE users SET email_verified=1 WHERE emp_code='0071'")
+    existing = [1, '0071', '', None, 'Lecturer', 'updated@college.edu']
+    new = [2, '0072', 'New Teacher', None, None, 'new@college.edu']
+    result = upload(admin, [existing, new], mode='both')
+    assert 'Teachers created: 1. Updated: 1' in result.text
+    with app.app_context():
+        t = db.query("SELECT * FROM users WHERE emp_code='0071'", one=True)
+        assert t['designation'] == 'Lecturer' and t['name'] == ROW[2]
+        assert t['email'] == ROW[5] and t['email_verified'] == 1
+        assert db.query("SELECT data FROM employee_photos WHERE emp_code='0071'", one=True)[0] == b'original'
+    assert 'Updated: 1' in upload(admin, [existing], mode='both', overwrite='1', update_emails='1').text
+    with app.app_context():
+        t = db.query("SELECT * FROM users WHERE emp_code='0071'", one=True)
+        assert t['email'] == existing[5] and t['email_verified'] == 0
+        assert db.query("SELECT data FROM employee_photos WHERE emp_code='0071'", one=True)[0] != b'original'
+    partial = [1, '0071', None, None, 'Professor', None]
+    assert 'Updated: 1' in upload(admin, [partial], mode='both', missing_photo_row=2).text
+
+
+def test_combined_import_rolls_back_updates(app, admin):
+    upload(admin, [ROW])
+    existing = [1, '0071', None, None, 'Lecturer', 'updated@college.edu']
+    invalid = [2, '0072', 'New Teacher', None, None, 'new@college.edu']
+    response = upload(admin, [existing, invalid], mode='both', missing_photo_row=3, update_emails='1')
+    assert response.status_code == 422 and 'No changes saved' in response.text
+    with app.app_context():
+        t = db.query("SELECT * FROM users WHERE emp_code='0071'", one=True)
+        assert t['email'] == ROW[5] and t['designation'] == ROW[4]
+        assert not db.query("SELECT id FROM users WHERE emp_code='0072'")

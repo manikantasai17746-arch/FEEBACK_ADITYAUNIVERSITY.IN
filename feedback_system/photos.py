@@ -184,17 +184,25 @@ def save_photo(emp_code, raw, actor_id, *, employee=None):
     if not ok:
         return False, msg
     filename = f'employee_photos/{code}.{ext}'
-    existing = db.query('SELECT 1 FROM employee_photos WHERE emp_code=?', (code,), one=True)
+    conn = db.get_db()
+    store_validated_photo(conn, code, (filename, mime, data, len(data)), actor_id)
+    conn.commit()
+    return True, 'Photo saved.'
+
+
+def store_validated_photo(conn, code, picture, actor_id):
+    """Write a processed picture inside the caller's transaction."""
+    filename, mime, data, size = picture
+    existing = conn.execute('SELECT 1 FROM employee_photos WHERE emp_code=?', (code,)).fetchone()
     if existing:
-        db.execute(
+        conn.execute(
             "UPDATE employee_photos SET filename=?, mime=?, data=?, size_bytes=?, "
             "uploaded_by=?, updated_at=CURRENT_TIMESTAMP WHERE emp_code=?",
-            (filename, mime, data, len(data), actor_id, code))
+            (filename, mime, data, size, actor_id, code))
     else:
-        db.execute(
+        conn.execute(
             "INSERT INTO employee_photos(emp_code, filename, mime, data, size_bytes, uploaded_by) "
-            "VALUES(?,?,?,?,?,?)", (code, filename, mime, data, len(data), actor_id))
-    return True, 'Photo saved.'
+            "VALUES(?,?,?,?,?,?)", (code, filename, mime, data, size, actor_id))
 
 
 def delete_photo(emp_code):
@@ -463,12 +471,16 @@ def _email_in_use(email, uid):
 def _change_email(uid, email):
     """An existing address change requires verification again at next sign-in."""
     conn = db.get_db()
+    change_email_in_transaction(conn, uid, email)
+    conn.commit()
+    audit('employee.email_changed', 'users', uid)
+
+
+def change_email_in_transaction(conn, uid, email):
     conn.execute('UPDATE users SET email=?, email_verified=0, onboarding_complete=0 WHERE id=?',
                  (email, uid))
     conn.execute("DELETE FROM email_codes WHERE user_id=? AND purpose IN "
                  "('verify_email','change_email_old','change_email_new')", (uid,))
-    conn.commit()
-    audit('employee.email_changed', 'users', uid)
 
 
 def apply_emails(rows, update_emails=False):
@@ -544,7 +556,7 @@ def import_photo_workbook(raw, actor_id, overwrite=True, update_emails=False):
             result['unmatched'].append(e)
             continue
         row = {'emp_code': emp['emp_code'], 'name': emp['name'], 'sheet_name': e['name']}
-        had = bool(photo_meta(e['emp_code']))
+        had = has_any_photo(e['emp_code'])
         if had and not overwrite:
             result['skipped'].append(row)
             continue
@@ -889,13 +901,17 @@ def admin_import_template(ext):
 @bp.route('/admin/photos/import', methods=['GET', 'POST'])
 @role_required('admin')
 def admin_import():
-    user = current_user()
     if request.method == 'GET':
-        return render_template('admin_photos_import.html', result=None, overwrite=True,
-                               max_mb=0)          # no file-size limit on this page
+        return render_template('admin_teacher_master.html', mode='update')
+    if request.form.get('mode', 'update') != 'update':
+        abort(400)
+    return update_from_workbook()
+
+
+def update_from_workbook():
+    user = current_user()
     upload = request.files.get('workbook')
     overwrite = request.form.get('overwrite') == '1'
-    max_mb = 0                                # no file-size limit on this page
     if not upload or not upload.filename:
         result = {'problems': ['Choose the college Excel (.xlsx) file first.']}
     elif not upload.filename.lower().endswith('.xlsx'):
@@ -911,8 +927,8 @@ def admin_import():
                   f"invalid={len(result['invalid'])}")
     status = 400 if result['problems'] else 200
     missing = [] if result['problems'] else employees_without_photo()
-    return render_template('admin_photos_import.html', result=result, overwrite=overwrite,
-                           max_mb=max_mb, missing=missing), status
+    return render_template('admin_teacher_master.html', mode='update', result=result,
+                           missing=missing), status
 
 
 @bp.route('/admin/photos/<emp_code>/delete', methods=['POST'])

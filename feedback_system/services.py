@@ -60,16 +60,16 @@ def subjects_list(search=None, branch_id=None):
 # Admin display only. As in the HOD lab list, an explicit lab instructor
 # takes precedence over the main instructor. Feedback ownership stays unchanged.
 _ADMIN_TEACHING_ROLES = """
-    SELECT id AS session_id, teacher_user_id AS faculty_id, 'Main' AS duty
+    SELECT id AS session_id, teacher_user_id AS faculty_id, 'Main' AS duty, NULL AS assignment_room
     FROM class_sessions
     UNION ALL
-    SELECT cs.id, COALESCE(l.lab_teacher_user_id, cs.teacher_user_id), 'Lab'
+    SELECT cs.id, COALESCE(l.lab_teacher_user_id, cs.teacher_user_id), 'Lab', l.room
     FROM class_sessions cs
     JOIN teacher_subject_settings ts ON ts.session_id=cs.id AND ts.lab_status='available'
     LEFT JOIN lab_faculty_assignments l ON l.session_id=cs.id AND l.status='confirmed'
         AND l.main_teacher_user_id=cs.teacher_user_id
     UNION ALL
-    SELECT a.session_id, a.second_teacher_user_id, 'Second Faculty'
+    SELECT a.session_id, a.second_teacher_user_id, 'Second Faculty', a.room
     FROM second_faculty_assignments a
     JOIN class_sessions cs ON cs.id=a.session_id
     WHERE a.status='confirmed' AND a.removed_at IS NULL
@@ -80,17 +80,22 @@ _ADMIN_TEACHING_ROLES = """
 
 def admin_teacher_sessions(uid):
     """One row per class, including all roles held by this teacher."""
-    rows = db.query(f"""SELECT session_info.*, r.duty
+    rows = db.query(f"""SELECT session_info.*, r.duty,
+               COALESCE(NULLIF(TRIM(r.assignment_room), ''), TRIM(ts.room)) AS room_no
         FROM ({SESSION_SELECT} WHERE cs.is_deleted=0 AND t.is_deleted=0) session_info
         JOIN ({_ADMIN_TEACHING_ROLES}) r ON r.session_id=session_info.id
+        LEFT JOIN teacher_subject_settings ts ON ts.session_id=session_info.id
         WHERE r.faculty_id=?
         ORDER BY session_info.subject_code, session_info.branch, session_info.period_no,
                  session_info.id""", (uid,))
     sessions = {}
     for row in rows:
         if row['id'] not in sessions:
-            sessions[row['id']] = dict(row, roles=set())
-        sessions[row['id']]['roles'].add(row['duty'])
+            sessions[row['id']] = dict(row, roles=set(), rooms=set())
+        entry = sessions[row['id']]
+        entry['roles'].add(row['duty'])
+        if row['room_no']:
+            entry['rooms'].add(row['room_no'])
     return list(sessions.values())
 
 

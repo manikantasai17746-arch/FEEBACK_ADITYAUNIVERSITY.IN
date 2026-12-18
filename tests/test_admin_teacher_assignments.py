@@ -31,17 +31,28 @@ def test_admin_teacher_roles_and_counts():
         assert response.status_code == 200
         return response.get_data(as_text=True)
 
+    assert '<th>Room No.</th>' in page(main)
+    assert '<td>—</td>' in page(main)
+    with app.app_context():
+        db.execute("UPDATE teacher_subject_settings SET room='B-101' WHERE session_id=?", (sid,))
+    assert page(main).count('<td>B-101</td>') == 1
+    assert '<td>B-101</td>' in page(second)
     assert '<td>Main + Lab</td>' in page(main)
     assert '<td>Second Faculty</td>' in page(second)
     assert 'No assignments.' in page(lab)
     with app.app_context():
         db.execute("INSERT INTO lab_faculty_assignments(session_id,main_teacher_user_id,"
                    "lab_teacher_user_id,lab_emp_code) VALUES(?,?,?,'PRACTICAL')", (sid, main, lab))
+        db.execute("UPDATE lab_faculty_assignments SET room='Lab 2' WHERE session_id=?", (sid,))
+        db.execute("UPDATE second_faculty_assignments SET room='C-204' WHERE session_id=?", (sid,))
         rows = services.teachers_list(branch_id=branch)
         assert {r['id']: (r['sessions'], r['subjects']) for r in rows} == {
             main: (1, 1), lab: (1, 1), second: (1, 1)}
     assert '<td>Main</td>' in page(main)
     assert '<td>Lab</td>' in page(lab)
+    assert '<td>Lab 2</td>' in page(lab)
+    assert '<td>C-204</td>' in page(second)
+    assert '<td>B-101</td>' in page(main)
     with app.app_context():
         other = db.insert_id("INSERT INTO class_sessions(timetable_id,subject_code,subject_name,"
                              "teacher_user_id) VALUES(?,'CS2','Networks',?)", (tt, second))

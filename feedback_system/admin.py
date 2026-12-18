@@ -174,29 +174,41 @@ def subjects():
 def teacher_master_import():
     from .teacher_master import InvalidWorkbook, import_teachers, read_teachers
     user = current_user()
+    mode = (request.form if request.method == 'POST' else request.args).get('mode', 'add')
+    if mode not in ('add', 'update', 'both'):
+        abort(400)
     if request.method == 'GET':
-        return render_template('admin_teacher_master.html', user=user)
+        return render_template('admin_teacher_master.html', user=user, mode=mode)
+    if mode == 'update':
+        from .photos import update_from_workbook
+        return update_from_workbook()
+    combined = mode == 'both'
     upload = request.files.get('workbook')
     try:
         if not upload or not upload.filename.lower().endswith('.xlsx'):
             raise InvalidWorkbook('Choose an Excel workbook (.xlsx).')
         try:
-            records = read_teachers(upload.read())
+            records = read_teachers(upload.read(), combined=combined)
         except InvalidWorkbook:
             raise
         except Exception:
             raise InvalidWorkbook('Cannot read this workbook. Use the Excel template.') from None
-        created, skipped = import_teachers(records, user['id'])
+        created, updated, skipped = import_teachers(
+            records, user['id'], combined=combined, overwrite=request.form.get('overwrite') == '1',
+            update_emails=request.form.get('update_emails') == '1')
     except InvalidWorkbook as exc:
         flash(f'{exc} No changes saved.', 'error')
     except Exception:
         current_app.logger.exception('Teacher master import failed')
         flash('Teacher import failed. No changes saved.', 'error')
     else:
-        audit('admin.teacher_master_import', 'users', None, f'Created {created}, skipped {skipped}')
-        flash(f'Teachers created: {created}. Existing teachers skipped: {skipped}.', 'success')
+        audit('admin.teacher_master_import', 'users', None,
+              f'{mode}: created {created}, updated {updated}, skipped {skipped}')
+        summary = (f'Updated: {updated}. Unchanged or inactive: {skipped}.' if combined
+                   else f'Existing teachers skipped: {skipped}.')
+        flash(f'Teachers created: {created}. {summary}', 'success')
         return redirect(url_for('admin.teachers'))
-    return render_template('admin_teacher_master.html', user=user), 422
+    return render_template('admin_teacher_master.html', user=user, mode=mode), 422
 
 
 @bp.route('/teachers')

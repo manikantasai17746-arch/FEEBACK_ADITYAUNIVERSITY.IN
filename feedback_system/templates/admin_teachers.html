@@ -11,8 +11,8 @@
   <div class="teachers-heading">
     <h1 id="teachers-title">Teachers</h1>
     <div class="teachers-tools">
-      <a href="{{ url_for('people.vacancies') }}">Classes without a teacher</a>
-      <a href="{{ url_for('faculty_directory.admin_page') }}">Faculty details (PDF / Excel)</a>
+      <a class="btn btn-sm" href="{{ url_for('people.vacancies') }}">Classes without a teacher</a>
+      <a class="btn btn-sm" href="{{ url_for('faculty_directory.admin_page') }}">Faculty details (PDF / Excel)</a>
       <a class="btn btn-sm" href="{{ url_for('admin.teacher_master_import') }}">Import teachers</a>
     </div>
   </div>
