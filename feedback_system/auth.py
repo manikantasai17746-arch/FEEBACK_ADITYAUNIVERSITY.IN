@@ -1052,6 +1052,23 @@ def reset_password():
 
 
 # --------------------------------------------------------------------------- #
+# "Copy code" page opened from the e-mails
+# --------------------------------------------------------------------------- #
+@bp.route('/copy-code')
+def copy_code():
+    """Static page for the "Copy code" button in e-mails.
+
+    The code travels after the ``#`` in the link, so it is never sent to the server, logged
+    or stored; the page reads it in the browser and offers a real Copy button.
+    """
+    resp = make_response(render_template('copy_code.html'))
+    resp.headers['Referrer-Policy'] = 'no-referrer'
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return resp
+
+
+# --------------------------------------------------------------------------- #
 # Public landing page
 # --------------------------------------------------------------------------- #
 @bp.route('/')
