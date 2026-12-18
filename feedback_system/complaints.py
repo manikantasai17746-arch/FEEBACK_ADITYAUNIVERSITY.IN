@@ -21,7 +21,7 @@ CATEGORIES = {
     'ragging': 'Ragging (general)',
     'ragging_bus': 'Ragging on the bus',
     'ragging_campus': 'Ragging on campus',
-    'other': 'Other college issue',
+    'other': 'Other issues',
 }
 STATUSES = {'pending': 'Pending', 'in_progress': 'In Progress', 'resolved': 'Resolved'}
 STAFF_ROLES = ('dean', 'admin')
