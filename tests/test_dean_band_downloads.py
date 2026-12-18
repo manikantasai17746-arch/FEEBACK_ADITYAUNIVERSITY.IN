@@ -126,3 +126,30 @@ def test_scope_dialog_and_several_bands(app, world):
     r = c.get(f'{BASE}.xlsx?band=low,high')
     assert r.status_code == 200 and 'Feedback Summary Report' in r.headers['Content-Disposition']
     assert c.get(f'{BASE}.pdf?band=zzz').status_code == 404
+
+
+def test_phase_choice_narrows_the_download_like_the_page(app, world):
+    """Phase 1 / Phase 2 / Both on the Dean page decide which teachers the file holds."""
+    forms = world['forms']
+    with app.app_context():
+        for code, phase in (('TA1', 'phase1'), ('TA3', 'phase1'), ('TB1', 'phase2')):
+            db_module.execute('UPDATE feedback_forms SET phase=? WHERE id=?', (phase, forms[code]))
+    try:
+        c = _login(app, 'PDEAN1')
+        both, _ = _names(c.get(f'{BASE}.xlsx?band=all'))
+        assert all(f'Teacher {code}' in both for code in ('TA1', 'TA3', 'TB1'))
+        one, _ = _names(c.get(f'{BASE}.xlsx?band=all&phase=phase1'))
+        assert 'Teacher TA1' in one and 'Teacher TA3' in one and 'Teacher TB1' not in one
+        two, _ = _names(c.get(f'{BASE}.xlsx?band=all&phase=phase2'))
+        assert 'Teacher TB1' in two and 'Teacher TA1' not in two and 'Teacher TA3' not in two
+        # the preview in the dialog and the PDF follow the same choice
+        preview = c.get('/dean/performance/bands/preview?band=all&phase=phase2').get_data(as_text=True)
+        assert 'Teacher TB1' in preview and 'Teacher TA1' not in preview
+        assert c.get(f'{BASE}.pdf?band=all&phase=phase2').status_code == 200
+        # a bad value means "both phases", as on the page
+        junk, _ = _names(c.get(f'{BASE}.xlsx?band=all&phase=junk'))
+        assert 'Teacher TA1' in junk and 'Teacher TB1' in junk
+    finally:
+        with app.app_context():
+            db_module.execute('UPDATE feedback_forms SET phase=NULL WHERE id IN (?,?,?)',
+                              (forms['TA1'], forms['TA3'], forms['TB1']))

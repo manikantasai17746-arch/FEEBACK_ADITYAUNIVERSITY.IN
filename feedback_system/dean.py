@@ -2020,9 +2020,12 @@ def performance_bands_download(fmt):
     branch_id = request.args.get('branch_id', type=int)
     hod_id = request.args.get('hod_id', type=int)
     category = _performance_category(request.args)
+    # Phase 1 / Phase 2 narrow the file exactly as they narrow the page; no phase = both phases.
+    phase = _performance_phase(request.args)
     picked_ids = _id_list(request.args.get('branch_ids'))
     bands, branches, hods = _dean_band_data(
-        user, branch_id, hod_id, academic_year_id, semester_id, category, branch_ids=picked_ids)
+        user, branch_id, hod_id, academic_year_id, semester_id, category, phase=phase,
+        branch_ids=picked_ids)
     dept = next((b for b in branches if b['id'] == branch_id), None)
     dept_label = (dept['code'] if dept else
                   ', '.join(b['code'] for b in branches if b['id'] in picked_ids)
@@ -2066,6 +2069,7 @@ def performance_bands_download(fmt):
         f'Dean scope: {scope}',
         f'Score band: {band_name}',
         f"Category: {BAND_CATEGORY_LABELS.get(category, 'All')}",
+        'Phase: ' + {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(phase, 'Both phases'),
         f"Department: {dept_label}",
         f"HOD: {hod_pick['name'] if hod_pick else 'All HODs'}",
         f"Academic year: {year_label or 'All years'}",
