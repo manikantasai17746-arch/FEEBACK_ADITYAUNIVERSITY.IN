@@ -1,5 +1,9 @@
 # Development Status
 
+## Dean suggestion updates
+
+Dean changes to suggestion status no longer create student inbox entries. Admin alerts continue for individual and bulk changes. See [verification](PHASE_HANDOFFS/README.md#dean-suggestion-updates).
+
 ## E-mail theme (all e-mails, including teacher mail)
 
 Every message sent through `mailer.send_email()` is shown in one themed card: top colour bar, small "TL FEEDBACK" label, navy title, cream body, footer line and the sun picture. The card lives in `feedback_system/mailer.py` (`card`, `para`, `button`, `code_box`, `details_box`, `notice_html`). Plain-text-only and old-style HTML messages are wrapped automatically, so a new e-mail needs no extra work: pass the text (and optionally HTML built with those helpers). Deletion-code e-mails use the red variant (`danger=True`). The score-band e-mail sent to teachers (Dean and HOD) uses the same card; its old navy header is gone.

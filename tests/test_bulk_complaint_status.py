@@ -64,7 +64,7 @@ def test_filtered_scope_changes_only_matching_rows(complaint_app):
     assert response.status_code == 302
     assert _status(app, pending) == 'resolved' and _status(app, other) == 'in_progress'
     inbox = _as(app, 'STUDENT-A').get('/student/notifications').get_data(as_text=True)
-    assert 'The Dean updated your Fans complaint from Pending to Resolved.' in inbox
+    assert f'Complaint #{pending}' not in inbox
 
 
 def test_selected_with_nothing_ticked_changes_nothing(complaint_app):

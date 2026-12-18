@@ -1,5 +1,16 @@
 # Phase Handoffs and Verification Reports
 
+## Dean suggestion updates
+
+Individual and bulk status changes in feedback_system/complaints.py now notify the reporting student only for Admin actions. Dean actions still update status, archival and audit records. Existing inbox messages remain. Deploy the updated app without a migration.
+
+Verification on the local checkout based on fa9b2fd
+
+- `python -m pytest -q -o addopts="" --tb=short -k complaint` ran 46 passing tests with 1 skipped and 1805 deselected.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py::test_complaint_status_notifications_by_role tests/test_bulk_complaint_status.py::test_filtered_scope_changes_only_matching_rows tests/test_bulk_complaint_status.py::test_admin_updates_ticked_complaints_and_notifies_students` passed all four cases.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_student_portal_theme.py tests/test_hod_dean_delete_references.py` passed 37 tests with one failure on the history tabs test.
+- `python -m pytest -q -o addopts="" --tb=short tests/test_student_portal_theme.py::test_feedback_categories_on_forms_and_history_tabs` reproduced the same 302 instead of 200 at line 227 on unmodified fa9b2fd. The full suite was not run.
+
 ## E-mail to students when the HOD opens forms
 
 Students get one e-mail per semester, addressed by roll number, when a HOD first opens forms (wizards, bulk publish, draft to open). Sending is time-capped and never blocks publishing. No migration. See [FORM_OPEN_EMAIL_HANDOFF.md](FORM_OPEN_EMAIL_HANDOFF.md) for where it fires, what is deliberately not mailed, limits and verification.

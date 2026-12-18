@@ -564,6 +564,17 @@ def export_xlsx(actor):
         })
 
 
+def _notify_admin_status_change(conn, actor, row, complaint_id, previous, status):
+    if actor['role'] != 'admin' or row['student_user_id'] is None:
+        return
+    category = CATEGORIES.get(row['category'], 'college issue')
+    conn.execute("""
+        INSERT INTO notifications(user_id, kind, title, body) VALUES (?, 'info', ?, ?)
+    """, (row['student_user_id'], f'Complaint #{complaint_id} · {STATUSES[status]}',
+          f'The administration updated your {category} complaint from {STATUSES[previous]} '
+          f'to {STATUSES[status]}.'))
+
+
 def update_status(actor, complaint_id):
     _check_staff(actor)
     complaint = db.query('SELECT status, branch_id FROM student_complaints WHERE id=?',
@@ -575,7 +586,6 @@ def update_status(actor, complaint_id):
     if status not in STATUSES or prior_status not in STATUSES:
         abort(400)
     if status != complaint['status']:
-        who = 'The administration' if actor['role'] == 'admin' else 'The Dean'
         conn = db.get_db()
         try:
             updated = conn.execute("""
@@ -584,13 +594,8 @@ def update_status(actor, complaint_id):
                 WHERE id=? AND status=? AND status<>?
                 RETURNING student_user_id, category
             """, (status, status, complaint_id, prior_status, status)).fetchone()
-            if updated is not None and updated['student_user_id'] is not None:
-                category = CATEGORIES.get(updated['category'], 'college issue')
-                conn.execute("""
-                    INSERT INTO notifications(user_id, kind, title, body) VALUES (?, 'info', ?, ?)
-                """, (updated['student_user_id'], f'Complaint #{complaint_id} · {STATUSES[status]}',
-                      f'{who} updated your {category} complaint from {STATUSES[prior_status]} '
-                      f'to {STATUSES[status]}.'))
+            if updated is not None:
+                _notify_admin_status_change(conn, actor, updated, complaint_id, prior_status, status)
             conn.commit()
         except Exception:
             conn.rollback()
@@ -624,7 +629,6 @@ def bulk_update_status(actor):
         flash('No complaints match these filters.', 'info')
         return redirect(url_for(endpoints['page'], **filters))
 
-    who = 'The administration' if actor['role'] == 'admin' else 'The Dean'
     conn = db.get_db()
     try:
         placeholders = ','.join('?' * len(ids))
@@ -638,13 +642,7 @@ def bulk_update_status(actor):
                 SET status=?, archived_at=CASE WHEN ?='resolved' THEN CAST(CURRENT_TIMESTAMP AS TEXT) ELSE NULL END
                 WHERE id=?
             """, (status, status, item['id']))
-            if item['student_user_id'] is not None:
-                category = CATEGORIES.get(item['category'], 'college issue')
-                conn.execute("""
-                    INSERT INTO notifications(user_id, kind, title, body) VALUES (?, 'info', ?, ?)
-                """, (item['student_user_id'], f"Complaint #{item['id']} \u00b7 {STATUSES[status]}",
-                      f'{who} updated your {category} complaint from {STATUSES[item["status"]]} '
-                      f'to {STATUSES[status]}.'))
+            _notify_admin_status_change(conn, actor, item, item['id'], item['status'], status)
         conn.commit()
     except Exception:
         conn.rollback()
