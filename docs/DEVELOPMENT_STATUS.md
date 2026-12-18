@@ -1,5 +1,9 @@
 # Development Status
 
+## A4 suggestion reports
+
+The shared Dean and Admin suggestion export gives extra width to descriptions, reduces excess row spacing and sets the print area on every A4 portrait sheet.
+
 ## Dean suggestion updates
 
 Admin and Dean suggestion status changes no longer create student inbox entries, including bulk changes. See [verification](PHASE_HANDOFFS/README.md#dean-suggestion-updates).

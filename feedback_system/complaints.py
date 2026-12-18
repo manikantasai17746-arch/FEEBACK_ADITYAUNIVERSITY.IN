@@ -440,8 +440,15 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
 
     columns = columns or STANDARD_COLUMNS
     headers, widths = zip(*(EXPORT_COLUMNS[key] for key in columns))
-    if sum(widths) < 48:
-        widths = tuple(round(width * 48 / sum(widths)) for width in widths)
+    # Excel scales wide tables down but does not stretch narrow ones to fill A4.
+    # Give spare space to the narrative and keep the serial column compact.
+    target_width = 116
+    if sum(widths) < target_width:
+        if 'description' in columns:
+            widths = tuple(w + (target_width - sum(widths) if k == 'description' else 0)
+                           for k, w in zip(columns, widths))
+        else:
+            widths = tuple(round(w * target_width / sum(widths)) for w in widths)
     last = get_column_letter(len(columns))
     yellow = PatternFill('solid', fgColor='FFFF00')
     header_fill = PatternFill('solid', fgColor='E8EDF6')
@@ -487,8 +494,8 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
         ws.print_title_rows = '2:2'
         # Margins in cm (openpyxl takes inches); table centred horizontally.
         ws.page_margins = PageMargins(**{side: cm / 2.54 for side, cm in (
-            ('left', .5), ('right', .5), ('top', .5), ('bottom', .5),
-            ('header', 1.3), ('footer', 1.3))})
+            ('left', .8), ('right', .8), ('top', 1), ('bottom', 1),
+            ('header', .4), ('footer', .4))})
         ws.print_options.horizontalCentered = True
         row_number = 3
         mixed = len({r['semester'] for r in complaints}) > 1
@@ -516,13 +523,13 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
                     cell = ws.cell(row_number, column, value)
                     if isinstance(value, str):
                         cell.data_type = 's'
-                    cell.font = Font(name='Times New Roman', size=12)
+                    cell.font = Font(name='Times New Roman', size=11)
                     cell.border = border
                     cell.alignment = Alignment(horizontal='left' if key == 'description' else 'center',
                                                vertical='top', wrap_text=True)
                 lines = max(sum(_lines(line, width) for line in str(value or '').split('\n'))
                             for value, width in zip(values, widths))
-                ws.row_dimensions[row_number].height = min(409, max(22, 16 * lines + 8))
+                ws.row_dimensions[row_number].height = min(409, max(20, 15 * lines + 5))
                 row_number += 1
             row_number += 1
         if not complaints:
@@ -530,6 +537,7 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
                 text_band(ws, row_number, department.upper(), 12, yellow, bold=True)
                 row_number += 1
             text_band(ws, row_number, 'No complaints match these filters.', 12)
+        ws.print_area = f'A1:{last}{ws.max_row}'
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()

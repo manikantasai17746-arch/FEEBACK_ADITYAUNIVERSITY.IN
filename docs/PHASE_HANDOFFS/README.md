@@ -1,5 +1,13 @@
 # Phase Handoffs and Verification Reports
 
+## A4 suggestion reports
+
+Apply the patch to e733e48 and redeploy. No database changes. Regenerate existing exports to pick up the new layout. Excel fits each sheet to one page across and allows additional pages vertically.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py -k "export or excel"` passed 8 tests with 19 deselected before the new regression test was added.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py::test_suggestion_export_uses_a4_width_and_wraps_long_text tests/test_student_complaints.py::test_export_has_one_sheet_per_branch_in_time_table_order` passed both tests.
+- Verified the supplied workbook retained all three sheets, logos and cell values. Native Excel print preview and the full suite were not run.
+
 ## Dean suggestion updates
 
 Admin and Dean status updates no longer create student notifications. Single and bulk actions still update status, archives and audit records. Existing inbox entries remain. The inbox description now omits complaint updates. Deploy without a migration.

@@ -695,3 +695,26 @@ def test_export_has_one_sheet_per_branch_in_time_table_order():
     assert wb.sheetnames == ['BCA', 'MCA']
     bands = [c.value for c in wb['BCA']['A'] if str(c.value).startswith('BCA')]
     assert [b.split()[-1] for b in bands] == ['TABLE-2', 'TABLE-10']
+
+
+def test_suggestion_export_uses_a4_width_and_wraps_long_text():
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from feedback_system import complaints
+
+    row = dict(department_id=1, department='BCA', semester=1, timetable='Time Table-1',
+               description='Improve classroom lighting. ' * 20, category='lighting',
+               hod_name=None, status='pending', created_at='2026-12-16 10:00:00')
+    for columns in [('serial', 'description'), ('description', 'status', 'serial')]:
+        sheet = load_workbook(BytesIO(complaints.build_xlsx([row], columns=columns))).active
+        assert sheet.page_setup.orientation == 'portrait'
+        assert int(sheet.page_setup.paperSize) == int(sheet.PAPERSIZE_A4)
+        assert sheet.sheet_properties.pageSetUpPr.fitToPage
+        assert (sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight) == (1, 0)
+        assert sheet.calculate_dimension() in str(sheet.print_area).replace('$', '')
+        desc = sheet.cell(5, columns.index('description') + 1)
+        serial = sheet.cell(5, columns.index('serial') + 1)
+        assert desc.value == row['description'] and desc.alignment.wrap_text
+        assert sheet.column_dimensions[desc.column_letter].width >= 90
+        assert sheet.column_dimensions[serial.column_letter].width == 7
+        assert 60 < sheet.row_dimensions[5].height < 170
