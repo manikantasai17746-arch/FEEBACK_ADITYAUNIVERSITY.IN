@@ -1,6 +1,6 @@
 """Student sign-in flow changes.
 
-* the default password is optional to change (admin reset does not force it for students);
+* admin lists no longer allow password resets for students or teachers;
 * the college e-mail rule: <roll>@<STUDENT_EMAIL_DOMAIN>, and how to switch it off;
 * the e-mail-code route ends in the authenticator QR without a second code.
 """
@@ -42,17 +42,6 @@ def sent(app, monkeypatch):
 
 def _post(client, path, **data):
     return client.post(path, data={**data, '_csrf': get_csrf(client.get(path).get_data(as_text=True))})
-
-
-def _uid(app, role='student', where="roll=?", args=(ROLL,)):
-    with app.app_context():
-        return db.query(f"SELECT id FROM users WHERE role=? AND {where}", (role, *args), one=True)['id']
-
-
-def _flag(app, uid):
-    with app.app_context():
-        return db.query('SELECT must_change_password FROM users WHERE id=?', (uid,), one=True)[
-            'must_change_password']
 
 
 # ------------------------------------------------------------------ college e-mail helper
@@ -112,8 +101,19 @@ def test_setup_page_shows_the_college_email_to_type(app, client, sent):
 
 
 # ------------------------------------------------------------------ admin password reset
-def test_admin_reset_does_not_force_a_student(app, admin):
-    stu = _uid(app)
-    tok = get_csrf(admin.get('/admin/students').get_data(as_text=True))
-    r = admin.post(f'/admin/users/{stu}/reset-password', data={'_csrf': tok, 'role': 'student'})
-    assert r.status_code == 302 and _flag(app, stu) == 0
+@pytest.mark.parametrize('role', ['student', 'teacher'])
+def test_admin_password_reset_removed(app, admin, role):
+    page = admin.get(f'/admin/{role}s')
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert 'Reset password' not in html
+    assert '/reset-password' not in html
+    with app.app_context():
+        account = db.query('SELECT id, password_hash FROM users WHERE role=? LIMIT 1', (role,), one=True)
+    uid = account['id']
+    response = admin.post(f'/admin/users/{uid}/reset-password',
+                          data={'_csrf': get_csrf(html), 'role': role})
+    assert response.status_code == 404
+    with app.app_context():
+        after = db.query('SELECT password_hash FROM users WHERE id=?', (uid,), one=True)
+        assert after['password_hash'] == account['password_hash']

@@ -1,5 +1,12 @@
 # Development Status
 
+## Admin password resets removed
+
+Removed Reset password from both student and teacher lists and deleted the shared admin POST route. Direct requests return 404. Sign-in and self-service recovery are unchanged. Deploy admin.py and both list templates together. No migration or existing password changes.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_student_flow_changes.py -k admin` passed 2 tests, 5 deselected.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_student_flow_changes.py (Get-ChildItem tests/test_admin*.py).FullName tests/test_default_password_c11.py tests/test_forgot_password_authenticator.py` passed 53 tests, 14 skipped for retired sign-in flows and disabled teacher access. Full suite and PostgreSQL untested.
+
 ## Raw Report logo
 
 Each Raw Report sheet centres the Aditya University logo over the table. Row 2 shows the department and semester, phase and academic year heading. Row 3 has pale blue column labels and repeats on later printed pages. Individual ratings and comments remain separate.

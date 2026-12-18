@@ -30,12 +30,6 @@
           <td class="btn-row">
             <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.student_detail', uid=s.id) }}">Timetable</a>
             <a class="btn btn-ghost btn-sm" href="{{ url_for('people.student', uid=s.id) }}">TC / remove</a>
-            <form method="post" action="{{ url_for('admin.reset_password', uid=s.id) }}"
-                  onsubmit="return confirm('Reset this student password to the default?')">
-              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-              <input type="hidden" name="role" value="student">
-              <button class="btn btn-ghost btn-sm" type="submit">Reset password</button>
-            </form>
             <form method="post" action="{{ url_for('admin.clear_student_email', uid=s.id) }}"
                   onsubmit="return confirm('Clear this student\'s confirmed email? They can set a new one once.')">
               <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

@@ -30,12 +30,6 @@
             <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.teacher_stats', uid=t.id) }}">Stats</a>
             <a class="btn btn-ghost btn-sm" href="{{ url_for('people.teacher', uid=t.id) }}">Leave / replace</a>
             <a class="btn btn-ghost btn-sm" href="{{ url_for('photos.manage', emp_code=t.emp_code, next=url_for('photos.admin_list')) }}">Photo</a>
-            <form method="post" action="{{ url_for('admin.reset_password', uid=t.id) }}"
-                  onsubmit="return confirm('Reset this teacher password to the default?')">
-              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-              <input type="hidden" name="role" value="teacher">
-              <button class="btn btn-ghost btn-sm" type="submit">Reset password</button>
-            </form>
           </td>
         </tr>
         {% else %}<tr><td colspan="6">No teachers match your search.</td></tr>{% endfor %}
