@@ -2678,7 +2678,10 @@ def request_feedback_form():
     hods = _dean_hods(user, branch_ids)
     terms = dean_requests.active_term_options(branch_ids)  # archived terms are not offered
     if request.method == 'GET':
-        return render_template('dean_request_form.html', hods=hods, terms=terms)
+        departments = list({t['branch_id']: {'id': t['branch_id'], 'name': t['branch_name']}
+                            for t in terms}.values())
+        return render_template('dean_request_form.html', hods=hods, terms=terms,
+                               departments=departments)
 
     phase = {'phase1': 'Phase-I', 'phase2': 'Phase-II'}.get(request.form.get('phase'))
     picked = set(request.form.getlist('hod_id', type=int))
@@ -2695,6 +2698,14 @@ def request_feedback_form():
         # Accept both the per-department key and the older "year-semester" form.
         targets = [t for t in terms if t['key'] in raw_terms
                    or f"{t['ids'][0]}-{t['ids'][1]}" in raw_terms]
+    # Phase-I asks which departments the request is for.  The form sends ``dept_scope`` only
+    # with that question, so older clients that never ask it keep every department.
+    if request.form.get('phase') == 'phase1' and request.form.get('dept_scope'):
+        dept_ids = set(request.form.getlist('department', type=int))
+        targets = [t for t in targets if t['branch_id'] in dept_ids]   # only offered departments
+        if not targets:
+            flash('Choose at least one department (and a current semester) for Phase-I.', 'error')
+            return redirect(url_for('dean.request_feedback_form'))
     if not targets:
         flash('Choose at least one current semester. Archived semesters cannot be used for new requests.', 'error')
         return redirect(url_for('dean.request_feedback_form'))
