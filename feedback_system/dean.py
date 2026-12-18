@@ -2666,6 +2666,24 @@ DEFAULT_HOD_MESSAGE = (
     "Regards,\n{dean}\nDean")
 
 
+def _request_hod_branches(hods):
+    """{hod_id: {branch_id, ...}} so the request form can show each HOD under their departments."""
+    ids = [h['id'] for h in hods]
+    if not ids:
+        return {}
+    ph = _in_clause(ids)
+    pairs = db.query(
+        f"""SELECT DISTINCT hod_user_id AS uid, branch_id FROM hod_allocations
+            WHERE hod_user_id IN ({ph})""", tuple(ids))
+    pairs += db.query(
+        f"""SELECT DISTINCT user_id AS uid, branch_id FROM user_department_scopes
+            WHERE user_id IN ({ph})""", tuple(ids))
+    out = {}
+    for r in pairs:
+        out.setdefault(r['uid'], set()).add(r['branch_id'])
+    return out
+
+
 @bp.route('/actions/request-form', methods=['GET', 'POST'])
 @role_required('dean')
 def request_feedback_form():
@@ -2681,7 +2699,8 @@ def request_feedback_form():
         departments = list({t['branch_id']: {'id': t['branch_id'], 'name': t['branch_name']}
                             for t in terms}.values())
         return render_template('dean_request_form.html', hods=hods, terms=terms,
-                               departments=departments)
+                               departments=departments,
+                               hod_branches=_request_hod_branches(hods))
 
     phase = {'phase1': 'Phase-I', 'phase2': 'Phase-II'}.get(request.form.get('phase'))
     picked = set(request.form.getlist('hod_id', type=int))

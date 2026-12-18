@@ -47,7 +47,7 @@
       <p><strong>HODs</strong></p>
       <p class="rf-hod"><label><input type="checkbox" id="rf-all" checked> <strong>Select all HODs</strong></label></p>
       {% for h in hods %}
-      <p class="rf-hod"><label><input type="checkbox" class="rf-cb" name="hod_id" value="{{ h.id }}" checked> {{ h.name }} ({{ h.emp_code }})</label></p>
+      <p class="rf-hod rf-hod-row" data-branches="{{ (hod_branches.get(h.id, []) | join(',')) }}"><label><input type="checkbox" class="rf-cb" name="hod_id" value="{{ h.id }}" checked> {{ h.name }} ({{ h.emp_code }})</label></p>
       {% endfor %}
       <button class="btn btn-ok" style="margin-top:.5rem" type="submit">✉ Send request</button>
     </form>
@@ -55,10 +55,13 @@
     (function(){
       var all=document.getElementById('rf-all'),cbs=document.querySelectorAll('.rf-cb');
       if(!all)return;
-      function sync(){var n=0;cbs.forEach(function(c){if(c.checked)n++;});
-        all.checked=n===cbs.length;all.indeterminate=n>0&&n<cbs.length;}
-      all.addEventListener('change',function(){cbs.forEach(function(c){c.checked=all.checked;});});
+      // HODs hidden by the department choice are disabled and ignored here.
+      function live(){return Array.prototype.filter.call(cbs,function(c){return !c.disabled;});}
+      function sync(){var l=live(),n=0;l.forEach(function(c){if(c.checked)n++;});
+        all.checked=l.length>0&&n===l.length;all.indeterminate=n>0&&n<l.length;}
+      all.addEventListener('change',function(){live().forEach(function(c){c.checked=all.checked;});});
       cbs.forEach(function(c){c.addEventListener('change',sync);});
+      window.rfHodSync=sync;
       sync();
     })();
     (function(){
@@ -79,7 +82,8 @@
       if(!box)return;
       var scope=document.getElementById('rf-dept-scope'),all=document.getElementById('rf-dept-all'),
           depts=document.querySelectorAll('.rf-dept'),terms=document.querySelectorAll('.rf-term'),
-          radios=document.querySelectorAll('input[name=phase]');
+          radios=document.querySelectorAll('input[name=phase]'),
+          hodRows=document.querySelectorAll('.rf-hod-row');
       function isPhase1(){var r=document.querySelector('input[name=phase]:checked');return !!r&&r.value==='phase1';}
       function apply(){
         var on=isPhase1(),open={};
@@ -90,6 +94,17 @@
           t.disabled=!show;t.closest('p').hidden=!show;});
         var n=0;depts.forEach(function(d){if(d.checked)n++;});
         all.checked=n===depts.length;all.indeterminate=n>0&&n<depts.length;
+        // Show only the HODs linked to a chosen department (Phase-I). Phase-II shows all.
+        var picked={};depts.forEach(function(d){if(d.checked)picked[d.value]=true;});
+        hodRows.forEach(function(row){
+          var cb=row.querySelector('.rf-cb'),
+              mine=(row.getAttribute('data-branches')||'').split(',').filter(Boolean),
+              match=!on||mine.some(function(b){return picked[b];}),
+              wasHidden=row.hidden;
+          row.hidden=!match;cb.disabled=!match;
+          if(match&&wasHidden)cb.checked=true;
+        });
+        if(window.rfHodSync)window.rfHodSync();
         if(window.rfTermsSync)window.rfTermsSync();
       }
       all.addEventListener('change',function(){depts.forEach(function(d){d.checked=all.checked;});apply();});
