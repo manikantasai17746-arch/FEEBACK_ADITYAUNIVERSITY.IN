@@ -131,7 +131,7 @@
 {% if unpublished %}<p class="card">Results not published yet for: <b>{{ unpublished|join(', ') }}</b>. Their score bands and results will appear after the Dean publishes them.</p>{% endif %}
 
 <div class="sec-panel" id="sec-recent" role="tabpanel" aria-labelledby="tab-recent">
-{{ hod_recent_forms(stats.recent_forms, url_for('hod.dashboard')) }}
+{{ hod_recent_forms(stats.recent_forms, url_for('hod.dashboard'), show_actions=false) }}
 </div>
 
 <div class="sec-panel" id="sec-pending" role="tabpanel" aria-labelledby="tab-pending" hidden>

@@ -1,4 +1,4 @@
-{% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem', dean=false) %}
+{% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem', dean=false, show_actions=true) %}
 <div class="card" style="margin-top:{{ top }}">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">{{ title }}</h2>{% if edit_sets_url %}<a class="btn btn-sm btn-edit-sets" href="{{ edit_sets_url }}">&#9998; Edit sets</a>{% endif %}</div>
   {% if forms %}
@@ -50,7 +50,7 @@
     </div>
     <div class="rf-wrap"{% if dean %} style="max-height:32rem;overflow:auto"{% endif %}>
       <table class="rf-tbl">
-        <thead><tr><th>Form</th><th>Type</th><th>Sections</th><th>Status</th><th class="rf-act">Action</th></tr></thead>
+        <thead><tr><th>Form</th><th>Type</th><th>Sections</th><th>Status</th>{% if show_actions %}<th class="rf-act">Action</th>{% endif %}</tr></thead>
         <tbody>
         {% for f in forms %}
         {% set description = ([f.department, f.snapshot_subject_code or '', f.title]|join(' · ')) if dean else f.title %}
@@ -64,7 +64,9 @@
           <td>{{ f.sections }} <span class="rf-s" style="display:inline">({{ f.students }} students)</span></td>
           <td><span class="badge badge-{{ f.status }}">{{ 'Published' if f.status == 'open' else f.status }}</span>
             {% if f.deadline_at %}<span class="rf-s">{{ 'closes' if f.status == 'open' else 'deadline' }} {{ f.deadline_at|deadline }}</span>
-            {% else %}<span class="rf-s">No deadline</span>{% endif %}</td>
+            {% else %}<span class="rf-s">No deadline</span>{% endif %}
+            {% if late and not show_actions %}<span class="rf-note">Deadline passed</span>{% endif %}</td>
+          {% if show_actions %}
           <td class="rf-act">
             {% if not dean %}
               {% if dr %}
@@ -89,6 +91,7 @@
                       data-val="{{ f.deadline_at|deadline_input if f.deadline_at else '' }}">&#128339; Change deadline</button></div>
             {% endif %}
           </td>
+          {% endif %}
         </tr>
         {% endfor %}
         </tbody>

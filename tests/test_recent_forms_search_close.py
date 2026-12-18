@@ -109,6 +109,7 @@ def test_markup_search_box_and_close_button_states(app, client):
     _no_sweep()
     page = c.get('/hod/').get_data(as_text=True)
     assert 'id="rfQ"' in page and 'Search by emp ID or subject' in page
+    assert 'class="rf-act"' not in page and 'Managed by Dean' not in page
     live = _row_html(page, fid)
     assert 'data-act="closed"' not in live and 'closes automatically' not in live
     assert re.search(r'data-q="[^"]*\(\d+\)', live) or 'data-q=' in live
