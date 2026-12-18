@@ -1,5 +1,15 @@
 # Phase Handoffs and Verification Reports
 
+## Dean raw report
+
+Dean Teacher Reports offers a consolidated Raw Report Excel download or separate faculty and subject sheets. It uses the existing department, phase and type filters. Each row represents one form response. Rating labels include stored marks. Comments may contain identifying information entered by the respondent.
+
+Deploy raw_report.py, dean.py and dean_teacher_reports.html together. No migration. GET /dean/teacher-reports/raw.xlsx checks Dean scope and excludes open, deleted and archived forms. Group keys remain inside SQL. Rows are shuffled per form and session. No student identity fields or timestamps are exported.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_dean_raw_report.py` passed 3 tests.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_dean_teacher_reports.py tests/test_dean_quick_actions_inline.py` passed 29 tests with 12 skipped.
+- Chrome checks at 375 and 1440 pixels passed. SQLite tested locally. PostgreSQL and the full suite were not run.
+
 ## Faculty details by score band
 
 Dean Faculty Performance shows summary counts and bands on Apply. Selecting a band shows its faculty. Selecting it again or choosing Hide faculty details returns to the summary.

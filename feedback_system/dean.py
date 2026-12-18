@@ -3410,6 +3410,27 @@ def teacher_reports_suggestions_preview():
     return jsonify(management_suggestions.preview_data(branches, cols))
 
 
+@bp.get('/teacher-reports/raw.xlsx')
+@role_required('dean')
+def teacher_reports_raw():
+    from . import management_suggestions, raw_report, teacher_report
+    types, error = _report_types()
+    phases, phase_error = teacher_report.request_phases(request.args)
+    branch, branch_error = _picked_branch()
+    if error or phase_error or branch_error:
+        flash(error or phase_error or branch_error, 'error')
+        return redirect(url_for('dean.teacher_reports'))
+    branches = [branch] if branch else _dean_branches(current_user())
+    split = request.args.get('layout') == 'subject'
+    data = raw_report.build([b['id'] for b in branches], types, phases, split)
+    if not data:
+        flash('No responses on closed forms match the selected filters.', 'info')
+        return redirect(url_for('dean.teacher_reports'))
+    name = 'raw_report_' + ('by_subject_' if split else '') + _types_label(types)
+    audit('dean.teacher_report.raw', 'users', None, name)
+    return management_suggestions.xlsx_response(data, name)
+
+
 @bp.route('/teacher-reports/suggestions.xlsx')
 @role_required('dean')
 def teacher_reports_suggestions_xlsx():
