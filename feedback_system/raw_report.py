@@ -7,11 +7,21 @@ from secrets import SystemRandom
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from . import db, services, semester_lifecycle, teacher_report
-from .summary_excel import _sheet_title
+from .summary_excel import _add_logo, _lines, _phase_label, _roman, _sheet_title
+
+
+_HEADER_ROW = 3
+_LINE = Side(style='thin', color='000000')
+_GRID = Border(left=_LINE, right=_LINE, top=_LINE, bottom=_LINE)
+_CENTER = Alignment(horizontal='center', vertical='center', wrap_text=True)
+_LEFT = Alignment(horizontal='left', vertical='center', wrap_text=True)
+_BODY = Font(name='Times New Roman', size=11)
+_HEAD = Font(name='Times New Roman', size=11, bold=True)
+_BLUE = PatternFill('solid', fgColor='D9E2F3')
 
 
 def _sections(branch_ids, types, phases):
@@ -103,18 +113,53 @@ def _questions(form_ids):
 
 def _append(sheet, values, header=False):
     cells = []
-    for value in values:
+    for index, value in enumerate(values, 1):
         if isinstance(value, str):
             value = ILLEGAL_CHARACTERS_RE.sub('', value)
         cell = WriteOnlyCell(sheet, value=value)
         if isinstance(value, str):
             cell.data_type = 's'  # Even formula-like suggestions are literal text.
-        cell.alignment = Alignment(vertical='center', wrap_text=True)
+        cell.alignment = _LEFT if not header and (index in (8, 10) or index > 11) else _CENTER
+        cell.font = _HEAD if header else _BODY
+        cell.border = _GRID
         if header:
-            cell.font = Font(bold=True, color='FFFFFF')
-            cell.fill = PatternFill('solid', fgColor='104B80')
+            cell.fill = _BLUE
         cells.append(cell)
     sheet.append(cells)
+
+
+def _banner(sheet, sections, labels, widths):
+    """Match the university summary report, using each sheet's own scope."""
+    def distinct(field):
+        return sorted({s[field] for s in sections if s[field]})
+
+    departments = ', '.join(distinct('department')).upper()
+    semesters = ', '.join(_roman(n) for n in distinct('semester'))
+    phases = distinct('phase')
+    phase = _phase_label('both' if len(phases) > 1 else phases[0])
+    years = ', '.join(distinct('year_name'))
+    subtitle = f'{semesters} Sem ' if semesters else ''
+    subtitle += f'{phase} Feedback Summary Report'
+    if years:
+        subtitle += f'({years})'
+
+    last = get_column_letter(len(labels))
+    for row in (1, 2):
+        sheet.merged_cells.add(f'A{row}:{last}{row}')
+    for i, width in enumerate(widths, 1):
+        sheet.column_dimensions[get_column_letter(i)].width = width
+    height = _add_logo(sheet, widths)
+    sheet.row_dimensions[1].height = (height + 12) * .75
+    sheet.append([])
+    title = WriteOnlyCell(sheet, value=f'DEPARTMENT OF  {departments}\n{subtitle}')
+    title.font = Font(name='Times New Roman', bold=True, size=13)
+    title.alignment = _CENTER
+    sheet.row_dimensions[2].height = max(42, sum(
+        _lines(line, sum(widths)) for line in title.value.splitlines()) * 18 + 6)
+    sheet.append([title])
+    sheet.row_dimensions[_HEADER_ROW].height = max(
+        34, max(15 * _lines(label, width) + 5 for label, width in zip(labels, widths)))
+    _append(sheet, labels, header=True)
 
 
 def _merge_details(sheet, runs):
@@ -151,8 +196,10 @@ def build(branch_ids, types, phases, split=False, merge=True):
     def sheet_key(section):
         return (section['faculty_id'], section['subject'], section['kind']) if split else None
 
+    scope = defaultdict(list)
     columns = defaultdict(dict)
     for section in sections:
+        scope[sheet_key(section)].append(section)
         columns[sheet_key(section)].update(dict.fromkeys(questions.get(section['form_id'], {}).values()))
         by_form[section['form_id']].append(section)
     for batch in batches:
@@ -166,20 +213,18 @@ def build(branch_ids, types, phases, split=False, merge=True):
                 if key not in sheets:
                     title = f"{s['emp_code'] or s['faculty']} - {s['subject']}" if split else 'Raw Report'
                     sheet = wb.create_sheet(_sheet_title(title, used))
-                    sheet.freeze_panes = 'B2'
-                    sheet.print_title_rows = '1:1'
-                    sheet.sheet_view.showGridLines = True
+                    sheet.freeze_panes = f'B{_HEADER_ROW + 1}'
+                    sheet.print_title_rows = f'{_HEADER_ROW}:{_HEADER_ROW}'
+                    sheet.sheet_view.showGridLines = False
                     names = list(columns[key])
-                    for i, width in enumerate(widths + [38]*len(names), 1):
-                        sheet.column_dimensions[get_column_letter(i)].width = width
-                    _append(sheet, headers + names, header=True)
+                    _banner(sheet, scope[key], headers + names, widths + [38] * len(names))
                     sheets[key] = [sheet, names, 0]
                 sheet, names, _ = sheets[key]
                 if merge:
                     identity = tuple(s[k] for k in (
                         'department', 'year_name', 'semester', 'section', 'kind',
                         'faculty_id', 'subject', 'code'))
-                    start = sheets[key][2] + 2
+                    start = sheets[key][2] + _HEADER_ROW + 1
                     end = start + len(records) - 1
                     groups = runs[key]
                     if not groups or groups[-1][0] != identity:
@@ -200,7 +245,7 @@ def build(branch_ids, types, phases, split=False, merge=True):
                             if stars and (qid, 'stars') in questions[fid]:
                                 values[questions[fid][qid, 'stars']].append(str(stars))
                     sheets[key][2] += 1
-                    row_number = sheets[key][2] + 1
+                    row_number = sheets[key][2] + _HEADER_ROW
                     details = [s['department'], s['year_name'], s['semester'], s['section'],
                                teacher_report.PHASE_NAMES[s['phase']], s['kind'].title(),
                                s['faculty'], s['emp_code'], s['subject'], s['code']]
@@ -216,7 +261,8 @@ def build(branch_ids, types, phases, split=False, merge=True):
         if merge:
             _merge_details(sheet, runs[key])
         else:
-            sheet.auto_filter.ref = f'A1:{get_column_letter(len(headers)+len(names))}{count+1}'
+            last = get_column_letter(len(headers) + len(names))
+            sheet.auto_filter.ref = f'A{_HEADER_ROW}:{last}{count + _HEADER_ROW}'
     output = BytesIO()
     wb.save(output)
     return output.getvalue()

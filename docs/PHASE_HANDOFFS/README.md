@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Raw Report logo
+
+Each Raw Report sheet centres the Aditya University logo over the table. Row 2 shows the department and semester, phase and academic year heading. Row 3 has pale blue column labels and repeats on later printed pages. Individual ratings and comments remain separate.
+
+Deploy raw_report.py with the existing static/img/aditya-logo.png. No migration. `python -m pytest -o addopts="" -q --tb=short tests/test_dean_raw_report.py` passed 4 tests. Verified the logo anchor, heading row, panes, filters and grouped cells in generated workbooks. The full suite and native Excel print preview were not run.
+
 ## Raw report grouping
 
 Raw Report merges matching faculty and class details across responses. Phase labels merge only within the same phase. Select Repeat details for sorting and filtering to download unmerged rows.
