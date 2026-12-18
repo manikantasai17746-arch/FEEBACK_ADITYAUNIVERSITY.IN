@@ -3964,10 +3964,9 @@ def performance_bands():
     bands = _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
                        timetable_id=timetable_id, subject_code=subject_code,
                        category=category or None, phase_releases=phase_releases)
-    valid_keys = {b['key'] for b in bands}
-    if band_key not in valid_keys:
-        band_key = next((b['key'] for b in bands if b['count']), bands[0]['key'])
-    active = next(b for b in bands if b['key'] == band_key)
+    active = next((b for b in bands if b['key'] == band_key), None)
+    if active is None:
+        band_key = ''
 
     def _teacher_count(bs):
         # Distinct teachers: one teacher with several forms counts once.
@@ -3988,7 +3987,7 @@ def performance_bands():
         'hod_performance_bands.html', user=user, branches=branches,
         bands=bands, active=active, band_key=band_key,
         default_subject=DEFAULT_BAND_SUBJECT,
-        default_message=_default_message_for(band_key),
+        default_message=_default_message_for(band_key) if active else '',
         mail_ready=mailer.is_configured(),
         semesters=_semesters_with_data(branch_ids),
         timetables=timetables, subjects=subjects,

@@ -1,33 +1,24 @@
 {% macro hod_bands(bands, band_default, default_subject, band_messages, mail_ready, mode='result', fargs=none, dl_args=none) %}
 <div id="score-bands" class="card" style="margin-top:1.25rem">
-  <h2 style="margin-top:0">🎯 Teachers by Score Band</h2>
-  <p class="sub" style="margin:-.4rem 0 1rem">Click a band to see the teachers whose feedback score falls in that range, lowest first.
+  <div class="band-heading">
+    <h2 style="margin:0">🎯 Teachers by Score Band</h2>
+    <a class="btn band-download band-download-all js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band='all', **(dl_args or {})) }}">⬇ Download all bands</a>
+  </div>
+  <p class="sub" style="margin:.65rem 0 1rem">Click a band to see the teachers whose feedback score falls in that range, lowest first.
     {% if mode == 'compare' %}Use <strong>Compare performance</strong> to see that teacher's performance across phases.{% else %}Use <strong>View result</strong> to open a teacher's full result.{% endif %}</p>
   <div class="band-tabs">
     {% for b in bands %}
-    <a class="band-tab band-{{ loop.index }} {{ 'active' if b.key == band_default }}" href="#" data-band="{{ b.key }}">
+    <a class="band-tab band-{{ loop.index }}" href="#" aria-expanded="false" data-band="{{ b.key }}">
       <span class="band-label">{{ b.label }}</span>
       <span class="band-count">{{ b.count }} teacher{{ '' if b.count == 1 else 's' }}</span>
     </a>
     {% endfor %}
   </div>
-  <div class="band-download" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:.9rem">
-    <span class="muted" style="font-size:.85rem">Download all bands (current filters):</span>
-    <a class="btn btn-sm btn-ghost js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band='all', **(dl_args or {})) }}">⬇ Download</a>
-  </div>
 </div>
 
 {% for b in bands %}
-<div class="card band-panel band-{{ loop.index }}" data-band-panel="{{ b.key }}" style="margin-top:1rem" {% if b.key != band_default %}hidden{% endif %}>
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap">
-    <h2 style="margin:0">{{ b.label }} <span class="muted">· {{ b.count }}</span></h2>
-    {% if b.rows %}
-    <span class="band-download" style="display:flex;gap:.4rem;align-items:center">
-      <span class="muted" style="font-size:.85rem">Download this list:</span>
-      <a class="btn btn-sm btn-ghost js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band=b.key, **(dl_args or {})) }}">⬇ Download</a>
-    </span>
-    {% endif %}
-  </div>
+<div class="card band-panel band-{{ loop.index }}" data-band-panel="{{ b.key }}" style="margin-top:1rem" hidden>
+  <h2 style="margin:0">{{ b.label }} <span class="muted">· {{ b.count }}</span></h2>
   <div style="height:.6rem"></div>
   {% if b.rows %}
   <form class="band-form" method="post" action="{{ url_for('hod.performance_bands_send') }}"

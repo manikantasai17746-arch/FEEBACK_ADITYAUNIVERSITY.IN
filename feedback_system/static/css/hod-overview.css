@@ -106,3 +106,21 @@ body.role-hod .perf-welcome.au-head{align-items:center;flex-wrap:nowrap;padding-
 .band-tab.bf-zero{opacity:.5}
 .band-card[hidden],.band-compose[hidden],.band-selectall[hidden],.bf-empty[hidden]{display:none!important}
 
+
+/* Score-band filters */
+#bands .bf-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0 .75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+#bands .bf-card label { display: grid; gap: .35rem; min-width: 0; font-size: .85rem; font-weight: 600; }
+#bands .bf-card select {
+  width: 100%; min-width: 0; height: 2.65rem; padding: 0 .75rem;
+  border: 1px solid var(--line); border-radius: 8px;
+  background-color: var(--card); color: var(--ink); font: inherit; font-weight: 400;
+}

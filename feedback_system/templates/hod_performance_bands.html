@@ -50,7 +50,10 @@
                 'timetable_id': filters.timetable_id, 'subject_code': filters.subject_code, 'category': category} %}
 <div class="container page sbp">
   <div class="card sbp-head">
-    <h1>🎯 Teachers by Score Band</h1>
+    <div class="band-heading">
+      <h1>🎯 Teachers by Score Band</h1>
+      <a class="btn band-download band-download-all js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band='all', **fargs) }}">⬇ Download all bands</a>
+    </div>
     <p class="sub">Click a band to see the teachers whose feedback score falls in that range, lowest first.
       Use <strong>View result</strong> to open a teacher's full result.</p>
 
@@ -98,7 +101,7 @@
     <div class="sbp-tiles">
       {% for b in bands %}
       <a class="sbp-tile band-{{ loop.index }} {{ 'on' if b.key == band_key }}"
-         href="{{ url_for('hod.performance_bands', band=b.key, **fargs) }}">
+         href="{{ url_for('hod.performance_bands', band=(none if b.key == band_key else b.key), **fargs) }}">
         <span class="l">{{ b.label }}</span>
         <span class="c">{{ b.count }} teacher{{ '' if b.count == 1 else 's' }}</span>
       </a>
@@ -106,13 +109,9 @@
     </div>
   </div>
 
+  {% if active %}
   <div class="card sbp-panel band-{{ bands.index(active) + 1 }}">
     <h2>{{ active.label }} <span class="muted">· {{ active.count }}</span></h2>
-    <div class="band-download" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:0 0 .8rem">
-      <span class="muted" style="font-size:.85rem">Download:</span>
-      <a class="btn btn-sm btn-ghost js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band=active.key, **fargs) }}">⬇ Download this band</a>
-      <a class="btn btn-sm btn-ghost js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band='all', **fargs) }}">⬇ Download all bands</a>
-    </div>
     {% if active.rows %}
     <form method="post" action="{{ url_for('hod.performance_bands_send') }}" id="band-mail-form"
           onsubmit="return confirm('Send this email to the ticked teachers?');">
@@ -200,6 +199,7 @@
     <p class="sub">No teachers in this score band for the selected filters.</p>
     {% endif %}
   </div>
+  {% endif %}
 </div>
 {% include '_result_modal_js.html' %}
 <script src="{{ url_for('static', filename='js/band_scope_picker.js') }}"></script>

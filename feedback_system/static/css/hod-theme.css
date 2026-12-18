@@ -430,3 +430,23 @@ html.dark-mode body.role-hod .nb-stamp { mix-blend-mode: normal; opacity: .7; }
   padding:2px 10px;font-size:.85rem;font-weight:600}
 .release-notice-close{background:transparent;border:0;font-size:1.5rem;line-height:1;
   color:#7a3b06;cursor:pointer;padding:0 4px}
+
+.band-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+body.role-hod .band-heading a.band-download-all {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #fff !important;
+  border-radius: 999px;
+  font-size: .85rem;
+  font-weight: 700;
+  padding: .65rem 1.4rem;
+  box-shadow: 0 4px 12px rgba(29,78,216,.35);
+}
+body.role-hod .band-heading a.band-download-all:hover { background: #1e40af; border-color: #1e40af; }
+body.role-hod .band-heading a.band-download-all:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }

@@ -113,7 +113,7 @@ def test_teacher_cannot_download(app, client):
 
 
 def test_buttons_and_file_use_same_rows_as_screen(app, client, monkeypatch):
-    """Per-band buttons keep the on-screen filters, and the file holds the screen's rows."""
+    """All-band downloads keep the on-screen filters, and the file holds the screen's rows."""
     from feedback_system import hod
     _seed_hod(app)
     calls = []
@@ -126,11 +126,16 @@ def test_buttons_and_file_use_same_rows_as_screen(app, client, monkeypatch):
 
     html = c.get('/hod/?category=main&semester_id=1').get_data(as_text=True)
     assert 'download.xlsx?band=all' in html
-    assert 'download.xlsx?band=low' in html
+    assert 'Download this list' not in html and html.count('js-band-xlsx') == 1
+    assert html.count('aria-expanded="false" data-band=') == len(BANDS)
+    assert all('hidden' in panel.split('>')[0] for panel in html.split('data-band-panel=')[1:])
     assert 'category=main' in html and 'semester_id=1' in html
 
     page = c.get('/hod/performance/bands?category=lab').get_data(as_text=True)
-    assert 'download.xlsx?band=low' in page and 'category=lab' in page
+    assert 'download.xlsx?band=all' in page and 'category=lab' in page
+    assert 'id="band-mail-form"' not in page
+    opened = c.get('/hod/performance/bands?category=lab&band=low').get_data(as_text=True)
+    assert 'id="band-mail-form"' in opened and 'Download this band' not in opened
 
     calls.clear()
     r = c.get('/hod/performance/bands/download.xlsx?band=low&category=lab')

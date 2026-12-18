@@ -219,13 +219,20 @@
   /* ---- score bands ---- */
   function initBands(root) {
     var btabs = $$('.band-tab', root), panels = $$('[data-band-panel]', root);
-    function showBand(n) {
-      btabs.forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-band') === String(n)); });
-      panels.forEach(function (p) { p.hidden = p.getAttribute('data-band-panel') !== String(n); });
-      try { sessionStorage.setItem('ov_band', n); } catch (e) {}
-    }
-    btabs.forEach(function (t) {
-      t.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); showBand(t.getAttribute('data-band')); });
+    btabs.forEach(function (tab) {
+      tab.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var open = tab.getAttribute('aria-expanded') !== 'true';
+        btabs.forEach(function (t) {
+          var selected = open && t === tab;
+          t.classList.toggle('active', selected);
+          t.setAttribute('aria-expanded', String(selected));
+        });
+        panels.forEach(function (p) {
+          p.hidden = !open || p.dataset.bandPanel !== tab.dataset.band;
+        });
+      });
     });
     panels.forEach(function (p) {
       var all = $('.band-all', p); if (!all) return;
@@ -241,10 +248,6 @@
       $('.band-reset', p).addEventListener('click', function () { msg.value = defM; subj.value = defS; });
       upd();
     });
-    if (btabs.length) {
-      var sv = null; try { sv = sessionStorage.getItem('ov_band'); } catch (e) {}
-      if (sv && btabs.some(function (t) { return t.getAttribute('data-band') === sv; })) showBand(sv);
-    }
   }
   initBands(document);
 
@@ -252,7 +255,7 @@
   if (bandSection) {
     var pendingFilter;
     var renderedSearch = location.search;
-    async function loadFilter(url, link) {
+    async function loadFilter(url, control) {
       if (pendingFilter) pendingFilter.abort();
       var request = new AbortController();
       pendingFilter = request;
@@ -264,15 +267,13 @@
         if (request.signal.aborted) return;
         var next = page.getElementById('sec-bands');
         if (!next) throw new Error('Score bands unavailable');
-        var restoreFocus = link && document.activeElement === link;
+        var restoreFocus = control && document.activeElement === control;
         bandSection.replaceChildren(...next.children);
         initBands(bandSection);
-        if (link && url !== location.href) history.pushState(null, '', url);
+        if (control && url !== location.href) history.pushState(null, '', url);
         renderedSearch = location.search;
         if (restoreFocus) {
-          var selected = $$('#bands a', bandSection).find(function (a) {
-            return a.textContent === link.textContent && a.href === url;
-          });
+          var selected = document.getElementById(control.id);
           if (selected) selected.focus({ preventScroll: true });
         }
       } catch (error) {
@@ -285,21 +286,14 @@
       }
     }
 
-    bandSection.addEventListener('click', function (e) {
-      var link = e.target.closest('#bands a[href]');
-      if (!link || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      loadFilter(link.href, link);
-    });
-    /* Form name dropdown: same in-page refresh as the chips. */
     bandSection.addEventListener('change', function (e) {
       var sel = e.target.closest('.js-band-filter select');
       if (!sel) return;
       var form = sel.form, u = new URL(form.getAttribute('action'), location.href);
       new FormData(form).forEach(function (v, k) { if (v !== '') u.searchParams.set(k, v); });
       u.hash = 'bands';
-      loadFilter(u.href, null);
-      try { history.pushState(null, '', u.href); renderedSearch = location.search; } catch (err) {}
+      if (sel.name === 'semester_id' && !sel.value) u.searchParams.delete('timetable');
+      loadFilter(u.href, sel);
     });
     window.addEventListener('popstate', function () {
       if (pendingFilter) pendingFilter.abort();

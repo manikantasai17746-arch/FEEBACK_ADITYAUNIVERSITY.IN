@@ -78,6 +78,15 @@ def test_dashboard_shows_dropdown_and_filters(app, patched):
     _hod(app, client)
     html = client.get('/hod/').get_data(as_text=True)
     assert 'id="bandFormName"' in html and 'All form names' in html and '>Phase 1<' in html
+    filters = html.split('class="bf-card js-band-filter">')[1].split('</form>')[0]
+    for field in ('category', 'semester_id', 'form_name'):
+        assert f'name="{field}"' in filters
+    assert filters.count('<select') == 3
+    heading = html.split('class="band-heading">')[1].split('</div>')[0]
+    assert 'Teachers by Score Band' in heading and 'Download all bands' in heading
+    assert 'band=all' in heading and 'js-band-xlsx' in heading
+    selected = client.get('/hod/?category=lab').get_data(as_text=True)
+    assert '<option value="lab" selected>Lab Faculty</option>' in selected
     html = client.get('/hod/?form_name=Phase+2').get_data(as_text=True)
     assert '<option value="Phase 2" selected>' in html
     assert 'form_name=Phase+2' in html                      # chips / downloads keep the filter
