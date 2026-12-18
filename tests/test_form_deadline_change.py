@@ -1,21 +1,39 @@
-"""HOD Form Management / Recent Forms: 'Change deadline' button and dialog."""
+"""Dean Form Management / Recent Forms: 'Change deadline' button and dialog."""
 import re
+import pytest
 
 from feedback_system import services
 from helpers import future_deadline, token_from
 from test_deadline_and_pending import _row, _sql, pending_setup  # noqa: F401
 
 
+@pytest.fixture()
+def manager(app, pending_setup):
+    from feedback_system import db
+    from feedback_system.security import hash_password
+    from helpers import login
+    branch = _row(app, pending_setup['fid'])['branch_id']
+    with app.app_context():
+        code = 'DEANFORMS' + str(pending_setup['fid'])
+        uid = db.insert_id("""INSERT INTO users(role, username, emp_code, name, password_hash,
+                           is_active, onboarding_complete, email_verified)
+                           VALUES('dean',?,?, 'Dean', ?,1,1,1)""", (code, code, hash_password('pass12345')))
+        db.execute('INSERT INTO user_department_scopes(user_id,branch_id) VALUES(?,?)', (uid, branch))
+    client = app.test_client()
+    assert login(client, '/dean/login', {'emp_code': code, 'password': 'pass12345'}).status_code == 302
+    return client
+
+
 def _forms_row(html, fid):
-    i = html.find('/hod/forms/%d/deadline' % fid)
+    i = html.find('/dean/forms/%d/deadline' % fid)
     assert i != -1, 'Change deadline button not rendered for the form'
     return html[html.rfind('<tr', 0, i):html.find('</tr>', i)]
 
 
-def test_row_shows_deadline_and_change_button(app, pending_setup):
+def test_row_shows_deadline_and_change_button(app, pending_setup, manager):
     fid = pending_setup['fid']
     _sql(app, "UPDATE feedback_forms SET deadline_at='2030-05-01T04:00:00' WHERE id=?", (fid,))
-    html = pending_setup['hod'].get('/hod/forms').get_data(as_text=True)
+    html = manager.get('/dean/').get_data(as_text=True)
     row = _forms_row(html, fid)
     assert '01 May 2030' in row and 'No deadline' not in row
     assert 'Change deadline' in row
@@ -27,25 +45,25 @@ def test_row_shows_deadline_and_change_button(app, pending_setup):
     assert html.index('id="rfDlForm"') > html.rindex('</form>', 0, html.index('id="rfDlForm"'))
 
 
-def test_hod_can_change_deadline_from_form_management(app, pending_setup):
-    hod, fid = pending_setup['hod'], pending_setup['fid']
-    tok = token_from(hod, '/hod/forms')
+def test_dean_can_change_deadline_from_dashboard(app, pending_setup, manager):
+    fid = pending_setup['fid']
+    tok = token_from(manager, '/dean/')
     new_local = future_deadline(10)
-    r = hod.post('/hod/forms/%d/deadline' % fid,
-                 data={'_csrf': tok, 'deadline_at': new_local, 'next': '/hod/forms'})
-    assert r.status_code == 302 and r.headers['Location'].endswith('/hod/forms')
+    r = manager.post('/dean/forms/%d/deadline' % fid,
+                 data={'_csrf': tok, 'deadline_at': new_local, 'next': '/dean/'})
+    assert r.status_code == 302 and r.headers['Location'].endswith('/dean/#recent-forms')
     assert _row(app, fid)['deadline_at'] == services.parse_deadline_input(new_local)
     # the new deadline is what the table now shows
-    html = hod.get('/hod/forms').get_data(as_text=True)
+    html = manager.get('/dean/').get_data(as_text=True)
     assert re.search(r'data-val="%s"' % re.escape(new_local), _forms_row(html, fid))
 
 
-def test_past_deadline_is_refused(app, pending_setup):
-    hod, fid = pending_setup['hod'], pending_setup['fid']
+def test_past_deadline_is_refused(app, pending_setup, manager):
+    fid = pending_setup['fid']
     before = _row(app, fid)['deadline_at']
-    tok = token_from(hod, '/hod/forms')
-    hod.post('/hod/forms/%d/deadline' % fid,
-             data={'_csrf': tok, 'deadline_at': '2001-01-01T00:00', 'next': '/hod/forms'})
+    tok = token_from(manager, '/dean/')
+    manager.post('/dean/forms/%d/deadline' % fid,
+             data={'_csrf': tok, 'deadline_at': '2001-01-01T00:00', 'next': '/dean/'})
     assert _row(app, fid)['deadline_at'] == before
 
 
@@ -71,14 +89,13 @@ def _phase_forms(app, admin, pending_setup):
     return ids
 
 
-def test_change_whole_phase_deadline(app, admin, pending_setup):
-    hod = pending_setup['hod']
+def test_change_whole_phase_deadline(app, admin, pending_setup, manager):
     ids = _phase_forms(app, admin, pending_setup)
     before = {k: _row(app, v) for k, v in ids.items()}
     new_local = future_deadline(20)
-    tok = token_from(hod, '/hod/forms')
-    r = hod.post('/hod/forms/deadline-phase', follow_redirects=True,
-                 data={'_csrf': tok, 'phase': 'phase1', 'deadline_at': new_local, 'next': '/hod/forms'})
+    tok = token_from(manager, '/dean/')
+    r = manager.post(f"/dean/forms/{ids['open']}/deadline", follow_redirects=True,
+                 data={'_csrf': tok, 'scope': 'phase', 'deadline_at': new_local, 'next': '/dean/'})
     want = services.parse_deadline_input(new_local)
     assert _row(app, ids['open'])['deadline_at'] == want            # published Phase 1: changed
     assert _row(app, ids['draft'])['deadline_at'] == want           # draft Phase 1: changed
@@ -87,26 +104,26 @@ def test_change_whole_phase_deadline(app, admin, pending_setup):
     assert _row(app, ids['p2'])['deadline_at'] == before['p2']['deadline_at']           # other phase
     assert _row(app, ids['other'])['deadline_at'] == before['other']['deadline_at']     # other department
     page = r.get_data(as_text=True)
-    assert '2 Phase 1 form(s)' in page and '1 closed Phase 1 form(s)' in page
+    assert 'Updated ' in page and 'feedback form(s)' in page
 
 
-def test_phase_change_refuses_past_deadline_and_bad_phase(app, admin, pending_setup):
-    hod = pending_setup['hod']
+def test_phase_change_refuses_past_deadline_and_bad_phase(app, admin, pending_setup, manager):
     ids = _phase_forms(app, admin, pending_setup)
     before = _row(app, ids['open'])['deadline_at']
-    tok = token_from(hod, '/hod/forms')
-    hod.post('/hod/forms/deadline-phase',
-             data={'_csrf': tok, 'phase': 'phase1', 'deadline_at': '2001-01-01T00:00', 'next': '/hod/forms'})
+    tok = token_from(manager, '/dean/')
+    manager.post(f"/dean/forms/{ids['open']}/deadline",
+             data={'_csrf': tok, 'scope': 'phase', 'deadline_at': '2001-01-01T00:00', 'next': '/dean/'})
     assert _row(app, ids['open'])['deadline_at'] == before
-    r = hod.post('/hod/forms/deadline-phase',
-                 data={'_csrf': tok, 'phase': 'phase9', 'deadline_at': future_deadline(5)})
+    _sql(app, 'UPDATE feedback_forms SET phase=NULL WHERE id=?', (ids['open'],))
+    r = manager.post(f"/dean/forms/{ids['open']}/deadline",
+                 data={'_csrf': tok, 'scope': 'phase', 'deadline_at': future_deadline(5)})
     assert r.status_code == 400
 
 
-def test_dialog_offers_current_and_phase_scope(app, admin, pending_setup):
+def test_dialog_offers_current_and_phase_scope(app, admin, pending_setup, manager):
     ids = _phase_forms(app, admin, pending_setup)
-    html = pending_setup['hod'].get('/hod/forms').get_data(as_text=True)
+    html = manager.get('/dean/').get_data(as_text=True)
     assert 'This form only (current)' in html and 'name="scope" value="phase"' in html
-    assert '/hod/forms/deadline-phase' in html
+    assert f"/dean/forms/{ids['open']}/deadline" in html
     row = _forms_row(html, ids['open'])
     assert 'data-phase="phase1"' in row and 'data-phase-label="Phase 1"' in row

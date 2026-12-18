@@ -1,6 +1,6 @@
 """Dean -> HOD request mails and the "were all the forms created?" count check.
 
-Only ``record()`` writes (one log row). Everything else is read-only. The count
+Only ``record()`` writes the request and applies its deadline to matching drafts. Everything else is read-only. The count
 check shows active-term data only; archived records remain stored.
 
 What a HOD is expected to create follows ``feedback_categories``:
@@ -21,12 +21,47 @@ def _in(values):
     return ','.join('?' * len(values))
 
 
-def record(dean_id, hod_id, phase, academic_year_id, semester_id, status):
+def record(dean_id, hod_id, phase, academic_year_id, semester_id, status,
+           due_date=None, student_deadline_at=None):
     db.execute(
-        'INSERT INTO dean_request_mails(dean_id, hod_id, phase, academic_year_id, semester_id, status) '
-        'VALUES(?,?,?,?,?,?)',
+        'INSERT INTO dean_request_mails(dean_id, hod_id, phase, academic_year_id, semester_id, '
+        'status, due_date, student_deadline_at) VALUES(?,?,?,?,?,?,?,?)',
         (dean_id, hod_id, phase if phase in services.PHASE_LABELS else None,
-         academic_year_id, semester_id, status))
+         academic_year_id, semester_id, status, due_date, student_deadline_at))
+    if status == 'sent' and student_deadline_at:
+        # A replacement request also covers drafts waiting for publication.
+        db.execute("""UPDATE feedback_forms SET deadline_at=? WHERE created_by=? AND phase=?
+                      AND academic_year_id=? AND semester_id=? AND status='draft' AND is_deleted=0""",
+                   (student_deadline_at, hod_id, phase, academic_year_id, semester_id))
+
+
+def deadlines(hod_id):
+    """Latest successfully sent deadline per term and phase, in UTC."""
+    rows = db.query("""SELECT academic_year_id, semester_id, phase, student_deadline_at
+                       FROM dean_request_mails WHERE hod_id=? AND status='sent'
+                       AND student_deadline_at IS NOT NULL ORDER BY id""", (hod_id,))
+    return {(r['academic_year_id'], r['semester_id'], r['phase']): r['student_deadline_at']
+            for r in rows}
+
+
+def local_deadlines(hod_id):
+    return {f'{ay}-{sem}-{phase}': services.deadline_input_value(value)
+            for (ay, sem, phase), value in deadlines(hod_id).items()}
+
+
+def locked_forms(hod_id, forms):
+    """Protect the creator's deadlines even when another HOD manages the department."""
+    creators = {f['created_by'] for f in forms if f['created_by']}
+    if not forms:
+        return set()
+    creators.add(hod_id)
+    rows = db.query(f"""SELECT DISTINCT hod_id, academic_year_id, semester_id, phase
+                        FROM dean_request_mails WHERE hod_id IN ({_in(creators)})
+                        AND status='sent' AND student_deadline_at IS NOT NULL""", tuple(creators))
+    keys = {(r['hod_id'], r['academic_year_id'], r['semester_id'], r['phase']) for r in rows}
+    return {f['id'] for f in forms if any(
+        (uid, f['academic_year_id'], f['semester_id'], f['phase']) in keys
+        for uid in (hod_id, f['created_by']))}
 
 
 def parse_term(raw):

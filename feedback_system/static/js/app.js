@@ -1126,6 +1126,23 @@
     }
   }
 
+  var deadlineInput = document.getElementById('deadline_at');
+  if (deadlineInput && deadlineInput.dataset.deadlines) {
+    var limits = JSON.parse(deadlineInput.dataset.deadlines);
+    var syncDeadline = function () {
+      var phase = val('phase') === 'custom' ? val('title').toLowerCase().replace(/\s/g, '') : val('phase');
+      var fixed = limits[[val('academic_year_id'), val('semester_id'), phase].join('-')];
+      if (fixed || deadlineInput.readOnly) deadlineInput.value = fixed || '';
+      deadlineInput.readOnly = !!fixed;
+      document.getElementById('deanDeadlineNote').hidden = !fixed;
+      document.getElementById('manualDeadlineNote').hidden = !!fixed;
+    };
+    ['academic_year_id', 'semester_id', 'phase', 'title'].forEach(function (id) {
+      var field = document.getElementById(id);
+      if (field) field.addEventListener(id === 'title' ? 'input' : 'change', syncDeadline);
+    });
+    syncDeadline();
+  }
   applyScope();
   if (document.getElementById('branch_id').value) { loadTimetables(); }
 })();

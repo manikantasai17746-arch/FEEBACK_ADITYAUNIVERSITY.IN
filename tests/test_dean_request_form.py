@@ -30,18 +30,24 @@ def test_request_goes_only_to_this_deans_hods(app, world, dated_timetables, monk
     assert 'Select all HODs' in page and 'Students give feedback by' in page
     with c.session_transaction() as s:
         token = s.get('token')
+    for dates in ({}, {'due_date': '2099-01-10'}, {'student_due_date': '2099-01-20T17:15'},
+                  {'due_date': '2099-01-21', 'student_due_date': '2099-01-20T17:15'}):
+        c.post(URL, data={'_csrf': token, 'phase': 'phase1', 'term': 'all',
+                          'hod_id': [world['hodA']], **dates})
+        assert not sent
     r = c.post(URL, data={'_csrf': token, 'phase': 'phase1', 'term': 'all',
+                          'due_date': '2099-01-10', 'student_due_date': '2099-01-20T17:15',
                           'hod_id': [world['hodA']]})
     assert r.status_code == 302
     sent.clear()
     r = c.post(URL, data={'_csrf': token, 'phase': 'phase2', 'term': 'all',
-                          'due_date': '2027-01-10', 'student_due_date': '2027-01-20',
+                          'due_date': '2099-01-10', 'student_due_date': '2099-01-20T17:15',
                           'hod_id': [world['hodA'], world['hodM']]})
     assert r.status_code == 302
     assert [(t, sub) for t, sub, _ in sent] == [('a@example.com', 'Request: create the Phase-II feedback form')]
     body = sent[0][2][0]
-    assert 'by 10 Jan 2027' in body
-    assert 'Students must submit their feedback by 20 Jan 2027.' in body
+    assert 'by 10 Jan 2099' in body
+    assert 'Students must submit their feedback by 20 Jan 2099, 05:15 PM.' in body
 
 
 def test_phase2_requires_a_sent_phase1_request_first(app, world, dated_timetables, monkeypatch):
@@ -55,6 +61,7 @@ def test_phase2_requires_a_sent_phase1_request_first(app, world, dated_timetable
         token = s.get('token')
 
     r = c.post(URL, data={'_csrf': token, 'phase': 'phase2', 'term': 'all',
+                          'due_date': '2099-01-10', 'student_due_date': '2099-01-20T17:15',
                           'hod_id': [world['hodB']]}, follow_redirects=True)
     assert r.status_code == 200
     body = r.get_data(as_text=True)
@@ -70,9 +77,11 @@ def test_phase2_requires_a_sent_phase1_request_first(app, world, dated_timetable
             "AND phase='phase2'", (world['dean'], world['hodB']), one=True)['c'] == 0
 
     c.post(URL, data={'_csrf': token, 'phase': 'phase1', 'term': 'all',
+                          'due_date': '2099-01-10', 'student_due_date': '2099-01-20T17:15',
                       'hod_id': [world['hodB']]})
     sent.clear()
     r = c.post(URL, data={'_csrf': token, 'phase': 'phase2', 'term': 'all',
+                          'due_date': '2099-01-10', 'student_due_date': '2099-01-20T17:15',
                           'hod_id': [world['hodB']]})
     assert r.status_code == 302
     assert sent == [('b@example.com', 'Request: create the Phase-II feedback form')]
@@ -99,6 +108,7 @@ def test_all_semesters_sends_one_mail_per_hod_and_records_each_term(app, world, 
     with c.session_transaction() as s:
         token = s.get('token')
     r = c.post(URL, data={'_csrf': token, 'phase': 'phase1', 'term': 'all',
+                          'due_date': '2099-01-10', 'student_due_date': '2099-01-20T17:15',
                           'hod_id': [world['hodA']]})
     assert r.status_code == 302
     assert len(sent) == 1                                  # one e-mail per HOD, not per semester

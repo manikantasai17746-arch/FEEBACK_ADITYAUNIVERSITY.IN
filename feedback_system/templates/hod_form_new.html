@@ -126,8 +126,10 @@
           section. Phase 2 can only be created or published after Phase 1 is closed.</div></div>
       <div class="field"><label for="deadline_at">Feedback deadline <span class="req">*</span></label>
         <input type="datetime-local" id="deadline_at" required
+               data-deadlines='{{ dean_deadlines|tojson }}'
                value="">
-        <div class="hint">Required. Set it once: the same deadline is applied to <strong>every</strong>
+        <div id="deanDeadlineNote" hidden>Deadline set by Dean (India time).</div>
+        <div id="manualDeadlineNote" class="hint">Required. Set it once: the same deadline is applied to <strong>every</strong>
           form created here (all ticked subjects). Each form closes automatically at this date and time
           (India time); students cannot submit after it.</div></div>
       <div class="field"><label for="instructions">Instructions for students</label>

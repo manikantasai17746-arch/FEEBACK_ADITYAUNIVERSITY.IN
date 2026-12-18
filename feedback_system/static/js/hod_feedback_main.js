@@ -26,6 +26,7 @@
   var selected = {};        // session_id -> row
   var mode = preselect ? 'single' : 'all';
   var activeSubject = null;
+  var deadlines = {};
   var semSel = null;         // selected semester label (null = not chosen yet)
   var previews = [];
   var excluded = {};        // question index -> true (this form only)
@@ -267,6 +268,7 @@
         if (wanted !== deptId) return;
         if (!data.ok) { alertBox(data.error || 'Could not load sessions.', 'error'); return; }
         alertBox('');
+        deadlines = data.deadlines || {};
         rows = [];
         (data.subjects || []).forEach(function (sub) {
           if (kind === 'second') {
@@ -275,7 +277,7 @@
                 teacher_name: a.second_name || a.second_emp_code || '', emp: a.second_emp_code || '',
                 main_name: a.main_name || '', main_emp: a.main_emp_code || '',
                 section: a.section_code, branch: a.branch_code, branch_id: a.branch_id, room: a.room || '',
-                eligible: a.eligible_count || 0, live: a.live_forms || 0, semester: a.semester_label || '' });
+                eligible: a.eligible_count || 0, live: a.live_forms || 0, term: a.academic_year_id + "-" + a.semester_id, semester: a.semester_label || '' });
             });
           } else if (kind === 'lab') {
             (sub.sessions || []).forEach(function (s) {
@@ -284,14 +286,14 @@
                 teacher_name: s.lab_teacher_name || s.teacher_name || '', emp: s.lab_emp_code || s.teacher_emp_code || '',
                 lab_separate: separate, main_name: s.teacher_name || '', main_emp: s.teacher_emp_code || '',
                 section: s.section_code, branch: s.branch_code, branch_id: s.branch_id, room: s.room || '',
-                eligible: s.eligible_count || 0, live: s.live_lab_forms || 0, semester: s.semester_label || '' });
+                eligible: s.eligible_count || 0, live: s.live_lab_forms || 0, term: s.academic_year_id + "-" + s.semester_id, semester: s.semester_label || '' });
             });
           } else {
             (sub.teachers || []).forEach(function (t) {
               (t.sections || []).forEach(function (s) {
                 rows.push({ sid: s.session_id, subject_code: sub.subject_code, subject_name: sub.subject_name,
                   teacher_name: t.teacher_name, emp: t.teacher_emp_code || '', section: s.section_code,
-                  branch: s.branch_code, branch_id: s.branch_id, eligible: s.eligible_count || 0, live: s.live_main_forms || 0, semester: s.semester_label || '' });
+                  branch: s.branch_code, branch_id: s.branch_id, eligible: s.eligible_count || 0, live: s.live_main_forms || 0, term: s.academic_year_id + "-" + s.semester_id, semester: s.semester_label || '' });
               });
             });
           }
@@ -386,7 +388,7 @@
   $('hfGoBottom').addEventListener('click', function () {
     $('hfPreviewActions').scrollIntoView({ behavior: 'smooth', block: 'end' });
   });
-  $('hfToQuestions').addEventListener('click', function () { fillQuestionSets(); goStep(3); });
+  $('hfToQuestions').addEventListener('click', function () { fillQuestionSets(); syncDeadline(); goStep(3); });
 
   /* ------------------------------------------------------------------ Step 3 */
   var curSet = null;
@@ -444,6 +446,24 @@
   }
   $('hfAddRating').addEventListener('click', function () { extras.push({ text: '', qtype: 'rating' }); renderExtras(); });
   $('hfAddText').addEventListener('click', function () { extras.push({ text: '', qtype: 'text' }); renderExtras(); });
+  function syncDeadline() {
+    var input = $('hfDeadline');
+    var phase = $('hfPhase').value;
+    if (phase === 'custom') phase = $('hfTitle').value.toLowerCase().replace(/\s/g, '');
+    var values = new Set(selectedIds().map(function (id) {
+      return deadlines[selected[id].term + '-' + phase] || '';
+    }));
+    var mixed = values.size > 1;
+    var fixed = mixed ? '' : Array.from(values)[0];
+    if (input.readOnly || fixed || mixed) input.value = fixed || '';
+    input.readOnly = !!fixed || mixed;
+    $('hfToConfirm').disabled = mixed;
+    document.querySelector('label[for="hfDeadline"] span').textContent = mixed
+      ? 'Select one semester at a time when Dean deadlines differ.'
+      : fixed ? '(set by Dean, India time)' : '(optional for a draft, required to publish)';
+  }
+  $('hfPhase').addEventListener('change', syncDeadline);
+  $('hfTitle').addEventListener('input', syncDeadline);
   $('hfPhase').addEventListener('change', function () { $('hfTitle').hidden = $('hfPhase').value !== 'custom'; });
 
   function formName() {
@@ -482,7 +502,7 @@
       var n = parseInt(b.getAttribute('data-step'), 10);
       if (n === 1) goStep(1);
       else if (n === 2 && previews.length) goStep(2);
-      else if (n === 3 && previews.length) { fillQuestionSets(); goStep(3); }
+      else if (n === 3 && previews.length) { fillQuestionSets(); syncDeadline(); goStep(3); }
       else if (n === 4 && previews.length && curSet) $('hfToConfirm').click();
     });
   });

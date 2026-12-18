@@ -75,6 +75,7 @@ def dean(app, w, monkeypatch):
 def _send(c, w, term=None):
     # The active term is the default, exactly as the form pre-selects it.
     data = {'_csrf': get_csrf(c.get(URL).get_data(as_text=True)), 'phase': 'phase1',
+            'due_date': '2099-01-10', 'student_due_date': '2099-01-20T17:15',
             'hod_id': [w['hodA'], w['hodB']], 'term': term or f"{w['ay']}-{w['sem']}"}
     return c.post(URL, data=data)
 

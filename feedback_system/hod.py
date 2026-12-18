@@ -4,7 +4,7 @@ import os
 from flask import (Blueprint, abort, current_app, flash, g, jsonify, redirect,
                    render_template, request, url_for)
 
-from . import category_forms, db, form_open_mail, hod_release, services
+from . import category_forms, db, dean_requests, form_open_mail, hod_release, services
 from . import semester_lifecycle as lifecycle
 from . import unarchive_requests
 from .feedback_categories import ScopeError
@@ -325,7 +325,7 @@ def dashboard():
         stats['recent_forms'] = db.query(
             f"""SELECT f.id, f.title, f.status, f.category, f.snapshot_subject_code,
                        f.snapshot_subject_name, f.snapshot_branch, f.snapshot_timetable,
-                       f.published_at, f.closed_at, f.created_at, f.deadline_at, f.phase,
+                       f.published_at, f.closed_at, f.created_at, f.deadline_at, f.phase, f.created_by, f.academic_year_id, f.semester_id,
                        COALESCE((SELECT s.number FROM semesters s WHERE s.id=f.semester_id),
                                 f.snapshot_semester) AS semester,
                        (SELECT COUNT(*) FROM form_sessions fs
@@ -338,7 +338,8 @@ def dashboard():
                 ORDER BY f.created_at DESC, f.id DESC LIMIT 50""",
             tuple(branch_ids) + tt_a)
         _tm = services.form_teachers_map([f['id'] for f in stats['recent_forms']])
-        stats['recent_forms'] = [dict(f, teachers=_tm.get(f['id'], []),
+        locked = dean_requests.locked_forms(user['id'], stats['recent_forms'])
+        stats['recent_forms'] = [dict(f, deadline_locked=f['id'] in locked, teachers=_tm.get(f['id'], []),
                                       deadline_passed=services.deadline_passed(f))
                                  for f in stats['recent_forms']]
 
@@ -556,7 +557,7 @@ def forms():
             args.extend([like, like, like])
         sql = f"""SELECT id, title, status, category, snapshot_subject_code,
                          snapshot_subject_name, snapshot_branch, snapshot_timetable,
-                         published_at, closed_at, created_at, deadline_at, phase,
+                         published_at, closed_at, created_at, deadline_at, phase, created_by, academic_year_id, semester_id,
                          COALESCE((SELECT s.number FROM semesters s
                                     WHERE s.id=feedback_forms.semester_id),
                                   snapshot_semester) AS semester,
@@ -568,7 +569,8 @@ def forms():
                   ORDER BY created_at DESC, id DESC"""
         forms_list = db.query(sql, tuple(args))
         _tm = services.form_teachers_map([f['id'] for f in forms_list])
-        forms_list = [dict(f, teachers=_tm.get(f['id'], []),
+        locked = dean_requests.locked_forms(user['id'], forms_list)
+        forms_list = [dict(f, deadline_locked=f['id'] in locked, teachers=_tm.get(f['id'], []),
                            deadline_passed=services.deadline_passed(f))
                       for f in forms_list]
         # Counts (unfiltered by status/search for tiles) - one query, not four.
@@ -869,12 +871,19 @@ def _hod_validate_form_payload(user, data):
             if not (payload.get('title') or '').strip():
                 payload['title'] = default_title(targets[0])
 
-    deadline_at, deadline_err = services.resolve_deadline_for_save(
-        data.get('deadline_at'),
-        services.get_form(existing_id, include_deleted=True) if existing_id else None)
-    if deadline_err:
-        errors.append(deadline_err)
-    payload['deadline_at'] = deadline_at
+    key = (payload['academic_year_id'], payload['semester_id'], phase)
+    if existing_id:
+        if form['status'] != 'draft' or key != (form['academic_year_id'], form['semester_id'], form['phase']):
+            errors.append('Only drafts in the original semester and phase may be edited.')
+        if data.get('deadline_at') and services.parse_deadline_input(data['deadline_at']) != form['deadline_at']:
+            errors.append('Only the Dean can change an existing deadline.')
+    else:
+        cutoff = dean_requests.deadlines(user['id']).get(key)
+        deadline_at, deadline_err = services.resolve_deadline_for_save(
+            services.deadline_input_value(cutoff) if cutoff else data.get('deadline_at'))
+        if deadline_err:
+            errors.append(deadline_err)
+        payload['deadline_at'] = deadline_at
 
     not_from_sets = services.questions_not_from_sets(user['id'], questions)
     if not_from_sets:
@@ -995,6 +1004,7 @@ def form_new():
     if preset_scope not in ('session', 'subject'):
         preset_scope = 'subject' if preset_category == 'main' else 'session'
     return render_template('hod_form_new.html', branches=branches,
+                           dean_deadlines=dean_requests.local_deadlines(user['id']),
                            years=years, semesters=semesters,
                            preset_category=preset_category,
                            preset_scope=preset_scope,
@@ -1036,7 +1046,7 @@ def form_save():
 @bp.route('/forms/<int:fid>/status', methods=['POST'])
 @role_required('hod')
 def form_status(fid):
-    """Publish / close / archive a form within the HOD's department scope."""
+    """HODs can only publish drafts within their department."""
     from flask import jsonify
     user = current_user()
     form = services.get_form(fid)
@@ -1047,18 +1057,16 @@ def form_status(fid):
     if form.get('branch_id') not in allowed:
         abort(403)
     status = request.form.get('status') or (request.get_json(silent=True) or {}).get('status')
-    if status not in ('open', 'closed', 'archived', 'draft'):
-        abort(400)
-    if status == 'open':
-        errors = services.validate_form_for_publish(fid)
-        if errors:
-            if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                return jsonify(ok=False, errors=errors), 400
-            for e in errors:
-                flash(e, 'error')
-            return redirect(url_for('hod.form_new'))
+    if status != 'open' or form['status'] != 'draft':
+        abort(403)
+    errors = services.validate_form_for_publish(fid)
+    if errors:
+        if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify(ok=False, errors=errors), 400
+        for e in errors:
+            flash(e, 'error')
+        return redirect(url_for('hod.form_new'))
     ajax = request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
-    was_draft = form.get('status') == 'draft'
     try:
         category_forms.change_status(user, fid, status)
     except ScopeError as exc:
@@ -1070,107 +1078,20 @@ def form_status(fid):
         return redirect(request.form.get('next') or url_for('hod.forms'))
     audit('hod.form.status', 'feedback_forms', fid, f'Status -> {status}')
     # Only a FIRST opening (draft -> open) tells students; reopening a closed form does not.
-    mail = form_open_mail.notify_opened([fid]) if status == 'open' and was_draft else {}
+    mail = form_open_mail.notify_opened([fid])
     if ajax:
         return jsonify(ok=True, form_id=fid, status=status, mail=mail)
     flash(f'Form status updated to {status}.', 'success')
     return redirect(request.form.get('next') or url_for('hod.forms'))
 
 
-@bp.route('/forms/close-phase', methods=['POST'])
+@bp.post('/forms/close-phase')
+@bp.post('/forms/reopen-phase')
+@bp.post('/forms/deadline-phase')
+@bp.post('/forms/<int:fid>/deadline')
 @role_required('hod')
-def form_close_phase():
-    """Close every published form of a phase (Phase 1 or Phase 2) in the HOD's
-    department(s) in one go.  Each form follows the same rule as closing it by hand:
-    a form whose deadline has passed closes by itself, so it is skipped here; drafts
-    and already-closed forms are left unchanged."""
-    user = current_user()
-    back = request.form.get('next') or url_for('hod.forms')
-    phase = (request.form.get('phase') or '').strip().lower()
-    if phase not in services.PHASE_LABELS:
-        abort(400)
-    label = services.PHASE_LABELS[phase]
-    branch_ids = scoped_branch_ids_or_none(user) or []
-    rows = []
-    if branch_ids:
-        ph = ','.join('?' * len(branch_ids))
-        rows = db.query(
-            f"""SELECT id, deadline_at FROM feedback_forms
-                WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=? AND status='open'""",
-            tuple(branch_ids) + (phase,))
-    if not rows:
-        flash(f'No published {label} forms to close.', 'error')
-        return redirect(back)
-    closed, late, failed = 0, 0, 0
-    for r in rows:
-        if services.deadline_passed(r):
-            late += 1                         # closes automatically; no manual close
-            continue
-        try:
-            category_forms.change_status(user, r['id'], 'closed')
-        except ScopeError:
-            failed += 1
-            continue
-        audit('hod.form.status', 'feedback_forms', r['id'], f'Status -> closed ({label}, all)')
-        closed += 1
-    if closed:
-        flash(f'Closed {closed} {label} form(s).', 'success')
-    if late:
-        flash(f'{late} {label} form(s) are past their deadline and close automatically.', 'warning')
-    if failed:
-        flash(f'{failed} {label} form(s) could not be closed. Close those one by one.', 'error')
-    if not closed and not late and not failed:
-        flash(f'No published {label} forms to close.', 'error')
-    return redirect(back)
-
-
-@bp.route('/forms/reopen-phase', methods=['POST'])
-@role_required('hod')
-def form_reopen_phase():
-    """Reopen every closed form of a phase (Phase 1 or Phase 2) in the HOD's
-    department(s) in one go.  Each form must pass the same checks as reopening it by
-    hand; one whose deadline has passed needs a new deadline first, so it is left as
-    it is.  Drafts, published and archived forms are not touched."""
-    user = current_user()
-    back = request.form.get('next') or url_for('hod.forms')
-    phase = (request.form.get('phase') or '').strip().lower()
-    if phase not in services.PHASE_LABELS:
-        abort(400)
-    label = services.PHASE_LABELS[phase]
-    branch_ids = scoped_branch_ids_or_none(user) or []
-    rows = []
-    if branch_ids:
-        ph = ','.join('?' * len(branch_ids))
-        rows = db.query(
-            f"""SELECT id, deadline_at FROM feedback_forms
-                WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=? AND status='closed'""",
-            tuple(branch_ids) + (phase,))
-    if not rows:
-        flash(f'No closed {label} forms to reopen.', 'error')
-        return redirect(back)
-    reopened, late, failed = 0, 0, 0
-    for r in rows:
-        if services.deadline_passed(r):
-            late += 1                         # needs "Change deadline" first
-            continue
-        if services.validate_form_for_publish(r['id']):
-            failed += 1
-            continue
-        try:
-            category_forms.change_status(user, r['id'], 'open')
-        except ScopeError:
-            failed += 1
-            continue
-        audit('hod.form.status', 'feedback_forms', r['id'], f'Status -> open ({label}, all)')
-        reopened += 1
-    if reopened:
-        flash(f'Reopened {reopened} {label} form(s).', 'success')
-    if late:
-        flash(f'{late} closed {label} form(s) are past their deadline. '
-              'Use Change deadline on those to open them again.', 'warning')
-    if failed:
-        flash(f'{failed} closed {label} form(s) could not be reopened. Reopen those one by one.', 'error')
-    return redirect(back)
+def restricted_form_action(fid=None):
+    abort(403)
 
 
 @bp.route('/forms/publish-selected', methods=['POST'])
@@ -1249,82 +1170,6 @@ def forms_publish_selected():
     return jsonify(ok=bool(published_n), **result, mail=mail,
                    counts={'published': published_n, 'failed': failed_n, 'skipped': skipped_n}
                    ), status
-
-
-@bp.route('/forms/<int:fid>/deadline', methods=['POST'])
-@role_required('hod')
-def form_deadline(fid):
-    """Extend / change the deadline of a form in the HOD's department."""
-    user = current_user()
-    form = services.get_form(fid)
-    if not form:
-        abort(404)
-    if form['branch_id'] not in (scoped_branch_ids_or_none(user) or []):
-        abort(403)
-    back = request.form.get('next') or url_for('hod.forms')
-    if form['status'] == 'archived':
-        abort(400)
-    iso = services.parse_deadline_input(request.form.get('deadline_at'))
-    err = services.deadline_error(iso)
-    if err:
-        flash(err, 'error')
-        return redirect(back)
-    services.set_form_deadline(fid, iso)
-    audit('hod.form.deadline', 'feedback_forms', fid, f'Deadline -> {iso} UTC')
-    if form['status'] == 'closed':
-        errors = services.validate_form_for_publish(fid)
-        if errors:
-            for e in errors:
-                flash(e, 'error')
-            flash('Deadline saved, but the form stays closed.', 'warning')
-        else:
-            services.set_form_status(fid, 'open')
-            flash('Deadline extended and the form is open again.', 'success')
-    else:
-        flash('Deadline updated.', 'success')
-    return redirect(back)
-
-
-@bp.route('/forms/deadline-phase', methods=['POST'])
-@role_required('hod')
-def form_deadline_phase():
-    """One new deadline for every Draft / Published form of a phase (Phase 1 or
-    Phase 2) in the HOD's department(s).  Closed forms are left unchanged so that
-    extending a phase never reopens forms that are already finished."""
-    user = current_user()
-    back = request.form.get('next') or url_for('hod.forms')
-    phase = (request.form.get('phase') or '').strip().lower()
-    if phase not in services.PHASE_LABELS:
-        abort(400)
-    label = services.PHASE_LABELS[phase]
-    iso = services.parse_deadline_input(request.form.get('deadline_at'))
-    err = services.deadline_error(iso)
-    if err:
-        flash(err, 'error')
-        return redirect(back)
-    branch_ids = scoped_branch_ids_or_none(user) or []
-    rows = []
-    if branch_ids:
-        ph = ','.join('?' * len(branch_ids))
-        rows = db.query(
-            f"""SELECT id, status FROM feedback_forms
-                WHERE branch_id IN ({ph}) AND is_deleted=0 AND phase=?
-                  AND status IN ('draft','open','closed')""",
-            tuple(branch_ids) + (phase,))
-    targets = [r for r in rows if r['status'] in ('draft', 'open')]
-    skipped = len(rows) - len(targets)
-    if not targets:
-        flash(f'No draft or published {label} forms to change.', 'error')
-        return redirect(back)
-    for r in targets:
-        services.set_form_deadline(r['id'], iso)
-    audit('hod.form.deadline_phase', 'feedback_forms', targets[0]['id'],
-          f'{label}: deadline -> {iso} UTC for {len(targets)} form(s), {skipped} closed left unchanged')
-    flash(f'Deadline updated for {len(targets)} {label} form(s).', 'success')
-    if skipped:
-        flash(f'{skipped} closed {label} form(s) were left unchanged. '
-              'Change those one by one if they should reopen.', 'warning')
-    return redirect(back)
 
 
 # --------------------------------------------------------------------------- #

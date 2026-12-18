@@ -76,12 +76,12 @@ def _post_status(c, fid, status):
                   headers={'X-CSRF-Token': _csrf(c), 'X-Requested-With': 'XMLHttpRequest'})
 
 
-def test_close_works_before_deadline(app, client):
+def test_hod_cannot_close_before_deadline(app, client):
     c, fid = _published_form(app, client)
     _no_sweep()
     r = _post_status(c, fid, 'closed')
-    assert r.status_code == 200 and r.get_json()['ok'], r.get_data(as_text=True)
-    assert _status(app, fid)['status'] == 'closed'
+    assert r.status_code == 403
+    assert _status(app, fid)['status'] == 'open'
 
 
 def test_manual_close_refused_after_deadline(app, client):
@@ -89,8 +89,7 @@ def test_manual_close_refused_after_deadline(app, client):
     _set_deadline(app, fid, PAST)
     _no_sweep()
     r = _post_status(c, fid, 'closed')
-    assert r.status_code == 409
-    assert 'deadline' in ' '.join(r.get_json()['errors']).lower()
+    assert r.status_code == 403
     row = _status(app, fid)
     assert row['status'] == 'open' and not row['closed_at']      # untouched by the refusal
     # the service layer refuses on its own as well (not just the route)
@@ -111,13 +110,13 @@ def test_markup_search_box_and_close_button_states(app, client):
     page = c.get('/hod/').get_data(as_text=True)
     assert 'id="rfQ"' in page and 'Search by emp ID or subject' in page
     live = _row_html(page, fid)
-    assert 'data-act="closed"' in live and 'closes automatically' not in live
+    assert 'data-act="closed"' not in live and 'closes automatically' not in live
     assert re.search(r'data-q="[^"]*\(\d+\)', live) or 'data-q=' in live
     _set_deadline(app, fid, PAST)
     _no_sweep()
     late = _row_html(c.get('/hod/').get_data(as_text=True), fid)
     assert 'data-act="closed"' not in late
-    assert re.search(r'<button[^>]*disabled[^>]*>Close feedback', late)
+    assert 'Close feedback' not in late
     assert 'Deadline passed' in late
 
 

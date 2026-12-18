@@ -236,3 +236,58 @@ def test_lab_api_still_blocks_sessions_without_lab(app, client):
         'session_ids': [sess['id']], 'question_set_id': qsid, 'publish': False})
     assert r.status_code in (207, 409)
     assert not r.get_json()['created']
+
+
+@pytest.mark.parametrize('kind', ['main', 'lab', 'second'])
+def test_dean_deadline_is_inherited_and_locked(app, client, kind):
+    from feedback_system import dean_requests
+    second = kind == 'second'
+    seed = (_seed_sec_hod if second else _seed_lab_hod)(app)
+    hod = seed['hod_id']
+    if second:
+        aid = _ensure_sfa(app, seed['branch_id'], 1)[0]
+        with app.app_context():
+            sid = db.query('SELECT session_id FROM second_faculty_assignments WHERE id=?',
+                           (aid,), one=True)['session_id']
+        _wipe(app, kind, assignment_id=aid)
+    else:
+        sid = _session_with_lab(app, seed['branch_id'], 'available')['id']
+        with app.app_context():
+            db.execute('UPDATE feedback_forms SET is_deleted=1 WHERE category=? AND session_id=?',
+                       (kind, sid))
+    local = '2099-01-15T17:25'
+    cutoff = services.parse_deadline_input(local)
+    with app.app_context():
+        session = services.session(sid)
+        ay, sem = session['year_id'], session['semester_id']
+        dean_requests.record(1, hod, 'phase1', ay, sem, 'sent', '2099-01-12', cutoff)
+        dean_requests.record(1, hod, 'phase1', ay, sem, 'failed', '2099-01-12',
+                             services.parse_deadline_input('2099-01-18T15:00'))
+        assert (ay, sem, 'phase2') not in dean_requests.deadlines(hod)
+    c = (_login_sec_hod if second else _login_lab_hod)(client)
+    base = f'/hod/feedback/{kind}'
+    csrf = _csrf(c.get(base + '/create').get_data(as_text=True))
+    options = c.get(base + ('/api/list' if second else '/api/sessions')).get_json()
+    assert options['deadlines'][f'{ay}-{sem}-phase1'] == local
+    payload = {'assignment_ids': [aid]} if second else {'session_ids': [sid]}
+    payload.update(question_set_id=_set_id(app, hod), phase='phase1', publish=False)
+    if kind != 'lab':
+        payload['deadline_at'] = '2099-02-01T01:01'
+    res = c.post(base + '/api/create', headers={'X-CSRF-Token': csrf}, json=payload)
+    assert res.status_code == 200, res.get_json()
+    fid = res.get_json()['created'][0]['form_id']
+    with app.app_context():
+        assert services.get_form(fid)['deadline_at'] == cutoff
+    html = c.get('/hod/forms').get_data(as_text=True)
+    assert 'Deadline set by Dean' in html and f'/hod/forms/{fid}/deadline' not in html
+    for path in (f'{fid}/deadline', 'deadline-phase'):
+        response = c.post('/hod/forms/' + path, data={
+            '_csrf': csrf, 'deadline_at': '2099-03-01T09:00', 'phase': 'phase1'})
+        assert response.status_code == 403
+        with app.app_context():
+            assert services.get_form(fid)['deadline_at'] == cutoff
+
+    with app.app_context():
+        replacement = services.parse_deadline_input('2099-01-20T16:05')
+        dean_requests.record(1, hod, 'phase1', ay, sem, 'sent', '2099-01-12', replacement)
+        assert services.get_form(fid)['deadline_at'] == replacement

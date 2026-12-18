@@ -190,9 +190,7 @@ class TestFix2LegacyStatusRoute(Base):
                 r2 = self._admin_post(adm, f, 'draft')
                 return r1, r2
             r1, r2 = self._http(attempt)
-            self.assertEqual(r1.status_code, 409, r1.get_data(as_text=True))
-            self.assertFalse(r1.get_json()['ok'])
-            self.assertIn('cannot be returned to draft', r1.get_json()['errors'][0])
+            self.assertEqual(r1.status_code, 403)
             self.assertEqual(r2.status_code, 302)                         # flash + redirect
             self.assertEqual(self._status(f), 'open')                     # still published
             self.assertEqual(self._snapshot_n(f), frozen)                 # snapshot untouched
@@ -234,7 +232,7 @@ class TestFix2LegacyStatusRoute(Base):
             stamp = db.query('SELECT eligibility_snapshot_at a, published_at p FROM '
                              'feedback_forms WHERE id=?', (f,), one=True)
             r = self._http(lambda: self._hod_post(hod, f, 'open'))
-            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.status_code, 403)
             again = db.query('SELECT eligibility_snapshot_at a, published_at p FROM '
                              'feedback_forms WHERE id=?', (f,), one=True)
             self.assertEqual((stamp['a'], stamp['p']), (again['a'], again['p']))
@@ -243,10 +241,11 @@ class TestFix2LegacyStatusRoute(Base):
             with self.assertRaises(fc.ScopeError):
                 cf.publish(self.actor(i['hod_a']), f)
 
-            # students can submit; then open -> closed goes through category_forms.close
+            # Students can submit. Only privileged staff can close and reopen.
             self.assertTrue(services.submit_feedback(i['students'][0], f, self.answers(f))[0])
             r = self._http(lambda: self._hod_post(hod, f, 'closed'))
-            self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+            self.assertEqual(r.status_code, 403)
+            services.set_form_status(f, 'closed')
             row = db.query('SELECT status, closed_at FROM feedback_forms WHERE id=?', (f,),
                            one=True)
             self.assertEqual(row['status'], 'closed')
@@ -259,7 +258,8 @@ class TestFix2LegacyStatusRoute(Base):
             before = sorted(r['student_user_id'] for r in db.query(
                 'SELECT student_user_id FROM form_eligible_students WHERE form_id=?', (f,)))
             r = self._http(lambda: self._hod_post(hod, f, 'open'))
-            self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+            self.assertEqual(r.status_code, 403)
+            services.set_form_status(f, 'open')
             after = sorted(r['student_user_id'] for r in db.query(
                 'SELECT student_user_id FROM form_eligible_students WHERE form_id=?', (f,)))
             self.assertEqual(before, after)

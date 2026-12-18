@@ -69,16 +69,7 @@ def test_no_forms_shows_empty_message_and_no_filters(app):
     assert 'No forms yet' in html and 'id="rfCat"' not in html
 
 
-def test_close_button_carries_phase_and_dialog_has_both_options(app):
+def test_hod_cannot_manage_existing_forms(app):
     html = _render(app, FORMS)
-    assert 'data-act="closed"' in html and 'data-phase="phase1"' in html
-    assert 'data-phase-label="Phase 1"' in html
-    assert 'This form only (current)' in html and 'id="rfScopePh"' in html
-    assert 'name="phase" id="rfStatusPhase"' in html and 'data-phase-url="/hod/forms/close-phase"' in html
-
-
-def test_reopen_button_carries_phase_and_reopen_route(app):
-    html = _render(app, FORMS)
-    row = re.search(r'<tr data-status="closed".*?</tr>', html, re.S).group(0)
-    assert 'data-reopen="1"' in row and 'data-phase="phase1"' in row
-    assert 'data-reopen-url="/hod/forms/reopen-phase"' in html
+    for control in ('Change deadline', 'Close feedback', 'Reopen', 'rfDlForm', 'rfScopePh'):
+        assert control not in html

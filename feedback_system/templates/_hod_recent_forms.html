@@ -1,4 +1,4 @@
-{% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem') %}
+{% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem', dean=false) %}
 <div class="card" style="margin-top:{{ top }}">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">{{ title }}</h2>{% if edit_sets_url %}<a class="btn btn-sm btn-edit-sets" href="{{ edit_sets_url }}">&#9998; Edit sets</a>{% endif %}</div>
   {% if forms %}
@@ -18,6 +18,15 @@
     {% set cat_labels = {'main': 'Main Faculty Feedback', 'second': 'Second Faculty Feedback', 'lab': 'Lab Faculty Feedback'} %}
     {% set cats_present = forms|map(attribute='category')|map('default', 'main', true)|unique|list %}
     <div class="rf-filters">
+      {% if dean %}
+      <div class="rf-fld"><label for="rfDepartment">Department</label>
+        <select id="rfDepartment" class="rf-select">
+          <option value="">All departments</option>
+          {% for dept in forms|map(attribute='department')|unique|sort %}
+          <option value="{{ dept }}">{{ dept }}</option>
+          {% endfor %}
+        </select></div>
+      {% endif %}
       {% if sems %}
       <div class="rf-fld"><label for="rfSem">Semester</label>
         <select id="rfSem" class="rf-select" aria-label="Filter forms by semester">
@@ -39,16 +48,17 @@
         </select></div>
       {% endif %}
     </div>
-    <div class="rf-wrap">
+    <div class="rf-wrap"{% if dean %} style="max-height:32rem;overflow:auto"{% endif %}>
       <table class="rf-tbl">
         <thead><tr><th>Form</th><th>Type</th><th>Sections</th><th>Status</th><th class="rf-act">Action</th></tr></thead>
         <tbody>
         {% for f in forms %}
+        {% set description = ([f.department, f.snapshot_subject_code or '', f.title]|join(' · ')) if dean else f.title %}
         {% set dr = f.status == 'draft' %}
         {% set late = f.status == 'open' and f.deadline_passed %}
-        <tr data-status="{{ f.status }}" data-sem="{{ f.semester or '' }}" data-cat="{{ f.category or 'main' }}" data-name="{{ (f.title or '')|trim }}" data-fid="{{ f.id }}" data-deadline="{{ f.deadline_at or '' }}"
+        <tr data-status="{{ f.status }}" data-sem="{{ f.semester or '' }}" data-cat="{{ f.category or 'main' }}" data-name="{{ (f.title or '')|trim }}" data-fid="{{ f.id }}" data-deadline="{{ f.deadline_at or '' }}"{% if dean %} data-department="{{ f.department }}"{% endif %}
             data-q="{{ ([f.snapshot_subject_code or '', f.snapshot_subject_name or '', f.teachers|join(' ')]|join(' '))|lower }}">
-          <td><span class="rf-t">{{ f.title }}</span>
+          <td><span class="rf-t">{% if dean %}{{ f.department }} · {% endif %}{{ f.title }}</span>
             <span class="rf-s rf-sub">{{ f.snapshot_subject_code or '—' }}{% if f.snapshot_subject_name %} {{ f.snapshot_subject_name }}{% endif %} · {{ f.teachers|join(', ') if f.teachers else '—' }}</span></td>
           <td>{{ (f.category or 'main')|capitalize }}</td>
           <td>{{ f.sections }} <span class="rf-s" style="display:inline">({{ f.students }} students)</span></td>
@@ -56,22 +66,26 @@
             {% if f.deadline_at %}<span class="rf-s">{{ 'closes' if f.status == 'open' else 'deadline' }} {{ f.deadline_at|deadline }}</span>
             {% else %}<span class="rf-s">No deadline</span>{% endif %}</td>
           <td class="rf-act">
-            {% if dr %}
-              <button type="button" class="btn btn-accent btn-sm" data-act="open" data-fid="{{ f.id }}" data-title="{{ f.title }}">Publish to students</button>
+            {% if not dean %}
+              {% if dr %}
+              <button type="button" class="btn btn-accent btn-sm" data-act="open" data-fid="{{ f.id }}" data-title="{{ description }}">Publish to students</button>
+              {% elif late %}<span class="rf-note">Deadline passed</span>
+              {% else %}<span class="rf-note">Managed by Dean</span>{% endif %}
+              {% if f.deadline_locked %}<span class="rf-s">Deadline set by Dean</span>{% endif %}
             {% elif late %}
               <button type="button" class="btn btn-ghost btn-sm" disabled title="The deadline has passed. This form closes automatically.">Close feedback</button>
               <span class="rf-note rf-late">Deadline passed — closes automatically</span>
             {% elif f.status == 'open' %}
-              <button type="button" class="btn btn-ghost btn-sm" data-act="closed" data-fid="{{ f.id }}" data-title="{{ f.title }}"
-                      data-phase="{{ f.phase or '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}">Close feedback</button>
-            {% else %}
-              <button type="button" class="btn btn-ghost btn-sm" data-act="open" data-reopen="1" data-fid="{{ f.id }}" data-title="{{ f.title }}"
-                      data-phase="{{ f.phase if f.status == 'closed' and f.phase else '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}">Reopen</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-act="closed" data-url="{{ url_for('dean.manage_form', fid=f.id, action='closed', **recent_filters) }}" data-fid="{{ f.id }}" data-title="{{ description }}"
+                      data-phase="{{ f.phase if f.academic_year_id and f.semester_id and f.phase else '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}">Close feedback</button>
+            {% elif f.status == 'closed' %}
+              <button type="button" class="btn btn-ghost btn-sm" data-act="open" data-reopen="1" data-url="{{ url_for('dean.manage_form', fid=f.id, action='open', **recent_filters) }}" data-fid="{{ f.id }}" data-title="{{ description }}"
+                      data-phase="{{ f.phase if f.academic_year_id and f.semester_id and f.phase else '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}">Reopen</button>
             {% endif %}
-            {% if f.status != 'archived' %}
-              <div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-sm rf-dl" data-dl="{{ url_for('hod.form_deadline', fid=f.id) }}"
-                      data-title="{{ f.title }}" data-status="{{ f.status }}"
-                      data-phase="{{ f.phase or '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}"
+            {% if dean %}
+              <div style="margin-top:6px"><button type="button" class="btn btn-ghost btn-sm rf-dl" data-dl="{{ url_for('dean.manage_form', fid=f.id, action='deadline', **recent_filters) }}"
+                      data-title="{{ description }}" data-status="{{ f.status }}"
+                      data-phase="{{ f.phase if f.academic_year_id and f.semester_id and f.phase else '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}"
                       data-val="{{ f.deadline_at|deadline_input if f.deadline_at else '' }}">&#128339; Change deadline</button></div>
             {% endif %}
           </td>
@@ -82,10 +96,10 @@
       <p class="rf-empty" id="rfEmpty" hidden></p>
     </div>
   </div>
-  <form method="post" id="rfStatusForm" hidden data-phase-url="{{ url_for('hod.form_close_phase') }}" data-reopen-url="{{ url_for('hod.form_reopen_phase') }}">
+  <form method="post" id="rfStatusForm" hidden>
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="status" id="rfStatusVal">
-    <input type="hidden" name="phase" id="rfStatusPhase" value="">
+    <input type="hidden" name="scope" id="rfStatusPhase" value="">
     <input type="hidden" name="next" value="{{ next_url }}">
   </form>
   {% else %}
@@ -97,13 +111,13 @@
     <div class="rv-body">
       <h3 id="rfMt" style="margin-top:0">Confirm</h3>
       <p id="rfMs"></p>
-      <div class="field" id="rfScope" role="radiogroup" aria-label="Apply to" hidden>
+      {% if dean %}<div class="field" id="rfScope" role="radiogroup" aria-label="Apply to" hidden>
         <label class="opt" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
           <input type="radio" name="rfscope" value="current" checked> <span>This form only (current)</span></label>
         <label class="opt" style="display:flex;gap:8px;align-items:center">
-          <input type="radio" name="rfscope" value="phase"> <span>All <strong id="rfScopePh"></strong> forms in my department</span></label>
+          <input type="radio" name="rfscope" value="phase"> <span>All <strong id="rfScopePh"></strong> forms in this department, academic year and semester across feedback types</span></label>
       </div>
-      <p class="hint" id="rfScopeH" hidden></p>
+      <p class="hint" id="rfScopeH" hidden></p>{% endif %}
     </div>
     <div class="rv-foot">
       <button type="button" class="btn btn-ghost" id="rfNo">Cancel</button>
@@ -111,9 +125,9 @@
     </div>
   </div>
 </div>
+{% if dean %}
 <div class="rv-ov" id="rfDl" role="dialog" aria-modal="true" aria-labelledby="rfDlT">
-  <form method="post" class="rv-box" id="rfDlForm" style="max-width:480px;margin:auto"
-        data-phase-url="{{ url_for('hod.form_deadline_phase') }}">
+  <form method="post" class="rv-box" id="rfDlForm" style="max-width:480px;margin:auto">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ next_url }}">
     <input type="hidden" name="phase" id="rfDlPhase" value="">
@@ -124,7 +138,7 @@
         <label class="opt" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
           <input type="radio" name="scope" value="current" checked> <span>This form only (current)</span></label>
         <label class="opt" id="rfDlAllW" style="display:flex;gap:8px;align-items:center" hidden>
-          <input type="radio" name="scope" value="phase"> <span>All <strong id="rfDlPh"></strong> forms in my department</span></label>
+          <input type="radio" name="scope" value="phase"> <span>All <strong id="rfDlPh"></strong> forms in this department, academic year and semester across feedback types</span></label>
       </div>
       <div class="field"><label for="rfDlIn">New deadline <span class="req">*</span></label>
         <input type="datetime-local" id="rfDlIn" name="deadline_at" required></div>
@@ -137,4 +151,5 @@
   </form>
 </div>
 
+{% endif %}
 {% endmacro %}

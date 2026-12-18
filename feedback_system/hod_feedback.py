@@ -11,7 +11,7 @@ import json
 from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
                    request, url_for)
 
-from . import category_forms, db, form_open_mail, services
+from . import category_forms, db, dean_requests, form_open_mail, services
 from . import semester_lifecycle as lifecycle
 from .feedback_categories import (LAB, MAIN, SECOND, ScopeError, eligible_count,
                                    eligible_students, resolve_scope)
@@ -133,7 +133,7 @@ def _list_main_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=No
         SELECT cs.id AS session_id, cs.subject_code, cs.subject_name, cs.period_no,
                u.id AS teacher_user_id, u.name AS teacher_name, u.emp_code AS teacher_emp_code,
                t.id AS timetable_id, t.code AS section_code, t.name AS section_name,
-               t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label, b.name AS branch_name,
+               t.academic_year_id, t.semester_id, t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label, b.name AS branch_name,
                s.room, s.lab_status,
                (SELECT COUNT(*) FROM session_students ss
                   JOIN users stu ON stu.id = ss.student_user_id AND stu.is_active = 1
@@ -175,6 +175,8 @@ def _group_by_subject(rows):
             'section_code': r['section_code'],
             'section_name': r['section_name'],
             'branch_code': r['branch_code'],
+            'academic_year_id': r.get('academic_year_id'),
+            'semester_id': r.get('semester_id'),
             'semester_label': r.get('semester_label') or '',
             'branch_id': r['branch_id'],
             'period_no': r['period_no'],
@@ -292,6 +294,26 @@ def _students_with_names(sc):
     return [{'roll': x.get('roll') or '', 'name': names.get(x.get('id'), '')} for x in elig]
 
 
+def _wizard_deadline(user, phase, raw, session_ids):
+    """Resolve from real timetable terms, ignoring posted dates for Dean requests."""
+    if phase and session_ids:
+        limits = dean_requests.deadlines(user['id'])
+        if limits:
+            marks = ','.join('?' for _ in session_ids)
+            terms = db.query(f"""SELECT DISTINCT t.academic_year_id, t.semester_id
+                                  FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id
+                                  WHERE cs.id IN ({marks})""", tuple(session_ids))
+            dates = {limits.get((r['academic_year_id'], r['semester_id'], phase)) for r in terms}
+            if len(dates) > 1:
+                return None, 'Select one semester at a time when Dean deadlines differ.'
+            if dates and None not in dates:
+                cutoff = dates.pop()
+                if services.deadline_error(cutoff):
+                    return None, 'The Dean’s deadline has passed. Ask the Dean for a new deadline.'
+                return cutoff, None
+    return _parse_deadline(raw)
+
+
 def _parse_deadline(raw):
     if raw is None or str(raw).strip() == '':
         return None, None
@@ -379,7 +401,8 @@ def api_sessions():
         (request.args.get('section') or '').strip() or None,
         (request.args.get('faculty') or '').strip() or None,
     )
-    return jsonify(ok=True, subjects=_group_by_subject(rows), total=len(rows))
+    return jsonify(ok=True, deadlines=dean_requests.local_deadlines(user['id']),
+                   subjects=_group_by_subject(rows), total=len(rows))
 
 
 @bp.route('/main/api/preview')
@@ -473,7 +496,7 @@ def api_create():
     auth_required = None if auth_required is None else bool(auth_required)
     instructions = (data.get('instructions') if data.get('instructions') is not None
                     else services.DEFAULT_INSTRUCTIONS)
-    deadline_at, derr = _parse_deadline(data.get('deadline_at'))
+    deadline_at, derr = _wizard_deadline(user, phase, data.get('deadline_at'), session_ids)
     if derr:
         return jsonify(ok=False, error=derr), 400
     do_publish = bool(data.get('publish'))
@@ -566,7 +589,7 @@ def _list_lab_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=Non
         SELECT cs.id AS session_id, cs.subject_code, cs.subject_name, cs.period_no,
                u.id AS teacher_user_id, u.name AS teacher_name, u.emp_code AS teacher_emp_code,
                t.id AS timetable_id, t.code AS section_code, t.name AS section_name,
-               t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label,
+               t.academic_year_id, t.semester_id, t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label,
                s.room AS teacher_room, s.lab_status,
                lfa.id AS lab_assignment_id, lfa.lab_emp_code, lfa.room AS lab_room,
                lu.id AS lab_teacher_user_id, lu.name AS lab_teacher_name,
@@ -623,6 +646,8 @@ def _group_lab_rows(rows):
             'lab_assignment_id': r.get('lab_assignment_id'),
             'display_faculty_name': r['display_faculty_name'],
             'display_emp_code': r['display_emp_code'],
+            'academic_year_id': r.get('academic_year_id'),
+            'semester_id': r.get('semester_id'),
             'semester_label': r.get('semester_label') or '',
             'eligible_count': r['eligible_count'] or 0,
             'live_lab_forms': r['live_lab_forms'] or 0,
@@ -692,7 +717,8 @@ def api_lab_sessions():
         (request.args.get('section') or '').strip() or None,
         (request.args.get('faculty') or '').strip() or None,
     )
-    return jsonify(ok=True, subjects=_group_lab_rows(rows), total=len(rows))
+    return jsonify(ok=True, deadlines=dean_requests.local_deadlines(user['id']),
+                   subjects=_group_lab_rows(rows), total=len(rows))
 
 
 @bp.route('/lab/api/preview')
@@ -771,7 +797,7 @@ def api_lab_create():
         return jsonify(ok=False, error=qerr), 400
     instructions = (data.get('instructions') if data.get('instructions') is not None
                     else services.DEFAULT_INSTRUCTIONS)
-    deadline_at, derr = _parse_deadline(data.get('deadline_at'))
+    deadline_at, derr = _wizard_deadline(user, phase, data.get('deadline_at'), session_ids)
     if derr:
         return jsonify(ok=False, error=derr), 400
     do_publish = bool(data.get('publish'))
@@ -879,7 +905,7 @@ def _list_second_assignments(branch_ids, subject_q=None, section_q=None,
                su.name AS second_name,
                mu.id AS main_user_id, mu.name AS main_name, mu.emp_code AS main_emp_code,
                cs.subject_code, cs.subject_name, cs.period_no,
-               t.code AS section_code, t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label,
+               t.code AS section_code, t.academic_year_id, t.semester_id, t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label,
                ts.room,
                (SELECT COUNT(*) FROM session_students ss
                   JOIN users stu ON stu.id = ss.student_user_id AND stu.is_active = 1
@@ -985,7 +1011,8 @@ def api_second_list():
         (request.args.get('faculty') or '').strip() or None,
         (request.args.get('main') or '').strip() or None,
     )
-    return jsonify(ok=True, subjects=_group_second_by_subject(rows), total=len(rows))
+    return jsonify(ok=True, deadlines=dean_requests.local_deadlines(user['id']),
+                   subjects=_group_second_by_subject(rows), total=len(rows))
 
 
 @bp.route('/second/api/preview')
@@ -1056,11 +1083,13 @@ def api_second_create():
     # One department per form, enforced here and not only in the browser.  An id that
     # does not resolve is left for the per-item loop below, which reports it as before.
     pairs = []
+    session_ids = []
     for aid in assignment_ids:
         try:
             sc = resolve_scope(SECOND, aid)
         except ScopeError:
             continue
+        session_ids.append(sc['session_id'])
         pairs.append((aid, sc['branch_id'] if _second_in_timetable_scope(user, aid) else None))
     bad = _check_one_department(branch_ids, selected, pairs, 'assignments')
     if bad:
@@ -1077,7 +1106,7 @@ def api_second_create():
         return jsonify(ok=False, error=qerr), 400
     instructions = (data.get('instructions') if data.get('instructions') is not None
                     else services.DEFAULT_INSTRUCTIONS)
-    deadline_at, derr = _parse_deadline(data.get('deadline_at'))
+    deadline_at, derr = _wizard_deadline(user, phase, data.get('deadline_at'), session_ids)
     if derr:
         return jsonify(ok=False, error=derr), 400
     do_publish = bool(data.get('publish'))

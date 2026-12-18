@@ -29,10 +29,11 @@
       {% else %}
       <p class="muted">No current semester is available. Archived semesters cannot receive new requests.</p>
       {% endif %}
-      <p><label for="rf-date"><strong>HOD creates the form by</strong> (optional)</label><br>
-        <input type="date" id="rf-date" name="due_date"></p>
-      <p><label for="rf-student-date"><strong>Students give feedback by</strong> (optional)</label><br>
-        <input type="date" id="rf-student-date" name="student_due_date"></p>
+      <p><label for="rf-date"><strong>HOD creates the form by</strong> (required)</label><br>
+        <input type="date" id="rf-date" name="due_date" required></p>
+      <p><label for="rf-student-date"><strong>Students give feedback by</strong> (required)</label><br>
+        <input type="datetime-local" id="rf-student-date" name="student_due_date" required>
+        <br><small>India time. This deadline is fixed for the selected HODs’ forms.</small></p>
       <p><label for="rf-note"><strong>Message to HODs</strong> (optional)</label><br>
         <textarea id="rf-note" name="note" rows="3" maxlength="1000" style="width:100%"></textarea></p>
       <p><strong>HODs</strong></p>

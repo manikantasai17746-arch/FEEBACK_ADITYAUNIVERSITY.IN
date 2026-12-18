@@ -5,7 +5,7 @@ from flask import (Blueprint, current_app, abort, flash, jsonify, redirect, rend
 import re
 from datetime import datetime, timezone
 from . import hod_release
-from . import complaints, db, dean_requests
+from . import complaints, db, dean_requests, services
 from . import semester_lifecycle as lifecycle
 from .security import (audit, current_user, dean_working_department, role_required,
                        scoped_branch_ids_or_none, scoped_branches,
@@ -133,6 +133,108 @@ def _dean_manages_hods(user):
            UNION SELECT 1 FROM dean_hod_exclusions WHERE dean_user_id=? LIMIT 1""",
         (user['id'], user['id']), one=True)
     return row is not None
+
+
+def _recent_filters():
+    return {k: request.args[k] for k in ('academic_year_id', 'semester_id', 'hod_id', 'branch_id')
+            if k in request.args}
+
+
+def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=None, phase_of=None):
+    """The same active, allocated department scope for display and writes."""
+    ids = [b['id'] for b in branches]
+    if not ids:
+        return []
+    owners = [hod] if hod else _band_hods(user)
+    if _dean_manages_hods(user):
+        active = {h['id'] for h in _dean_hods(user, ids)}
+        owners = [h for h in owners if h['id'] in active]
+        if not owners:
+            return []
+    where = [f'f.branch_id IN ({_in_clause(ids)})', 'f.is_deleted=0',
+             "f.status IN ('draft','open','closed')", 'NOT ' + lifecycle.archived_form_clause('f')]
+    args = list(ids)
+    for field, value in [('academic_year_id', year), ('semester_id', semester), ('id', fid)]:
+        if value is not None:
+            where.append(f'f.{field}=?')
+            args.append(value)
+    if phase_of:
+        for field in ('branch_id', 'academic_year_id', 'semester_id', 'phase'):
+            if phase_of[field] is None:
+                abort(400)
+            where.append(f'f.{field}=?')
+            args.append(phase_of[field])
+    rows = db.query(f"""SELECT f.id, f.title, f.branch_id, f.academic_year_id, f.semester_id,
+                        f.timetable_id, f.phase, f.status, f.category, f.deadline_at,
+                        f.snapshot_subject_code, f.snapshot_subject_name, b.code AS department,
+                        s.number AS semester,
+                        (SELECT COUNT(*) FROM form_sessions fs WHERE fs.form_id=f.id) AS sections,
+                        (SELECT COUNT(*) FROM form_eligible_students es WHERE es.form_id=f.id) AS students
+                        FROM feedback_forms f JOIN branches b ON b.id=f.branch_id
+                        LEFT JOIN semesters s ON s.id=f.semester_id
+                        WHERE {' AND '.join(where)} ORDER BY f.created_at DESC, f.id DESC""", tuple(args))
+    return [f for f in map(dict, rows) if not owners or any(_hod_owns(h, f) for h in owners)]
+
+
+@bp.post('/forms/<int:fid>/<action>')
+@role_required('dean')
+def manage_form(fid, action):
+    user = current_user()
+    branches = _dean_branches(user)
+    rows = _managed_forms(user, branches, fid=fid)
+    if not rows:
+        abort(403)
+    anchor = rows[0]
+    bulk = request.form.get('scope') == 'phase'
+    if bulk:
+        selected = request.args.get('hod_id', type=int)
+        hod = next((h for h in _band_hods(user) if h['id'] == selected), None)
+        if selected and (not hod or not _hod_owns(hod, anchor)):
+            abort(403)
+        rows = _managed_forms(user, branches, phase_of=anchor, hod=hod)
+    back = url_for('dean.dashboard', _anchor='recent-forms', **_recent_filters())
+    if action == 'deadline':
+        cutoff = services.parse_deadline_input(request.form.get('deadline_at'))
+        error = services.deadline_error(cutoff)
+        if error:
+            flash(error, 'error')
+            return redirect(back)
+    elif action not in ('closed', 'open'):
+        abort(400)
+    changed = 0
+    errors = []
+    for row in rows:
+        form_id = row['id']
+        status = row['status']
+        if action == 'deadline':
+            if bulk and status == 'closed':
+                continue
+            services.set_form_deadline(form_id, cutoff)
+            audit('dean.form.deadline', 'feedback_forms', form_id, f'Deadline -> {cutoff} UTC')
+            changed += 1
+            if status != 'closed':
+                continue
+        elif action == 'closed':
+            if status != 'open' or services.deadline_passed(row):
+                continue
+        elif status != 'closed':
+            continue
+        target = 'closed' if action == 'closed' else 'open'
+        if target == 'open':
+            problems = services.validate_form_for_publish(form_id)
+            if problems:
+                errors.extend(problems)
+                continue
+        services.set_form_status(form_id, target)
+        if action != 'deadline':
+            changed += 1
+    if changed:
+        flash(f'Updated {changed} feedback form(s).', 'success')
+    elif not errors:
+        flash('No eligible forms to update.', 'warning')
+    if errors:
+        flash('Some forms stayed closed. ' + ' '.join(dict.fromkeys(errors)), 'warning')
+    return redirect(back)
 
 
 def _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=None, *, scope_only=False):
@@ -615,8 +717,14 @@ def _dashboard_view(*, export=None):
     has_hods = bool(db.query('SELECT 1 FROM dean_hod_assignments WHERE dean_user_id=? LIMIT 1',
                              (user['id'],), one=True))
 
+    recent = _managed_forms(user, dash['progress_branches'], year=ay_id, semester=sem_id,
+                            hod=hod_pick, fid=form_id) if dash else []
+    teachers = services.form_teachers_map([f['id'] for f in recent])
+    for f in recent:
+        f.update(teachers=teachers.get(f['id'], []), deadline_passed=services.deadline_passed(f))
     page = render_template(
-        'dean_dashboard.html', pending_panel=panel, user=user, branches=branches, dash=dash,
+        'dean_dashboard.html', recent_forms=recent, recent_filters=_recent_filters(),
+        pending_panel=panel, user=user, branches=branches, dash=dash,
         progress=progress, progress_filters=progress_filters, branch_id=progress_dept,
         progress_context=dict(academic_year_id=ay_id or '', semester_id=sem_id,
                               hod_id=hod_pick['id'] if hod_pick else None),
@@ -2609,13 +2717,23 @@ def request_feedback_form():
                 'before requesting Phase-II.',
                 'error')
             return redirect(url_for('dean.request_feedback_form'))
-    def _pretty(field):
-        try:
-            return date.fromisoformat(request.form.get(field) or '').strftime('%d %b %Y')
-        except ValueError:
-            return ''
-    due = _pretty('due_date')                    # when the HOD must create the form
-    student_due = _pretty('student_due_date')    # when students must give feedback
+    try:
+        creation = date.fromisoformat(request.form.get('due_date') or '')
+        raw = request.form.get('student_due_date') or ''
+        # Older date-only clients mean the end of the selected local day.
+        if len(raw) == 10:
+            raw += 'T23:59'
+        cutoff = services.parse_deadline_input(raw)
+        if (services.deadline_error(cutoff) or services.deadline_input_value(cutoff) != raw
+                or creation.isoformat() > raw[:10]
+                or services.deadline_error(services.parse_deadline_input(creation.isoformat() + 'T23:59:59'))):
+            raise ValueError
+    except (ValueError, OverflowError):
+        flash('Both deadlines are required. Choose today or later for form creation and a future '
+              'student deadline on or after the creation date.', 'error')
+        return redirect(url_for('dean.request_feedback_form'))
+    due = creation.strftime('%d %b %Y')
+    student_due = services.format_deadline(cutoff)
     note = (request.form.get('note') or '').strip()[:1000]
     dean_name = dict(user).get('name') or 'Dean'
     link = url_for('hod.forms', _external=True)
@@ -2640,7 +2758,8 @@ def request_feedback_form():
                 ok = False
             status = 'sent' if ok else 'failed'
         for ay_id, sem_id in pairs:
-            dean_requests.record(user['id'], h['id'], request.form.get('phase'), ay_id, sem_id, status)
+            dean_requests.record(user['id'], h['id'], request.form.get('phase'), ay_id, sem_id, status,
+                                 creation.isoformat(), cutoff)
         if ok:
             sent += 1
         else:

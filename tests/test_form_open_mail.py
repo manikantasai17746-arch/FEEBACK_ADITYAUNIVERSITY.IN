@@ -243,7 +243,7 @@ def test_reopening_a_closed_form_does_not_mail_again(app, world, hod_client, ope
     with app.app_context():
         db_module.execute("UPDATE feedback_forms SET status='closed' WHERE id=?", (fid,))
     try:
-        assert _post_status(hod_client, fid, 'open').status_code == 200
+        assert _post_status(hod_client, fid, 'open').status_code == 403
         assert opened == []
     finally:
         with app.app_context():
@@ -253,7 +253,7 @@ def test_reopening_a_closed_form_does_not_mail_again(app, world, hod_client, ope
 def test_closing_a_form_does_not_mail(app, world, hod_client, opened):  # noqa: F811
     fid = world['cse_f1']
     try:
-        assert _post_status(hod_client, fid, 'closed').status_code == 200
+        assert _post_status(hod_client, fid, 'closed').status_code == 403
         assert opened == []
     finally:
         with app.app_context():

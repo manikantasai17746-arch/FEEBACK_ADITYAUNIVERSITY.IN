@@ -54,6 +54,8 @@
   if (rf) {
     var rows = $$('tbody tr', rf), chips = $$('.rf-chip', rf);
     var qBox = $('#rfQ'), qClr = $('#rfQx'), emptyMsg = $('#rfEmpty'), flt = 'all', term = '';
+    var department = $('#rfDepartment');
+    if (department) department.addEventListener('change', apply);
     var semSel = $('#rfSem'), sem = '', catSel = $('#rfCat'), cat = '', nameSel = $('#rfName'), fname = '';
     rows.forEach(function (r) { var s = r.querySelector('.rf-sub'); if (s) s.setAttribute('data-orig', s.textContent); });
     function esc(t) { return t.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -62,7 +64,8 @@
       el.innerHTML = i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + term.length)) + '</mark>' + esc(t.slice(i + term.length));
     }
     function matches(r) {
-      return (!sem || r.getAttribute('data-sem') === sem) &&
+      return (!department || !department.value || r.dataset.department === department.value) &&
+             (!sem || r.getAttribute('data-sem') === sem) &&
              (!cat || r.getAttribute('data-cat') === cat) &&
              (!fname || r.getAttribute('data-name') === fname) &&
              (!term || (r.getAttribute('data-q') || '').indexOf(term) > -1);
@@ -80,7 +83,7 @@
       if (emptyMsg) {
         emptyMsg.hidden = shown > 0;
         emptyMsg.textContent = term ? 'No forms match \u201c' + qBox.value.trim() + '\u201d. Try an employee ID or a subject code or name.'
-          : (sem || cat || fname) ? 'No forms match these filters in this status.' : 'No forms in this status.';
+          : (sem || cat || fname || (department && department.value)) ? 'No forms match these filters in this status.' : 'No forms in this status.';
       }
       if (qClr) qClr.hidden = !term;
     }
@@ -148,7 +151,7 @@
       if (scopeBox) {
         scopeBox.hidden = !scope; scopeHint.hidden = true;
         var first = ov.querySelector('input[name=rfscope][value=current]'); if (first) first.checked = true;
-        if (scope) { $('#rfScopePh').textContent = scope.label; scopeMsg = { one: msg, hint: scope.hint, all: title + ' \u2014 all ' + scope.label + ' forms in my department?' }; }
+        if (scope) { $('#rfScopePh').textContent = scope.label; scopeMsg = { one: msg, hint: scope.hint, all: title + ' \u2014 all ' + scope.label + ' forms in this department, academic year and semester?' }; }
       }
       ov.classList.add('on'); $('#rfYes').focus();
     }
@@ -169,13 +172,13 @@
                        : 'Only published forms before their deadline are closed. Drafts and closed forms are not changed.' } : null;
         ask(label, label + ' \u2014 ' + b.getAttribute('data-title') + '?', function () {
           var f = $('#rfStatusForm'), all = scope && scopeVal() === 'phase';
-          f.action = all ? f.getAttribute(reopen ? 'data-reopen-url' : 'data-phase-url') : '/hod/forms/' + fid + '/status';
-          $('#rfStatusVal').value = st; $('#rfStatusPhase').value = all ? ph : ''; f.submit();
+          f.action = b.getAttribute('data-url') || '/hod/forms/' + fid + '/status';
+          $('#rfStatusVal').value = st; $('#rfStatusPhase').value = all ? 'phase' : 'current'; f.submit();
         }, scope);
       });
     });
     /* Change deadline: a small dialog. "This form only" posts to the form's own deadline route;
-       "All Phase N forms" posts to the phase route. HOD department scope is checked on the server. */
+       "All Phase N forms" posts to the phase route. Dean department scope is checked on the server. */
     var dlOv = $('#rfDl'), dlForm = $('#rfDlForm'), dlIn = $('#rfDlIn');
     if (dlOv && dlForm && dlIn) {
       /* The page container is its own stacking layer (z-index 1), below the sticky header (z-index 50),
@@ -186,7 +189,7 @@
       var dlScope = function () { var r = dlForm.querySelector('input[name=scope]:checked'); return r ? r.value : 'current'; };
       var dlSync = function () {
         var all = dlScope() === 'phase';
-        dlForm.action = all ? dlForm.getAttribute('data-phase-url') : dlOne;
+        dlForm.action = dlOne;
         var msg = all ? 'Closed forms in this phase are not changed. Draft and published forms get the new deadline.'
           : (dlStatus === 'closed' ? 'This form is closed. Saving a new future deadline will open it again for students.' : '');
         dlHint.textContent = msg; dlHint.hidden = !msg;
@@ -210,6 +213,8 @@
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape') dlClose(); });
     }
   }
+
+  if (document.body.classList.contains('role-dean')) return;
 
   /* ---- score bands ---- */
   function initBands(root) {

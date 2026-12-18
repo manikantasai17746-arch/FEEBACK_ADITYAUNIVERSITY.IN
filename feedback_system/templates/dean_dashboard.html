@@ -62,6 +62,7 @@
   @media (max-width:640px){.dd-import{flex-direction:column}}
 </style>
 {% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_progress_chart.css') }}">
 {% endblock %}
 {% block body %}
@@ -139,6 +140,11 @@
     {% endwith %}
   </div>
 
+  <section id="recent-forms" style="scroll-margin-top:6rem">
+    {% from '_hod_recent_forms.html' import hod_recent_forms with context %}
+    {{ hod_recent_forms(recent_forms, url_for('dean.dashboard'), dean=true) }}
+  </section>
+
   <dialog id="pending-students" class="rd-dialog" aria-label="Pending Students" {% if pending_panel %}open{% endif %}>
     <form method="dialog" class="pending-close" data-no-loader>
       <h2>Pending Students</h2>
@@ -161,6 +167,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/hod_overview.js') }}"></script>
 <script src="{{ url_for('static', filename='js/hod_progress_chart.js') }}"></script>
 <script nonce="{{ csp_nonce }}">
 /* Filters auto-submit; Export Summary prints; the logo replays its animation on click / Enter / Space. */

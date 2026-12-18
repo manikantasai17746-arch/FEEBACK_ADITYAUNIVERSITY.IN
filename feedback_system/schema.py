@@ -1118,4 +1118,9 @@ MIGRATIONS = [
     (51, "Keep independently imported teachers after timetable deletion", [
         "ALTER TABLE users ADD COLUMN teacher_master INTEGER NOT NULL DEFAULT 0",
     ]),
+    (52, "Dean request deadlines for HOD forms", [
+        "ALTER TABLE dean_request_mails ADD COLUMN due_date TEXT",
+        "ALTER TABLE dean_request_mails ADD COLUMN student_deadline_at TEXT",
+        "CREATE INDEX IF NOT EXISTS ix_request_deadlines ON dean_request_mails(hod_id, phase, academic_year_id, semester_id)",
+    ]),
 ]
