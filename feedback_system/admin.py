@@ -217,11 +217,23 @@ def teachers():
     from . import photos
     q = (request.args.get('q') or '').strip()
     branch_id = request.args.get('branch_id', type=int)
-    rows = services.teachers_list(search=q or None, branch_id=branch_id)
+    missing = request.args.get('missing') or None
+    if missing not in (None, 'any', 'email', 'photo', 'both'):
+        abort(400)
+    teachers = services.teachers_list(search=q or None, branch_id=branch_id)
     codes = photos.available_photo_codes()
-    rows = [dict(row, initials=photos.initials(row['name']),
-                 has_photo=photos.normalize_emp(row['emp_code']) in codes) for row in rows]
-    return render_template('admin_teachers.html', user=current_user(), rows=rows, q=q,
+    rows = []
+    for teacher in teachers:
+        has_photo = photos.normalize_emp(teacher['emp_code']) in codes
+        email_status = photos.teacher_email_status(teacher['email']) if missing else None
+        if missing:
+            needs_email = email_status != 'Email saved'
+            if not {'any': needs_email or not has_photo, 'email': needs_email,
+                    'photo': not has_photo, 'both': needs_email and not has_photo}[missing]:
+                continue
+        rows.append(dict(teacher, initials=photos.initials(teacher['name']),
+                         has_photo=has_photo, email_status=email_status))
+    return render_template('admin_teachers.html', user=current_user(), rows=rows, q=q, missing=missing,
                            branch_id=branch_id, branch=_branch_row(branch_id))
 
 

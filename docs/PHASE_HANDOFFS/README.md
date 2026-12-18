@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Missing teacher details
+
+Admin Teachers can filter by missing email, missing photo, either or both while retaining search and department scope. Blank, invalid and example addresses use the Teacher Emails classification. The existing photo lookup includes legacy files. No change to imports or schema.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_admin_teacher_directory.py tests/test_admin_teacher_emails.py tests/test_admin_dashboard_filter.py tests/test_admin_teacher_assignments.py` passed all 13 tests. Chrome checked the filtered directory at 320, 375, 930 and 1280 px with synthetic accounts. Full suite and PostgreSQL untested.
+
 ## Admin Photos shortcut
 
 Moved Photos from the Admin header to Quick Actions immediately after Teachers. The existing staff photo list remains campus-wide. Deploy base.html and admin_dashboard.html together. No migration.

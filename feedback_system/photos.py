@@ -762,6 +762,13 @@ def _teacher_for_emails(uid):
     return teacher
 
 
+def teacher_email_status(value):
+    email = mailer.clean_email(value)
+    if not email:
+        return 'Invalid email' if value else 'No email'
+    return 'Test address' if _example_address(email) else 'Email saved'
+
+
 @bp.route('/admin/photos/teacher-emails')
 @role_required('admin')
 def teacher_emails():
@@ -769,16 +776,7 @@ def teacher_emails():
         """SELECT id, name, emp_code, email FROM users
            WHERE role='teacher' AND is_active=1 AND emp_code IS NOT NULL
            AND TRIM(emp_code)<>'' ORDER BY name, emp_code""")
-    teachers = []
-    for row in rows:
-        email = mailer.clean_email(row['email'])
-        if not email:
-            status = 'Invalid email' if row['email'] else 'No email'
-        elif _example_address(email):
-            status = 'Test address'
-        else:
-            status = 'Email saved'
-        teachers.append(dict(row, status=status))
+    teachers = [dict(row, status=teacher_email_status(row['email'])) for row in rows]
     return render_template('admin_teacher_emails.html', teachers=teachers)
 
 

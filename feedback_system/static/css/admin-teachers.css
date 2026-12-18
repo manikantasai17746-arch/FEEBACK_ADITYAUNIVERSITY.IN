@@ -84,3 +84,9 @@
   .teachers-bar form { flex-wrap: wrap; }
   .teachers-bar input { flex-basis: 9rem; }
 }
+
+.teacher-filters, .teacher-gaps { display: flex; flex-wrap: wrap; gap: .5rem; }
+.teacher-filters { padding: 1rem 1.25rem 0; }
+.teacher-gaps { margin-top: .35rem; font-size: .82rem; font-weight: 600; }
+.teacher-gaps > * { color: var(--accent); }
+.teacher-gaps a { text-decoration: underline; text-underline-offset: .15rem; }

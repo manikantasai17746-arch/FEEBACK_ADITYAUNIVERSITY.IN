@@ -12,18 +12,28 @@
     <h1 id="teachers-title">Teachers</h1>
     <div class="teachers-tools">
       <a class="btn btn-sm" href="{{ url_for('people.vacancies') }}">Classes without a teacher</a>
+      <a class="btn btn-sm" href="{{ url_for(request.endpoint, branch_id=branch_id, q=q or none, missing=none if missing else 'any') }}">{{ 'All teachers' if missing else 'Missing email or photo' }}</a>
       <a class="btn btn-sm" href="{{ url_for('faculty_directory.admin_page') }}">Faculty details (PDF / Excel)</a>
       <a class="btn btn-sm" href="{{ url_for('admin.teacher_master_import') }}">Import teachers</a>
     </div>
   </div>
-  {% if branch %}<p class="sub">{{ branch.code }} · <a href="{{ url_for(request.endpoint) }}">Show all departments</a></p>{% endif %}
+  {% if branch %}<p class="sub">{{ branch.code }} · <a href="{{ url_for(request.endpoint, missing=missing, q=q or none) }}">Show all departments</a></p>{% endif %}
   <div class="teachers-panel">
+    {% if missing %}
+    <nav class="teacher-filters" aria-label="Missing teacher details">
+      {% for key, label in [('any', 'Missing email or photo'), ('email', 'Missing email'), ('photo', 'Missing photo'), ('both', 'Missing both')] %}
+      <a class="btn btn-sm{{ ' btn-ghost' if missing != key }}" href="{{ url_for(request.endpoint, missing=key, branch_id=branch_id, q=q or none) }}"
+         {% if missing == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
     <div class="teachers-bar">
       <form method="get" role="search">
+        {% if missing %}<input type="hidden" name="missing" value="{{ missing }}">{% endif %}
         {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
         <input type="search" aria-label="Teacher name or employee code" name="q" value="{{ q }}" placeholder="Name or employee code">
         <button class="btn btn-sm" type="submit">Search</button>
-        {% if q %}<a href="{{ url_for(request.endpoint, branch_id=branch_id) }}">Clear</a>{% endif %}
+        {% if q %}<a href="{{ url_for(request.endpoint, branch_id=branch_id, missing=missing) }}">Clear</a>{% endif %}
       </form>
       <span>{{ rows|length }} teacher{{ '' if rows|length == 1 else 's' }}</span>
     </div>
@@ -40,7 +50,20 @@
           <img src="{{ url_for('photos.serve', emp_code=t.emp_code) }}" width="52" height="58" loading="lazy" alt="">
         </a>
         {% else %}<span class="teacher-initials" aria-hidden="true">{{ t.initials }}</span>{% endif %}
-        <div><strong>{{ t.name }}</strong><small>Employee code {{ t.emp_code }}</small></div>
+        <div><strong>{{ t.name }}</strong><small>Employee code {{ t.emp_code }}</small>
+          {% if missing %}
+          <div class="teacher-gaps">
+            {% if t.email_status != 'Email saved' %}
+              {% if t.is_active and t.emp_code %}<a href="{{ url_for('photos.teacher_emails', _anchor='teacher-' ~ t.id) }}">{{ t.email_status }}</a>
+              {% else %}<span>{{ t.email_status }}</span>{% endif %}
+            {% endif %}
+            {% if not t.has_photo %}
+              {% if t.is_active and t.emp_code %}<a href="{{ url_for('photos.manage', emp_code=t.emp_code, next=request.full_path) }}">No photo</a>
+              {% else %}<span>No photo</span>{% endif %}
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
       </div>
       <div class="teacher-count">{{ t.sessions }} <span>Sessions</span></div>
       <div class="teacher-count">{{ t.subjects }} <span>Subjects</span></div>
