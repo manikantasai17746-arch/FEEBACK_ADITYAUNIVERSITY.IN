@@ -1,5 +1,11 @@
 # Development Status
 
+## Admin profile photo controls
+
+Hide Skip for now for admins in photo_manage.html. Keep Back to photos, the post-save return path and other roles unchanged. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_admin_teacher_directory.py tests/test_admin_teacher_emails.py` passed 7 tests, including a photo page with next=/admin/photos. Full suite and live site untested.
+
 ## Missing teacher details
 
 Admin Teachers can filter by missing email, missing photo, either or both while retaining search and department scope. Blank, invalid and example addresses use the Teacher Emails classification. The existing photo lookup includes legacy files. No change to imports or schema.

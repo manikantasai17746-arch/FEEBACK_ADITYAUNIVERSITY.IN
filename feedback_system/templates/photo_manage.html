@@ -32,7 +32,7 @@
     </div>
     <p id="photoError" class="field-error" role="alert" hidden></p>
     <button class="btn" type="submit" id="photoSubmit" disabled>Save photo</button>
-    {% if next_url %}<a class="btn btn-ghost" href="{{ next_url }}">Skip for now</a>{% endif %}
+    {% if next_url and current_user.role != 'admin' %}<a class="btn btn-ghost" href="{{ next_url }}">Skip for now</a>{% endif %}
   </form>
   {% if current_user.role == 'admin' %}
   <form method="post" action="{{ url_for('photos.admin_change_email', emp_code=emp_code) }}"

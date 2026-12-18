@@ -19,6 +19,10 @@ def test_teacher_photo_and_initials():
     assert 'loading="lazy"' in page and 'id="teacher-viewer"' in page
     assert '/employee-photo/FAC002' not in page and '>EP</span>' in page
     assert client.get('/employee-photo/FAC001').mimetype.startswith('image/')
+    manage = client.get('/photos/manage/FAC001?next=/admin/photos').text
+    assert 'Skip for now' not in manage
+    assert 'Save photo' in manage and 'Back to photos' in manage
+    assert 'name="next" value="/admin/photos"' in manage
     filtered = client.get('/admin/teachers?q=FAC002').text
     assert 'Example Person' in filtered and 'Test Faculty' not in filtered
 
