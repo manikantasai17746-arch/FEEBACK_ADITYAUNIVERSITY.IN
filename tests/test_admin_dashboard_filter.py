@@ -39,6 +39,10 @@ def test_quick_actions_follow_department_and_reset_clears_it(app):
                  '/admin/reports', '/admin/subjects', '/admin/teachers',
                  '/admin/forms/new', '/admin/forms/bulk'):
         assert f'href="{path}?branch_id={a}"' in page, path
+    header, actions = page.split('Quick Actions', 1)
+    assert 'href="/admin/photos"' not in header
+    assert actions.count('href="/admin/photos"') == 1
+    assert client.get('/admin/photos').status_code == 200
     # Reset (no params): links are plain again.
     plain = client.get('/admin/').get_data(as_text=True)
     assert 'branch_id=' not in plain.split('Quick Actions')[1].split('Recent forms')[0]

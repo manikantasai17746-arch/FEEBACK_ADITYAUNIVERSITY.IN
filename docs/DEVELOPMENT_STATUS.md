@@ -1,5 +1,11 @@
 # Development Status
 
+## Admin Photos shortcut
+
+Moved Photos from the Admin header to Quick Actions immediately after Teachers. The existing staff photo list remains campus-wide. Deploy base.html and admin_dashboard.html together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_admin_dashboard_filter.py tests/test_admin_no_pagination.py` passed 6 tests. No browser or full suite run.
+
 ## Unified Teacher Import
 
 Admin Teachers and Photos open /admin/teachers/import with Add or Update selected. Both and Add use the same six-column template, one sheet, up to 5,000 rows, the normal request limit and 64 MiB expanded workbook limit. They commit as a batch. Combined mode matches by employee code, updates active teachers only and preserves existing names. Existing photos and non-placeholder email replacements require opt-in. Nonblank designations update automatically.
