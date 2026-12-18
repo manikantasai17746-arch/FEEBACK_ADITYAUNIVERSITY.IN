@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
-from . import authenticator, db, services, verification
+from . import authenticator, db, services, verification, semester_lifecycle as lifecycle
 from .security import audit, current_user, scoped_branches, student_college_email
 
 
@@ -236,6 +236,8 @@ def _dean_rows(actor):
     """Return complaints using the same department and semester filters for page and export."""
     filters = _filters()
     conditions, params = [], []
+    if actor['role'] == 'dean':
+        conditions.append(lifecycle.report_term_clause('c'))
     # A Dean sees only complaints from departments in their own school.
     allowed = _visible_branch_ids(actor)
     if allowed is not None:
@@ -315,6 +317,8 @@ def staff_list(actor):
     if allowed is not None:
         scope_sql = ' WHERE branch_id IN (%s)' % (','.join('?' * len(allowed)) or 'NULL')
         scope_args = tuple(sorted(allowed))
+    if actor['role'] == 'dean':
+        scope_sql += (' AND ' if scope_sql else ' WHERE ') + lifecycle.report_term_clause('student_complaints')
     counts = db.query("""
         SELECT SUM(CASE WHEN archived_at IS NULL THEN 1 ELSE 0 END) AS active,
                SUM(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END) AS archived

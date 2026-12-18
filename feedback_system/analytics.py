@@ -55,7 +55,7 @@ def _without_archived_scores(rows):
         r['id'] for r in db.query(
             f"""SELECT f.id FROM feedback_forms f
                 WHERE f.id IN ({ph})
-                  AND NOT {lifecycle.archived_form_clause('f')}""",
+                  AND {lifecycle.report_form_clause('f')}""",
             tuple(form_ids))
     }
     return [r for r in rows if r.get('form_id') in active_ids]
@@ -251,11 +251,14 @@ def term_history(
     years = {r['id']: r['name'] for r in db.query('SELECT id, name FROM academic_years')}
     sems = {r['id']: r['number'] for r in db.query('SELECT id, number FROM semesters')}
     branches = {r['id']: r['code'] for r in db.query('SELECT id, code FROM branches')}
+    period = lifecycle.report_period()
     archived = lifecycle.archived_keys(db.get_db())
 
     teachers: Dict[int, Dict[str, Any]] = {}
     for r in rows:
         key = (r['academic_year_id'], r['semester_id'], r['branch_id'])
+        if any(r.get(k) != v for k, v in period.items()):
+            continue
         status = 'archived' if key in archived else 'active'
         if term_status in ('active', 'archived') and status != term_status:
             continue

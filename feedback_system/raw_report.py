@@ -52,7 +52,7 @@ def _sections(branch_ids, types, phases):
         {services.SFA_JOIN_SQL}
         JOIN users u ON u.id={services.FACULTY_OF_FORM_SQL} AND u.role='teacher'
         WHERE f.is_deleted=0 AND f.status='closed'
-          AND NOT {semester_lifecycle.archived_form_clause('f')}
+          AND {semester_lifecycle.report_form_clause('f')}
           AND f.branch_id IN ({slots(branch_ids)})
           AND COALESCE(f.category,'main') IN ({slots(types)})
           AND f.phase IN ({slots(phases)})

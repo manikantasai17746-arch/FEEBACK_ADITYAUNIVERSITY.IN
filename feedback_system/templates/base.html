@@ -18,6 +18,7 @@
   {% if current_user and current_user.role in ('hod', 'dean', 'admin') %}
   <script src="{{ url_for('static', filename='js/column_selection.js') }}"></script>
   {% endif %}
+  {% if g.period_picker %}<link rel="stylesheet" href="{{ url_for('static', filename='css/report-period.css') }}">{% endif %}
   {% block head %}{% endblock %}
 </head>
 <body class="role-{{ current_user.role if current_user else 'guest' }} {% block bodyclass %}{% endblock %}">
@@ -125,6 +126,11 @@
 {% endblock %}
 
 <main class="container">
+  {% if g.report_period and not g.period_picker and not embed %}
+  <div class="card" style="margin-bottom:1rem">Previous Data · Archived semesters
+    <a href="{{ url_for(current_user.role ~ '.dashboard') }}#report-period">Change filters</a>
+  </div>
+  {% endif %}
   {% if dean_scope and dean_scope.current and request.endpoint != 'dean.dashboard' %}
   <div class="flash flash-info" role="status" style="display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem">
     <span>🏫 Showing only <strong>{{ dean_scope.current.code }} — {{ dean_scope.current.name }}</strong>.</span>

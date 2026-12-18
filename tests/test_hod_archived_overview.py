@@ -256,3 +256,33 @@ def test_archived_teachers_are_hidden_from_hod_comparisons_and_teacher_reports(a
         assert active_reports == []
         assert teacher_report.report_forms(
             archived_teacher_id, [branch_id], exclude_archived=True) == []
+
+
+def test_previous_period_filters_overview_and_reports(app):
+    application, branch, _, old, live = app
+    c = application.test_client()
+    login(c, '/hod/login', {'emp_code': 'ARCHOD', 'password': 'hodpass123'})
+    with application.app_context():
+        year = db.query('SELECT id FROM academic_years WHERE name=?', ('2025-26',), one=True)['id']
+    from helpers import get_csrf
+    token = get_csrf(c.get('/hod/').get_data(as_text=True))
+    data = dict(_csrf=token, period='previous', academic_year_id=year, semester_id=old, branch_id=branch)
+    assert c.post('/report-period', data=dict(data, branch_id=999999)).status_code == 400
+    assert c.post('/report-period', data=dict(data, semester_id=live)).status_code == 400
+    assert c.post('/report-period', data=data).status_code == 302
+    html = c.get('/hod/').get_data(as_text=True)
+    assert 'Previous Data' in html
+    assert 'ARCHIVED_FORM' in html and 'ACTIVE_FORM' not in html
+    assert c.get('/hod/teacher-reports').status_code == 403
+    with application.app_context():
+        db.execute('INSERT INTO dean_hod_releases(branch_id,published_at,legacy_migrated) '
+                   'VALUES(?,CURRENT_TIMESTAMP,0)', (branch,))
+        db.get_db().commit()
+    reports = c.get('/hod/teacher-reports').get_data(as_text=True)
+    assert 'summary-excel' not in reports and '📊 Summary' not in reports
+    assert 'ARCHIVED TEACHER' in reports and 'ACTIVE TEACHER' not in reports
+    download = c.get('/hod/teacher-reports/all.xlsx')
+    assert download.status_code == 200 and download.data.startswith(b'PK')
+    assert c.post('/report-period', data={'period': 'current', '_csrf': token}).status_code == 302
+    html = c.get('/hod/').get_data(as_text=True)
+    assert 'ACTIVE_FORM' in html and 'ARCHIVED_FORM' not in html

@@ -251,6 +251,8 @@ def create_app(config=None):
     from .teacher_report import bp as teacher_report_bp
     from .summary_excel import bp as summary_excel_bp
 
+    from .report_period import bp as period_bp
+    app.register_blueprint(period_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(student_bp)
