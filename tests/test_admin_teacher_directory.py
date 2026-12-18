@@ -21,7 +21,9 @@ def test_teacher_photo_and_initials():
     assert client.get('/employee-photo/FAC001').mimetype.startswith('image/')
     manage = client.get('/photos/manage/FAC001?next=/admin/photos').text
     assert 'Skip for now' not in manage
-    assert 'Save photo' in manage and 'Back to photos' in manage
+    assert 'Update photo' in manage and 'Save photo' not in manage
+    assert 'href="/admin/teachers"' in manage and 'Back to teachers' in manage
+    assert 'View in teacher emails' not in manage and 'Remove photo' not in manage
     assert 'name="next" value="/admin/photos"' in manage
     filtered = client.get('/admin/teachers?q=FAC002').text
     assert 'Example Person' in filtered and 'Test Faculty' not in filtered

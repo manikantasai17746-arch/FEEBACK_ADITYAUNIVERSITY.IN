@@ -426,7 +426,7 @@ def test_admin_photo_list_edit_and_remove(app):
     assert a in html and 'Photo added' in html
     assert 'No employees match' in c.get(f'/admin/photos?q={a}&status=without').get_data(as_text=True)
     page = c.get(f'/photos/manage/{a}').get_data(as_text=True)
-    assert 'Remove photo' in page                               # edit page offers removal
+    assert 'Remove photo' not in page                           # removal button no longer on the edit page
     tok = re.search(r'name="_csrf" value="([^"]+)"', page).group(1)
     assert c.post(f'/admin/photos/{a}/delete', data={'_csrf': tok}).status_code == 302
     with app.app_context():

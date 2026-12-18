@@ -1381,3 +1381,9 @@ In My HODs, use **Add department** for each additional code and optional name, t
 Added `feedback_system/seo.py` (`/robots.txt`, `/sitemap.xml`, `X-Robots-Tag`) and description, canonical, Open Graph and JSON-LD tags on the landing page. Only `/` on the `SITE_URL` host (default `https://tlfeedback.adityauniversity.in`) is indexable; all other pages and hosts send `noindex, nofollow`. Optional env vars: `SITE_URL`, `GOOGLE_SITE_VERIFICATION` (Search Console HTML-tag token). No schema change, no new dependencies.
 
 Verification: `tests/test_seo.py` — 4 passed. `tests/test_app.py tests/test_feedback_story.py` — 46 passed, 5 skipped, 3 failed, the same counts as before the change (`test_role_login_uses_landing_modal_on_get_and_failure` for hod, dean, admin). Full suite, PostgreSQL and the live deployment were not checked.
+
+## Admin profile photo page tidy-up (2026-12-18)
+
+`photo_manage.html` (Admin edit page, `/photos/manage/<emp_code>`): the **Save photo** button is now **Update photo** and sits to the right of the file chooser; **View in teacher emails**, **Remove photo** and the bottom **Back to photos** link were removed; an Admin-only **Back to teachers** link at the top of the page always goes to `/admin/teachers` (a plain link, not `data-back`, which `app.js` turns into browser-history back). The `admin_delete` route is unchanged, only its button is gone from this page. No schema change. `tests/test_admin_teacher_directory.py` and `tests/test_photos_phase1.py` were updated for the new buttons.
+
+Verification: `python3 -m pytest tests/test_admin_teacher_directory.py tests/test_photos_phase1.py -q` — 34 passed. The full suite was started but did not finish within the 10-minute limit, so no complete result exists; a `-x` run stopped at the already-documented `test_app.py::test_import_built_full_academic_structure` failure (20 branches vs 16 expected), unrelated to this change. Browser and PostgreSQL checks were not performed.

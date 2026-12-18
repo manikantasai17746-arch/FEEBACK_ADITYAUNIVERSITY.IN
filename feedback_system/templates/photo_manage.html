@@ -4,6 +4,9 @@
 {% block title %}Profile photo — Faculty Feedback{% endblock %}
 {% block body %}
 <div class="card" style="max-width:560px;margin:20px auto">
+  {% if current_user.role == 'admin' %}
+  <p style="margin:0 0 .8rem"><a class="btn btn-ghost btn-sm btn-back" href="{{ url_for('admin.teachers') }}">← Back to teachers</a></p>
+  {% endif %}
   <h2>Profile photo</h2>
   {% if on_behalf %}
   <div class="flash flash-warning">You are updating the photo of <strong>{{ emp.name }}</strong> on their behalf.</div>
@@ -23,7 +26,10 @@
     <input type="hidden" name="next" value="{{ next_url }}">
     <div class="field">
       <label for="photoInput">{{ 'Replace photo' if has_photo else 'Choose a photo' }}</label>
-      <input type="file" id="photoInput" name="photo" accept="image/jpeg,image/png" required>
+      <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap">
+        <input type="file" id="photoInput" name="photo" accept="image/jpeg,image/png" required>
+        <button class="btn" type="submit" id="photoSubmit" disabled>Update photo</button>
+      </div>
       <div class="hint">JPG or PNG, up to {{ max_kb }} KB.</div>
     </div>
     <div id="photoPreviewBox" class="photo-preview" hidden>
@@ -31,7 +37,6 @@
       <img id="photoPreview" alt="Selected photo preview" width="140" height="140">
     </div>
     <p id="photoError" class="field-error" role="alert" hidden></p>
-    <button class="btn" type="submit" id="photoSubmit" disabled>Save photo</button>
     {% if next_url and current_user.role != 'admin' %}<a class="btn btn-ghost" href="{{ next_url }}">Skip for now</a>{% endif %}
   </form>
   {% if current_user.role == 'admin' %}
@@ -45,20 +50,7 @@
       <div class="hint">Changing the address marks it as unverified.</div>
     </div>
     <button class="btn" type="submit">Save email</button>
-    {% if emp.role == 'teacher' %}
-    <a class="btn btn-ghost" href="{{ url_for('photos.teacher_emails', q=emp_code) }}">View in teacher emails</a>
-    {% endif %}
   </form>
-  <div style="margin-top:1rem;display:flex;gap:.6rem;flex-wrap:wrap">
-    <a class="btn btn-ghost" href="{{ url_for('photos.admin_list') }}">← Back to photos</a>
-    {% if meta %}
-    <form method="post" action="{{ url_for('photos.admin_delete', emp_code=emp_code) }}"
-          onsubmit="return confirm('Remove this photo?')">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <button class="btn btn-ghost" type="submit">Remove photo</button>
-    </form>
-    {% endif %}
-  </div>
   {% endif %}
 </div>
 <script src="{{ url_for('static', filename='js/photo_upload.js') }}"></script>
