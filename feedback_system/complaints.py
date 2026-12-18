@@ -33,11 +33,12 @@ LOCATION_LABELS = {'bus': 'Bus number', 'ragging_bus': 'Bus number', 'ragging_ca
 
 EXPORT_COLUMNS = {
     'serial': ('S.No', 7), 'description': ('Description', 57),
-    'category': ('Category', 17), 'hod': ('Assigned HOD', 21),
+    'hod': ('Assigned HOD', 21),
     'date': ('Date', 24), 'status': ('Status', 15),
 }
 PREVIEW_LIMIT = 50
 STANDARD_COLUMNS = ('serial', 'description')
+# Category is not a column: each category is a heading row with its suggestions underneath.
 
 
 def report_context(student_id):
@@ -359,7 +360,6 @@ def _export_values(index, complaint):
     return {
         'serial': index,
         'description': complaint['description'],
-        'category': CATEGORIES.get(complaint['category'], complaint['category']),
         'hod': complaint['hod_name'] or 'Unassigned',
         'date': services.format_deadline(complaint['created_at']),
         'status': STATUSES.get(complaint['status'], complaint['status']),
@@ -391,7 +391,8 @@ def _preview_groups(rows):
         groups.append({
             'title': f'Suggestions to Management ({_roman(semester)} Semester)',
             'department': ' \u00b7 '.join(filter(None, (department, timetable))).upper(),
-            'rows': [dict(_export_values(index, row), category_key=row['category'])
+            'rows': [dict(_export_values(index, row), category_key=row['category'],
+                                    category=_category_label(row['category']))
                      for index, row in enumerate(complaints, 1)],
         })
     return groups
@@ -446,6 +447,7 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
     last = get_column_letter(len(columns))
     yellow = PatternFill('solid', fgColor='FFFF00')
     header_fill = PatternFill('solid', fgColor='E8EDF6')
+    category_fill = PatternFill('solid', fgColor='DCE6F1')
     line = Side(style='thin', color='FF202020')
     border = Border(left=line, right=line, top=line, bottom=line)
     header_border = Border(left=line, right=line, top=line,
@@ -515,21 +517,31 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
                 cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
             ws.row_dimensions[row_number].height = 22
             row_number += 1
-            for index, complaint in enumerate(group, 1):
-                data = _export_values(index, complaint)
-                values = [data[key] if key == 'serial' else _excel_text(data[key]) for key in columns]
-                for column, (key, value) in enumerate(zip(columns, values), 1):
-                    cell = ws.cell(row_number, column, value)
-                    if isinstance(value, str):
-                        cell.data_type = 's'
-                    cell.font = Font(name='Times New Roman', size=11)
-                    cell.border = border
-                    cell.alignment = Alignment(horizontal='left' if key == 'description' else 'center',
-                                               vertical='top', wrap_text=True)
-                lines = max(sum(_lines(line, width) for line in str(value or '').split('\n'))
-                            for value, width in zip(values, widths))
-                ws.row_dimensions[row_number].height = min(409, max(20, 15 * lines + 5))
-                row_number += 1
+            for category, in_category in groupby(group, key=lambda r: r['category']):
+                if not split:
+                    # Category heading row, then its suggestions numbered from 1.
+                    text_band(ws, row_number, _category_label(category), 11, category_fill, bold=True)
+                    ws.cell(row_number, 1).alignment = Alignment(horizontal='left', vertical='center',
+                                                                 indent=1)
+                    for column in range(1, len(columns) + 1):
+                        ws.cell(row_number, column).border = border
+                    ws.row_dimensions[row_number].height = 21
+                    row_number += 1
+                for index, complaint in enumerate(in_category, 1):
+                    data = _export_values(index, complaint)
+                    values = [data[key] if key == 'serial' else _excel_text(data[key]) for key in columns]
+                    for column, (key, value) in enumerate(zip(columns, values), 1):
+                        cell = ws.cell(row_number, column, value)
+                        if isinstance(value, str):
+                            cell.data_type = 's'
+                        cell.font = Font(name='Times New Roman', size=11)
+                        cell.border = border
+                        cell.alignment = Alignment(horizontal='left' if key == 'description' else 'center',
+                                                   vertical='top', wrap_text=True)
+                    lines = max(sum(_lines(line, width) for line in str(value or '').split('\n'))
+                                for value, width in zip(values, widths))
+                    ws.row_dimensions[row_number].height = min(409, max(20, 15 * lines + 5))
+                    row_number += 1
             row_number += 1
         if not complaints:
             if department:

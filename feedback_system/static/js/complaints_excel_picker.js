@@ -45,7 +45,7 @@ function bindComplaintExport() {
         shown.push({
           title: (split.checked ? rows[0].category + ' \u2014 ' : '') + group.title,
           department: group.department,
-          rows: rows.map(function (row, index) { return Object.assign({}, row, {serial: index + 1}); })
+          rows: rows.map(function (row) { return Object.assign({}, row); })
         });
       });
     });
@@ -71,11 +71,24 @@ function bindComplaintExport() {
         heading.appendChild(cell);
       });
       var body = table.createTBody();
+      var current = null;
+      var serial = 0;
       group.rows.forEach(function (row) {
+        if (!split.checked && row.category_key !== current) {
+          // Category heading row; its suggestions are numbered from 1 underneath it.
+          current = row.category_key;
+          serial = 0;
+          var heading = body.insertRow();
+          var title = heading.insertCell();
+          title.colSpan = keys.length;
+          title.textContent = row.category;
+          title.style.cssText = 'background:#dce6f1;color:#172e49;font-weight:700;padding:.4rem .75rem';
+        }
+        serial += 1;
         var element = body.insertRow();
         keys.forEach(function (key) {
           var cell = element.insertCell();
-          cell.textContent = row[key];
+          cell.textContent = key === 'serial' ? serial : row[key];
           cell.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere';
         });
       });

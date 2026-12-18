@@ -329,9 +329,10 @@ def test_student_category_reaches_dean_and_export(complaint_app, category, label
     dean = _portal(complaint_app, 'dean', 'DEAN-A')
     path = '/dean/student-complaints'
     assert label in dean.get(path).get_data(as_text=True)
-    workbook = load_workbook(BytesIO(dean.get(path + '/export.xlsx?cols=serial,description,category').data))
-    assert workbook.active['C5'].value == label
-    assert workbook.active['B5'].value == expected
+    workbook = load_workbook(BytesIO(dean.get(path + '/export.xlsx?cols=serial,description').data))
+    # The category is a heading row above its suggestions, not a column.
+    assert workbook.active['A5'].value == label
+    assert workbook.active['B6'].value == expected
 
 
 @pytest.mark.parametrize('category', ['bus', 'ragging_bus'])
@@ -457,7 +458,7 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     plain = workbook(dean.get(path)).active
     assert [c.value for c in plain[4]] == ['S.No', 'Description']
 
-    wb = workbook(dean.get(path, query_string={'cols': 'serial,description,category,hod,date,status'}))
+    wb = workbook(dean.get(path, query_string={'cols': 'serial,description,hod,date,status'}))
     assert wb.sheetnames == ['Computer Science']
     first = wb['Computer Science']
     assert first['A2'].value == 'Suggestions to Management'
@@ -465,10 +466,11 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     assert first['A3'].fill.fgColor.rgb.endswith('FFFF00')
     assert first.page_setup.orientation == 'portrait'
     assert first.page_setup.paperSize == int(first.PAPERSIZE_A4)
-    assert 'A2:F2' in first.merged_cells and 'A3:F3' in first.merged_cells
-    assert [c.value for c in first[4]] == ['S.No', 'Description', 'Category', 'Assigned HOD', 'Date', 'Status']
-    assert first['B5'].value.startswith("'=HYPERLINK") and first['B5'].data_type == 's'
-    assert first['B5'].alignment.wrap_text and first['F5'].value == 'Pending'
+    assert 'A2:E2' in first.merged_cells and 'A3:E3' in first.merged_cells
+    assert [c.value for c in first[4]] == ['S.No', 'Description', 'Assigned HOD', 'Date', 'Status']
+    assert first['A5'].value and first['B5'].value is None          # category heading row
+    assert first['B6'].value.startswith("'=HYPERLINK") and first['B6'].data_type == 's'
+    assert first['B6'].alignment.wrap_text and first['E6'].value == 'Pending'
     assert 'Student A' not in str(list(first.values))
     # Electronics is outside this Dean's school: nothing from it, not even its name.
     wb = workbook(dean.get(path, query_string={'department': 2, 'semester': 2}))
@@ -483,8 +485,8 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     chosen = workbook(dean.get(path, query_string={
         'department': 1, 'semester': 2, 'cols': 'status,description,unknown,status'})).active
     assert [c.value for c in chosen[4]] == ['Status', 'Description']
-    assert chosen['B5'].value is not None
-    assert chosen['B5'].alignment.horizontal == 'left'
+    assert chosen['B6'].value is not None
+    assert chosen['B6'].alignment.horizontal == 'left'
 
     single = workbook(dean.get(path, query_string={'cols': 'status'})).active
     assert single['A4'].value == 'Status'
@@ -713,17 +715,18 @@ def test_suggestion_export_uses_a4_width_and_wraps_long_text():
         assert sheet.sheet_properties.pageSetUpPr.fitToPage
         assert (sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight) == (1, 0)
         assert sheet.calculate_dimension() in str(sheet.print_area).replace('$', '')
-        desc = sheet.cell(5, columns.index('description') + 1)
-        serial = sheet.cell(5, columns.index('serial') + 1)
+        assert sheet['A5'].value == 'Lighting'                      # category heading row
+        desc = sheet.cell(6, columns.index('description') + 1)
+        serial = sheet.cell(6, columns.index('serial') + 1)
         assert desc.value == row['description'] and desc.alignment.wrap_text
         assert sheet.column_dimensions[desc.column_letter].width >= 90
         assert sheet.column_dimensions[serial.column_letter].width == 7
-        for row_number, weight in ((4, 'medium'), (5, 'thin')):
+        for row_number, weight in ((4, 'medium'), (6, 'thin')):
             for cell in sheet[row_number]:
                 assert cell.border.bottom.style == weight
                 for side in (cell.border.left, cell.border.right, cell.border.top):
                     assert side.style == 'thin'
-        assert 60 < sheet.row_dimensions[5].height < 170
+        assert 60 < sheet.row_dimensions[6].height < 170
 
 
 def test_suggestion_categories_sort_by_label_and_only_column_headings_repeat():
@@ -736,10 +739,32 @@ def test_suggestion_categories_sort_by_label_and_only_column_headings_repeat():
                  created_at='2026-12-16 10:00:00')
             for table in ('Table-2', 'Table-1')
             for category, text in [('lab', 'First'), ('bus', 'Bus'), ('lab', 'Second')]]
-    sheet = load_workbook(BytesIO(complaints.build_xlsx(
-        rows, columns=('serial', 'description', 'category')))).active
+    sheet = load_workbook(BytesIO(complaints.build_xlsx(rows, columns=('serial', 'description')))).active
     assert sheet.print_title_rows.replace('$', '') == '4:4'
-    assert [cell.value for cell in sheet[4]] == ['S.No', 'Description', 'Category']
-    for start in (5, 11):
-        assert [sheet.cell(i, 2).value for i in range(start, start + 3)] == ['Bus', 'First', 'Second']
-        assert [sheet.cell(i, 1).value for i in range(start, start + 3)] == [1, 2, 3]
+    assert [cell.value for cell in sheet[4]] == ['S.No', 'Description']
+    # Category is a heading row (sorted A-Z by label); its suggestions are numbered from 1 under it.
+    for start in (5, 13):
+        assert [sheet.cell(i, 1).value for i in range(start, start + 5)] == [
+            'Bus transport', 1, 'Lab facilities', 1, 2]
+        assert [sheet.cell(i, 2).value for i in (start + 1, start + 3, start + 4)] == ['Bus', 'First', 'Second']
+        assert 'A%d:B%d' % (start, start) in sheet.merged_cells
+
+
+def test_suggestion_export_puts_categories_in_rows_not_columns():
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from feedback_system import complaints
+
+    assert 'category' not in complaints.EXPORT_COLUMNS
+    rows = [dict(department_id=1, department='BCA', semester=1, timetable='Time Table-1',
+                 description=text, category=category, hod_name=None, status='pending',
+                 created_at='2026-12-16 10:00:00')
+            for category, text in [('fans', 'Fan'), ('bus', 'Bus one'), ('bus', 'Bus two')]]
+    sheet = load_workbook(BytesIO(complaints.build_xlsx(rows, columns=('serial', 'description')))).active
+    assert [c.value for c in sheet[4]] == ['S.No', 'Description']
+    assert [sheet.cell(i, 1).value for i in range(5, 10)] == ['Bus transport', 1, 2, 'Fans', 1]
+    # One sheet per category already names the category, so no heading rows there.
+    split = load_workbook(BytesIO(complaints.build_xlsx(
+        rows, columns=('serial', 'description'), split=True)))
+    assert split.sheetnames == ['Bus transport', 'Fans']
+    assert [split['Bus transport'].cell(i, 1).value for i in (5, 6)] == [1, 2]
