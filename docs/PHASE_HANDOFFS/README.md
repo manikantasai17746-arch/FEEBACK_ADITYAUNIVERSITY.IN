@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Dean action tracker navigation
+
+The Dean Improvement Action Tracker uses the main navigation only. The three task buttons remain below its title.
+
+Deploy the updated dean_actions.html template. `python -m pytest -o addopts="" -q --tb=short tests/test_dean_quick_actions_inline.py tests/test_dean_action_assignment.py` passed 26 tests. The full suite was not run.
+
 ## Dean overview link placement
 
 All four Dean Quick Action pages place Back to Overview above the title, aligned left. The shared Suggestions template keeps the link exclusive to the Dean.

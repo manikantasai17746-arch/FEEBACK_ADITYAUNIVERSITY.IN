@@ -1,19 +1,9 @@
 {% extends 'base.html' %}
-{% from '_logout_form.html' import logout_form with context %}
 {% block title %}Improvement Actions — Dean{% endblock %}
 {% block body %}
 <div class="container page">
   <div class="page-header">
     <h1>Improvement Action Tracker</h1>
-    <nav class="subnav">
-      <a href="{{ url_for('dean.dashboard') }}">Dashboard</a>
-      <a href="{{ url_for('dean.publication') }}">Publication</a>
-      <a href="{{ url_for('dean.analytics') }}">Analytics</a>
-      <a href="{{ url_for('dean.performance') }}">Performance</a>
-      <a href="{{ url_for('dean.actions') }}" class="active">Actions</a>
-      <a href="{{ url_for('dean.historical') }}">Historical</a>
-      {{ logout_form('Logout', 'subnav-logout') }}
-    </nav>
   </div>
   <div class="btn-row" style="margin-bottom:1rem">
     <a class="btn btn-ok" href="{{ url_for('dean.actions_bulk') }}">✉ Send review requests by score</a>

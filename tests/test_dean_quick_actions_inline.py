@@ -102,3 +102,15 @@ def test_dashboard_has_quick_actions_and_no_hod_publication_monitoring(dean_clie
     assert html.count('Quick Actions') == 1
     assert 'class="dd-shortcuts"' in html
     assert 'HOD Publication Monitoring' not in html
+
+
+def test_action_tracker_keeps_only_main_navigation(dean_client):
+    response = dean_client.get('/dean/actions')
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert '<h1>Improvement Action Tracker</h1>' in html
+    assert '<nav class="subnav">' not in html
+    assert 'href="/dean/">Overview</a>' in html
+    assert 'Logout' in html
+    for label in ('Send review requests by score', 'Request feedback form', 'New action'):
+        assert label in html

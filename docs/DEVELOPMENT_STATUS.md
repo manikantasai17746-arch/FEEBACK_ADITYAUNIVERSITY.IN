@@ -1,5 +1,9 @@
 # Development Status
 
+## Dean action tracker navigation
+
+The Dean Improvement Action Tracker uses the main navigation only. The three task buttons remain below its title.
+
 ## Dean overview link placement
 
 All four Dean Quick Action pages place Back to Overview above the title, aligned left. The shared Suggestions template keeps the link exclusive to the Dean.
