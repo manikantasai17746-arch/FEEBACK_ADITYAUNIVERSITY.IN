@@ -202,9 +202,13 @@ def teacher_master_import():
 @bp.route('/teachers')
 @admin_only
 def teachers():
+    from . import photos
     q = (request.args.get('q') or '').strip()
     branch_id = request.args.get('branch_id', type=int)
     rows = services.teachers_list(search=q or None, branch_id=branch_id)
+    codes = photos.available_photo_codes()
+    rows = [dict(row, initials=photos.initials(row['name']),
+                 has_photo=photos.normalize_emp(row['emp_code']) in codes) for row in rows]
     return render_template('admin_teachers.html', user=current_user(), rows=rows, q=q,
                            branch_id=branch_id, branch=_branch_row(branch_id))
 
@@ -215,7 +219,7 @@ def teacher_detail(uid):
     teacher = db.query("SELECT * FROM users WHERE id=? AND role='teacher'", (uid,), one=True)
     if not teacher:
         abort(404)
-    sessions = services.teacher_sessions(uid)
+    sessions = services.admin_teacher_sessions(uid)
     eligible = services.eligible_counts([s['id'] for s in sessions])
     return render_template('admin_teacher_detail.html', user=current_user(),
                            teacher=teacher, sessions=sessions, eligible=eligible)

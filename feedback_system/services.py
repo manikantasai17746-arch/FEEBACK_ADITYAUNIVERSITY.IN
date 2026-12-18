@@ -57,22 +57,63 @@ def subjects_list(search=None, branch_id=None):
     return db.query(sql.format(where=where), tuple(args))
 
 
+# Admin display only. As in the HOD lab list, an explicit lab instructor
+# takes precedence over the main instructor. Feedback ownership stays unchanged.
+_ADMIN_TEACHING_ROLES = """
+    SELECT id AS session_id, teacher_user_id AS faculty_id, 'Main' AS duty
+    FROM class_sessions
+    UNION ALL
+    SELECT cs.id, COALESCE(l.lab_teacher_user_id, cs.teacher_user_id), 'Lab'
+    FROM class_sessions cs
+    JOIN teacher_subject_settings ts ON ts.session_id=cs.id AND ts.lab_status='available'
+    LEFT JOIN lab_faculty_assignments l ON l.session_id=cs.id AND l.status='confirmed'
+        AND l.main_teacher_user_id=cs.teacher_user_id
+    UNION ALL
+    SELECT a.session_id, a.second_teacher_user_id, 'Second Faculty'
+    FROM second_faculty_assignments a
+    JOIN class_sessions cs ON cs.id=a.session_id
+    WHERE a.status='confirmed' AND a.removed_at IS NULL
+      AND (a.main_teacher_user_id IS NULL OR a.main_teacher_user_id=cs.teacher_user_id)
+      AND a.second_teacher_user_id<>cs.teacher_user_id
+"""
+
+
+def admin_teacher_sessions(uid):
+    """One row per class, including all roles held by this teacher."""
+    rows = db.query(f"""SELECT session_info.*, r.duty
+        FROM ({SESSION_SELECT} WHERE cs.is_deleted=0 AND t.is_deleted=0) session_info
+        JOIN ({_ADMIN_TEACHING_ROLES}) r ON r.session_id=session_info.id
+        WHERE r.faculty_id=?
+        ORDER BY session_info.subject_code, session_info.branch, session_info.period_no,
+                 session_info.id""", (uid,))
+    sessions = {}
+    for row in rows:
+        if row['id'] not in sessions:
+            sessions[row['id']] = dict(row, roles=set())
+        sessions[row['id']]['roles'].add(row['duty'])
+    return list(sessions.values())
+
+
 def teachers_list(search=None, limit=None, offset=0, branch_id=None):
     where = "WHERE u.role='teacher'"
     args = []
     join_extra = ''
     if branch_id:       # only teachers teaching in the department, counting its sessions only
-        join_extra = ' AND cs.timetable_id IN (SELECT id FROM timetables WHERE branch_id=?)'
+        join_extra = ' AND t.branch_id=?'
         args.append(branch_id)
-        where += ' AND cs.id IS NOT NULL'
+        where += ' AND cs.session_id IS NOT NULL'
     if search:
         where += ' AND (u.name LIKE ? OR u.emp_code LIKE ?)'
         args += [f'%{search}%', f'%{search}%']
     sql = f"""SELECT u.id, u.name, u.emp_code, u.status, u.is_active,
-                     COUNT(DISTINCT cs.id) AS sessions,
+                     COUNT(DISTINCT cs.session_id) AS sessions,
                      COUNT(DISTINCT cs.subject_code) AS subjects
-              FROM users u LEFT JOIN class_sessions cs ON cs.teacher_user_id=u.id
-                   AND cs.is_deleted=0{join_extra}
+              FROM users u LEFT JOIN (
+                  SELECT r.faculty_id, r.session_id, c.subject_code
+                  FROM ({_ADMIN_TEACHING_ROLES}) r
+                  JOIN class_sessions c ON c.id=r.session_id AND c.is_deleted=0
+                  JOIN timetables t ON t.id=c.timetable_id AND t.is_deleted=0{join_extra}
+              ) cs ON cs.faculty_id=u.id
               {where} GROUP BY u.id ORDER BY u.name"""
     if limit:
         sql += f' LIMIT {int(limit)} OFFSET {int(offset)}'

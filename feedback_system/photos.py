@@ -107,6 +107,15 @@ def _legacy_static_path(code):
     return None
 
 
+def available_photo_codes():
+    """Directory lookup without fetching image bytes or querying per teacher."""
+    codes = {row['emp_code'] for row in db.query('SELECT emp_code FROM employee_photos')}
+    folder = os.path.join(current_app.static_folder, 'img', 'teachers')
+    if os.path.isdir(folder):
+        codes.update(name[:-4].upper() for name in os.listdir(folder) if name.endswith('.jpg'))
+    return codes
+
+
 def has_any_photo(emp_code):
     code = normalize_emp(emp_code)
     return bool(code and (photo_meta(code) or _legacy_static_path(code)))

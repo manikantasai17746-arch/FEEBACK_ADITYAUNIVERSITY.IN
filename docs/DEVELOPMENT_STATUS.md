@@ -1,5 +1,20 @@
 # Development Status
 
+## Admin teacher directory
+
+Admin Teachers groups each name and employee code with a lazy-loaded portrait or initials. Clicking a portrait opens the uncropped image from the existing authenticated endpoint. Stats, leave/replacement and photo management are under More. Deploy the updated template, admin.py, photos.py and admin-teachers.css/js together. No migration.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_admin_teacher_directory.py` passed 1 test.
+- `python -m pytest -o addopts="" -q --tb=short (Get-ChildItem tests/test_admin*.py).FullName tests/test_photos_phase1.py tests/test_app.py::test_teacher_search_admin` passed 65 tests.
+- Local Chrome checked the rendered page with synthetic accounts and a sample image at 320, 375, 930 and 1280 px, including opening the viewer, closing with Escape or Close, and opening More. No live data, PostgreSQL or full suite run.
+
+## Admin teacher assignment roles
+
+Admin Teachers now counts distinct sessions and subjects for Main, Lab and confirmed Second Faculty, including department searches. Assignments groups roles per session and uses existing eligibility counts. Available labs display the confirmed lab instructor when present, otherwise the main teacher. This is display only. No scoring, form ownership, dashboard counter or schema changes.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_admin_teacher_assignments.py` passed 1 test including mixed roles, department filtering, eligible counts and removed assignments.
+- `python -m pytest -o addopts="" -q --tb=short (Get-ChildItem tests/test_admin*.py).FullName tests/test_profile_and_second_views.py` passed 32 tests, 9 skipped. The expanded mixed-role check also passed separately. SQLite only. Full suite, browser and live data untested.
+
 ## Admin navigation
 
 Removed the secondary tab row from 33 People, Forms, Reports and Academics templates. Keep the main header, page actions, back links and unarchive notice. Deploy templates and admin-theme.css together. No route or database changes.

@@ -1,39 +1,67 @@
 {% extends 'base.html' %}
 {% import '_macros.html' as m %}
 {% block title %}Teachers — Admin{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-teachers.css') }}">
+<script defer src="{{ url_for('static', filename='js/admin-teachers.js') }}"></script>
+{% endblock %}
 {% block body %}
-{{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1 class="admin-title">Teachers</h1>
-{% if branch %}<p class="sub">Showing: {{ branch.code }} only · <a href="{{ url_for(request.endpoint) }}">show all departments</a></p>{% endif %}
-<p><a class="btn btn-primary btn-sm" href="{{ url_for('admin.teacher_master_import') }}">Teacher Master Import</a>
-   <a class="btn btn-ghost btn-sm" href="{{ url_for('people.vacancies') }}">Classes without a teacher</a>
-   <a class="btn btn-ghost btn-sm" href="{{ url_for('faculty_directory.admin_page') }}">Faculty details (PDF / Excel)</a></p>
-<form method="get" class="filter-bar">
-  {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
-  <div class="field"><label for="q">Search</label>
-    <input type="search" id="q" name="q" value="{{ q }}" placeholder="Name or employee code…"></div>
-  <button class="btn" type="submit">Search</button>
-</form>
-<div class="card">
-  <div class="table-wrap">
-    <table class="data">
-      <thead><tr><th>Employee code</th><th>Name</th><th>Sessions</th><th>Subjects</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>
-        {% for t in rows %}
-        <tr>
-          <td>{{ t.emp_code }}</td><td class="wrap">{{ t.name }}</td>
-          <td>{{ t.sessions }}</td><td>{{ t.subjects }}</td>
-          <td>{{ 'On leave' if t.status == 'on_leave' else ('Active' if t.is_active else 'Left') }}</td>
-          <td class="btn-row">
-            <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.teacher_detail', uid=t.id) }}">Assignments</a>
-            <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.teacher_stats', uid=t.id) }}">Stats</a>
-            <a class="btn btn-ghost btn-sm" href="{{ url_for('people.teacher', uid=t.id) }}">Leave / replace</a>
-            <a class="btn btn-ghost btn-sm" href="{{ url_for('photos.manage', emp_code=t.emp_code, next=url_for('photos.admin_list')) }}">Photo</a>
-          </td>
-        </tr>
-        {% else %}<tr><td colspan="6">No teachers match your search.</td></tr>{% endfor %}
-      </tbody>
-    </table>
+<section class="teachers" aria-labelledby="teachers-title">
+  {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
+  <div class="teachers-heading">
+    <h1 id="teachers-title">Teachers</h1>
+    <div class="teachers-tools">
+      <a href="{{ url_for('people.vacancies') }}">Classes without a teacher</a>
+      <a href="{{ url_for('faculty_directory.admin_page') }}">Faculty details (PDF / Excel)</a>
+      <a class="btn btn-sm" href="{{ url_for('admin.teacher_master_import') }}">Import teachers</a>
+    </div>
   </div>
-</div>
+  {% if branch %}<p class="sub">{{ branch.code }} · <a href="{{ url_for(request.endpoint) }}">Show all departments</a></p>{% endif %}
+  <div class="teachers-panel">
+    <div class="teachers-bar">
+      <form method="get" role="search">
+        {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
+        <input type="search" aria-label="Teacher name or employee code" name="q" value="{{ q }}" placeholder="Name or employee code">
+        <button class="btn btn-sm" type="submit">Search</button>
+        {% if q %}<a href="{{ url_for(request.endpoint, branch_id=branch_id) }}">Clear</a>{% endif %}
+      </form>
+      <span>{{ rows|length }} teacher{{ '' if rows|length == 1 else 's' }}</span>
+    </div>
+    <div class="teachers-grid teachers-labels" aria-hidden="true">
+      <span>Teacher</span><span>Sessions</span><span>Subjects</span><span>Status</span><span>Actions</span>
+    </div>
+    {% for t in rows %}
+    {% set state = 'On leave' if t.status == 'on_leave' else ('Active' if t.is_active else 'Left') %}
+    <article class="teachers-grid teacher-row" aria-label="{{ t.name }}">
+      <div class="teacher-id">
+        {% if t.has_photo %}
+        <a class="teacher-portrait" href="{{ url_for('photos.serve', emp_code=t.emp_code) }}"
+           aria-label="View full photo of {{ t.name }}" aria-haspopup="dialog">
+          <img src="{{ url_for('photos.serve', emp_code=t.emp_code) }}" width="52" height="58" loading="lazy" alt="">
+        </a>
+        {% else %}<span class="teacher-initials" aria-hidden="true">{{ t.initials }}</span>{% endif %}
+        <div><strong>{{ t.name }}</strong><small>Employee code {{ t.emp_code }}</small></div>
+      </div>
+      <div class="teacher-count">{{ t.sessions }} <span>Sessions</span></div>
+      <div class="teacher-count">{{ t.subjects }} <span>Subjects</span></div>
+      <span class="teacher-state" data-state="{{ state }}">{{ state }}</span>
+      <div class="teacher-actions">
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.teacher_detail', uid=t.id) }}">Assignments</a>
+        <details name="teacher-tools">
+          <summary aria-label="More actions for {{ t.name }}">More</summary>
+          <div>
+            <a href="{{ url_for('admin.teacher_stats', uid=t.id) }}">Stats</a>
+            <a href="{{ url_for('people.teacher', uid=t.id) }}">Leave / replace</a>
+            <a href="{{ url_for('photos.manage', emp_code=t.emp_code, next=url_for('photos.admin_list')) }}">Manage photo</a>
+          </div>
+        </details>
+      </div>
+    </article>
+    {% else %}<p class="teachers-empty">No teachers match your search.</p>{% endfor %}
+  </div>
+</section>
+<dialog id="teacher-viewer" aria-labelledby="viewer-name">
+  <header><strong id="viewer-name"></strong><form method="dialog"><button class="btn btn-sm btn-ghost" autofocus>Close</button></form></header>
+  <img alt="">
+</dialog>
 {% endblock %}
