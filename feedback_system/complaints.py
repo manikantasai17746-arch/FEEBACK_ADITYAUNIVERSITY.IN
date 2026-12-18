@@ -346,7 +346,8 @@ def _excel_text(value):
 
 def _export_order(rows):
     return sorted(rows, key=lambda row: (row['department'].casefold(), row['department_id'],
-                                         row['semester'], _timetable_key(row['timetable'])))
+                                         row['semester'], _timetable_key(row['timetable']),
+                                         _category_label(row['category']).casefold()))
 
 
 def _sheet_name(branch):
@@ -363,13 +364,6 @@ def _export_values(index, complaint):
         'date': services.format_deadline(complaint['created_at']),
         'status': STATUSES.get(complaint['status'], complaint['status']),
     }
-
-
-def _category_order(rows):
-    """Category order for sheets and previews: the form's order, then any legacy keys."""
-    known = list(CATEGORIES)
-    extra = sorted({row['category'] for row in rows} - set(known))
-    return {key: index for index, key in enumerate(known + extra)}
 
 
 def _category_label(key):
@@ -452,13 +446,16 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
     last = get_column_letter(len(columns))
     yellow = PatternFill('solid', fgColor='FFFF00')
     header_fill = PatternFill('solid', fgColor='E8EDF6')
-    border = Border(bottom=Side(style='thin', color='D9DDE5'))
+    line = Side(style='thin', color='FF202020')
+    border = Border(left=line, right=line, top=line, bottom=line)
+    header_border = Border(left=line, right=line, top=line,
+                           bottom=Side(style='medium', color='FF202020'))
     ordered = _export_order(rows)
     if split and ordered:
-        order = _category_order(ordered)
         sheets = [(_category_label(key)[:31], f' \u00b7 {_category_label(key)}',
                    [row for row in ordered if row['category'] == key])
-                  for key in sorted({r['category'] for r in ordered}, key=order.get)]
+                  for key in sorted({r['category'] for r in ordered},
+                                    key=lambda k: _category_label(k).casefold())]
     else:
         split = False
         sheets = []
@@ -490,8 +487,6 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
         ws.page_setup.fitToWidth = 1
         ws.page_setup.fitToHeight = 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
-        # Only the title repeats on later pages, so the logo (row 1) prints once.
-        ws.print_title_rows = '2:2'
         # Margins in cm (openpyxl takes inches); table centred horizontally.
         ws.page_margins = PageMargins(**{side: cm / 2.54 for side, cm in (
             ('left', .8), ('right', .8), ('top', 1), ('bottom', 1),
@@ -509,10 +504,14 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
             text_band(ws, row_number, band, 12, yellow, bold=True)
             ws.row_dimensions[row_number].height = 24
             row_number += 1
+            if not ws.print_title_rows:
+                # Repeat only the column labels on subsequent printed pages.
+                ws.print_title_rows = f'{row_number}:{row_number}'
             for column, label in enumerate(headers, 1):
                 cell = ws.cell(row_number, column, label)
                 cell.font = Font(name='Times New Roman', size=12, bold=True)
                 cell.fill = header_fill
+                cell.border = header_border
                 cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
             ws.row_dimensions[row_number].height = 22
             row_number += 1

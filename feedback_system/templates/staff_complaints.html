@@ -84,7 +84,7 @@
       <span class="sub" id="complaint-bulk-count" role="status"></span>
     </form>
     <div class="table-wrap">
-      <table class="data">
+      <table class="data" id="complaint-table">
         <thead>
           <tr>
             <th scope="col"><input type="checkbox" id="complaint-select-all" aria-label="Select all shown complaints" form="complaint-bulk"></th>
@@ -133,7 +133,7 @@
         class="card" style="width:min(980px, 94vw);max-height:90vh;overflow:auto">
   <h2 id="complaint-excel-title">Download Excel</h2>
   {% set cat_items = [] %}
-  {% for key, label in categories.items() %}
+  {% for key, label in categories|dictsort(false, 'value') %}
     {% set _ = cat_items.append({'value': key, 'label': label ~ ' (' ~ category_counts[key] ~ ')'}) %}
   {% endfor %}
   <p class="sub"><strong>Which categories do you want?</strong></p>

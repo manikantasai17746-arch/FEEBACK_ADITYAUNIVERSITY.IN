@@ -1,5 +1,13 @@
 # Development Status
 
+## Suggestion print headings and category order
+
+Suggestion exports repeat column labels on later print pages. The title prints once per sheet. Categories sort A to Z within each timetable, in the picker and on category tabs.
+
+## Suggestion row borders
+
+Dean and Admin suggestion tables have horizontal and vertical separators. Excel exports use dark borders on all four sides of each header and data cell, with a heavier line below column labels.
+
 ## Suggestions Excel button
 
 The Suggestions to Management toolbar highlights Download Excel with a green fill and a download icon for Dean and Admin. Filters and the download dialog are unchanged.

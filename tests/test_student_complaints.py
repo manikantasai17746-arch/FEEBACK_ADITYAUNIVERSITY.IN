@@ -478,6 +478,7 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
     empty = workbook(dean.get(path, query_string={'department': 2, 'semester': 1})).active
     assert 'ELECTRONICS' not in str(list(empty.values)).upper()
     assert 'No complaints match these filters.' in str(list(empty.values))
+    assert not empty.print_title_rows
 
     chosen = workbook(dean.get(path, query_string={
         'department': 1, 'semester': 2, 'cols': 'status,description,unknown,status'})).active
@@ -531,7 +532,7 @@ def test_export_category_filter_and_sheet_per_category(complaint_app):
 
     # One sheet per category, in the form's category order; semester/department bands inside.
     wb = book(split='category')
-    assert wb.sheetnames == ['Fans', 'Lighting', 'Hostel']
+    assert wb.sheetnames == ['Fans', 'Hostel', 'Lighting']
     fans = wb['Fans']
     assert fans['A2'].value == 'Suggestions to Management \u00b7 Fans'
     assert fans['A3'].value.endswith('III SEMESTER') and fans['B5'].value == 'Fan A'
@@ -717,4 +718,28 @@ def test_suggestion_export_uses_a4_width_and_wraps_long_text():
         assert desc.value == row['description'] and desc.alignment.wrap_text
         assert sheet.column_dimensions[desc.column_letter].width >= 90
         assert sheet.column_dimensions[serial.column_letter].width == 7
+        for row_number, weight in ((4, 'medium'), (5, 'thin')):
+            for cell in sheet[row_number]:
+                assert cell.border.bottom.style == weight
+                for side in (cell.border.left, cell.border.right, cell.border.top):
+                    assert side.style == 'thin'
         assert 60 < sheet.row_dimensions[5].height < 170
+
+
+def test_suggestion_categories_sort_by_label_and_only_column_headings_repeat():
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from feedback_system import complaints
+
+    rows = [dict(department_id=1, department='BCA', semester=1, timetable=table,
+                 description=text, category=category, hod_name=None, status='pending',
+                 created_at='2026-12-16 10:00:00')
+            for table in ('Table-2', 'Table-1')
+            for category, text in [('lab', 'First'), ('bus', 'Bus'), ('lab', 'Second')]]
+    sheet = load_workbook(BytesIO(complaints.build_xlsx(
+        rows, columns=('serial', 'description', 'category')))).active
+    assert sheet.print_title_rows.replace('$', '') == '4:4'
+    assert [cell.value for cell in sheet[4]] == ['S.No', 'Description', 'Category']
+    for start in (5, 11):
+        assert [sheet.cell(i, 2).value for i in range(start, start + 3)] == ['Bus', 'First', 'Second']
+        assert [sheet.cell(i, 1).value for i in range(start, start + 3)] == [1, 2, 3]

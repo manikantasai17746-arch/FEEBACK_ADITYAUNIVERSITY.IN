@@ -106,6 +106,8 @@ table.data td.wrap{white-space:normal;min-width:220px}
 .filter-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px}
 #complaint-excel-link{background:#10734b;color:#fff;box-shadow:0 3px 9px rgba(16,115,75,.22)}
 #complaint-excel-link:hover{background:#095b3a}
+#complaint-table tbody tr:not(:last-child) > td{border-bottom:1px solid #8292a9}
+#complaint-table tr > :not(:last-child){border-right:1px solid #8292a9}
 .filter-bar .field{margin:0;min-width:160px}
 
 /* ---------- badges ---------- */

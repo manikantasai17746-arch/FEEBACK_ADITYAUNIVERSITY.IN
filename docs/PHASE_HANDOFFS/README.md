@@ -1,5 +1,17 @@
 # Phase Handoffs and Verification Reports
 
+## Suggestion print headings and category order
+
+Suggestion exports repeat column labels on later print pages. The title prints once per sheet. Categories sort A to Z within each timetable, in the picker and on category tabs.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py tests/test_admin_student_complaints.py -k "export or excel or suggestion"` passed 11 tests with 20 deselected. Verified all 45 suggestions and print title ranges on three sheets. Native print preview and the full suite were not run. Redeploy the app and template together.
+
+## Suggestion row borders
+
+Dean and Admin suggestion tables have horizontal and vertical separators. Excel exports use dark borders on all four sides of each header and data cell, with a heavier line below column labels.
+
+Deploy the app, template and CSS together. No migration. Verified all four borders on 150 cells, 45 original rows across three sheets and A4 settings. The 11 export and suggestion tests above passed again with the full grid. `python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py::test_suggestion_export_uses_a4_width_and_wraps_long_text tests/test_student_complaints.py::test_staff_can_download_complaints_as_excel tests/test_admin_student_complaints.py` passed 4 tests after correcting a variable name in the new assertion. The full suite and native Excel print preview were not run.
+
 ## Suggestions Excel button
 
 The Suggestions to Management toolbar highlights Download Excel with a green fill and a download icon for Dean and Admin. Filters and the download dialog are unchanged.
