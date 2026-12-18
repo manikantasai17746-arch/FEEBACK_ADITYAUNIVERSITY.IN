@@ -50,7 +50,6 @@
         <span role="status" class="dz-sub"></span>
         <button type="submit" class="btn btn-primary">Apply</button>
       </div>
-      {% if band_key %}<input type="hidden" name="band" value="{{ band_key }}">{% endif %}
     </form>
   </div>
 
@@ -73,6 +72,7 @@
     <div class="dz-stat"><small>Average score / 100</small><strong>{{ summary.avg if summary.avg is not none else '—' }}</strong></div>
   </div>
 
+  <div id="teachers" class="dz-anchor">
   <div id="bands"></div>
   <div class="dz-dl-all">
     <p class="dz-sub">Click a band to see the teachers whose feedback score falls in that range, lowest first. Use <strong>View result</strong> to open a teacher's full result.</p>
@@ -83,18 +83,17 @@
     {% for b in bands %}
     <a class="band-tab band-{{ loop.index }} {{ 'active' if b.key == band_key }}"
        href="{{ url_for('dean.performance', band=(none if b.key == band_key else b.key), **choices) }}#bands"
-       title="{{ 'Click again to show all faculty' if b.key == band_key else 'Show teachers in this band' }}">
+       title="{{ 'Click again to hide faculty details' if b.key == band_key else 'Show teachers in this band' }}">
       <span class="band-label">{{ b.label }}</span>
       <span class="band-count">{{ b.count }} teacher{{ '' if b.count == 1 else 's' }}</span>
     </a>
     {% endfor %}
   </div>
 
-  <div id="teachers" class="dz-anchor">
   {% if active %}
   <div class="dz-card" style="margin-top:1rem">
     <h2 style="margin-top:0">{{ active.label }} <span class="muted">· {{ active.count }}</span>
-      <a class="dz-btn" style="float:right;font-size:.8rem" href="{{ url_for('dean.performance', **choices) }}">Show all faculty</a>
+      <a class="dz-btn" style="float:right;font-size:.8rem" href="{{ url_for('dean.performance', **choices) }}#bands">Hide faculty details</a>
       <a class="dz-btn" style="float:right;font-size:.8rem;margin-right:.4rem" href="{{ url_for('dean.actions_bulk', band=band_key, **fargs) }}">Send review requests to HODs</a></h2>
     {% if active.rows %}
     <form method="post" action="{{ url_for('dean.performance_bands_send') }}" id="band-mail-form"
@@ -178,38 +177,8 @@
   </div>
   {% endif %}
 
-  {% if not active %}
-  {% if rows %}
-  <div class="dz-fac-grid">
-    {% for r in rows %}
-    {% set tname = r.teacher_name or 'Faculty' %}
-    {% set initials = (tname.split()|map('first')|join('')|upper)[:2] %}
-    <div class="dz-fac">
-      {% if r.teacher_emp_code %}
-      <img class="ph" src="{{ url_for('photos.serve', emp_code=r.teacher_emp_code) }}" alt="{{ tname }}"
-           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-      {% endif %}
-      <div class="ph-fb" {% if r.teacher_emp_code %}style="display:none"{% endif %}>{{ initials }}</div>
-      <div class="mt">
-        <h3>{{ tname }}</h3>
-        <p class="s">{{ r.teacher_emp_code or '—' }} · {{ r.branch_code or '—' }}</p>
-        <p class="s" title="{{ r.subject_name or '' }}">{{ r.subject_code or '' }}{% if r.subject_name %} — {{ r.subject_name }}{% endif %}</p>
-        <div class="nums">
-          <div><b>{{ r.eligible if r.eligible is defined else '—' }}</b><span>Eligible</span></div>
-          <div><b>{{ r.students if r.students is defined else r.valid_responses }}</b><span>Responded</span></div>
-          <div><b>{% if r.hidden or r.overall_score is none %}N/A{% else %}{{ '%.1f'|format(r.overall_score) }}{% endif %}</b><span>Score /100</span></div>
-        </div>
-        {% if r.teacher_user_id %}
-        <a class="dz-view js-view-result" data-url="{{ url_for('dean.performance_result', teacher_id=r.teacher_user_id, form_id=r.form_id) }}"
-           href="{{ url_for('dean.performance_detail', teacher_id=r.teacher_user_id) }}">View</a>
-        {% else %}<span class="dz-view off">View</span>{% endif %}
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-  {% else %}
+  {% if not active and not rows %}
   <div class="dz-card"><div class="dz-empty">No published feedback forms for the selected department and filters yet.</div></div>
-  {% endif %}
   {% endif %}
   </div>
   </div>

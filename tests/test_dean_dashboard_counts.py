@@ -185,7 +185,7 @@ def test_publication_view_button_opens_department_performance(app):
     assert perf.status_code == 200
     html = perf.get_data(as_text=True)
     assert 'Faculty Performance' in html and 'ZZ' in html
-    assert f'/dean/performance/faculty/{teacher["id"]}' in html      # card -> View
+    assert f'/dean/performance/faculty/{teacher["id"]}' not in html  # choose a band first
     detail = c.get(f'/dean/performance/faculty/{teacher["id"]}')
     assert detail.status_code == 200
     assert 'Eligible Students' in detail.get_data(as_text=True)

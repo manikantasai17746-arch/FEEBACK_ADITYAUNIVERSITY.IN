@@ -1,5 +1,15 @@
 # Phase Handoffs and Verification Reports
 
+## Faculty details by score band
+
+Dean Faculty Performance shows summary counts and bands on Apply. Selecting a band shows its faculty. Selecting it again or choosing Hide faculty details returns to the summary.
+
+Deploy dean_performance.html. No migration.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_dean_performance_interactions.py tests/test_dean_hod_scope.py tests/test_dean_dashboard_counts.py tests/test_dean_hides_archived_performance.py tests/test_dean_band_downloads.py` passed 67 tests and failed 3.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_dean_hod_scope.py -k "dashboard_has_one_view or same_department_and_semester or overview_prefills"` reproduced all three failures on unchanged 1079125 (overview links, timetable labels and filter preselection).
+- `python -m pytest -o addopts="" -q --tb=short tests/test_dean_hod_scope.py::test_only_selected_hods_teachers_appear_after_selecting_bands tests/test_dean_performance_interactions.py::test_apply_shows_summary_and_only_selected_band_opens_cards` passed both tests after strengthening the HOD filter check. The full suite was not run.
+
 ## Summary report headings
 
 Dean and HOD all-band previews, downloads and filenames use the semester, phase and academic year without the TLP all score bands suffix. Filtered exports retain their band labels.

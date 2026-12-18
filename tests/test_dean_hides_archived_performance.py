@@ -65,7 +65,8 @@ def test_archived_term_forms_are_hidden_from_dean_performance(app):
     assert login(c, '/dean/login', {'emp_code': 'ARCH_DEAN', 'password': 'pass12345'}
                  ).status_code == 302
     html = c.get(performance_url()).get_data(as_text=True)
-    assert 'LIVESUB' in html
+    assert 'LIVESUB' not in html  # no faculty details before selecting a band
+    assert 'class="dz-stats"' in html
     assert 'OLDSUB' not in html
     detail = c.get(f'/dean/performance/faculty/{teacher}').get_data(as_text=True)
     assert 'LIVESUB' in detail

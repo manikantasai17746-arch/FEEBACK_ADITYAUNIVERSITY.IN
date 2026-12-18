@@ -1,5 +1,9 @@
 # Development Status
 
+## Faculty details by score band
+
+Dean Faculty Performance shows summary counts and bands on Apply. Selecting a band shows its faculty. Selecting it again or choosing Hide faculty details returns to the summary.
+
 ## Summary report headings
 
 Dean and HOD all-band previews, downloads and filenames use the semester, phase and academic year without the TLP all score bands suffix. Filtered exports retain their band labels.

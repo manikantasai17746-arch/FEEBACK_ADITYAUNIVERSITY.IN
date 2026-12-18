@@ -200,15 +200,19 @@ def test_popup_pdf_is_a_pdf_in_scope_only(app, world):
     assert c.get(f'/dean/performance/faculty/{t}/result/pdf?form_id=999999').status_code == 404
 
 
-def test_grid_and_band_cards_open_the_popup(app, world):
+def test_apply_shows_summary_and_only_selected_band_opens_cards(app, world):
     c = _login(app, 'PDEAN1')
     grid = c.get(performance_url()).get_data(as_text=True)
     cards = c.get(performance_url(band=BAND)).get_data(as_text=True)
-    for html in (grid, cards):
-        assert 'js-view-result' in html and 'data-url="/dean/performance/faculty/' in html
-        assert 'id="rm-overlay"' in html and 'dean-performance.js' in html
-        assert re.search(r'data-url="[^"]+"\s+href="/dean/performance/faculty/\d+"', html)  # no-JS fallback
-        assert 'id="result-dialog"' not in html                  # old dialog is gone
+    assert 'class="dz-stats"' in grid and 'class="band-tabs"' in grid
+    assert 'class="band-card"' not in grid and 'class="dz-fac"' not in grid
+    assert 'Teacher TA1' not in grid and '/dean/performance/faculty/' not in grid
+    assert 'name="band"' not in cards.split('data-performance-filters>', 1)[1].split('</form>', 1)[0]
+    assert 'Hide faculty details' in cards and 'class="band-card"' in cards
+    assert 'js-view-result' in cards and 'data-url="/dean/performance/faculty/' in cards
+    assert 'id="rm-overlay"' in cards and 'dean-performance.js' in cards
+    assert re.search(r'data-url="[^"]+"\s+href="/dean/performance/faculty/\d+"', cards)  # no-JS fallback
+    assert 'id="result-dialog"' not in cards                  # old dialog is gone
 
 
 def test_performance_category_filters_cards_counts_bands_and_mail(app, world, outbox):

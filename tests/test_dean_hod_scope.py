@@ -148,20 +148,26 @@ def test_dashboard_has_one_view_link_per_hod_with_teachers_anchor(app, world):
         == {world['hodA'], world['hodB']}
 
 
-def test_each_view_link_opens_exactly_that_hods_teachers(app, world):
+def _teachers_across_bands(client, url):
+    from feedback_system.hod import SCORE_BANDS
+    ids = set()
+    for key, *_ in SCORE_BANDS:
+        ids.update(_teacher_ids_in(client.get(url + '&band=' + key).text))
+    return ids
+
+
+def test_only_selected_hods_teachers_appear_after_selecting_bands(app, world):
     c = _login(app, 'DEAN1')
     t = world['teachers']
     expect = {world['hodA']: {t['TA1'], t['TA2']},
               world['hodB']: {t['TB1'], t['TB2'], t['TB3']}}
-    html = c.get('/dean/').get_data(as_text=True)
-    for link in _view_links(html):
-        link = link.replace('&amp;', '&')
-        hid = int(re.search(r'hod_id=(\d+)', link).group(1))
-        page = c.get(link.split('#')[0] + '&category=all&phase=all&semester_id=all')
+    for hid in expect:
+        page = c.get(performance_url(hod_id=hid, branch_id=world['CSE']))
         assert page.status_code == 200
         body = page.get_data(as_text=True)
         assert 'id="teachers"' in body                       # anchor target exists
-        assert _teacher_ids_in(body) == expect[hid]
+        assert not _teacher_ids_in(body)
+        assert _teachers_across_bands(c, page.request.full_path) == expect[hid]
         assert t['TM1'] not in _teacher_ids_in(body)         # other Dean's teacher
 
 
@@ -222,7 +228,7 @@ def test_out_of_scope_records_are_not_reachable(app, world):
     assert 'Subject S-TM1' not in detail.get_data(as_text=True)
     # the other Dean sees only the MECH teacher
     c2 = _login(app, 'DEAN2')
-    assert _teacher_ids_in(c2.get(performance_url()).get_data(as_text=True)) == {t['TM1']}
+    assert _teachers_across_bands(c2, performance_url()) == {t['TM1']}
 
 
 def test_non_dean_roles_are_refused(app, world):
