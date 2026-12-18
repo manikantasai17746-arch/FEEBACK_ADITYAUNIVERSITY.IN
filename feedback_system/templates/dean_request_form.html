@@ -14,7 +14,7 @@
     <a class="btn btn-ghost" href="{{ url_for('dean.actions') }}">← Back</a></div>
   <div class="card">
     {% if not hods %}<p class="muted">No HODs are in your list yet.</p>{% else %}
-    <p class="sub">Each selected HOD gets an email asking them to create the feedback form.</p>
+    <p class="sub">Each selected HOD receives one email listing only their assigned departments and semesters. HODs without a match are skipped.</p>
     <form class="rf" method="post" onsubmit="this.querySelector('[type=submit]').disabled=true">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <p><strong>Phase</strong><br>

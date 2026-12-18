@@ -227,3 +227,39 @@ def test_only_requested_phase_is_shown(app, w, dean):
     _send(dean, w)                              # request sent for Phase I only
     alpha = _report(app, w)[0]
     assert [p['label'] for p in alpha['phases']] == ['Phase I']
+
+
+def test_department_specific_emails_with_shared_semester(app, w, dean, monkeypatch):
+    sent = {}
+
+    def capture(to, subject, text, html):
+        assert to not in sent
+        sent[to] = (text, html)
+        return True
+
+    monkeypatch.setattr(mailer, 'send_email', capture)
+    with app.app_context():
+        other = db.insert_id("INSERT INTO branches(code, name) VALUES('MCA','MCA')")
+        db.execute('UPDATE timetables SET branch_id=? WHERE id=?', (other, w['hodBtt']))
+        db.execute('UPDATE hod_allocations SET branch_id=? WHERE hod_user_id=?', (other, w['hodB']))
+        db.execute("UPDATE users SET email='b@example.com' WHERE id=?", (w['hodB'],))
+        # A broad department scope cannot override a specific allocation.
+        db.execute('INSERT INTO user_department_scopes(user_id, branch_id) VALUES(?,?)',
+                   (w['hodB'], w['br']))
+    _send(dean, w, 'all')
+    assert set(sent) == {'a@example.com', 'b@example.com'}
+    for part in sent['a@example.com']:
+        assert 'CSE' in part and 'MCA' not in part
+    for part in sent['b@example.com']:
+        assert 'MCA' in part and 'CSE' not in part
+
+    sent.clear()
+    cse = f"{w['ay']}-{w['sem']}-{w['br']}"
+    _send(dean, w, cse)
+    assert list(sent) == ['a@example.com']
+    assert [r['hod_id'] for r in _rows(app)].count(w['hodB']) == 1
+    sent.clear()
+    dean.post(URL, data={'_csrf': get_csrf(dean.get(URL).get_data(as_text=True)),
+                         'phase': 'phase1', 'term': cse, 'hod_id': w['hodB'],
+                         'due_date': '2099-01-10', 'student_due_date': '2099-01-20T17:15'})
+    assert not sent and len(_rows(app)) == 3

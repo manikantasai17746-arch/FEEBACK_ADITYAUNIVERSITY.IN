@@ -97,11 +97,12 @@ def test_all_semesters_sends_one_mail_per_hod_and_records_each_term(app, world, 
                         'WHERE is_deleted=0 AND academic_year_id IS NOT NULL LIMIT 1', one=True)
         db.execute("INSERT INTO semesters(number, label) VALUES(9, 'Semester 9')")
         other = db.query('SELECT id FROM semesters WHERE number=9', one=True)['id']
-        db.execute('INSERT INTO timetables(code, name, branch_id, semester_id, academic_year_id, is_deleted) '
+        tt = db.insert_id('INSERT INTO timetables(code, name, branch_id, semester_id, academic_year_id, is_deleted) '
                    'VALUES(?,?,?,?,?,0)', ('TT-OTHER', 'Other semester', base['branch_id'], other,
                                            base['academic_year_id']))
-        sem_rows = db.query('SELECT DISTINCT semester_id FROM timetables WHERE is_deleted=0 '
-                            'AND academic_year_id IS NOT NULL')
+        db.execute('INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id, '
+                   'semester_id, timetable_id) VALUES(?,?,?,?,?)',
+                   (world['hodA'], base['academic_year_id'], base['branch_id'], other, tt))
     c = _login(app, 'PDEAN1')
     page = c.get(URL).get_data(as_text=True)
     assert 'Select all semesters' in page

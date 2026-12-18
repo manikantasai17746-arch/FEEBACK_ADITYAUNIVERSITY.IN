@@ -110,9 +110,31 @@ def active_term_options(branch_ids):
             WHERE t.is_deleted=0 AND t.branch_id IN ({_in(branch_ids)})
               AND NOT {lifecycle.archived_term_clause('t')}
             ORDER BY y.name DESC, s.number DESC, b.code""", tuple(branch_ids))
-    return [{'key': f"{r['ay']}-{r['sem']}-{r['br']}", 'ids': (r['ay'], r['sem']),
+    return [{'key': f"{r['ay']}-{r['sem']}-{r['br']}", 'ids': (r['ay'], r['sem']), 'branch_id': r['br'],
              'label': f"{r['year']} · SEM {r['number']} · {r['bname'] or r['bcode']}"}
             for r in rows]
+
+
+def request_targets(hod_ids, targets):
+    """Intersect the Dean's active choices with each HOD's actual timetable scope."""
+    if not hod_ids:
+        return {}
+    marks = _in(hod_ids)
+    rows = db.query(
+        f"""SELECT DISTINCT a.hod_user_id AS hod, t.branch_id, t.academic_year_id, t.semester_id
+            FROM hod_allocations a JOIN timetables t ON t.id=a.timetable_id
+            WHERE a.hod_user_id IN ({marks}) AND t.is_deleted=0
+              AND a.branch_id=t.branch_id AND a.academic_year_id=t.academic_year_id
+              AND a.semester_id=t.semester_id""", tuple(hod_ids))
+    assigned = {(r['hod'], r['branch_id'], r['academic_year_id'], r['semester_id']) for r in rows}
+    # Whole-department scope only applies when there are no timetable allocations.
+    scopes = db.query(
+        f"""SELECT user_id, branch_id FROM user_department_scopes s
+            WHERE user_id IN ({marks}) AND NOT EXISTS (
+                SELECT 1 FROM hod_allocations a WHERE a.hod_user_id=s.user_id)""", tuple(hod_ids))
+    whole = {(r['user_id'], r['branch_id']) for r in scopes}
+    return {uid: [t for t in targets if (uid, t['branch_id']) in whole
+                  or (uid, t['branch_id'], *t['ids']) in assigned] for uid in hod_ids}
 
 
 def _hod_timetables(hod_id, ay, sem, branch_id=None):

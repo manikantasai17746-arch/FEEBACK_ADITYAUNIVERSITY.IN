@@ -2692,9 +2692,14 @@ def request_feedback_form():
     if not targets:
         flash('Choose at least one current semester. Archived semesters cannot be used for new requests.', 'error')
         return redirect(url_for('dean.request_feedback_form'))
-    term_labels = ', '.join(t['label'] for t in targets)
-    # One record per (year, semester) for each HOD, even when two departments share it.
-    pairs = list(dict.fromkeys(t['ids'] for t in targets))
+    by_hod = dean_requests.request_targets([h['id'] for h in chosen], targets)
+    skipped = [h['name'] for h in chosen if not by_hod[h['id']]]
+    chosen = [h for h in chosen if by_hod[h['id']]]
+    if not chosen:
+        flash('No selected HOD is assigned to the selected departments and semesters.', 'error')
+        return redirect(url_for('dean.request_feedback_form'))
+    pairs = {uid: list(dict.fromkeys(t['ids'] for t in terms))
+             for uid, terms in by_hod.items()}
     if request.form.get('phase') == 'phase2':
         chosen_ids = [h['id'] for h in chosen]
         placeholders = ','.join('?' for _ in chosen_ids)
@@ -2710,7 +2715,7 @@ def request_feedback_form():
         }
         missing_phase1 = any(
             (h['id'], ay_id, sem_id) not in phase1_sent
-            for h in chosen for ay_id, sem_id in pairs)
+            for h in chosen for ay_id, sem_id in pairs[h['id']])
         if missing_phase1:
             flash(
                 'Please create the Phase-I request first for every selected HOD and semester '
@@ -2740,6 +2745,7 @@ def request_feedback_form():
     subject = f'Request: create the {phase} feedback form'
     sent, missed = 0, []
     for h in chosen:
+        term_labels = ', '.join(t['label'] for t in by_hod[h['id']])
         row = db.query('SELECT email FROM users WHERE id=?', (h['id'],), one=True)
         to = (row['email'] or '').strip() if row else ''
         body = '\n\n'.join(part for part in (
@@ -2757,7 +2763,7 @@ def request_feedback_form():
             except Exception:
                 ok = False
             status = 'sent' if ok else 'failed'
-        for ay_id, sem_id in pairs:
+        for ay_id, sem_id in pairs[h['id']]:
             dean_requests.record(user['id'], h['id'], request.form.get('phase'), ay_id, sem_id, status,
                                  creation.isoformat(), cutoff)
         if ok:
@@ -2768,6 +2774,8 @@ def request_feedback_form():
           f'Requested the {phase} form from {sent} HOD(s)')
     if sent:
         flash(f'{phase} form request emailed to {sent} HOD(s).', 'success')
+    if skipped:
+        flash('Skipped HODs without a matching assignment: ' + ', '.join(skipped), 'warning')
     if missed:
         flash('Not sent (missing email or mail error): ' + ', '.join(missed), 'warning')
     return redirect(url_for('dean.actions'))
