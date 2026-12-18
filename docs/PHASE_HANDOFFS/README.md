@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Summary report headings
+
+Dean and HOD all-band previews, downloads and filenames use the semester, phase and academic year without the TLP all score bands suffix. Filtered exports retain their band labels.
+
+Deploy band_excel.py without a migration. `python -m pytest -o addopts="" -q --tb=short -rs tests/test_band_portrait_heading.py tests/test_hod_band_downloads.py tests/test_dean_band_downloads.py` passed 23 tests. One optional PDF column test skipped because pdfplumber was unavailable. The new preview, workbook and PDF heading checks passed. The full suite was not run.
+
 ## Dean action tracker navigation
 
 The Dean Improvement Action Tracker uses the main navigation only. The three task buttons remain below its title.

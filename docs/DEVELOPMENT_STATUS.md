@@ -1,5 +1,9 @@
 # Development Status
 
+## Summary report headings
+
+Dean and HOD all-band previews, downloads and filenames use the semester, phase and academic year without the TLP all score bands suffix. Filtered exports retain their band labels.
+
 ## Dean action tracker navigation
 
 The Dean Improvement Action Tracker uses the main navigation only. The three task buttons remain below its title.

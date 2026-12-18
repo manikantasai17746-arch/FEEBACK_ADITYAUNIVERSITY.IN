@@ -70,3 +70,21 @@ def test_single_phase_ranks_across_departments_by_teacher_mean():
     pdf = PdfReader(io.BytesIO(be.build_band_summary_pdf(bands, TITLE)))
     text = pdf.pages[0].extract_text()
     assert text.index('94.35') < text.index('96.17')
+
+
+def test_all_bands_heading_matches_summary_in_preview_excel_and_pdf(monkeypatch):
+    monkeypatch.setattr(be, 'enrich_band_rows', lambda bands: bands)
+    title = 'Teachers by Score Band — All score bands'
+    bands = _bands()
+    for row in bands[0]['rows']:
+        row.update(semester='I', academic_year='2026-27')
+    expected = 'I Sem Phase-I Feedback Summary Report(2026-27)'
+    assert be.preview_payload(bands, title)['heading'] == expected
+    sheet = load_workbook(io.BytesIO(be.build_band_workbook(bands, title))).active
+    assert sheet['A2'].value == expected
+    pdf = PdfReader(io.BytesIO(be.build_band_summary_pdf(bands, title)))
+    text = pdf.pages[0].extract_text()
+    assert expected in text and 'TLP' not in text and 'all score bands' not in text.lower()
+    for row in bands[0]['rows']:
+        row.update(semester='III', phase='phase2', academic_year='2027-28')
+    assert be.preview_payload(bands, title)['heading'] == 'III Sem Phase-II Feedback Summary Report(2027-28)'

@@ -79,7 +79,7 @@ def report_heading(rows, title):
 
     Semester, phase and academic year come from ``rows`` (as made by
     :func:`band_sheet_rows`); a part that is missing is left out, several different
-    values are joined.  The band wording comes from ``title``.
+    values are joined. Only filtered reports include the selected band wording.
     """
     def uniq(key):
         return list(dict.fromkeys(str(r[key]) for r in rows if r.get(key)))
@@ -91,7 +91,9 @@ def report_heading(rows, title):
     if years:
         heading += f"({', '.join(years)})"
     band = _band_phrase(title)
-    return f'{heading}  TLP {band}' if band else heading
+    if not band or band.casefold() == 'all score bands':
+        return heading
+    return f'{heading}  TLP {band}'
 
 
 def column_options():

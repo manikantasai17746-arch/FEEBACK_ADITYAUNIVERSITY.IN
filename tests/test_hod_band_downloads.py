@@ -231,7 +231,10 @@ def test_several_bands_can_be_downloaded_together(app, client, monkeypatch):
     assert load_workbook(BytesIO(r.data)).sheetnames == ['All bands']
     assert c.get('/hod/performance/bands/download.pdf?band=low,nope').status_code == 200   # unknown key ignored
     assert c.get('/hod/performance/bands/download.pdf?band=nope,zzz').status_code == 404
-    assert 'TLP all score bands.pdf' in c.get('/hod/performance/bands/download.pdf?band=low,all').headers['Content-Disposition']
+    all_pdf = c.get('/hod/performance/bands/download.pdf?band=low,all')
+    assert all_pdf.status_code == 200
+    assert 'Feedback Summary Report' in all_pdf.headers['Content-Disposition']
+    assert 'TLP' not in all_pdf.headers['Content-Disposition']
     # one department: its code is in the file name
     one = c.get(f"/hod/performance/bands/download.pdf?band=all&branch_id={db_branch_id(app)}")
     assert 'Feedback Summary Report' in one.headers['Content-Disposition']
