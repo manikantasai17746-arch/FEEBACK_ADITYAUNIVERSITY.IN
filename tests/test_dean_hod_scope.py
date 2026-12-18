@@ -198,19 +198,19 @@ def test_band_cards_respect_the_hod_filter(app, world):
     assert ids == {t['TB1'], t['TB2'], t['TB3']}
 
 
-def test_publication_view_links_carry_hod_and_anchor(app, world):
+def test_publication_page_has_no_summary_or_requirements(app, world):
     c = _login(app, 'DEAN1')
     for suffix in ('', '?hod_id=invalid', f"?hod_id={world['hodM']}"):
         page = c.get('/dean/publication' + suffix).get_data(as_text=True)
         assert 'Select HOD' in page and 'Dr. Mech' not in page
         assert 'Department publication summary' not in page
         assert 'dz-pub-heading' not in page and 'Feedback requirements' not in page
-    for hid, count in ((world['hodA'], 2), (world['hodB'], 3)):
+    for hid in (world['hodA'], world['hodB']):
         html = c.get(f'/dean/publication?hod_id={hid}').get_data(as_text=True)
-        links = _view_links(html)
-        assert len(links) == 1 and f'hod_id={hid}#teachers' in links[0]
-        assert 'dz-pub-heading' in html
-        assert f'>{count} Published' in html
+        assert 'dz-pub-heading' in html                              # the publish cards stay
+        # the summary table (and its View links) and the requirements card are gone
+        assert 'Department publication summary' not in html and 'Feedback requirements' not in html
+        assert _view_links(html) == []
 
 
 def test_out_of_scope_records_are_not_reachable(app, world):

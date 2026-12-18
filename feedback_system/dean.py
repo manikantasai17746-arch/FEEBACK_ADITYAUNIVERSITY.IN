@@ -889,35 +889,7 @@ def publication():
         return render_template('dean_publication.html', hods=hods, selected=None)
     branches = [b for b in branches if b['id'] in selected['branches']]
     branch_ids = [b['id'] for b in branches]
-    requirements_configured = False
-    rows = []
-    if branch_ids:
-        ph = ','.join('?' * len(branch_ids))
-        req_count = db.query(
-            f"""SELECT COUNT(*) c FROM feedback_requirements
-                WHERE branch_id IN ({ph})""",
-            tuple(branch_ids), one=True)['c']
-        requirements_configured = req_count > 0
-        if requirements_configured:
-            rows = db.query(
-                f"""SELECT fr.id, fr.title, fr.category, fr.deadline, fr.status,
-                           fr.subject_code, b.code AS branch_code, b.name AS branch_name,
-                           ff.id AS form_id, ff.status AS form_status, ff.published_at
-                    FROM feedback_requirements fr
-                    JOIN branches b ON b.id=fr.branch_id
-                    LEFT JOIN feedback_forms ff ON ff.id=fr.matched_form_id
-                    WHERE fr.branch_id IN ({ph})
-                    ORDER BY b.code, fr.deadline""",
-                tuple(branch_ids))
-    # Live publication data from the real forms, so the page is useful even
-    # before Admin defines any requirement.  Same student-level counting as
-    # the dashboard (each student counted once per department).
-    summary = []
-    if branch_ids:
-        dash = _dashboard_data(user, branches, None, None, None)
-        summary = [r for r in dash['rows'] if r['hod_id'] == hod_id] if dash else []
-    return render_template('dean_publication.html', rows=rows, summary=summary,
-                           requirements_configured=requirements_configured,
+    return render_template('dean_publication.html',
                            branches=branches, hods=hods, selected=selected,
                            semester_options=_semester_options(branch_ids),
                            open_counts=_open_form_counts(branch_ids),

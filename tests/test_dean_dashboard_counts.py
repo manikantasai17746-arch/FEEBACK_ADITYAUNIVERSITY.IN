@@ -149,8 +149,8 @@ def test_archived_term_data_is_excluded_from_dean_dashboard(app):
     assert not data['rows'][0]['configured']
 
 
-def test_publication_page_shows_live_summary_without_requirements(app):
-    """/dean/publication lists real forms/students even with no requirements."""
+def test_publication_page_lists_departments_without_summary_or_requirements(app):
+    """/dean/publication shows the publish cards only: no summary table, no requirements card."""
     from helpers import login
     with app.app_context():
         branch = db_module.query("SELECT id FROM branches WHERE code='ZZ'", one=True)
@@ -165,12 +165,13 @@ def test_publication_page_shows_live_summary_without_requirements(app):
     r = login(c, '/dean/login', {'emp_code': 'PDEAN', 'password': 'pass12345'})
     assert r.status_code == 302
     html = c.get(f'/dean/publication?hod_id={hid}').get_data(as_text=True)
-    assert 'Department publication summary' in html
-    assert '>ZZ</td>' in html
-    assert 'Requirements not configured' in html
+    # The summary table and the requirements card were removed; the publish cards remain.
+    assert 'Department publication summary' not in html
+    assert 'Feedback requirements' not in html and 'Requirements not configured' not in html
+    assert 'dz-pub-heading' in html and 'ZZ' in html
 
 
-def test_publication_view_button_opens_department_performance(app):
+def test_department_performance_opens_for_the_deans_department(app):
     from helpers import login
     with app.app_context():
         branch = db_module.query("SELECT id FROM branches WHERE code='ZZ'", one=True)
@@ -180,7 +181,7 @@ def test_publication_view_button_opens_department_performance(app):
     with app.app_context():
         hid = db_module.query("SELECT id FROM users WHERE username='PHOD'", one=True)['id']
     pub = c.get(f'/dean/publication?hod_id={hid}').get_data(as_text=True)
-    assert f'/dean/performance?branch_id={branch["id"]}' in pub       # View button
+    assert f'/dean/performance?branch_id={branch["id"]}' not in pub   # the summary's View button is gone
     perf = c.get(performance_url(branch_id=branch['id']))
     assert perf.status_code == 200
     html = perf.get_data(as_text=True)
