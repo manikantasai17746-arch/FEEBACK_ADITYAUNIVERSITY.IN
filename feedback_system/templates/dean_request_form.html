@@ -21,10 +21,18 @@
         <label><input type="radio" name="phase" value="phase1" required> Phase-I</label>&nbsp;&nbsp;
         <label><input type="radio" name="phase" value="phase2"> Phase-II</label></p>
       {% if terms %}
+      <div id="rf-dept-box" hidden>
+        <input type="hidden" name="dept_scope" value="1" id="rf-dept-scope" disabled>
+        <p><strong>Department</strong> (required for Phase-I)</p>
+        <p class="rf-hod"><label><input type="checkbox" id="rf-dept-all" checked> <strong>Select all departments</strong></label></p>
+        {% for d in departments %}
+        <p class="rf-hod"><label><input type="checkbox" class="rf-dept" name="department" value="{{ d.id }}" checked disabled> {{ d.name }}</label></p>
+        {% endfor %}
+      </div>
       <p><strong>Semesters</strong></p>
       <p class="rf-hod"><label><input type="checkbox" id="rf-terms-all" checked> <strong>Select all semesters</strong></label></p>
       {% for t in terms %}
-      <p class="rf-hod"><label><input type="checkbox" class="rf-term" name="term" value="{{ t.key }}" checked> {{ t.label }}</label></p>
+      <p class="rf-hod"><label><input type="checkbox" class="rf-term" name="term" value="{{ t.key }}" data-branch="{{ t.branch_id }}" checked> {{ t.label }}</label></p>
       {% endfor %}
       {% else %}
       <p class="muted">No current semester is available. Archived semesters cannot receive new requests.</p>
@@ -56,11 +64,38 @@
     (function(){
       var all=document.getElementById('rf-terms-all'),cbs=document.querySelectorAll('.rf-term');
       if(!all)return;
-      function sync(){var n=0;cbs.forEach(function(c){if(c.checked)n++;});
-        all.checked=n===cbs.length;all.indeterminate=n>0&&n<cbs.length;}
-      all.addEventListener('change',function(){cbs.forEach(function(c){c.checked=all.checked;});});
+      // Semesters hidden by the department choice are disabled and ignored here.
+      function live(){return Array.prototype.filter.call(cbs,function(c){return !c.disabled;});}
+      function sync(){var l=live(),n=0;l.forEach(function(c){if(c.checked)n++;});
+        all.checked=l.length>0&&n===l.length;all.indeterminate=n>0&&n<l.length;}
+      all.addEventListener('change',function(){live().forEach(function(c){c.checked=all.checked;});});
       cbs.forEach(function(c){c.addEventListener('change',sync);});
+      window.rfTermsSync=sync;
       sync();
+    })();
+    (function(){
+      // Phase-I asks for the department; its semesters follow that choice.  Phase-II unchanged.
+      var box=document.getElementById('rf-dept-box');
+      if(!box)return;
+      var scope=document.getElementById('rf-dept-scope'),all=document.getElementById('rf-dept-all'),
+          depts=document.querySelectorAll('.rf-dept'),terms=document.querySelectorAll('.rf-term'),
+          radios=document.querySelectorAll('input[name=phase]');
+      function isPhase1(){var r=document.querySelector('input[name=phase]:checked');return !!r&&r.value==='phase1';}
+      function apply(){
+        var on=isPhase1(),open={};
+        box.hidden=!on;scope.disabled=!on;
+        depts.forEach(function(d){d.disabled=!on;open[d.value]=d.checked;});
+        terms.forEach(function(t){
+          var show=!on||open[t.getAttribute('data-branch')];
+          t.disabled=!show;t.closest('p').hidden=!show;});
+        var n=0;depts.forEach(function(d){if(d.checked)n++;});
+        all.checked=n===depts.length;all.indeterminate=n>0&&n<depts.length;
+        if(window.rfTermsSync)window.rfTermsSync();
+      }
+      all.addEventListener('change',function(){depts.forEach(function(d){d.checked=all.checked;});apply();});
+      depts.forEach(function(d){d.addEventListener('change',apply);});
+      radios.forEach(function(r){r.addEventListener('change',apply);});
+      apply();
     })();
     </script>
     {% endif %}

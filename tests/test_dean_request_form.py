@@ -117,3 +117,35 @@ def test_all_semesters_sends_one_mail_per_hod_and_records_each_term(app, world, 
         rows = db.query('SELECT DISTINCT semester_id FROM dean_request_mails WHERE hod_id=? AND status=?',
                         (world['hodA'], 'sent'))
         assert {r['semester_id'] for r in rows} >= {other}
+
+
+def test_phase1_asks_for_department_and_filters_targets(app, world, dated_timetables, monkeypatch):
+    sent = []
+    monkeypatch.setattr(mailer, 'send_email', lambda to, subject, *a, **k: sent.append((to, subject)) or True)
+    with app.app_context():
+        db.execute('UPDATE users SET email=? WHERE id=?', ('a@example.com', world['hodA']))
+        branch = db.query('SELECT branch_id FROM timetables '
+                          'WHERE is_deleted=0 AND academic_year_id IS NOT NULL LIMIT 1', one=True)['branch_id']
+    c = _login(app, 'PDEAN1')
+    page = c.get(URL).get_data(as_text=True)
+    assert 'Select all departments' in page and 'name="department"' in page
+    assert 'name="dept_scope"' in page
+    with c.session_transaction() as s:
+        token = s.get('token')
+    data = {'_csrf': token, 'phase': 'phase1', 'term': 'all', 'due_date': '2099-01-10',
+            'student_due_date': '2099-01-20T17:15', 'hod_id': [world['hodA']]}
+    # Phase-I with the department question but no department chosen: nothing is mailed.
+    r = c.post(URL, data={**data, 'dept_scope': '1'})
+    assert r.status_code == 302 and not sent
+    # A department the Dean was never offered is ignored, so still nothing is mailed.
+    r = c.post(URL, data={**data, 'dept_scope': '1', 'department': [999999]})
+    assert r.status_code == 302 and not sent
+    # An offered department goes through.
+    r = c.post(URL, data={**data, 'dept_scope': '1', 'department': [branch]})
+    assert r.status_code == 302
+    assert sent == [('a@example.com', 'Request: create the Phase-I feedback form')]
+    # Phase-II never asks for a department: a stray department list does not block it.
+    sent.clear()
+    r = c.post(URL, data={**data, 'phase': 'phase2', 'dept_scope': '1', 'department': []})
+    assert r.status_code == 302
+    assert sent == [('a@example.com', 'Request: create the Phase-II feedback form')]

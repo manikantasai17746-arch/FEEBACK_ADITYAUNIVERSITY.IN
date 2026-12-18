@@ -1,5 +1,13 @@
 # Development Status
 
+## Dean request form: department for Phase-I
+
+On Dean > Actions > Request a feedback form, choosing Phase-I shows a Department section (select all plus one checkbox per department). Unticking a department hides and disables its semesters. Phase-II hides the section and is unchanged. The form posts dept_scope with the department list only while Phase-I is chosen; the server then keeps only semesters of the chosen departments and requires at least one, ignoring departments the Dean was not offered. Posts without dept_scope keep every department. active_term_options now also returns branch_name. Deploy dean.py, dean_requests.py and dean_request_form.html together. No migration.
+
+- `python -m pytest -q -p no:cacheprovider tests/test_dean_request_form.py tests/test_dean_request_tracking.py` passed 15 tests, including the new department test.
+- tests/test_app.py: three test_role_login_uses_landing_modal_on_get_and_failure cases (hod, dean, admin) fail identically with and without this change. test_import_built_full_academic_structure passed alone, with and without it, but failed once in a full-suite run with -x (branch count 20, expected 16); not investigated.
+- A full-suite run exceeded 10 minutes and did not finish. The Phase-I script was not exercised in a browser. SQLite only.
+
 ## Admin profile photo controls
 
 Hide Skip for now for admins in photo_manage.html. Keep Back to photos, the post-save return path and other roles unchanged. No migration.

@@ -111,6 +111,7 @@ def active_term_options(branch_ids):
               AND NOT {lifecycle.archived_term_clause('t')}
             ORDER BY y.name DESC, s.number DESC, b.code""", tuple(branch_ids))
     return [{'key': f"{r['ay']}-{r['sem']}-{r['br']}", 'ids': (r['ay'], r['sem']), 'branch_id': r['br'],
+             'branch_name': r['bname'] or r['bcode'],
              'label': f"{r['year']} · SEM {r['number']} · {r['bname'] or r['bcode']}"}
             for r in rows]
 
