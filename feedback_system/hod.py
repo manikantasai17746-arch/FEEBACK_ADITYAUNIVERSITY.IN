@@ -393,7 +393,9 @@ def dashboard():
                        timetable_code=timetable or None,
                        form_name=form_name or None,
                        phase_releases=phase_releases) if result_ids else []
-    semesters = _semesters_with_data(result_ids)
+    # The Semester filter also narrows the overview cards, which cover every selected department,
+    # so it lists semesters of those departments (not only the ones the Dean has published).
+    semesters = _semesters_with_data(branch_ids)
     progress, progress_filters = _progress_request(user, all_branches, branch_id, split_phases=True)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
