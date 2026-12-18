@@ -46,7 +46,7 @@ def _sections(branch_ids, types, phases):
           AND f.branch_id IN ({slots(branch_ids)})
           AND COALESCE(f.category,'main') IN ({slots(types)})
           AND f.phase IN ({slots(phases)})
-        ORDER BY b.code, semester, t.code, u.name, subject, f.id
+        ORDER BY b.code, year_name, semester, t.code, u.name, u.id, subject, code, kind, f.phase, f.id
     """, (*branch_ids, *types, *phases))
 
 
@@ -117,7 +117,18 @@ def _append(sheet, values, header=False):
     sheet.append(cells)
 
 
-def build(branch_ids, types, phases, split=False):
+def _merge_details(sheet, runs):
+    """Keep the serial number and all answers separate, even for identical ratings."""
+    for _, first, last, phases in runs:
+        if last > first:
+            for column in 'BCDEGHIJK':
+                sheet.merged_cells.add(f'{column}{first}:{column}{last}')
+        for _, start, end in phases:
+            if end > start:
+                sheet.merged_cells.add(f'F{start}:F{end}')
+
+
+def build(branch_ids, types, phases, split=False, merge=True):
     sections = _sections(branch_ids, types, phases)
     ids = list(dict.fromkeys(s['form_id'] for s in sections))
     if not ids:
@@ -135,6 +146,7 @@ def build(branch_ids, types, phases, split=False):
     used, sheets = set(), {}
     shuffle = SystemRandom().shuffle
     by_form = defaultdict(list)
+    runs = defaultdict(list)
 
     def sheet_key(section):
         return (section['faculty_id'], section['subject'], section['kind']) if split else None
@@ -163,6 +175,20 @@ def build(branch_ids, types, phases, split=False):
                     _append(sheet, headers + names, header=True)
                     sheets[key] = [sheet, names, 0]
                 sheet, names, _ = sheets[key]
+                if merge:
+                    identity = tuple(s[k] for k in (
+                        'department', 'year_name', 'semester', 'section', 'kind',
+                        'faculty_id', 'subject', 'code'))
+                    start = sheets[key][2] + 2
+                    end = start + len(records) - 1
+                    groups = runs[key]
+                    if not groups or groups[-1][0] != identity:
+                        groups.append([identity, start, end, []])
+                    groups[-1][2] = end
+                    phase_runs = groups[-1][3]
+                    if not phase_runs or phase_runs[-1][0] != s['phase']:
+                        phase_runs.append([s['phase'], start, end])
+                    phase_runs[-1][2] = end
                 shuffle(records)
                 for record in records:
                     values = defaultdict(list)
@@ -174,14 +200,23 @@ def build(branch_ids, types, phases, split=False):
                             if stars and (qid, 'stars') in questions[fid]:
                                 values[questions[fid][qid, 'stars']].append(str(stars))
                     sheets[key][2] += 1
-                    _append(sheet, [sheets[key][2], s['department'], s['year_name'], s['semester'],
-                                    s['section'], teacher_report.PHASE_NAMES[s['phase']],
-                                    s['kind'].title(), s['faculty'], s['emp_code'], s['subject'], s['code']]
+                    row_number = sheets[key][2] + 1
+                    details = [s['department'], s['year_name'], s['semester'], s['section'],
+                               teacher_report.PHASE_NAMES[s['phase']], s['kind'].title(),
+                               s['faculty'], s['emp_code'], s['subject'], s['code']]
+                    if merge and row_number != groups[-1][1]:
+                        details = [None] * len(details)
+                        if row_number == phase_runs[-1][1]:
+                            details[4] = teacher_report.PHASE_NAMES[s['phase']]
+                    _append(sheet, [sheets[key][2]] + details
                             + ['; '.join(values.get(name, [])) for name in names])
     if not sheets:
         return None
-    for sheet, names, count in sheets.values():
-        sheet.auto_filter.ref = f'A1:{get_column_letter(len(headers)+len(names))}{count+1}'
+    for key, (sheet, names, count) in sheets.items():
+        if merge:
+            _merge_details(sheet, runs[key])
+        else:
+            sheet.auto_filter.ref = f'A1:{get_column_letter(len(headers)+len(names))}{count+1}'
     output = BytesIO()
     wb.save(output)
     return output.getvalue()

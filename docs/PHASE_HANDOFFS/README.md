@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Raw report grouping
+
+Raw Report merges matching faculty and class details across responses. Phase labels merge only within the same phase. Select Repeat details for sorting and filtering to download unmerged rows.
+
+Deploy raw_report.py, dean.py and dean_teacher_reports.html together. No migration. `python -m pytest -o addopts="" -q --tb=short tests/test_dean_raw_report.py` passed all 4 tests on SQLite, including both layouts, phase boundaries and unmerged output. The full suite and PostgreSQL were not tested.
+
 ## Dean raw report
 
 Dean Teacher Reports offers a consolidated Raw Report Excel download or separate faculty and subject sheets. It uses the existing department, phase and type filters. Each row represents one form response. Rating labels include stored marks. Comments may contain identifying information entered by the respondent.

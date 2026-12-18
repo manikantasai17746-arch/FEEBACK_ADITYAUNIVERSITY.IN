@@ -3426,7 +3426,8 @@ def teacher_reports_raw():
         return redirect(url_for('dean.teacher_reports'))
     branches = [branch] if branch else _dean_branches(current_user())
     split = request.args.get('layout') == 'subject'
-    data = raw_report.build([b['id'] for b in branches], types, phases, split)
+    data = raw_report.build([b['id'] for b in branches], types, phases, split,
+                            merge=request.args.get('flat') != '1')
     if not data:
         flash('No responses on closed forms match the selected filters.', 'info')
         return redirect(url_for('dean.teacher_reports'))

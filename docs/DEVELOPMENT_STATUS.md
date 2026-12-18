@@ -1,5 +1,9 @@
 # Development Status
 
+## Raw report grouping
+
+Raw Report merges matching faculty and class details across responses. Phase labels merge only within the same phase. Select Repeat details for sorting and filtering to download unmerged rows.
+
 ## Dean raw report
 
 Dean Teacher Reports offers a consolidated Raw Report Excel download or separate faculty and subject sheets. It uses the existing department, phase and type filters. Each row represents one form response. Rating labels include stored marks. Comments may contain identifying information entered by the respondent.

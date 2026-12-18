@@ -21,7 +21,8 @@ def test_raw_report_matches_filters_and_original_marks(app, data, monkeypatch):
     client = _dean_client(app, data, monkeypatch)
     page = client.get('/dean/teacher-reports').text
     assert f'formaction="{URL}"' in page and 'Raw Report (Excel)' in page
-    sheet = _book(client.get(URL)).active
+    sheet = _book(client.get(URL + '?flat=1')).active
+    assert sheet.auto_filter.ref and not sheet.merged_cells.ranges
     header, *rows = list(sheet.values)
     assert len(rows) == 6
     assert {r[1] for r in rows} == {'AAA'}
@@ -66,3 +67,28 @@ def test_raw_report_dean_only(app, data):
     with client.session_transaction() as session:
         session['uid'], session['role'] = data['hod'], 'hod'
     assert client.get(URL).status_code == 403
+
+
+def test_repeated_details_merge_across_phases_but_keep_answers(app, data, monkeypatch):
+    client = _dean_client(app, data, monkeypatch)
+    with app.app_context():
+        form = db.query("SELECT id, session_id FROM feedback_forms WHERE subject_name='ColleagueSubject'", one=True)
+        db.execute("UPDATE feedback_forms SET phase='phase2' WHERE id=?", (form['id'],))
+        from test_teacher_report import _form, NEW
+        fid = _form(data['a'], data['other'], 'main', NEW, ['Good', 'Good'], subject='ColleagueSubject')
+        db.execute("UPDATE feedback_forms SET phase='phase1' WHERE id=?", (fid,))
+        db.execute("UPDATE form_sessions SET session_id=? WHERE form_id=?", (form['session_id'], fid))
+        db.execute("UPDATE submissions SET session_id=? WHERE form_id=?", (form['session_id'], fid))
+    for query in ('', '?layout=subject'):
+        book = _book(client.get(URL + query))
+        sheet = next(s for s in book if any(c.value == 'ColleagueSubject' for c in s['J']))
+        first = next(c.row for c in sheet['J'] if c.value == 'ColleagueSubject')
+        ranges = {str(r) for r in sheet.merged_cells.ranges}
+        for col in 'BCDEGHIJK':
+            assert f'{col}{first}:{col}{first+2}' in ranges
+        assert f'F{first}:F{first+1}' in ranges
+        assert sheet.cell(first, 6).value == 'Phase 1'
+        assert sheet.cell(first+2, 6).value == 'Phase 2'
+        q = next(c.column for c in sheet[1] if c.value == 'Question of main')
+        assert [sheet.cell(i, q).value for i in range(first, first+3)] == ['Good (4)', 'Good (4)', 'Poor (1)']
+        assert [sheet.cell(i, 1).value for i in range(first, first+3)] == list(range(first-1, first+2))

@@ -56,6 +56,7 @@
     <div class="trp-actions">
       <button class="btn btn-ok" type="submit" formaction="{{ url_for('dean.teacher_reports_raw') }}">⬇ Raw Report (Excel)</button>
       <label class="trp-chip"><input type="checkbox" name="layout" value="subject"> Separate sheets by faculty and subject</label>
+      <label class="trp-chip"><input type="checkbox" name="flat" value="1"> Repeat details for sorting and filtering</label>
     </div>
     <p class="sub">Each raw report row contains one form response. Numbers in parentheses are marks. Written comments appear as submitted.</p>
     <p class="sub" id="trp-filter-note" role="status">Only the ticked phases and feedback types go into these
