@@ -64,25 +64,24 @@ def test_hod_downloads_a_sheet_laid_out_like_the_college_summary(app, data, monk
     ws = book['AAA']
     assert ws['A1'].value is None                    # logo row only: no 'Applicable for ...' line
     assert 'Applicable' not in ws['A2'].value
-    assert ws.page_setup.orientation == 'portrait' and ws.page_setup.paperSize == ws.PAPERSIZE_A4
+    assert ws.page_setup.orientation == 'portrait' and str(ws.page_setup.paperSize) == ws.PAPERSIZE_A4
     assert ws['A2'].value.startswith('DEPARTMENT OF  AAA\n')
     assert 'I Sem Phase-I Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
         'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Section',
-        'Total Eligible Students', 'Responded Students', 'Phase-I %',
-        'Overall Percentage']
+        'Total Eligible Students', 'Responded Students', 'Phase-I %']
     assert ws['B4'].value == 'Name E100' and ws['A4'].value == 1 and ws['C4'].value == 'E100'
     assert 'A4:A6' in {str(m) for m in ws.merged_cells.ranges}     # 3 subjects, one teacher
     assert ws['A7'].value == 2 and ws['B7'].value == 'Name E200'
-    assert ws['E4'].value == 'I' and ws['F4'].value == 'Phase-I'
-    assert ws['G4'].value.startswith('AAA - BCA-T')
-    # Overall: mean of the teacher's scored rows (73.33 and 62.5; the no-response row is left out).
-    assert ws['K4'].value == pytest.approx(67.92) and 'K4:K6' in {str(m) for m in ws.merged_cells.ranges}
-    assert ws['K7'].value == pytest.approx(20.0)
+    assert 'BCA-T' in ws['E4'].value
     assert ws.freeze_panes == 'A4'
     text = '\n'.join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
     for unwanted in ('ROLL', 'OpenSubject', 'OtherDeptSubject'):
         assert unwanted not in text
+    ws = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY + '&cols=name&cols=overall&cols=subject'))['AAA']
+    # Overall: mean of the teacher's scored rows (73.33 and 62.5; the no-response row is left out).
+    assert ws['B4'].value == pytest.approx(67.92) and 'B4:B6' in {str(m) for m in ws.merged_cells.ranges}
+    assert ws['B7'].value == pytest.approx(20.0)
 
 
 def test_feedback_type_ticks_are_respected(app, data, monkeypatch):
@@ -90,7 +89,7 @@ def test_feedback_type_ticks_are_respected(app, data, monkeypatch):
     ws = _book(client.get('/hod/summary-excel.xlsx?report=' + KEY + '&types=lab'))['AAA']
     rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
     assert [(r[3], r[6]) for r in rows] == [('Maths Lab', 2)]
-    assert rows[0][7] == pytest.approx(62.5) and rows[0][8] == pytest.approx(62.5)
+    assert rows[0][7] == pytest.approx(62.5)
 
 
 def test_dean_gets_one_sheet_per_department_or_just_the_picked_one(app, data, monkeypatch):
@@ -151,9 +150,9 @@ def test_overall_is_a_dash_when_none_of_the_teachers_rows_has_responses():
              'semester': 'I', 'section': 'AAA - T1', 'eligible': 4, 'responded': 0,
              'percent': None}]
     book = load_workbook(io.BytesIO(summary_excel.build_workbook(
-        [('AAA', 'A', rows)], {'ay': '', 'semester': 1, 'phase': 'phase1'})))
+        [('AAA', 'A', rows)], {'ay': '', 'semester': 1, 'phase': 'phase1'}, columns=['percent', 'overall'])))
     ws = book['AAA']
-    assert ws['H4'].value == '-' and ws['I4'].value == '-'
+    assert ws['A4'].value == '-' and ws['B4'].value == '-'
 
 
 def test_only_the_chosen_columns_are_downloaded_in_request_order(app, data, monkeypatch):
@@ -176,7 +175,7 @@ def test_only_the_chosen_columns_are_downloaded_in_request_order(app, data, monk
 
     # Nothing valid chosen: the standard nine (no Semester or Phase).
     ws = _book(client.get(url + '&cols=bogus'))['AAA']
-    assert ws.max_column == 9
+    assert ws.max_column == 8
     page = client.get('/hod/summary-excel').get_data(as_text=True)
     assert 'name="cols" value="overall"' in page and 'summary_columns.js' in page
 
@@ -266,7 +265,9 @@ def test_workbook_for_the_combined_report_has_the_three_new_columns():
             dict(_row(1, 'DBMS Lab', 'BCA - T1', 87.34), p1=86.67, p2=88.0),
             dict(_row(2, 'Late starter', 'BCA - T2', 60.0), p1=None, p2=60.0)]
     report = {'ay': '2026-27', 'semester': 1, 'phase': 'both'}
-    book = load_workbook(io.BytesIO(summary_excel.build_workbook([('BCA', 'BCA', rows)], report)))
+    columns = [c[0] for c in summary_excel.pick_columns(None, both=True)] + ['overall']
+    book = load_workbook(io.BytesIO(summary_excel.build_workbook(
+        [('BCA', 'BCA', rows)], report, columns=columns)))
     ws = book['BCA']
     assert 'I Sem Phase-I & II Feedback Summary Report(2026-27)' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
@@ -285,7 +286,7 @@ def test_other_reports_keep_the_single_total_percentage_column():
     report = {'ay': '', 'semester': 1, 'phase': 'phase2'}
     ws = load_workbook(io.BytesIO(summary_excel.build_workbook(
         [('AAA', 'A', rows)], report)))['AAA']
-    assert [c.value for c in ws[3]][7:] == ['Phase-II %', 'Overall Percentage']   # one phase: it names the phase
+    assert [c.value for c in ws[3]][7:] == ['Phase-II %']   # one phase: it names the phase
 
 
 # --------------------------------------------------------------------------- #
@@ -311,7 +312,7 @@ def test_pick_columns_offers_the_phase_columns_only_for_the_combined_report():
     assert plain == ['percent']                                       # no data: never picked
     assert [c[0] for c in summary_excel.pick_columns(None, both=True)] == [
         'sno', 'name', 'emp_code', 'subject', 'section', 'eligible',
-        'responded', 'phase1', 'phase2', 'subject_overall', 'overall']
+        'responded', 'phase1', 'phase2', 'subject_overall']
     assert [c[0] for c in summary_excel.pick_columns(['nope'])] == [
         c[0] for c in summary_excel._COLUMNS]
 
@@ -343,6 +344,7 @@ def test_picker_marks_which_report_each_percentage_box_belongs_to(monkeypatch):
     assert only['percent'] == 'single'
     assert only['phase1'] == only['phase2'] == only['subject_overall'] == 'both'
     assert only['sno'] == ''
+    assert 'overall' not in shown['default_columns']
     assert {'percent', 'phase1', 'phase2', 'subject_overall'} <= set(shown['default_columns'])
 
 

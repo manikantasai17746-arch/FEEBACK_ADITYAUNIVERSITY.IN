@@ -10,7 +10,7 @@ from test_teacher_report import NEW, _insert, _user, app, data  # noqa: F401
 
 BOTH_HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Section',
                  'Total Eligible Students', 'Responded Students', 'Phase-I %', 'Phase-II %',
-                 'Subject Overall', 'Overall Percentage']
+                 'Subject Overall']
 
 
 def _row(tid, name, emp, subject, sem, section, phase, score, responded=4, category='main'):
@@ -45,10 +45,10 @@ def _sheet(rows, columns=None):
 
 
 def test_both_phases_become_one_side_by_side_row_per_subject():
-    ws = _sheet(_mockup_rows())
+    ws = _sheet(_mockup_rows(), columns=band_excel.DEFAULT_COLUMN_KEYS + ('overall',))
     assert ws['A1'].value == 'DEPARTMENT OF  ECE'
     assert ws['A2'].value.startswith('V, VII Sem Phase-I & II Feedback Summary Report(2026-27)')
-    assert [c.value for c in ws[3]] == BOTH_HEADINGS
+    assert [c.value for c in ws[3]] == BOTH_HEADINGS + ['Overall Percentage']
     rows = _data_rows(ws)
     assert len(rows) == 4                                   # 8 phase rows -> 4 subject rows
     # S.no, name, id, subject, section, eligible, responded, P1, P2, Subject Overall, Overall
@@ -78,7 +78,7 @@ def test_a_single_phase_keeps_the_current_layout():
 
 def test_a_subject_with_one_phase_shows_a_dash_and_uses_that_score():
     rows = [r for r in _mockup_rows() if not (r['category'] == 'lab' and r['phase'] == 'phase1')]
-    ws = _sheet(rows)
+    ws = _sheet(rows, columns=band_excel.DEFAULT_COLUMN_KEYS + ('overall',))
     lab = next(r for r in _data_rows(ws) if r[4] == 'VII-A' and r[9] == 85.0)
     assert lab[7] == '-' and lab[8] == 85.0                 # no Phase-I row
     assert ws['K6'].value == pytest.approx((80.90 + 85.00) / 2)
@@ -99,7 +99,7 @@ def test_preview_and_pdf_use_the_same_side_by_side_rows(app, monkeypatch):
         first = band_excel.preview_payload(bands, 'Summary', limit=1)
         assert first['groups'][0]['overall'] == 78.04
         payload = band_excel.preview_payload(bands, 'Teachers by Score Band \u2014 All score bands')
-        assert [c['key'] for c in payload['columns']][-4:] == ['phase1', 'phase2', 'subject_overall', 'overall']
+        assert [c['key'] for c in payload['columns']][-3:] == ['phase1', 'phase2', 'subject_overall']
         assert 'phase' not in [c['key'] for c in payload['columns']]
         assert [g['overall'] for g in payload['groups']] == [78.04, 79.2, 81.73]
         assert payload['groups'][1]['rows'][0]['phase1'] == 72.5

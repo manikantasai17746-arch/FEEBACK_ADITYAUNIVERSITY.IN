@@ -4,15 +4,15 @@ One workbook, one sheet per department, laid out like the college's manual
 "III Sem Phase-I Feedback Summary Report" sheets:
 
     S.no | Staff Name | Employee ID | Subject Name | Section |
-    Total Eligible Students | Responded Students | Total Percentage | Overall Percentage
+    Total Eligible Students | Responded Students | Total Percentage
 
 Section reads "Time Table-1" (the department is in the sheet heading).
-Overall Percentage is the teacher's overall average over the rows listed for them on
+The optional Overall Percentage is the teacher's overall average over the rows listed for them on
 that sheet, worked out exactly like the Overall Average of the teacher PDF (simple mean
 of the row scores; rows without responses are left out), merged over the teacher's rows.
 
 The user may pick which columns to download (``cols`` in the query string); no pick
-means the nine above (the sheet heading already names the semester and phase, so
+means the eight above (the sheet heading already names the semester and phase, so
 Semester and Phase are optional).  Optional extras (``_EXTRA_COLUMNS``) follow them:
 semester, phase, not responded,
 response rate, feedback type, subject code, department, academic year,
@@ -253,10 +253,9 @@ def _combined_rows(ids, report, categories, releases=None, archived=False):
 # (key, heading, width)
 _COLUMNS = (('sno', 'S.no', 8), ('name', 'Staff Name', 30), ('emp_code', 'Employee ID', 14),
             ('subject', 'Subject Name', 52), ('section', 'Section', 24), ('eligible', 'Total Eligible Students', 16),
-            ('responded', 'Responded Students', 16), ('percent', 'Total Percentage', 16),
-            ('overall', 'Overall Percentage', 16))
+            ('responded', 'Responded Students', 16), ('percent', 'Total Percentage', 16))
 # Optional, not ticked by default.  'questions' expands into one column per question.
-_EXTRA_COLUMNS = (('semester', 'Semester', 11), ('phase', 'Phase', 14),
+_EXTRA_COLUMNS = (('overall', 'Overall Percentage', 16), ('semester', 'Semester', 11), ('phase', 'Phase', 14),
                   ('not_responded', 'Not Responded Students', 16),
                   ('response_rate', 'Response Rate %', 14), ('type', 'Feedback Type', 24),
                   ('subject_code', 'Subject Code', 16), ('department', 'Department', 14),
@@ -380,7 +379,7 @@ def _add_logo(ws, widths):
 
 def build_workbook(sheets, report, columns=None):
     """``sheets``: [(department code, department name, rows)] -> xlsx bytes.
-    ``columns``: keys of the columns to include (default: the standard nine)."""
+    ``columns``: keys of the columns to include (default: the standard eight)."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter

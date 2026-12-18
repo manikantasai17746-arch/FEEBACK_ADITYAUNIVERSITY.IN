@@ -10,7 +10,7 @@ from test_teacher_report import NEW, OLD, _form, _insert, _user, app, data  # no
 
 HEADINGS = ['S.no', 'Staff Name', 'Employee ID', 'Subject Name',
             'Section', 'Total Eligible Students', 'Responded Students',
-            'Phase-I %', 'Overall Percentage']
+            'Phase-I %']
 
 
 @pytest.fixture()
@@ -76,7 +76,7 @@ def _check_layout(app, world, role):
 
 def test_rows_are_grouped_per_teacher_with_overall_percentage(app, world):
     ws = _book(_client(app, world['hod'], 'hod').get(
-        '/hod/performance/bands/download.xlsx'))['All bands']
+        '/hod/performance/bands/download.xlsx?cols=sno,staff,emp,subject,section,eligible,responded,total,overall'))['All bands']
     rows = list(ws.iter_rows(min_row=4, values_only=True))
     merged = {str(m) for m in ws.merged_cells.ranges}
     groups, start = [], None
@@ -106,11 +106,11 @@ def test_eligible_responded_section_semester_and_category(app, world):
         '/hod/performance/bands/download.xlsx?category=lab'))['All bands']
     rows = _data_rows(ws)
     assert len(rows) == 1
-    _s, name, emp, subject, section, eligible, responded, total, overall = rows[0]
+    _s, name, emp, subject, section, eligible, responded, total = rows[0]
     assert (name, emp, subject) == ('Name E100', 'E100', 'Maths Lab')
     assert section.startswith('BCA-T') and 'AAA' not in section        # section only, no department code
     assert responded == 2 and eligible >= responded                   # never below responded
-    assert total == pytest.approx(62.5) and overall == pytest.approx(62.5)
+    assert total == pytest.approx(62.5)
     # Semester and Phase are no longer standard columns but still work when ticked.
     ticked = _book(_client(app, world['hod'], 'hod').get(
         '/hod/performance/bands/download.xlsx?category=lab&cols=staff,semester,phase'))['All bands']
@@ -146,6 +146,7 @@ def test_enrich_does_not_change_the_input_and_adds_summary_fields(app, world):
 # ----------------------------------------------------------------- column picker + preview
 def test_pick_columns_is_safe_and_keeps_request_order():
     default = band_excel.DEFAULT_COLUMN_KEYS
+    assert 'overall' not in default and 'total' in default
     assert band_excel.pick_columns() == default
     assert band_excel.pick_columns([]) == default
     assert band_excel.pick_columns(['nope', '']) == default            # nothing valid -> standard
@@ -222,7 +223,7 @@ def test_preview_is_the_same_data_as_the_file(app, world):
         assert [r['total'] for r in prev_rows] == [r[7] for r in file_rows]
         firsts = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[1]]
         assert [g['staff'] for g in pv['groups']] == [r[1] for r in firsts]
-        assert [g['overall'] for g in pv['groups']] == [r[8] for r in firsts]
+        assert ws.max_column == 8
         # columns, band and filters are honoured exactly like the download
         pv = c.get(f'/{role}/performance/bands/preview?band=low&category=lab&cols=sno,phase,staff,email').get_json()
         assert [x['key'] for x in pv['columns']] == ['sno', 'phase', 'staff', 'email']

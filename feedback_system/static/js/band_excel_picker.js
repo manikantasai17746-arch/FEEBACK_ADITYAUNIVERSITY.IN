@@ -11,7 +11,7 @@
     ['subject', 'Subject Name', 1],
     ['section', 'Section', 1], ['eligible', 'Total Eligible Students', 1],
     ['responded', 'Responded Students', 1], ['total', 'Total Percentage', 1],
-    ['overall', 'Overall Percentage', 1], ['semester', 'Semester', 0],
+    ['overall', 'Overall Percentage', 0], ['semester', 'Semester', 0],
     ['phase', 'Phase', 0], ['email', 'Email', 0],
     ['band', 'Score Band', 0], ['type', 'Feedback Type', 0],
     ['not_responded', 'Not Responded Students', 0], ['response_rate', 'Response Rate %', 0],

@@ -82,13 +82,12 @@ def test_unit_pdf_and_xlsx_builders():
     assert 'Feedback Summary Report' in ws['A2'].value
     assert [c.value for c in ws[3]] == [
         'S.no', 'Staff Name', 'Employee ID', 'Subject Name', 'Section',
-        'Total Eligible Students', 'Responded Students', 'Total Percentage',
-        'Overall Percentage']
+        'Total Eligible Students', 'Responded Students', 'Total Percentage']
     rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[3]]
     assert [r[1] for r in rows] == ['B Two', 'A One']
     assert [r[3] for r in rows] == ['Algorithms Lab', 'Data Structures']
     assert [r[7] for r in rows] == [52.08, 62.5]                  # Total Percentage
-    assert [r[8] for r in rows] == [52.08, 62.5]                 # Overall Percentage (one row each)
+    assert ws.max_column == 8
 
 
 def test_download_routes_and_scope(app, client):

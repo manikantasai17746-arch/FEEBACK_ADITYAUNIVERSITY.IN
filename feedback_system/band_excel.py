@@ -32,9 +32,9 @@ _COLS = {
     'phase1': ('Phase-I %', 14), 'phase2': ('Phase-II %', 14),
     'subject_overall': ('Subject Overall', 16)}
 DEFAULT_COLUMN_KEYS = ('sno', 'staff', 'emp', 'subject', 'section',
-                       'eligible', 'responded', 'total', 'overall')
+                       'eligible', 'responded', 'total')
 ALL_COLUMN_KEYS = DEFAULT_COLUMN_KEYS + (
-    'semester', 'phase', 'email', 'band', 'type', 'not_responded', 'response_rate',
+    'overall', 'semester', 'phase', 'email', 'band', 'type', 'not_responded', 'response_rate',
     'subject_code', 'department', 'academic_year', 'questions')
 # Row values that need no special handling.
 _PLAIN_ROW_KEYS = ('subject', 'semester', 'section', 'eligible', 'responded', 'band', 'type',
@@ -503,7 +503,7 @@ def build_band_workbook(bands, title, filter_lines=None, columns=None, context=N
     """Excel for the Teachers by Score Band downloads, in the Feedback Summary Report
     layout: a single 'All bands' sheet (every band, one teacher group per teacher).
     ``bands`` rows should come from :func:`enrich_band_rows` (rows without it still work; section / eligible then fall back to blank / responses).
-    ``columns``: keys to include (see :func:`pick_columns`); default is the nine standard ones.
+    ``columns``: keys to include (see :func:`pick_columns`); default is the eight standard ones.
     """
     from openpyxl import Workbook
 
