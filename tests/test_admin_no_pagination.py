@@ -22,5 +22,7 @@ def test_admin_lists_show_all_records():
         r = c.get(url)
         assert r.status_code == 200, url
         html = r.get_data(as_text=True)
+        assert 'id="portal-navigation"' in html, url
+        assert 'admin-section-nav' not in html, url
         assert last in html, url
         assert 'class="pagination"' not in html, url

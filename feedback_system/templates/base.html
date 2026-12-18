@@ -178,9 +178,6 @@
       </div>
     {% endif %}
   {% endwith %}
-  {% if current_user and current_user.role == 'admin' and admin_section %}
-    {% include 'partials/admin_section_nav.html' %}
-  {% endif %}
   {% block body %}{% endblock %}
 </main>
 

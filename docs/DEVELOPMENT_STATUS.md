@@ -1,5 +1,13 @@
 # Development Status
 
+## Admin navigation
+
+Removed the secondary tab row from 33 People, Forms, Reports and Academics templates. Keep the main header, page actions, back links and unarchive notice. Deploy templates and admin-theme.css together. No route or database changes.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_admin_no_pagination.py` passed 1 test.
+- `python -m pytest -o addopts="" -q --tb=short (Get-ChildItem tests/test_admin*.py).FullName` passed all 30 tests.
+- Jinja parsed the 33 templates and base.html. No browser or full application suite run.
+
 ## Admin password resets removed
 
 Removed Reset password from both student and teacher lists and deleted the shared admin POST route. Direct requests return 404. Sign-in and self-service recovery are unchanged. Deploy admin.py and both list templates together. No migration or existing password changes.

@@ -70,26 +70,6 @@ html.dark-mode .role-admin .theme-toggle .moon { display: inline-flex; }
   .role-admin .admin-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 
-/* Keep related workflows within reach from detail, list and editing screens. */
-.role-admin .admin-section-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .25rem 1rem;
-  margin-bottom: 1.25rem;
-  border-bottom: 1px solid var(--line);
-}
-.admin-section-nav a {
-  padding: .65rem .1rem;
-  border-bottom: 3px solid transparent;
-  color: var(--muted);
-  font-weight: 600;
-  text-decoration: none;
-}
-.admin-section-nav a:is(:hover, [aria-current="page"]) {
-  color: var(--accent);
-  border-color: var(--admin-orange);
-}
 .role-admin main :is(.admin-title, .page-header h1, .auth-card > h2) {
   padding-inline-start: .65em;
   border-inline-start: 5px solid var(--admin-orange);
@@ -104,9 +84,6 @@ html.dark-mode .role-admin .theme-toggle .moon { display: inline-flex; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--card);
-}
-@media print {
-  .role-admin .admin-section-nav { display: none; }
 }
 
 /* HOD "unarchive request" notification (top of every admin page while requests wait) */
