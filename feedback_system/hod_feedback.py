@@ -11,7 +11,7 @@ import json
 from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
                    request, url_for)
 
-from . import category_forms, db, services
+from . import category_forms, db, form_open_mail, services
 from . import semester_lifecycle as lifecycle
 from .feedback_categories import (LAB, MAIN, SECOND, ScopeError, eligible_count,
                                    eligible_students, resolve_scope)
@@ -516,7 +516,9 @@ def api_create():
             errors.append({'session_id': sid, 'error': 'Could not create the form.'})
 
     status = 200 if created and not errors else (207 if created else 409)
-    return jsonify(ok=bool(created), created=created, errors=errors), status
+    # Forms are committed; tell their students once (counts only, never raises).
+    mail = form_open_mail.notify_opened([c['form_id'] for c in created if c['published']])
+    return jsonify(ok=bool(created), created=created, errors=errors, mail=mail), status
 
 
 
@@ -812,7 +814,9 @@ def api_lab_create():
             errors.append({'session_id': sid, 'error': 'Could not create the form.'})
 
     status = 200 if created and not errors else (207 if created else 409)
-    return jsonify(ok=bool(created), created=created, errors=errors), status
+    # Forms are committed; tell their students once (counts only, never raises).
+    mail = form_open_mail.notify_opened([c['form_id'] for c in created if c['published']])
+    return jsonify(ok=bool(created), created=created, errors=errors, mail=mail), status
 
 
 
@@ -1115,4 +1119,6 @@ def api_second_create():
             errors.append({'assignment_id': aid, 'error': 'Could not create the form.'})
 
     status = 200 if created and not errors else (207 if created else 409)
-    return jsonify(ok=bool(created), created=created, errors=errors), status
+    # Forms are committed; tell their students once (counts only, never raises).
+    mail = form_open_mail.notify_opened([c['form_id'] for c in created if c['published']])
+    return jsonify(ok=bool(created), created=created, errors=errors, mail=mail), status

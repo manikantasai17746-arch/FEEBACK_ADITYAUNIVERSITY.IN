@@ -4,7 +4,7 @@ import os
 from flask import (Blueprint, abort, current_app, flash, g, jsonify, redirect,
                    render_template, request, url_for)
 
-from . import category_forms, db, hod_release, services
+from . import category_forms, db, form_open_mail, hod_release, services
 from . import semester_lifecycle as lifecycle
 from . import unarchive_requests
 from .feedback_categories import ScopeError
@@ -1056,6 +1056,7 @@ def form_status(fid):
                 flash(e, 'error')
             return redirect(url_for('hod.form_new'))
     ajax = request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+    was_draft = form.get('status') == 'draft'
     try:
         category_forms.change_status(user, fid, status)
     except ScopeError as exc:
@@ -1066,8 +1067,10 @@ def form_status(fid):
             flash(e, 'error')
         return redirect(request.form.get('next') or url_for('hod.forms'))
     audit('hod.form.status', 'feedback_forms', fid, f'Status -> {status}')
+    # Only a FIRST opening (draft -> open) tells students; reopening a closed form does not.
+    mail = form_open_mail.notify_opened([fid]) if status == 'open' and was_draft else {}
     if ajax:
-        return jsonify(ok=True, form_id=fid, status=status)
+        return jsonify(ok=True, form_id=fid, status=status, mail=mail)
     flash(f'Form status updated to {status}.', 'success')
     return redirect(request.form.get('next') or url_for('hod.forms'))
 
@@ -1230,6 +1233,7 @@ def forms_publish_selected():
     skipped_n = len(result.get('skipped') or [])
     audit('hod.forms.bulk_publish', 'feedback_forms', None,
           f'Bulk publish published={published_n} failed={failed_n} skipped={skipped_n}')
+    mail = form_open_mail.notify_opened([p['form_id'] for p in result['published']])
 
     # 200 if anything published or only skips; 207 multi-status if mix; 422 if all failed
     if published_n and (failed_n or skipped_n):
@@ -1240,7 +1244,7 @@ def forms_publish_selected():
         status = 200
     else:
         status = 422
-    return jsonify(ok=bool(published_n), **result,
+    return jsonify(ok=bool(published_n), **result, mail=mail,
                    counts={'published': published_n, 'failed': failed_n, 'skipped': skipped_n}
                    ), status
 

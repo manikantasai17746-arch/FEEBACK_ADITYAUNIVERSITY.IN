@@ -615,6 +615,61 @@ def pending_feedback_email(name, link):
             [sun_image()])
 
 
+def callout(html_text):
+    """A full-width light-blue rounded box for one highlighted line (``html_text`` must
+    already be HTML-escaped)."""
+    return ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            'style="margin:0 0 16px"><tr><td bgcolor="#EEF3FB" style="background:#EEF3FB;'
+            'border-radius:12px;padding:14px 20px;font-size:15px;line-height:1.5;'
+            f'color:#4A5A72">{html_text}</td></tr></table>')
+
+
+def forms_opened_email(roll, semester, deadline, link):
+    """Return the send_email arguments telling a student that the feedback forms of a semester
+    are now open: (subject, text, html, attachments, inline_images).
+
+    The mail deliberately does not say who opened the forms.  The greeting uses the student's ROLL NUMBER, never the name.  ``semester`` is a label such
+    as ``'Semester 5'`` (empty when unknown) and ``deadline`` a ready-made date such as
+    ``'30 Dec 2026'`` (empty when the forms have none).  Everything is HTML-escaped.
+    """
+    from html import escape
+    roll = (roll or '').strip().upper() or 'Student'
+    semester = (semester or '').strip()
+    which = semester or 'your current semester'
+    subject = f'Your feedback forms are now open - {semester}' if semester \
+        else 'Your feedback forms are now open'
+    opened = f'Your feedback forms for {which} are now open.'
+    ask = ('Please take a few minutes to give your feedback, and please make it genuine and '
+           'honest. Your real opinion is what helps your teachers teach better and helps the '
+           'college improve for you and the students after you.')
+    anon = ('Your answers are anonymous: your name is completely hidden, so your teachers will '
+            'not know who wrote the feedback.')
+    ignore = 'If you have already submitted it, you can ignore this e-mail.'
+
+    text = f'Dear {roll},\n\n{opened}\n\n{ask}\n\n'
+    if deadline:
+        text += f'Please submit before {deadline}.\n\n'
+    text += f'{anon}\n\nGive feedback: {link}\n\n{ignore}\n\nBest wishes,\n{_FOOTER}\n'
+
+    b = 'style="color:#0A1F3D"'
+    html = card('Your feedback matters',
+                para(f'Dear {escape(roll)},')
+                + para(f'Your feedback forms for <b {b}>{escape(which)}</b> are now open.')
+                + para('Please take a few minutes to give your feedback, and please make it '
+                       f'<b {b}>genuine and honest</b>. Your real opinion is what helps your '
+                       'teachers teach better and helps the college improve for you and the '
+                       'students after you.')
+                + (callout(f'Please submit before <b {b}>{escape(deadline)}</b>.')
+                   if deadline else '')
+                + para(f'Your answers are <b {b}>anonymous</b>: your name is completely hidden, '
+                       'so your teachers will not know who wrote the feedback.')
+                + button(link, 'Give feedback')
+                + para(ignore).replace('font-size:15px', 'font-size:13px')
+                .replace('#4A5A72', '#6B7A90'),
+                footer='Best wishes,<br>' + _FOOTER)
+    return subject, text, html, None, [sun_image()]
+
+
 def _stamp():
     return datetime.utcnow().strftime('%d %b %Y, %H:%M UTC')
 

@@ -881,6 +881,12 @@ def format_deadline(iso):
     return dt.strftime('%d %b %Y, %I:%M %p') if dt else 'No deadline'
 
 
+def format_deadline_date(iso):
+    """Just the local date of a deadline (``30 Dec 2026``), or '' when there is none."""
+    dt = _deadline_local(iso)
+    return dt.strftime('%d %b %Y') if dt else ''
+
+
 def deadline_error(deadline_iso):
     """Message when a deadline is missing/invalid/already past, else None."""
     if not deadline_iso:

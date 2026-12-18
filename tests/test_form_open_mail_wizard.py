@@ -1,0 +1,71 @@
+"""End to end: opening Main Faculty forms from the HOD wizard e-mails the eligible students.
+
+Uses the real timetable import (like test_hod_feedback_main.py) and no real mail.
+"""
+import re
+
+import pytest
+
+from feedback_system import db, mailer, services
+from helpers import future_deadline
+from test_hod_feedback_main import (  # noqa: F401  (fixtures and helpers)
+    _a_cse_session, _hod_qset_id, _login_hod, _seed_hod, app, client)
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    sent = []
+    monkeypatch.delenv('MAIL_USER', raising=False)
+    monkeypatch.setattr(
+        mailer, 'send_email',
+        lambda to, subject, text, html=None, *a, **k: sent.append((to, subject, text, html)) or True)
+    return sent
+
+
+def _create(app, client, publish):  # noqa: F811
+    seed = _seed_hod(app)
+    sess = _a_cse_session(app)
+    if not sess:
+        pytest.skip('No session')
+    with app.app_context():
+        db.execute('DELETE FROM user_department_scopes WHERE user_id=?', (seed['hod_id'],))
+        db.execute(
+            'INSERT INTO user_department_scopes(user_id, branch_id, is_primary) VALUES(?,?,1)',
+            (seed['hod_id'], sess['branch_id']))
+        db.execute("UPDATE feedback_forms SET is_deleted=1 WHERE session_id=? AND category='main'",
+                   (sess['id'],))
+        eligible = services.eligible_students(sess['id'])
+        for s in eligible:      # a name that could never appear in a mail by accident
+            db.execute('UPDATE users SET name=? WHERE id=?', (f'ZQXNAME{s["id"]}', s['id']))
+    assert eligible
+    qsid = _hod_qset_id(app, seed['hod_id'])
+    c = _login_hod(client)
+    html = c.get('/hod/feedback/main/create').get_data(as_text=True)
+    csrf = re.search(r'name="csrf-token" content="([^"]+)"', html).group(1)
+    body = {'session_ids': [sess['id']], 'question_set_id': qsid, 'publish': publish}
+    if publish:
+        body['deadline_at'] = future_deadline(7)
+    r = c.post('/hod/feedback/main/api/create', json=body, headers={'X-CSRF-Token': csrf})
+    return r, eligible
+
+
+def test_publishing_from_the_wizard_mails_the_eligible_students(app, client, outbox):  # noqa: F811
+    r, eligible = _create(app, client, publish=True)
+    data = r.get_json()
+    assert r.status_code == 200 and data['created'][0]['published'], data
+    assert data['mail']['status'] == 'ok'
+    assert data['mail']['recipients'] == data['mail']['sent'] == len(outbox) > 0
+    assert len(outbox) == len({to for to, *_ in outbox})              # nobody twice
+    to, subject, text, html = outbox[0]
+    roll = to.split('@')[0].upper()
+    assert text.startswith(f'Dear {roll},') and f'Dear {roll},' in html
+    assert 'Please submit before' in text
+    assert not any('ZQXNAME' in part for m in outbox for part in m)   # roll number, never the name
+
+
+def test_saving_a_draft_from_the_wizard_mails_nobody(app, client, outbox):  # noqa: F811
+    r, _eligible = _create(app, client, publish=False)
+    data = r.get_json()
+    assert r.status_code == 200 and data['created'][0]['published'] is False
+    assert data['mail'] == {}
+    assert outbox == []
