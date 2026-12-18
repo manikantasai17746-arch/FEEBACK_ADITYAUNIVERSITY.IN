@@ -1,5 +1,9 @@
 # Development Status
 
+## Suggestions Excel button
+
+The Suggestions to Management toolbar highlights Download Excel with a green fill and a download icon for Dean and Admin. Filters and the download dialog are unchanged.
+
 ## Teacher report order
 
 Dean and HOD score band downloads and previews rank teachers by Overall Percentage ascending across selected departments. Equal scores retain alphabetical order. Missing scores come last.

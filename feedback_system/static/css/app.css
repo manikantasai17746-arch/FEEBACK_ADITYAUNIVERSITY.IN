@@ -104,6 +104,8 @@ table.data tr:hover td{background:#fafbff}
 table.data td.wrap{white-space:normal;min-width:220px}
 .table-note{color:var(--muted);font-size:.78rem;margin:6px 0}
 .filter-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px}
+#complaint-excel-link{background:#10734b;color:#fff;box-shadow:0 3px 9px rgba(16,115,75,.22)}
+#complaint-excel-link:hover{background:#095b3a}
 .filter-bar .field{margin:0;min-width:160px}
 
 /* ---------- badges ---------- */

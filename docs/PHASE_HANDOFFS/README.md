@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Suggestions Excel button
+
+The Suggestions to Management toolbar highlights Download Excel with a green fill and a download icon for Dean and Admin. Filters and the download dialog are unchanged.
+
+Local Chrome checks confirmed both themes. `python -m pytest -o addopts="" -q --tb=short tests/test_admin_student_complaints.py tests/test_student_complaints.py::test_staff_can_download_complaints_as_excel` passed all 3 tests. The full suite was not run. Deploy the template and CSS together.
+
 ## Teacher report order
 
 Dean and HOD score band downloads and previews rank teachers by Overall Percentage ascending across selected departments. Equal scores retain alphabetical order. Missing scores come last.
