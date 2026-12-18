@@ -481,7 +481,13 @@ def _qr_svg(uri):
 
 
 def _notify_authenticator(user, action):
-    """Best-effort notice to the registered e-mail. A failure is audited, never raised."""
+    """Best-effort notice to the registered e-mail. A failure is audited, never raised.
+
+    Students are not e-mailed when they set up their own authenticator app: they have just
+    done it themselves, so the notice only adds noise. (Changes and resets still send one.)
+    """
+    if action == 'added' and user.get('role') == 'student':
+        return
     try:
         sent = mailer.authenticator_notice(user.get('email'), user.get('name'), action)
     except Exception:

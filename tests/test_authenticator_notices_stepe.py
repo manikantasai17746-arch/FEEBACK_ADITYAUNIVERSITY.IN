@@ -158,7 +158,7 @@ def test_mail_failure_does_not_block_the_reset(app, admin, student, monkeypatch)
 # --------------------------------------------------------------------------- #
 # The notice when a student sets up an app
 # --------------------------------------------------------------------------- #
-def test_setting_up_an_app_sends_a_notice_without_the_secret(app, client, student, sent, setup_on):
+def test_setting_up_an_app_sends_no_notice_to_a_student(app, client, student, sent, setup_on):
     _set_email(app, student)
     assert login_student(client, ROLL).status_code == 302
     tok = _token(client)
@@ -177,11 +177,8 @@ def test_setting_up_an_app_sends_a_notice_without_the_secret(app, client, studen
     assert r.status_code == 200          # one-time backup-codes page (all-roles upgrade)
     with app.app_context():
         assert authenticator.is_active(student)
-    added = [m for m in sent if 'set up on your feedback account' in m['subject']]
-    with app.app_context():
-        expected_email = db.query('SELECT email FROM users WHERE id=?', (student,), one=True)['email']
-    assert len(added) == 1 and added[0]['to'] == expected_email
-    assert secret not in added[0]['text'] and app_code not in added[0]['text']
+    # Students set the app up themselves, so no "was set up" e-mail is sent to them.
+    assert not [m for m in sent if 'set up on your feedback account' in m['subject']]
 
 
 def test_no_notice_is_sent_without_a_registered_address(sent):
