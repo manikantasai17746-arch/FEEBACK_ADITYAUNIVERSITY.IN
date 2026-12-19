@@ -6,33 +6,33 @@
 {% macro actions(u, kind, nm) -%}
 <div class="p-actions">
   {% if kind == 'hod' %}
-  <button type="button" class="ab ab-primary" data-hod-edit
+  <button type="button" class="btn btn-ghost btn-sm" data-hod-edit
           data-action="{{ url_for('admin.hod_dean_edit_hod', uid=u.id) }}"
           data-emp="{{ u.emp_code or u.username or '' }}" data-name="{{ u.name or '' }}"
           data-email="{{ u.email or '' }}" data-des="{{ u.designation or '' }}"
-          data-depts="{{ u.branches or '' }}">✎ Edit</button>
+          data-depts="{{ u.branches or '' }}">Edit</button>
   {% else %}
-  <button type="button" class="ab ab-primary" data-dean-edit
+  <button type="button" class="btn btn-ghost btn-sm" data-dean-edit
           data-action="{{ url_for('admin.hod_dean_edit_dean', uid=u.id) }}"
           data-emp="{{ u.emp_code or u.username or '' }}" data-name="{{ u.name or '' }}"
           data-email="{{ u.email or '' }}" data-des="{{ u.designation or '' }}"
-          data-school-code="{{ u.school_code or '' }}" data-school-name="{{ u.school_name or '' }}">✎ Edit</button>
+          data-school-code="{{ u.school_code or '' }}" data-school-name="{{ u.school_name or '' }}">Edit</button>
   {% endif %}
   <details class="more">
-    <summary class="ab ab-ghost" aria-label="More actions for {{ nm }}">More ▾</summary>
+    <summary aria-label="More actions for {{ nm }}">More</summary>
     <div class="more-menu">
       <form method="post" action="{{ url_for('admin.hod_dean_reset_onboarding', uid=u.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <button type="submit" class="mi">Reset onboarding</button>
+        <button type="submit" class="btn btn-ghost btn-sm">Reset onboarding</button>
       </form>
       <form method="post" action="{{ url_for('admin.hod_dean_toggle_active', uid=u.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <button type="submit" class="mi">{{ 'Deactivate' if u.is_active else 'Activate' }}</button>
+        <button type="submit" class="btn btn-ghost btn-sm">{{ 'Deactivate' if u.is_active else 'Activate' }}</button>
       </form>
       <form method="post" action="{{ url_for('admin.hod_dean_delete_request', uid=u.id) }}"
             onsubmit="return confirm('Permanently delete this account? A confirmation code will be e-mailed for approval.')">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <button type="submit" class="mi mi-danger">Delete…</button>
+        <button type="submit" class="btn btn-ghost btn-sm mi-danger">Delete…</button>
       </form>
     </div>
   </details>
@@ -104,7 +104,7 @@
   .acc table.p-table{width:100%;border-collapse:collapse;font-size:.92rem}
   .acc .p-table th{background:#eef3fb;color:var(--a-muted);text-align:left;font-size:.8rem;font-weight:600;text-transform:none;letter-spacing:0;padding:12px 14px;border-bottom:1px solid var(--a-line)}
   .acc .p-table th:first-child{border-top-left-radius:11px}
-  .acc .p-table th:last-child{border-top-right-radius:11px;text-align:right}
+  .acc .p-table th:last-child{border-top-right-radius:11px}
   .acc .p-table td{padding:13px 14px;border-bottom:1px solid var(--a-line);vertical-align:middle;color:var(--a-ink)}
   .acc .p-table tbody tr:last-child td{border-bottom:0}
   .acc .p-table tbody tr:hover td{background:#f8faff}
@@ -121,7 +121,8 @@
   .acc .b-ok{background:#d8f5e5;color:var(--a-ok)}
   .acc .b-warn{background:#fff1d6;color:var(--a-warn)}
   .acc .b-off{background:#eceff5;color:#5d6b85}
-  .acc .p-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+  .acc .p-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center;justify-content:flex-start}
+  .acc .p-table th:last-child{text-align:left;width:13.5rem}
 
   .acc .ab{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:9px;font:inherit;font-size:.84rem;font-weight:700;cursor:pointer;white-space:nowrap;border:1px solid transparent;list-style:none}
   .acc .ab::-webkit-details-marker{display:none}
@@ -129,14 +130,19 @@
   .acc .ab-primary:hover{background:var(--a-navy)}
   .acc .ab-ghost{background:#fff;color:var(--a-blue);border-color:#c9d6ef}
   .acc .ab-ghost:hover{background:#eef3fc}
+  /* "More": plain blue text + chevron, options open inline (same as the Students page) */
   .acc details.more{position:relative}
-  .acc details.more[open] .ab-ghost{background:#eef3fc}
-  .acc .more-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:200px;background:#fff;border:1px solid var(--a-line);border-radius:12px;box-shadow:0 10px 28px rgba(16,24,40,.16);padding:6px}
+  .acc details.more[open]{flex-basis:100%}
+  .acc details.more summary{list-style:none;cursor:pointer;font-weight:600;color:var(--a-blue);padding:.36rem .12rem}
+  .acc details.more summary::-webkit-details-marker{display:none}
+  .acc details.more summary::after{content:"";display:inline-block;width:.4rem;height:.4rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-.16rem) rotate(45deg);margin-left:.5rem}
+  .acc details.more[open] summary::after{transform:rotate(225deg)}
+  .acc details.more summary:focus-visible{outline:2px solid var(--a-blue);outline-offset:2px;border-radius:6px}
+  .acc .more-menu{display:grid;gap:.25rem;margin-top:.2rem}
   .acc .more-menu form{margin:0}
-  .acc .mi{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 12px;font:inherit;font-size:.88rem;font-weight:600;color:var(--a-ink);cursor:pointer}
-  .acc .mi:hover{background:var(--a-soft)}
-  .acc .mi-danger{color:var(--a-err)}
-  .acc .mi-danger:hover{background:#fdecea}
+  .acc .more-menu .btn{width:100%;justify-content:flex-start;padding:.4rem .6rem;border-radius:8px;font-size:.8rem;white-space:normal}
+  .acc .more-menu .mi-danger{color:var(--a-err)}
+  .acc .more-menu .mi-danger:hover{background:#fdecea;color:var(--a-err)}
 
   /* tables that remain (allocations, Dean -> HOD, import preview) */
   .acc .acc-scroll{overflow-x:auto;border:1px solid var(--a-line);border-radius:12px}
@@ -186,11 +192,12 @@
   }
 
   /* dark mode */
-  html.dark-mode .acc .stat,html.dark-mode .acc .acc-card,html.dark-mode .acc .p-row,html.dark-mode .acc .more-menu{background:#16213a;border-color:#2b3a5e}
+  html.dark-mode .acc .stat,html.dark-mode .acc .acc-card,html.dark-mode .acc .p-tablewrap{background:#16213a;border-color:#2b3a5e}
   html.dark-mode .acc .stat b,html.dark-mode .acc .acc-card h2,html.dark-mode .acc .p-name,html.dark-mode .acc .acc-table th,html.dark-mode .acc .p-meta .emp,html.dark-mode .acc .step b{color:#e5ecfa}
-  html.dark-mode .acc .acc-table td,html.dark-mode .acc .p-table td,html.dark-mode .acc .mi{color:#e5ecfa;border-color:#2b3a5e}
+  html.dark-mode .acc .acc-table td,html.dark-mode .acc .p-table td{color:#e5ecfa;border-color:#2b3a5e}
   html.dark-mode .acc .acc-table th,html.dark-mode .acc .p-table th,html.dark-mode .acc .al-head td,html.dark-mode .acc .imp-step,html.dark-mode .acc .imp-cols{background:#1e2b49;border-color:#2b3a5e}
-  html.dark-mode .acc .mi:hover{background:#1e2b49}
+  html.dark-mode .acc details.more summary{color:#9fc0ff}
+  html.dark-mode .acc .more-menu .mi-danger{color:#ff9b8f}
   html.dark-mode .acc .acc-scroll,html.dark-mode .acc .acc-tabs{border-color:#2b3a5e}
   html.dark-mode .acc .acc-search input{background:#1e2b49;border-color:#2b3a5e;color:#e5ecfa}
   html.dark-mode .acc .ab-ghost,html.dark-mode .acc .al-tt{background:#1e2b49;border-color:#2b3a5e}
