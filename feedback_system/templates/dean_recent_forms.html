@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Recent Forms — Faculty Feedback{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
+{% endblock %}
+{% block body %}
+<div class="dd">
+  {% include '_dean_back.html' %}
+  {% from '_hod_recent_forms.html' import hod_recent_forms with context %}
+  {{ hod_recent_forms(recent_forms, url_for('dean.recent_forms_page'), title='📋 Recent Forms', dean=true, top='0.75rem', show_actions=not g.report_period) }}
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/hod_overview.js') }}"></script>
+{% endblock %}

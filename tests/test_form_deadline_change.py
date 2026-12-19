@@ -33,7 +33,7 @@ def _forms_row(html, fid):
 def test_row_shows_deadline_and_change_button(app, pending_setup, manager):
     fid = pending_setup['fid']
     _sql(app, "UPDATE feedback_forms SET deadline_at='2030-05-01T04:00:00' WHERE id=?", (fid,))
-    html = manager.get('/dean/').get_data(as_text=True)
+    html = manager.get('/dean/recent-forms').get_data(as_text=True)
     row = _forms_row(html, fid)
     assert '01 May 2030' in row and 'No deadline' not in row
     assert 'Change deadline' in row
@@ -47,21 +47,21 @@ def test_row_shows_deadline_and_change_button(app, pending_setup, manager):
 
 def test_dean_can_change_deadline_from_dashboard(app, pending_setup, manager):
     fid = pending_setup['fid']
-    tok = token_from(manager, '/dean/')
+    tok = token_from(manager, '/dean/recent-forms')
     new_local = future_deadline(10)
     r = manager.post('/dean/forms/%d/deadline' % fid,
                  data={'_csrf': tok, 'deadline_at': new_local, 'next': '/dean/'})
-    assert r.status_code == 302 and r.headers['Location'].endswith('/dean/#recent-forms')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/dean/recent-forms')
     assert _row(app, fid)['deadline_at'] == services.parse_deadline_input(new_local)
     # the new deadline is what the table now shows
-    html = manager.get('/dean/').get_data(as_text=True)
+    html = manager.get('/dean/recent-forms').get_data(as_text=True)
     assert re.search(r'data-val="%s"' % re.escape(new_local), _forms_row(html, fid))
 
 
 def test_past_deadline_is_refused(app, pending_setup, manager):
     fid = pending_setup['fid']
     before = _row(app, fid)['deadline_at']
-    tok = token_from(manager, '/dean/')
+    tok = token_from(manager, '/dean/recent-forms')
     manager.post('/dean/forms/%d/deadline' % fid,
              data={'_csrf': tok, 'deadline_at': '2001-01-01T00:00', 'next': '/dean/'})
     assert _row(app, fid)['deadline_at'] == before
@@ -93,7 +93,7 @@ def test_change_whole_phase_deadline(app, admin, pending_setup, manager):
     ids = _phase_forms(app, admin, pending_setup)
     before = {k: _row(app, v) for k, v in ids.items()}
     new_local = future_deadline(20)
-    tok = token_from(manager, '/dean/')
+    tok = token_from(manager, '/dean/recent-forms')
     r = manager.post(f"/dean/forms/{ids['open']}/deadline", follow_redirects=True,
                  data={'_csrf': tok, 'scope': 'phase', 'deadline_at': new_local, 'next': '/dean/'})
     want = services.parse_deadline_input(new_local)
@@ -110,7 +110,7 @@ def test_change_whole_phase_deadline(app, admin, pending_setup, manager):
 def test_phase_change_refuses_past_deadline_and_bad_phase(app, admin, pending_setup, manager):
     ids = _phase_forms(app, admin, pending_setup)
     before = _row(app, ids['open'])['deadline_at']
-    tok = token_from(manager, '/dean/')
+    tok = token_from(manager, '/dean/recent-forms')
     manager.post(f"/dean/forms/{ids['open']}/deadline",
              data={'_csrf': tok, 'scope': 'phase', 'deadline_at': '2001-01-01T00:00', 'next': '/dean/'})
     assert _row(app, ids['open'])['deadline_at'] == before
@@ -122,7 +122,7 @@ def test_phase_change_refuses_past_deadline_and_bad_phase(app, admin, pending_se
 
 def test_dialog_offers_current_and_phase_scope(app, admin, pending_setup, manager):
     ids = _phase_forms(app, admin, pending_setup)
-    html = manager.get('/dean/').get_data(as_text=True)
+    html = manager.get('/dean/recent-forms').get_data(as_text=True)
     assert 'This form only (current)' in html and 'name="scope" value="phase"' in html
     assert f"/dean/forms/{ids['open']}/deadline" in html
     row = _forms_row(html, ids['open'])

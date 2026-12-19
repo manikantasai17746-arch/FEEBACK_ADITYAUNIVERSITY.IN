@@ -67,6 +67,9 @@
 {% endblock %}
 {% block body %}
 <div class="dd">
+  <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+    <a class="btn btn-primary" href="{{ url_for('dean.recent_forms_page') }}">📋 Recent Forms →</a>
+  </div>
   {% if new_hod_count %}
   <div class="alert alert-info" style="margin-bottom:14px">
     <strong>{{ new_hod_count }} new HOD{{ '' if new_hod_count == 1 else 's' }} available.</strong>
@@ -139,11 +142,6 @@
       {% include '_hod_progress_chart.html' %}
     {% endwith %}
   </div>
-
-  <section id="recent-forms" style="scroll-margin-top:6rem">
-    {% from '_hod_recent_forms.html' import hod_recent_forms with context %}
-    {{ hod_recent_forms(recent_forms, url_for('dean.dashboard'), dean=true) }}
-  </section>
 
   <dialog id="pending-students" class="rd-dialog" aria-label="Pending Students" {% if pending_panel %}open{% endif %}>
     <form method="dialog" class="pending-close" data-no-loader>

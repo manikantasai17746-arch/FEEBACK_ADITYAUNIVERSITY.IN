@@ -11,9 +11,9 @@ def test_dean_closes_and_reopens(app, pending_setup, manager, scope):
     fid = pending_setup['fid']
     if scope == 'phase':
         _sql(app, "UPDATE feedback_forms SET phase='phase1' WHERE id=?", (fid,))
-    page = manager.get('/dean/').get_data(as_text=True)
+    page = manager.get('/dean/recent-forms').get_data(as_text=True)
     assert 'Recent Forms' in page and f'/dean/forms/{fid}/closed' in page
-    token = token_from(manager, '/dean/')
+    token = token_from(manager, '/dean/recent-forms')
     for target in ('closed', 'open'):
         r = manager.post(f'/dean/forms/{fid}/{target}', data={'_csrf': token, 'scope': scope})
         assert r.status_code == 302
@@ -23,7 +23,7 @@ def test_dean_closes_and_reopens(app, pending_setup, manager, scope):
 
 def test_other_department_is_off_limits(app, admin, pending_setup, manager):
     ids = _phase_forms(app, admin, pending_setup)
-    token = token_from(manager, '/dean/')
+    token = token_from(manager, '/dean/recent-forms')
     for action in ('deadline', 'open', 'closed'):
         r = manager.post(f"/dean/forms/{ids['other']}/{action}", data={'_csrf': token})
         assert r.status_code == 403

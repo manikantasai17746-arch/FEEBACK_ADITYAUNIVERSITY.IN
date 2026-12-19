@@ -194,7 +194,7 @@ def manage_form(fid, action):
         if selected and (not hod or not _hod_owns(hod, anchor)):
             abort(403)
         rows = _managed_forms(user, branches, phase_of=anchor, hod=hod)
-    back = url_for('dean.dashboard', _anchor='recent-forms', **_recent_filters())
+    back = url_for('dean.recent_forms_page', **_recent_filters())
     if action == 'deadline':
         cutoff = services.parse_deadline_input(request.form.get('deadline_at'))
         error = services.deadline_error(cutoff)
@@ -562,6 +562,27 @@ def set_department():
                  'academic_year_id': request.form.get('academic_year_id')}
         back = url_for('dean.dashboard', **extra)
     return redirect(back)
+
+
+@bp.route('/recent-forms')
+@role_required('dean')
+def recent_forms_page():
+    """Recent Forms on their own page, linked from the top of the dashboard."""
+    user = current_user()
+    branches = _dean_branches(user)
+    years = db.query('SELECT id, name, is_active FROM academic_years ORDER BY name DESC')
+    if 'academic_year_id' in request.args:
+        ay_id = request.args.get('academic_year_id', type=int)
+    else:
+        active = [y for y in years if y['is_active']]
+        ay_id = active[0]['id'] if active else None
+    sem_id = request.args.get('semester_id', type=int)
+    form_id = request.args.get('form_id', type=int)
+    recent = _managed_forms(user, branches, year=ay_id, semester=sem_id, fid=form_id) if branches else []
+    teachers = services.form_teachers_map([f['id'] for f in recent])
+    for f in recent:
+        f.update(teachers=teachers.get(f['id'], []), deadline_passed=services.deadline_passed(f))
+    return render_template('dean_recent_forms.html', recent_forms=recent, recent_filters=_recent_filters(), user=user)
 
 
 @bp.route('/')
