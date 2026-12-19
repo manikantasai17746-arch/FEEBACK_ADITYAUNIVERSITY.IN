@@ -245,3 +245,20 @@ def test_recent_filters_mirror_overview_before_limit(app, world):
         with app.app_context():
             db_module.execute('DELETE FROM feedback_forms WHERE semester_id=?', (other,))
             db_module.execute('DELETE FROM semesters WHERE id=?', (other,))
+
+
+def test_recent_filters_leave_overview_unchanged(app, world):
+    client = _client(app)
+    top, local, sem = world['CSE'], world['MECH'], world['sem']
+    url = f'/hod/?branch_id={top}&semester_id={sem}&recent_branch_id={local}&recent_semester_id='
+    page = _page(client, url)
+    for control, value in [('deptPick', top), ('semPick', sem),
+                           ('recentDepartment', local), ('recentSemester', '')]:
+        select = re.search(fr'<select id="{control}".*?</select>', page, re.S).group()
+        assert f'value="{value}" selected' in select
+    panel = page.split('id="sec-recent"', 1)[1].split('id="sec-pending"', 1)[0]
+    assert f'name="branch_id" value="{top}"' in panel
+    assert f'name="semester_id" value="{sem}"' in panel
+    assert 'S-TM' in panel and 'S-TC' not in panel
+    assert 'id="rfResults" hidden' in panel
+    assert 'S-TE' not in _page(client, f"/hod/?recent_branch_id={world['EEE']}")

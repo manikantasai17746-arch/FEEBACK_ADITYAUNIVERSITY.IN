@@ -258,6 +258,11 @@ def dashboard():
     user = current_user()
     all_branches, branch_id, branch_ids = _selected_branch(user)
     semester_id = request.args.get('semester_id', type=int)
+    # Recent Forms inherits the overview until its own filters are submitted.
+    recent_branch_id = pick_department(all_branches, request.args.get('recent_branch_id', branch_id))
+    recent_ids = [recent_branch_id] if recent_branch_id else [b['id'] for b in all_branches]
+    recent_semester_id = (request.args.get('recent_semester_id', type=int)
+                          if 'recent_semester_id' in request.args else semester_id)
     # The banner counts follow the Department selector; the selector itself lists all_branches.
     branches = [b for b in all_branches if branch_id is None or b['id'] == branch_id]
 
@@ -325,11 +330,11 @@ def dashboard():
             stats[key] = r[key]
         recent_sem_sql = ''
         recent_sem_args = ()
-        if semester_id:
+        if recent_semester_id:
             # Filter before LIMIT so newer forms from other semesters cannot crowd out matches.
             recent_sem_sql = """ AND (f.semester_id=? OR (f.semester_id IS NULL AND
                                 f.snapshot_semester=(SELECT number FROM semesters WHERE id=?)))"""
-            recent_sem_args = (semester_id, semester_id)
+            recent_sem_args = (recent_semester_id, recent_semester_id)
         stats['recent_forms'] = db.query(
             f"""SELECT f.id, f.title, f.status, f.category, f.snapshot_subject_code,
                        f.snapshot_subject_name, f.snapshot_branch, f.snapshot_timetable,
@@ -341,10 +346,10 @@ def dashboard():
                        (SELECT COUNT(*) FROM form_eligible_students fes
                          WHERE fes.form_id=f.id) AS students
                 FROM feedback_forms f
-                WHERE f.branch_id IN ({ph}) AND f.is_deleted=0
+                WHERE f.branch_id IN ({','.join('?' * len(recent_ids))}) AND f.is_deleted=0
                   AND NOT {lifecycle.archived_form_clause('f')}{tt_f}{recent_sem_sql}
                 ORDER BY f.created_at DESC, f.id DESC LIMIT 50""",
-            tuple(branch_ids) + tt_a + recent_sem_args)
+            tuple(recent_ids) + tt_a + recent_sem_args)
         _tm = services.form_teachers_map([f['id'] for f in stats['recent_forms']])
         locked = dean_requests.locked_forms(user['id'], stats['recent_forms'])
         stats['recent_forms'] = [dict(f, deadline_locked=f['id'] in locked, teachers=_tm.get(f['id'], []),
@@ -403,12 +408,15 @@ def dashboard():
     # The Semester filter also narrows the overview cards, which cover every selected department,
     # so it lists semesters of those departments (not only the ones the Dean has published).
     semesters = _semesters_with_data(branch_ids)
+    recent_semesters = semesters if recent_ids == branch_ids else _semesters_with_data(recent_ids)
     progress, progress_filters = _progress_request(user, all_branches, branch_id, split_phases=True)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
         'hod_dashboard.html', released=released, unpublished=unpublished, stats=stats, user=user, bands=bands, category=category,
         all_branches=all_branches, branch_id=branch_id,
+        recent_branch_id=recent_branch_id, recent_semester_id=recent_semester_id,
+        recent_semesters=recent_semesters,
         progress=progress, progress_filters=progress_filters,
         semester_id=semester_id, semesters=semesters,
         timetable=timetable, timetable_codes=timetable_codes,

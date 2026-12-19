@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Independent HOD Recent Forms filters
+
+Overview Department and Semester set the initial Recent Forms selections. The lower controls submit recent_branch_id and recent_semester_id and preserve the Overview values. The lower department is checked against assigned departments and existing timetable scope still applies. Changing it resets only the lower semester. The Apply requirement stays in place. Deploy hod.py, hod_dashboard.html and _hod_recent_forms.html together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py::test_recent_forms_follow_the_selected_department tests/test_hod_department_selector.py::test_single_department_hod_gets_that_department_only tests/test_hod_department_selector.py::test_recent_filters_mirror_overview_before_limit tests/test_recent_forms_filters.py tests/test_form_tickets.py tests/test_hod_department_selector.py::test_recent_filters_leave_overview_unchanged tests/test_hod_overview_auto_filter.py` passed 17 tests. Local Chrome with synthetic Flask pages verified changing both lower dropdowns retained both top selections. No live deployment check.
+
 ## HOD Recent Forms Apply button
 
 This supersedes the earlier automatic visibility behavior. Department and semester still narrow the latest 50 forms. On HOD Overview the table and ticket controls stay hidden until Feedback form and Form name have explicit selections and the user clicks Apply. Either All option is valid. Changing either dropdown hides results and clears checked rows. Search and status cannot reveal results before Apply. This affects display only. Deploy _hod_recent_forms.html and hod_overview.js together. No migration.

@@ -1,5 +1,5 @@
 {% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem', dean=false, show_actions=true, scope_filters=none) %}
-{% set scope_selected = scope_filters and ((branch_id and all_branches|length > 1) or semester_id) %}
+{% set scope_selected = scope_filters and ((recent_branch_id and all_branches|length > 1) or recent_semester_id) %}
 {% set pending = pending_form_tickets() if pending_form_tickets is defined else [] %}
 {% set inbox = url_for('dean.form_tickets_review' if dean else 'hod.form_tickets') %}
 <div class="card" style="margin-top:{{ top }}">

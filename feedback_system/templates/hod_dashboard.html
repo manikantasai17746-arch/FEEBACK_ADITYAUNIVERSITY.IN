@@ -20,32 +20,34 @@
   </div>
 </div>
 
-{% macro department_options() %}
-    {% if all_branches|length > 1 %}<option value="" {{ 'selected' if not branch_id }}>All my departments</option>{% endif %}
+{% macro department_options(selected_id) %}
+    {% if all_branches|length > 1 %}<option value="" {{ 'selected' if not selected_id }}>All my departments</option>{% endif %}
     {% for b in all_branches %}
-    <option value="{{ b.id }}" {{ 'selected' if branch_id == b.id or all_branches|length == 1 }}>{{ b.name }} ({{ b.code }})</option>
+    <option value="{{ b.id }}" {{ 'selected' if selected_id == b.id or all_branches|length == 1 }}>{{ b.name }} ({{ b.code }})</option>
     {% endfor %}
 {% endmacro %}
-{% macro semester_options() %}
-    <option value="" {{ 'selected' if not semester_id }}>All semesters</option>
-    {% for sem in semesters %}
-    <option value="{{ sem.id }}" {{ 'selected' if semester_id == sem.id }}>{{ sem.label or ('Sem ' ~ sem.number) }}</option>
+{% macro semester_options(options, selected_id) %}
+    <option value="" {{ 'selected' if not selected_id }}>All semesters</option>
+    {% for sem in options %}
+    <option value="{{ sem.id }}" {{ 'selected' if selected_id == sem.id }}>{{ sem.label or ('Sem ' ~ sem.number) }}</option>
     {% endfor %}
 {% endmacro %}
 
 {% macro recent_scope() %}
   {% if all_branches %}
   <form method="get" action="{{ url_for('hod.dashboard', _anchor='sec-recent') }}" style="display:contents">
+    <input type="hidden" name="branch_id" value="{{ branch_id or '' }}">
+    <input type="hidden" name="semester_id" value="{{ semester_id or '' }}">
     <div class="rf-fld">
       <label for="recentDepartment">Department</label>
-      <select id="recentDepartment" name="branch_id" class="rf-select" onchange="this.form.semester_id.value='';this.form.submit()">
-        {{ department_options() }}
+      <select id="recentDepartment" name="recent_branch_id" class="rf-select" onchange="this.form.recent_semester_id.value='';this.form.submit()">
+        {{ department_options(recent_branch_id) }}
       </select>
     </div>
     <div class="rf-fld">
       <label for="recentSemester">Semester</label>
-      <select id="recentSemester" name="semester_id" class="rf-select" onchange="this.form.submit()">
-        {{ semester_options() }}
+      <select id="recentSemester" name="recent_semester_id" class="rf-select" onchange="this.form.submit()">
+        {{ semester_options(recent_semesters, recent_semester_id) }}
       </select>
     </div>
     <noscript><button class="btn btn-sm btn-accent" type="submit">Apply filter</button></noscript>
@@ -57,14 +59,14 @@
 <form method="get" action="{{ url_for('hod.dashboard') }}" class="card dept-pick" style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin:0 0 1rem">
   <label for="deptPick" style="font-weight:600;font-size:.85rem;display:inline;margin:0">Department</label>
   <select id="deptPick" name="branch_id" aria-label="Show data for one of my departments" onchange="this.form.semester_id.value='';this.form.submit()" style="width:auto;max-width:100%;min-width:260px;margin:0">
-    {{ department_options() }}
+    {{ department_options(branch_id) }}
   </select>
   <label for="semPick" style="font-weight:600;font-size:.85rem;display:inline;margin:0">Semester</label>
   <select id="semPick" name="semester_id" aria-label="Show data for one semester" onchange="this.form.submit()" style="width:auto;max-width:100%;min-width:160px;margin:0">
-    {{ semester_options() }}
+    {{ semester_options(semesters, semester_id) }}
   </select>
   <noscript><button class="btn btn-sm btn-accent" type="submit">Apply filter</button></noscript>
-  <span class="muted" style="font-size:.85rem;margin:0">Department applies to the whole page. Semester filters the overview cards, Recent Forms and score bands.</span>
+  <span class="muted" style="font-size:.85rem;margin:0">These filters set the defaults for Recent Forms. Changes in Recent Forms only affect that section.</span>
 </form>
 {% endif %}
 
