@@ -8,6 +8,12 @@
 
 <div class="card perf-filters">
   <form method="get" action="{{ url_for('admin.results') }}" class="perf-grid" data-performance-filters>
+    <label>School name
+      <select required name="school_code">
+        <option value="">Select School</option>
+        <option value="all" {{ 'selected' if choices.school_code == 'all' }}>All Schools</option>
+        {% for sc in schools %}<option value="{{ sc.school_code }}" {{ 'selected' if filters.school_code == sc.school_code }}>{{ sc.school_name or sc.school_code }}</option>{% endfor %}
+      </select></label>
     <label>Dean name
       <select required name="dean_id">
         <option value="">Select Dean</option>
@@ -74,7 +80,7 @@
 </div>
 
 {% if not ready %}
-<p class="perf-note">Select a Dean, HOD, department, semester, faculty type and phase then click Apply to view performance.</p>
+<p class="perf-note">Select a School, Dean, HOD, department, semester, faculty type and phase then click Apply to view performance.</p>
 {% else %}
 <div data-performance-results>
   <div class="perf-stats">
@@ -85,7 +91,13 @@
   </div>
 
   <div id="bands"></div>
-  <p class="sub">Click a band to see the teachers whose feedback score falls in that range, lowest first.</p>
+  <div class="perf-dl">
+    <p class="sub">Click a band to see the teachers whose feedback score falls in that range, lowest first. Use <strong>View result</strong> to open a teacher's full result.</p>
+    <span class="perf-dl-btns">
+      <a class="btn btn-sm btn-accent" href="{{ url_for('admin.performance_bands_download', fmt='xlsx', band='all', **choices) }}">⬇ Download all bands (Excel)</a>
+      <a class="btn btn-sm btn-ghost" href="{{ url_for('admin.performance_bands_download', fmt='pdf', band='all', **choices) }}">⬇ PDF</a>
+    </span>
+  </div>
   <div class="band-tabs">
     {% for b in bands %}
     <a class="band-tab band-{{ loop.index }} {{ 'active' if b.key == band_key }}"
@@ -98,23 +110,40 @@
 
   {% if active %}
   <div class="card" style="margin-top:1rem">
-    <h2 style="margin-top:0">{{ active.label }} <span class="sub">· {{ active.count }}</span></h2>
+    <h2 style="margin-top:0">{{ active.label }} <span class="sub">· {{ active.count }}</span>
+      <span class="perf-dl-btns" style="float:right">
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('admin.performance_bands_download', fmt='xlsx', band=band_key, **choices) }}">⬇ Excel</a>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('admin.performance_bands_download', fmt='pdf', band=band_key, **choices) }}">⬇ PDF</a>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('admin.results', **choices) }}#bands">Hide faculty details</a>
+      </span></h2>
     {% if active.rows %}
-    <div class="table-wrap"><table class="data">
-      <thead><tr><th>Teacher</th><th>Subject</th><th>Dept</th><th>HOD</th><th>Responses</th><th>Score</th><th></th></tr></thead>
-      <tbody>
+    <div class="band-grid band-{{ bands.index(active) + 1 }}">
       {% for r in active.rows %}
-      <tr>
-        <td>{{ r.teacher_name or 'Faculty' }}</td>
-        <td>{{ r.subject_code or '' }} {{ r.subject_name or '' }}</td>
-        <td>{{ r.branch_code or '—' }}</td>
-        <td>{{ r.hod_names }}</td>
-        <td>{{ r.valid_responses or r.response_count or 0 }}</td>
-        <td><strong>{{ '%.2f'|format(r.overall_score) }}%</strong></td>
-        <td><a class="btn btn-sm" href="{{ url_for('admin.result_detail', fid=r.form_id) }}">View result</a></td>
-      </tr>
+      {% set tname = r.teacher_name or 'Faculty' %}
+      {% set initials = (tname.split()|map('first')|join('')|upper)[:2] %}
+      <div class="band-card">
+        <div class="band-photo">
+          {% if r.teacher_emp_code %}
+          <img src="{{ url_for('photos.serve', emp_code=r.teacher_emp_code) }}" alt="{{ tname }}"
+               onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+          {% endif %}
+          <div class="band-initials" {% if r.teacher_emp_code %}style="display:none"{% endif %}>{{ initials }}</div>
+        </div>
+        <div class="band-info">
+          <div class="band-name">{{ tname }}</div>
+          <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}</div>
+          <div class="band-sub">Dept: <strong>{{ r.branch_code or '—' }}</strong> · HOD: <strong>{{ r.hod_names }}</strong></div>
+          <div class="band-sub">{{ r.valid_responses or r.response_count or 0 }} response(s)</div>
+        </div>
+        <div class="band-score">{{ '%.2f'|format(r.overall_score) }}%</div>
+        <div class="band-actions">
+          <a class="btn btn-sm btn-accent js-view-result"
+             data-url="{{ url_for('admin.performance_result', teacher_id=r.teacher_user_id, form_id=r.form_id) }}"
+             href="{{ url_for('admin.result_detail', fid=r.form_id) }}">👁 View result</a>
+        </div>
+      </div>
       {% endfor %}
-      </tbody></table></div>
+    </div>
     {% else %}
     <p class="sub">No teachers in this score band for the selected filters.</p>
     {% endif %}
@@ -125,6 +154,7 @@
   <div class="card"><p class="sub" style="margin:0">No published feedback forms for the selected filters yet.</p></div>
   {% endif %}
 </div>
+{% include '_dean_result_dialog_host.html' %}
 {% endif %}
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/admin_performance_filters.js') }}" defer></script>{% endblock %}

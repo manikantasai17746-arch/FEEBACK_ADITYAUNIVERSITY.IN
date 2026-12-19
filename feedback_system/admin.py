@@ -1069,65 +1069,86 @@ def _admin_hods(dean_id=None):
     return list(hods.values())
 
 
-@bp.route('/results')
-@admin_only
-def results():
-    """Admin faculty performance: the Dean's page (same scoring service), with a Dean filter."""
+def _school_options():
+    """Schools (code + name) that have an active Dean."""
+    return db.query("""SELECT school_code, MAX(school_name) AS school_name FROM users
+        WHERE role='dean' AND is_active=1 AND school_code IS NOT NULL AND TRIM(school_code)<>''
+        GROUP BY school_code ORDER BY MAX(school_name), school_code""")
+
+
+def _performance_context(args):
+    """Filters, scores and score bands of the admin Faculty Performance page (page and downloads)."""
     from . import scoring
     from .dean import _active_scores, _filter_semester_ids, _hod_owns, _performance_category, _performance_phase
     from .hod import SCORE_BANDS
 
-    user = current_user()
-    deans = db.query("SELECT id, name, role FROM users WHERE role='dean' AND is_active=1 ORDER BY name")
-    dean_id = request.args.get('dean_id', type=int)
+    # School narrows Dean, HOD and Department; Dean narrows HOD and Department;
+    # HOD narrows Department; all of them narrow Semester.
+    schools = _school_options()
+    school_code = (args.get('school_code') or '').strip()
+    school_pick = next((x for x in schools if x['school_code'] == school_code), None)
+    school_code = school_pick['school_code'] if school_pick else None
+    deans = db.query("SELECT id, name, role, school_code FROM users WHERE role='dean' AND is_active=1 ORDER BY name")
+    if school_pick:
+        deans = [d for d in deans if d['school_code'] == school_code]
+    dean_id = args.get('dean_id', type=int)
     dean_pick = next((d for d in deans if d['id'] == dean_id), None)
     dean_id = dean_pick['id'] if dean_pick else None
+    if dean_pick:
+        departments = scoped_branches(dean_pick, all_departments=True)
+    elif school_pick:
+        # Departments linked to the school, plus those in its Deans' own scope.
+        linked = {b['id'] for d in deans for b in scoped_branches(d, all_departments=True)}
+        departments = [b for b in services.branches()
+                       if b['school_code'] == school_code or b['id'] in linked]
+    else:
+        departments = services.branches()
     hods = _admin_hods(dean_id)
-    hod_id = request.args.get('hod_id', type=int)
+    if school_pick and not dean_pick:
+        school_depts = {b['id'] for b in departments}
+        hods = [h for h in hods if h['branch_ids'] & school_depts]
+    hod_id = args.get('hod_id', type=int)
     hod_pick = next((h for h in hods if h['id'] == hod_id), None)
     hod_id = hod_pick['id'] if hod_pick else None
-
-    # Dean narrows HOD and Department; HOD narrows Department; all of them narrow Semester.
-    departments = scoped_branches(dean_pick, all_departments=True) if dean_pick else services.branches()
     if hod_pick:
         departments = [b for b in departments if b['id'] in hod_pick['branch_ids']]
-    branch_id = request.args.get('branch_id', type=int)
+    branch_id = args.get('branch_id', type=int)
     if branch_id not in {b['id'] for b in departments}:
         branch_id = None
     scope_ids = [branch_id] if branch_id else [b['id'] for b in departments]
 
     def _opt_int(name):
-        return request.args.get(name, type=int) or None
+        return args.get(name, type=int) or None
     academic_year_id, timetable_id, teacher_id = (_opt_int(n) for n in
                                                   ('academic_year_id', 'timetable_id', 'teacher_id'))
-    subject_code = (request.args.get('subject_code') or '').strip() or None
+    subject_code = (args.get('subject_code') or '').strip() or None
 
     semesters = services.semesters()
-    if dean_pick or hod_pick or branch_id:
+    if school_pick or dean_pick or hod_pick or branch_id:
         allowed = _filter_semester_ids(scope_ids, hod_pick, academic_year_id)
         semesters = [s for s in semesters if s['id'] in allowed]
-    semester_id = request.args.get('semester_id', type=int)
+    semester_id = args.get('semester_id', type=int)
     if semester_id not in {s['id'] for s in semesters}:
         semester_id = None
-    category = _performance_category(request.args)
-    phase = _performance_phase(request.args)
+    category = _performance_category(args)
+    phase = _performance_phase(args)
 
     # An explicit "all" is a choice; a missing or stale value stays unselected.
-    chosen = dict(dean_id=dean_id, hod_id=hod_id, branch_id=branch_id,
+    chosen = dict(school_code=school_code, dean_id=dean_id, hod_id=hod_id, branch_id=branch_id,
                   semester_id=semester_id, category=category, phase=phase)
-    choices = {k: 'all' if request.args.get(k) == 'all' else v for k, v in chosen.items()}
+    choices = {k: 'all' if args.get(k) == 'all' else v for k, v in chosen.items()}
     ready = all(choices.values())
     optional = dict(academic_year_id=academic_year_id, timetable_id=timetable_id,
                     teacher_id=teacher_id, subject_code=subject_code)
     choices.update(optional)
-    view = dict(user=user, deans=deans, hods=hods, branches=departments, semesters=semesters,
+    view = dict(schools=schools, deans=deans, hods=hods, branches=departments, semesters=semesters,
                 filters=dict(chosen, **optional), choices=choices, ready=ready,
                 years=services.academic_years(), timetables=services.timetables(),
                 teachers=services.teachers_list(limit=1000), subjects=services.subjects_list(),
-                dean_pick=dean_pick, hod_pick=hod_pick, rows=[], bands=[], active=None,
-                band_key='', summary=None)
+                school_pick=school_pick, dean_pick=dean_pick, hod_pick=hod_pick,
+                rows=[], bands=[], summary=None)
     if not ready:
-        return render_template('admin_results.html', **view)
+        return view
 
     score_args = dict(academic_year_id=academic_year_id, semester_id=semester_id,
                       category=category, phase=phase, subject_code=subject_code,
@@ -1165,11 +1186,129 @@ def results():
                           and (hi is None or r['overall_score'] <= hi)),
                          key=lambda r: r['overall_score'])
         bands.append({'key': key, 'label': label, 'rows': members, 'count': len(members)})
-    band_key = (request.args.get('band') or '').strip()
     view['bands'] = bands
-    view['active'] = next((b for b in bands if b['key'] == band_key), None)
-    view['band_key'] = band_key if view['active'] else ''
-    return render_template('admin_results.html', **view)
+    return view
+
+
+@bp.route('/results')
+@admin_only
+def results():
+    """Admin faculty performance: the Dean's page (same scoring service), with School and Dean filters."""
+    view = _performance_context(request.args)
+    band_key = (request.args.get('band') or '').strip()
+    active = next((b for b in view['bands'] if b['key'] == band_key), None)
+    return render_template('admin_results.html', user=current_user(), active=active,
+                           band_key=band_key if active else '', **view)
+
+
+def _all_branch_ids():
+    return [b['id'] for b in services.branches()]
+
+
+def _admin_result_report(teacher_id, form_id=None):
+    """The HOD-style result report for one teacher; admin may open any department."""
+    from .dean import _active_scores
+    from .hod import _result_report
+    branch_ids = _all_branch_ids()
+    if form_id:
+        if form_id not in {r['form_id'] for r in _active_scores(branch_ids, teacher_user_id=teacher_id)}:
+            abort(404)
+        form_ids = [form_id]
+    else:
+        rows = _active_scores(branch_ids, teacher_user_id=teacher_id, min_responses=1)
+        form_ids = list(dict.fromkeys(r['form_id'] for r in rows))
+        if not form_ids:
+            abort(404)
+    entries, comments, first = [], [], None
+    for fid in form_ids:
+        rep = _result_report(fid, branch_ids=branch_ids)
+        if rep['row'].get('teacher_user_id') != teacher_id:
+            abort(404)
+        first = first or rep
+        entries += rep['entries']
+        comments.append((fid, rep['session_ids']))
+    return first, entries, comments
+
+
+@bp.route('/results/faculty/<int:teacher_id>')
+@admin_only
+def performance_result(teacher_id):
+    """Result popup body for one teacher (same layout as the HOD and Dean popup)."""
+    from .hod import _result_comments
+    form_id = request.args.get('form_id', type=int)
+    first, entries, per_form = _admin_result_report(teacher_id, form_id)
+    comments = []
+    for fid, session_ids in per_form:
+        comments += _result_comments(fid, session_ids)
+    return render_template(
+        'hod_result_modal.html', entries=entries, comments=comments,
+        teacher_name=first['teacher_name'], emp_code=first['emp_code'],
+        pdf_url=url_for('admin.performance_result_pdf', teacher_id=teacher_id, form_id=form_id))
+
+
+@bp.route('/results/faculty/<int:teacher_id>/pdf')
+@admin_only
+def performance_result_pdf(teacher_id):
+    from . import teacher_report
+    form_id = request.args.get('form_id', type=int)
+    first, entries, _per_form = _admin_result_report(teacher_id, form_id)
+    if not entries:
+        abort(404)
+    data = teacher_report.build_pdf([{
+        'name': first['teacher_name'], 'emp_code': first['emp_code'], 'entries': entries}])
+    audit('admin.result.pdf', 'users', teacher_id, 'Result PDF downloaded')
+    return teacher_report.pdf_response(data, first['emp_code'] or first['teacher_name'])
+
+
+@bp.route('/results/bands/download.<fmt>')
+@admin_only
+def performance_bands_download(fmt):
+    """Download the score bands of the current filters (all bands, or one) as Excel or PDF."""
+    from datetime import datetime
+    from flask import Response
+    from . import reports
+    from .band_excel import download_disposition, enrich_band_rows
+    from .hod import BAND_CATEGORY_LABELS
+    if fmt not in ('xlsx', 'pdf'):
+        abort(404)
+    view = _performance_context(request.args)
+    if not view['ready']:
+        abort(400)
+    all_bands = view['bands']
+    key = (request.args.get('band') or 'all').strip()
+    bands = all_bands if key == 'all' else [b for b in all_bands if b['key'] == key]
+    if not bands:
+        abort(404)
+    band_name = 'All score bands' if key == 'all' else bands[0]['label']
+    f, ch = view['filters'], view['choices']
+    pick = lambda rows, k, label: next((x[label] for x in rows if x['id'] == f.get(k)), None)
+    filter_lines = [
+        f"School: {view['school_pick']['school_name'] if view['school_pick'] else 'All schools'}",
+        f"Dean: {view['dean_pick']['name'] if view['dean_pick'] else 'All Deans'}",
+        f"HOD: {view['hod_pick']['name'] if view['hod_pick'] else 'All HODs'}",
+        f"Department: {pick(view['branches'], 'branch_id', 'code') or 'All departments'}",
+        f"Semester: {('Semester ' + str(pick(view['semesters'], 'semester_id', 'number'))) if f.get('semester_id') else 'All semesters'}",
+        f"Category: {BAND_CATEGORY_LABELS.get(f.get('category'), 'All')}",
+        'Phase: ' + {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.get('phase'), 'Both phases'),
+        f'Score band: {band_name}',
+    ]
+    title = f'Teachers by Score Band — {band_name}'
+    stamp = datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')
+    footer = 'Faculty Feedback System — score band list (no student identities)'
+    if fmt == 'xlsx':
+        data = reports.build_band_list_xlsx(
+            enrich_band_rows(bands), title, filter_lines + [f'Generated: {stamp}'], context=all_bands)
+        mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    else:
+        data = reports.build_band_list_pdf(
+            bands, title, subtitle='Prepared for Admin', generated_at=stamp,
+            filter_lines=filter_lines, notice='', footer=footer)
+        mime = 'application/pdf'
+    audit('admin.band.download', 'users', 0,
+          f'Band {key}: {fmt}, {sum(len(b["rows"]) for b in bands)} row(s)')
+    return Response(data, mimetype=mime, headers={
+        'Content-Disposition': download_disposition(bands, title, fmt, all_bands),
+        'Content-Length': str(len(data)), 'Cache-Control': 'no-store'})
 
 
 @bp.route('/results/<int:fid>')

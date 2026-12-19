@@ -2,6 +2,7 @@
 // Scores load on Apply.
 const adminPerfRequests = new WeakMap();
 const ADMIN_PERF_DEPENDENTS = {
+  school_code: ['dean_id', 'hod_id', 'branch_id', 'semester_id'],
   dean_id: ['hod_id', 'branch_id', 'semester_id'],
   hod_id: ['branch_id', 'semester_id'],
   branch_id: ['semester_id'],
