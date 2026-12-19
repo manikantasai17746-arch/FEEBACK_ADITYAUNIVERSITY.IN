@@ -140,6 +140,7 @@ def test_selector_lists_only_this_hods_departments(app, world):
 def test_single_department_hod_gets_that_department_only(app, world):
     html = _page(_client(app, 'HODONE'), '/hod/')
     opts = _selector_options(html)
+    assert 'id="rfResults" hidden' in html
     assert [v for v, _ in opts] == [str(world['EEE'])]         # no "All" choice with one department
     assert 'selected' in re.search(r'<option value="%d"[^>]*>' % world['EEE'], html).group(0)
 
@@ -147,8 +148,10 @@ def test_single_department_hod_gets_that_department_only(app, world):
 def test_recent_forms_follow_the_selected_department(app, world):
     c = _client(app)
     both = _page(c, '/hod/')
+    assert 'id="rfResults" hidden' in both
     assert 'S-TC' in both and 'S-TM' in both and 'S-TE' not in both
     cse = _page(c, f"/hod/?branch_id={world['CSE']}")
+    assert 'id="rfResults" data-filtered' in cse
     assert 'S-TC' in cse and 'S-TM' not in cse
     mech = _page(c, f"/hod/?branch_id={world['MECH']}")
     assert 'S-TM' in mech and 'S-TC' not in mech
@@ -222,6 +225,7 @@ def test_recent_filters_mirror_overview_before_limit(app, world):
             SELECT 'Newer semester form', branch_id, timetable_id, ? FROM feedback_forms WHERE id=?""",
             [(other, world['forms']['CSE'])] * 51)
     try:
+        assert 'id="rfResults" data-filtered' in _page(client, f'/hod/?semester_id={semester}')
         page = _page(client, f'/hod/?branch_id={branch}&semester_id={semester}')
         for control, value in [('deptPick', branch), ('recentDepartment', branch),
                                ('semPick', semester), ('recentSemester', semester)]:

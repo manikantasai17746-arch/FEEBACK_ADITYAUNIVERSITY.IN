@@ -1,5 +1,11 @@
 # Development Status
 
+## HOD Recent Forms visibility
+
+The HOD dashboard hides the table and bulk ticket controls until a department, semester, status, feedback type, form name or search narrows the results. The sole assigned department is a default. Clearing the last filter hides results and clears selections. This is a display change only. Authorized rows still render in the HTML. Deploy _hod_recent_forms.html and hod_overview.js together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py::test_recent_forms_follow_the_selected_department tests/test_hod_department_selector.py::test_single_department_hod_gets_that_department_only tests/test_hod_department_selector.py::test_recent_filters_mirror_overview_before_limit tests/test_recent_forms_filters.py tests/test_form_tickets.py` passed 14 tests. `node --check feedback_system/static/js/hod_overview.js` passed. Local Chrome with synthetic data verified initial hiding, status, search, category, clearing selections and submitting only visible forms.
+
 ## Multi-form HOD tickets
 
 HOD Recent Forms offers row checkboxes and Select all visible for compatible open or closed forms. Filtering clears hidden selections. GET /hod/form-tickets/new previews the selected forms. POST checks CSRF, department and timetable permissions, state and pending requests for every item. One shared action and reason create one ticket per department and one admin alert per ticket. The existing Dean review page lists each item. Approval applies all items in the ticket in one transaction before running status hooks. Existing single-form requests remain supported.

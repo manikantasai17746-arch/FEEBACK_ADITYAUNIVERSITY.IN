@@ -64,7 +64,7 @@
       el.innerHTML = i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + term.length)) + '</mark>' + esc(t.slice(i + term.length));
     }
     var syncTickets;
-    var ticketForm = $('#rfTickets');
+    var ticketForm = $('#rfTickets'), results = $('#rfResults');
     if (ticketForm) {
       var boxes = $$('input[form="rfTickets"]', rf);
       var allVisible = $('#rfSelectAll'), submitTicket = $('button', ticketForm);
@@ -102,11 +102,14 @@
              (!term || (r.getAttribute('data-q') || '').indexOf(term) > -1);
     }
     function apply() {                        /* status chip + semester + feedback form + form name + search together; counts follow the filters */
+      if (results) {
+        results.hidden = !(results.hasAttribute('data-filtered') || flt !== 'all' || cat || fname || term);
+      }
       var counts = { all: 0, draft: 0, open: 0, closed: 0 }, shown = 0;
       rows.forEach(function (r) {
         var st = r.getAttribute('data-status'), m = matches(r);
         if (m) { counts.all++; if (counts[st] !== undefined) counts[st]++; }
-        var vis = m && (flt === 'all' || st === flt);
+        var vis = (!results || !results.hidden) && m && (flt === 'all' || st === flt);
         r.hidden = !vis; if (vis) shown++;
         var sub = r.querySelector('.rf-sub'); if (sub) mark(sub);
       });
@@ -116,7 +119,10 @@
         emptyMsg.textContent = term ? 'No forms match \u201c' + qBox.value.trim() + '\u201d. Try an employee ID or a subject code or name.'
           : (sem || cat || fname || (department && department.value)) ? 'No forms match these filters in this status.' : 'No forms in this status.';
       }
-      if (syncTickets) syncTickets();
+      if (syncTickets) {
+        ticketForm.style.display = shown ? '' : 'none';
+        syncTickets();
+      }
       if (qClr) qClr.hidden = !term;
     }
     chips.forEach(function (c) {
