@@ -58,6 +58,7 @@
       <a class="btn" href="{{ url_for('hod.results', tab=tab, branch_id=filters.branch_id or None) }}">Clear</a>
     </div>
   </form>
+  {% include '_no_active_semester.html' %}
   {% if forms %}
   <div class="hr-card-grid">
       {% for f in forms %}

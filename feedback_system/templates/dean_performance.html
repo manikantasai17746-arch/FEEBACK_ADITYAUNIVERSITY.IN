@@ -12,7 +12,7 @@
 
   {% set fargs = filters %}
   <div class="dz-card dz-perf-filters">
-    <form method="get" action="{{ url_for('dean.performance') }}" class="dz-filters" data-performance-filters>
+    <form method="get" action="{{ url_for('dean.performance') }}" class="dz-filters" data-performance-filters novalidate>
       {% if filters.academic_year_id %}<input type="hidden" name="academic_year_id" value="{{ filters.academic_year_id }}">{% endif %}
       <label>HOD name
         <select required name="hod_id">
@@ -29,7 +29,7 @@
       <label>Semester
         <select required name="semester_id">
           <option value="">Select semester</option>
-          <option value="all" {{ 'selected' if choices.semester_id == 'all' }}>All semesters</option>
+          {% if not no_semesters %}<option value="all" {{ 'selected' if choices.semester_id == 'all' }}>All semesters</option>{% endif %}
           {% for s in semesters %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id == s.id }}>Semester {{ s.number }}</option>{% endfor %}
         </select></label>
       <label>Faculty type
@@ -47,14 +47,22 @@
           {% endfor %}
         </select></label>
       <div class="dz-apply">
-        <span role="status" class="dz-sub"></span>
+        <span role="status" aria-live="polite" class="dz-sub"></span>
         <button type="submit" class="btn btn-primary">Apply</button>
       </div>
     </form>
   </div>
 
+  <div class="flash flash-warning" role="alert" data-semester-notice {{ '' if no_semesters else 'hidden' }}>{{ semester_notice }}</div>
+
   {% if not ready %}
+  {% if no_semesters %}
+  <p class="dz-note">There is no performance to show for this selection because it has no active semester.</p>
+  {% elif missing and missing|length < 5 %}
+  <p class="dz-note">Please select: {{ missing|join(', ') }}. Then click Apply to view performance.</p>
+  {% else %}
   <p class="dz-note">Select an HOD, department, semester, faculty type and phase then click Apply to view performance.</p>
+  {% endif %}
   {% else %}
   <div data-performance-results>
   {% if filters.branch_id or filters.hod_id %}

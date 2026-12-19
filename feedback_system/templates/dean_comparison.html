@@ -38,6 +38,7 @@
       </select></label>
     <noscript><button class="dz-btn" type="submit">Apply</button></noscript>
   </form>
+  {% if no_semesters %}<div class="flash flash-warning" role="alert">{{ semester_notice }}</div>{% endif %}
 </div>
 {% if bands %}
 {{ dean_comparison_bands(bands, band_default, filters_args) }}

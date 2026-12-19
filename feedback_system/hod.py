@@ -3589,13 +3589,9 @@ def performance():
     dist_students_total = total_students_for_dist
 
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
-    try:
-        semesters = db.query('SELECT id, number, label FROM semesters ORDER BY number')
-    except Exception:
-        semesters = db.query('SELECT id, number FROM semesters ORDER BY number')
-        for s in semesters:
-            # sqlite Row is immutable-ish; convert later in template via number only
-            pass
+    # Active semesters only (archived ones have no forms to show).
+    semesters = _semesters_with_data(branch_ids)
+    archived_semester = bool(semester_id and semester_id not in {s['id'] for s in semesters})
     # Filter dropdown data scoped to HOD branches
     timetables = []
     teachers_list = []
@@ -3662,7 +3658,7 @@ def performance():
     return render_template(
         'hod_performance.html',
         user=user, branches=branches, rows=rows,
-        years=years, semesters=semesters,
+        years=years, semesters=semesters, archived_semester=archived_semester,
         timetables=timetables, teachers_list=teachers_list,
         subjects_list=subjects_list, forms_list=forms_list,
         distribution=distribution, dist_total=dist_total,

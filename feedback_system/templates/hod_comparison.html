@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
 {% endblock %}
 {% block cmp_top %}
+{% include '_no_active_semester.html' %}
 {% if bands %}
 <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem;align-items:center">
   <span class="muted" style="font-size:.85rem">Semester:</span>

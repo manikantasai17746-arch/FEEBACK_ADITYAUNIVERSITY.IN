@@ -1,5 +1,34 @@
 // Refresh dependent options only. Scores load on Apply, including in Quick Actions.
 const performanceRequests = new WeakMap();
+const FIELD_LABELS = {hod_id: 'HOD', branch_id: 'Department', semester_id: 'Semester',
+                      category: 'Faculty type', phase: 'Phase'};
+
+function showNotice(form, text) {
+  const box = form.closest('.dz').querySelector('[data-semester-notice]');
+  if (!box) return;
+  box.textContent = text;
+  box.hidden = !text;
+}
+
+// Apply never fails silently: name what is missing, or say there is no active semester.
+document.addEventListener('submit', function (event) {
+  const form = event.target;
+  if (!form.matches('[data-performance-filters]')) return;
+  const status = form.querySelector('[role="status"]');
+  const missing = Object.keys(FIELD_LABELS).filter(name => form.elements[name] && !form.elements[name].value);
+  if (missing.length) {
+    event.preventDefault();
+    const notice = form.closest('.dz').querySelector('[data-semester-notice]');
+    if (missing.includes('semester_id') && notice && !notice.hidden) {
+      status.textContent = 'No active semesters to show for this selection.';
+    } else {
+      status.textContent = 'Please select: ' + missing.map(name => FIELD_LABELS[name]).join(', ') + '.';
+    }
+    form.elements[missing[0]].focus();
+    return;
+  }
+  status.textContent = 'Loading results…';
+});
 document.addEventListener('change', async function (event) {
   const field = event.target;
   if (!field.matches('[data-performance-filters] select')) return;
@@ -12,6 +41,7 @@ document.addEventListener('change', async function (event) {
     return;
   }
 
+  showNotice(form, '');
   const previous = performanceRequests.get(form);
   if (previous) previous.abort();
   const controller = new AbortController();
@@ -42,6 +72,9 @@ document.addEventListener('change', async function (event) {
       select.replaceChildren(...Array.from(options.elements[select.name].options));
     }
     status.textContent = '';
+    // The server says when the picked HOD / department has no active semester left.
+    const fresh = doc.querySelector('[data-semester-notice]');
+    showNotice(form, fresh && !fresh.hidden ? fresh.textContent.trim() : '');
   } catch (error) {
     if (controller.signal.aborted) return;
     status.textContent = 'Could not load options. Change the selection to retry.';

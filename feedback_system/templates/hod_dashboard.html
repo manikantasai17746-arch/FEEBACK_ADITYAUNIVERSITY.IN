@@ -33,6 +33,7 @@
   <noscript><button class="btn btn-sm btn-accent" type="submit">Apply filter</button></noscript>
   <span class="muted" style="font-size:.85rem;margin:0">Department applies across HOD pages. You can change the semester separately in Recent Forms.</span>
 </form>
+{% include '_no_active_semester.html' %}
 {% endif %}
 
 {% if stats.category_overview %}

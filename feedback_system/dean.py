@@ -1572,7 +1572,9 @@ def actions_bulk():
     for r in rows:
         r['open_action'] = (r.get('teacher_user_id'), r.get('form_id')) in open_pairs
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
-    semesters = db.query('SELECT id, number FROM semesters ORDER BY number')
+    active_ids = _filter_semester_ids([b['id'] for b in branches], None, None)   # archived terms are not offered
+    semesters = [s for s in db.query('SELECT id, number FROM semesters ORDER BY number')
+                 if s['id'] in active_ids]
     return render_template(
         'dean_actions_bulk.html', user=user, branches=branches, hods=hods, years=years,
         semesters=semesters, bands=bands, rows=rows, band_key=band_key, filters=filters,
@@ -2017,9 +2019,17 @@ def performance():
     ready = all(choices.values())
     filters['academic_year_id'] = academic_year_id
     choices['academic_year_id'] = academic_year_id
+    dept = next((b for b in branches if b['id'] == branch_id), None)
+    # The picked HOD / department has no active semester (e.g. its only term was archived).
+    no_semesters = bool((hod_pick or branch_id) and not semesters)
+    semester_notice = _no_semester_message(dept, hod_pick) if no_semesters else ''
+    labels = (('hod_id', 'HOD'), ('branch_id', 'Department'), ('semester_id', 'Semester'),
+              ('category', 'Faculty type'), ('phase', 'Phase'))
+    missing = [label for key, label in labels if not choices.get(key)]
     view = dict(user=user, branches=dept_choices, semesters=semesters, hods=hods,
                 hod_pick=hod_pick, filters=filters, choices=choices, ready=ready,
-                dept=next((b for b in branches if b['id'] == branch_id), None))
+                dept=dept, no_semesters=no_semesters, semester_notice=semester_notice,
+                missing=missing)
     if not ready:
         return render_template('dean_performance.html', **view)
 
@@ -2333,6 +2343,18 @@ def _filter_semester_ids(branch_ids, hod, academic_year_id=None):
         args.append(academic_year_id)
     return {r['semester_id'] for r in db.query(sql, tuple(args))
             if r['semester_id'] is not None and (not hod or _hod_owns(hod, dict(r)))}
+
+
+def _no_semester_message(dept, hod_pick):
+    """Text shown when the picked HOD / department has no active semester to choose."""
+    if dept:
+        who = f"{dept['code']} ({dept['name']})"
+    elif hod_pick:
+        who = f"HOD {hod_pick['name']}"
+    else:
+        who = 'the selected department'
+    return (f'No active semesters for {who}. Its semester has been archived, '
+            'so there is nothing to show. Choose another department or HOD.')
 
 
 def _performance_category(src):
@@ -3213,10 +3235,14 @@ def comparison():
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = db.query('SELECT id, number FROM semesters ORDER BY number')
     semesters = [x for x in semesters if x['id'] in semester_ids]
+    no_semesters = bool((hod_pick or branch_id) and not semesters)
+    semester_notice = _no_semester_message(
+        next((b for b in branches if b['id'] == branch_id), None), hod_pick) if no_semesters else ''
     filters = {'academic_year_id': ay, 'semester_id': sem, 'q': q,
                'branch_id': branch_id, 'hod_id': hod_id, 'phase': phase}
     return render_template(
         'dean_comparison.html', user=user, branches=dept_choices, profiles=profiles,
+        no_semesters=no_semesters, semester_notice=semester_notice,
         years=years, semesters=semesters, filters=filters,
         filters_args={k: v for k, v in dict(filters, q=q or None,
                                             category=category).items() if v},

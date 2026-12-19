@@ -102,6 +102,8 @@
     <a class="btn btn-ghost" href="{{ url_for('hod.performance', mode=mode) }}">Reset</a>
   </div>
 </form>
+{% include '_no_active_semester.html' %}
+{% if archived_semester and semesters %}<div class="flash flash-warning" role="alert">The selected semester is archived or has no feedback forms, so there is nothing to show. Pick one of the active semesters.</div>{% endif %}
 
 <style>
   .ms{position:relative}
