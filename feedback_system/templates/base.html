@@ -38,11 +38,7 @@
           ('admin.dashboard', 'Dashboard', ep == 'admin.dashboard'),
           ('admin.forms', 'Forms', ep.startswith(('admin.form', 'admin.bulk_', 'admin.requirement', 'admin.feedback_requirements'))),
           ('admin.tracking', 'Tracking', ep.startswith('admin.tracking')),
-          ('admin.results', 'Faculty Performance', ep.startswith('admin.result')),
-          ('admin.students', 'Students', ep.startswith(('admin.students', 'admin.student_detail', 'people.student'))),
-          ('admin.teachers', 'Teachers', ep.startswith(('admin.teacher', 'people.teacher'))),
-          ('admin.student_complaints', 'Suggestions to Management', ep.startswith(('admin.student_complaints', 'admin.complaint'))),
-          ('admin.import_excel', 'Import', ep.startswith('admin.import'))] %}
+          ('admin.student_complaints', 'Suggestions to Management', ep.startswith(('admin.student_complaints', 'admin.complaint')))] %}
         <a{% if active %} class="active" aria-current="page"{% endif %} href="{{ url_for(endpoint) }}">{{ label }}</a>
         {% endfor %}
       {% elif current_user and current_user.role == 'teacher' %}
