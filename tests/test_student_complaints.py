@@ -377,24 +377,30 @@ def test_staff_filters_and_status_updates(complaint_app):
     change = {'_csrf': dean_token, 'prior_status': 'pending', 'status': 'in_progress'}
     hod_token = get_csrf(hod.get('/hod/').get_data(as_text=True))
     assert hod.post(f'{hod_url}/{ids[10]}/status', data={**change, '_csrf': hod_token}).status_code == 404
-    assert hod.post(f'{dean_url}/{ids[10]}/status', data={**change, '_csrf': hod_token}).status_code == 403
-    assert dean.post(f'{dean_url}/{ids[10]}/status', data={'status': 'in_progress'}).status_code == 400
-    assert dean.post(f'{dean_url}/{ids[10]}/status', data={**change, 'status': 'bad'}).status_code == 400
-    assert dean.post(f'{dean_url}/{ids[10]}/status', data=change).status_code == 302
-    assert b'value="in_progress" selected' in dean.get(dean_url).data
-    resolved = {'_csrf': dean_token, 'prior_status': 'in_progress', 'status': 'resolved'}
-    assert dean.post(f'{dean_url}/{ids[10]}/status', data=resolved).status_code == 302
-    stale = dean.post(f'{dean_url}/{ids[10]}/status', data=change, follow_redirects=True)
+    assert dean.post(f'{dean_url}/{ids[10]}/status', data=change).status_code == 404
+    admin = app.test_client()
+    with admin.session_transaction() as session:
+        session.update(uid=50, role='admin')
+    admin_url = '/admin/student-complaints'
+    admin_token = get_csrf(admin.get(admin_url).text)
+    change['_csrf'] = admin_token
+    assert hod.post(f'{admin_url}/{ids[10]}/status', data={**change, '_csrf': hod_token}).status_code == 403
+    assert admin.post(f'{admin_url}/{ids[10]}/status', data={'status': 'in_progress'}).status_code == 400
+    assert admin.post(f'{admin_url}/{ids[10]}/status', data={**change, 'status': 'bad'}).status_code == 400
+    assert admin.post(f'{admin_url}/{ids[10]}/status', data=change).status_code == 302
+    assert b'value="in_progress" selected' in admin.get(admin_url).data
+    resolved = {'_csrf': admin_token, 'prior_status': 'in_progress', 'status': 'resolved'}
+    assert admin.post(f'{admin_url}/{ids[10]}/status', data=resolved).status_code == 302
+    stale = admin.post(f'{admin_url}/{ids[10]}/status', data=change, follow_redirects=True)
     assert b'This complaint changed' in stale.data
-    archived_page = dean.get(dean_url, query_string={'view': 'archived'}).data
+    archived_page = admin.get(admin_url, query_string={'view': 'archived'}).data
     assert b'value="resolved" selected' in archived_page
     assert _portal(app, 'student', 'STUDENT-A').get(dean_url).status_code == 403
     assert hod.get(dean_url).status_code == 403
     assert dean.post('/student/complaints', data={'_csrf': dean_token}).status_code == 403
 
 
-@pytest.mark.parametrize('role,staff_id', [('dean', 40), ('admin', 50)])
-def test_complaint_status_updates_are_silent(complaint_app, role, staff_id):
+def test_complaint_status_updates_are_silent(complaint_app):
     app = complaint_app
     with app.app_context():
         complaint_id = db.execute_returning_id("""
@@ -418,8 +424,8 @@ def test_complaint_status_updates_are_silent(complaint_app, role, staff_id):
         ('pending', 'resolved', 302),    # stale page
         ('in_progress', 'resolved', 302),
     ):
-        staff = signed_in(staff_id)
-        path = f'/{role}/student-complaints'
+        staff = signed_in(50)
+        path = '/admin/student-complaints'
         csrf = get_csrf(staff.get(path).get_data(as_text=True))
         response = staff.post(f'{path}/{complaint_id}/status', data={
             '_csrf': csrf, 'prior_status': previous, 'status': status, 'student_user_id': 11,

@@ -1,4 +1,4 @@
-"""A Dean sees, exports and changes only student complaints from their own departments."""
+"""A Dean can only view and export student complaints from their own departments."""
 from uuid import uuid4
 
 from feedback_system import db
@@ -46,15 +46,16 @@ def test_dean_cannot_change_other_department_complaint(complaint_app):
     assert _status(app, other_id) == 'pending'
 
 
-def test_dean_bulk_filtered_update_skips_other_departments(complaint_app):
+def test_dean_cannot_bulk_update_any_department(complaint_app):
     app = complaint_app
     _, other_id = _other_department(app)
     mine = _insert(app, 10, 'pending', 'Fan noisy', category='fans')
     dean = _as(app, 'DEAN-A')
     token = _csrf(dean, '/dean/student-complaints')
-    dean.post('/dean/student-complaints/bulk-status', data={
+    response = dean.post('/dean/student-complaints/bulk-status', data={
         '_csrf': token, 'scope': 'filtered', 'status': 'in_progress'})
-    assert _status(app, mine) == 'in_progress'
+    assert response.status_code == 404
+    assert _status(app, mine) == 'pending'
     assert _status(app, other_id) == 'pending'
 
 
@@ -65,7 +66,7 @@ def test_admin_still_sees_all_departments(complaint_app):
     assert 'Other school issue' in page
 
 
-def test_dean_phase_filter_narrows_list_and_bulk_update(complaint_app):
+def test_dean_phase_filter_narrows_list_and_admin_bulk_update(complaint_app):
     app = complaint_app
     first = _insert(app, 10, 'pending', 'Phase one issue')
     second = _insert(app, 10, 'pending', 'Phase two issue', category='fans')
@@ -77,8 +78,9 @@ def test_dean_phase_filter_narrows_list_and_bulk_update(complaint_app):
     page = dean.get('/dean/student-complaints?phase=phase1').get_data(as_text=True)
     assert 'Phase one issue' in page
     assert 'Phase two issue' not in page
-    token = get_csrf(page)
-    dean.post('/dean/student-complaints/bulk-status?phase=phase2', data={
+    admin = _as(app, 'ADMIN-A')
+    token = _csrf(admin, '/admin/student-complaints')
+    admin.post('/admin/student-complaints/bulk-status?phase=phase2', data={
         '_csrf': token, 'scope': 'filtered', 'status': 'in_progress'})
     assert _status(app, first) == 'pending'
     assert _status(app, second) == 'in_progress'

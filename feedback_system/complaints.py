@@ -221,7 +221,7 @@ def _filters():
 
 
 def _visible_branch_ids(actor):
-    """Departments whose complaints this actor may see and change. None means all (Admin)."""
+    """Departments whose complaints this actor may see. None means all (Admin)."""
     if actor['role'] == 'admin':
         return None
     return {b['id'] for b in scoped_branches(actor, all_departments=True)}
@@ -301,8 +301,10 @@ def _check_staff(actor):
 def _endpoints(actor):
     """Dean and Admin share one page; each role's own routes are used for links and redirects."""
     prefix = 'admin' if actor['role'] == 'admin' else 'dean'
-    return {'page': f'{prefix}.student_complaints', 'export': f'{prefix}.student_complaints_export',
-            'status': f'{prefix}.complaint_status', 'bulk': f'{prefix}.complaint_bulk_status'}
+    endpoints = {'page': f'{prefix}.student_complaints', 'export': f'{prefix}.student_complaints_export'}
+    if actor['role'] == 'admin':
+        endpoints.update(status='admin.complaint_status', bulk='admin.complaint_bulk_status')
+    return endpoints
 
 
 def staff_list(actor):
@@ -328,7 +330,7 @@ def staff_list(actor):
     ]
     return render_template(
         'staff_complaints.html', rows=rows, categories=CATEGORIES, statuses=STATUSES,
-        endpoints=endpoints, show_status_filter=actor['role'] == 'admin',
+        endpoints=endpoints, can_update_status=actor['role'] == 'admin',
         view_tabs=view_tabs, current_view=current_view,
         export_columns=EXPORT_COLUMNS, standard_columns=STANDARD_COLUMNS, export_preview=_preview_groups(rows),
         preview_limit=PREVIEW_LIMIT,
@@ -584,7 +586,8 @@ def export_xlsx(actor):
 
 
 def update_status(actor, complaint_id):
-    _check_staff(actor)
+    if actor['role'] != 'admin':
+        abort(403)
     complaint = db.query('SELECT status, branch_id FROM student_complaints WHERE id=?',
                          (complaint_id,), one=True)
     if complaint is None or not _can_see(actor, complaint['branch_id']):
@@ -616,7 +619,8 @@ def update_status(actor, complaint_id):
 
 def bulk_update_status(actor):
     """Change many complaints at once: the ticked rows, or every row matching the current filters."""
-    _check_staff(actor)
+    if actor['role'] != 'admin':
+        abort(403)
     status = request.form.get('status')
     scope = request.form.get('scope')
     if status not in STATUSES or scope not in ('selected', 'filtered'):

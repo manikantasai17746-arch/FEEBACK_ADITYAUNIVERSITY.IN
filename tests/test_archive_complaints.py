@@ -70,8 +70,9 @@ def test_bulk_resolve_archives_and_dean_sees_same_views(complaint_app):
     first = _insert(app, 10, 'Fan noisy')
     second = _insert(app, 11, 'Lights flicker')
     dean = _as(app, 'DEAN-A')
-    token = get_csrf(dean.get('/dean/student-complaints').get_data(as_text=True))
-    dean.post('/dean/student-complaints/bulk-status', data={
+    admin = _as(app, 'ADMIN-A')
+    token = get_csrf(admin.get('/admin/student-complaints').get_data(as_text=True))
+    admin.post('/admin/student-complaints/bulk-status', data={
         '_csrf': token, 'scope': 'selected', 'status': 'resolved', 'complaint_ids': [str(first)]})
     assert _archived(app, first) == (True, 'resolved')
     assert _archived(app, second) == (False, 'pending')

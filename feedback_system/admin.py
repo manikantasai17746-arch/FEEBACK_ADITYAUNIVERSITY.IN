@@ -22,7 +22,7 @@ def admin_only(view):
 
 
 # --------------------------------------------------------------------------- #
-# Student complaints (same page, export and status updates as the Dean)
+# Student complaints (shared list and export, admin-only status updates)
 # --------------------------------------------------------------------------- #
 @bp.get('/student-complaints')
 @admin_only

@@ -1,4 +1,4 @@
-"""Bulk status changes on the shared Student Complaints page (Dean and Admin)."""
+"""Admin-only bulk status changes on the shared Student Complaints page."""
 from uuid import uuid4
 
 from feedback_system import db
@@ -56,9 +56,9 @@ def test_filtered_scope_changes_only_matching_rows(complaint_app):
     app = complaint_app
     pending = _insert(app, 10, 'pending', 'Fan noisy', category='fans')
     other = _insert(app, 11, 'in_progress', 'Lab short of PCs', category='lab')
-    dean = _as(app, 'DEAN-A')
-    token = _csrf(dean, '/dean/student-complaints')
-    response = dean.post('/dean/student-complaints/bulk-status?status=pending', data={
+    admin = _as(app, 'ADMIN-A')
+    token = _csrf(admin, '/admin/student-complaints')
+    response = admin.post('/admin/student-complaints/bulk-status?status=pending', data={
         '_csrf': token, 'scope': 'filtered', 'status': 'resolved',
     })
     assert response.status_code == 302
@@ -88,22 +88,21 @@ def test_bulk_status_rejects_bad_input_and_other_roles(complaint_app):
     assert admin.post('/admin/student-complaints/bulk-status', data={
         '_csrf': token, 'scope': 'everything', 'status': 'resolved'}).status_code == 400
     assert _status(app, complaint) == 'pending'
-    for username, page in (('HOD-A', '/hod/'), ('STUDENT-A', '/student/notifications')):
+    for username, page in (('DEAN-A', '/dean/student-complaints'), ('HOD-A', '/hod/'), ('STUDENT-A', '/student/notifications')):
         client = _as(app, username)
-        response = client.post('/dean/student-complaints/bulk-status', data={
+        response = client.post('/admin/student-complaints/bulk-status', data={
             '_csrf': _csrf(client, page), 'scope': 'filtered', 'status': 'resolved'})
         assert response.status_code == 403, username
     assert _status(app, complaint) == 'pending'
 
 
-def test_pages_show_bulk_controls(complaint_app):
+def test_only_admin_has_status_controls(complaint_app):
     app = complaint_app
     _insert(app, 10, 'pending', 'Visible complaint')
-    for path, action in (('/admin/student-complaints', '/admin/student-complaints/bulk-status'),
-                         ('/dean/student-complaints', '/dean/student-complaints/bulk-status')):
-        client = _as(app, 'ADMIN-A' if path.startswith('/admin') else 'DEAN-A')
-        html = client.get(path).get_data(as_text=True)
-        assert f'action="{action}"' in html
-        assert 'name="complaint_ids"' in html and 'id="complaint-select-all"' in html
-        assert 'Update all matching filters' in html
-        assert 'js/complaints_bulk.js' in html
+    for role in ('admin', 'dean'):
+        html = _as(app, role.upper() + '-A').get(f'/{role}/student-complaints').text
+        assert 'Visible complaint' in html and 'Download Excel' in html
+        for marker in ('id="complaint-bulk"', 'name="complaint_ids"', 'id="complaint-select-all"',
+                       'Update all matching filters', 'js/complaints_bulk.js', '>Status</th>',
+                       'name="prior_status"', 'Update selected', 'Mark as', '>Update</button>'):
+            assert (marker in html) == (role == 'admin'), marker

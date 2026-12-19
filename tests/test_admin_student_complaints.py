@@ -1,4 +1,4 @@
-"""Admin access to the Student Complaints page, reusing the Dean's view, export and status flow."""
+"""Admin access to the Student Complaints page, with shared views and admin-only status updates."""
 from uuid import uuid4
 
 from feedback_system import db
@@ -48,7 +48,7 @@ def test_admin_page_filters_exports_and_updates_status(complaint_app):
 
     dean_html = dean.get('/dean/student-complaints').get_data(as_text=True)
     assert 'id="complaint-status"' not in dean_html
-    assert 'action="/dean/student-complaints/' in dean_html
+    assert 'action="/dean/student-complaints/' not in dean_html
 
     resolved = admin.get('/admin/student-complaints',
                          query_string={'view': 'archived', 'status': 'resolved'}).get_data(as_text=True)
@@ -61,7 +61,7 @@ def test_admin_page_filters_exports_and_updates_status(complaint_app):
     change = {'_csrf': token, 'prior_status': 'pending', 'status': 'in_progress'}
     response = admin.post(f'/admin/student-complaints/{open_id}/status', data=change)
     assert response.status_code == 302 and '/admin/student-complaints' in response.location
-    assert admin.post(f'/dean/student-complaints/{open_id}/status', data=change).status_code == 403
+    assert admin.post(f'/dean/student-complaints/{open_id}/status', data=change).status_code == 404
 
     inbox = _as(app, 'STUDENT-A').get('/student/notifications').get_data(as_text=True)
     assert f'Complaint #{open_id}' not in inbox

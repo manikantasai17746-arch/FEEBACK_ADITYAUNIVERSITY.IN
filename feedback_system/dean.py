@@ -26,18 +26,6 @@ def student_complaints_export():
     return complaints.export_xlsx(current_user())
 
 
-@bp.post('/student-complaints/<int:complaint_id>/status')
-@role_required('dean')
-def complaint_status(complaint_id):
-    return complaints.update_status(current_user(), complaint_id)
-
-
-@bp.post('/student-complaints/bulk-status')
-@role_required('dean')
-def complaint_bulk_status():
-    return complaints.bulk_update_status(current_user())
-
-
 def _dean_branches(user, all_departments=False):
     # One query (was: scope-ids query + branches query).  When the Dean picked a
     # working department on the dashboard this is just that department; pass

@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Read-only suggestions for Deans
+
+Deans can filter, view active and archived suggestions, and download Excel within their department scope. The Dean status column, row selection, bulk actions and both status POST routes are removed. Admin retains status and archive management. No migration or automatic status changes. Deploy the shared template and Flask changes together.
+
+`python -m pytest -o addopts="" -q --tb=short (Get-ChildItem tests/test_*complaint*.py).FullName` passed 45 tests and failed one using the wrong admin sign-in fixture. After fixing the fixture, `python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py::test_staff_filters_and_status_updates` passed. The focused run `python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py::test_staff_filters_and_status_updates tests/test_bulk_complaint_status.py::test_only_admin_has_status_controls tests/test_complaint_dean_scope.py::test_dean_cannot_bulk_update_any_department` also passed all three tests.
+
 ## Google Search for the university portal
 
 The public homepage has a shorter search description. Sign-in pages using the landing template omit homepage metadata and retain noindex. The login test now checks the rendered overlay instead of a removed inline script.
