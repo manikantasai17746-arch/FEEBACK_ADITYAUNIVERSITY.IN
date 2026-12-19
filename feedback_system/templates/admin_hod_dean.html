@@ -1,88 +1,149 @@
 {% extends 'base.html' %}
 {% block title %}HOD / Dean Accounts — Admin{% endblock %}
 
-{# One row of account actions (same forms/routes as before) #}
-{% macro acct_actions(u, hod=false) -%}
-<div class="acc-actions">
-  {% if hod %}
-  <button type="button" class="ab ab-outline" data-hod-edit
-          data-action="{{ url_for('admin.hod_dean_edit_hod', uid=u.id) }}"
-          data-emp="{{ u.emp_code or u.username or '' }}" data-name="{{ u.name or '' }}"
-          data-email="{{ u.email or '' }}" data-des="{{ u.designation or '' }}"
-          data-depts="{{ u.branches or '' }}">Edit</button>
-  {% endif %}
-  <form method="post" action="{{ url_for('admin.hod_dean_reset_onboarding', uid=u.id) }}">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <button type="submit" class="ab ab-ghost">Reset onboarding</button>
-  </form>
-  <form method="post" action="{{ url_for('admin.hod_dean_toggle_active', uid=u.id) }}">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <button type="submit" class="ab ab-outline">{{ 'Deactivate' if u.is_active else 'Activate' }}</button>
-  </form>
-  <form method="post" action="{{ url_for('admin.hod_dean_delete_request', uid=u.id) }}"
-        onsubmit="return confirm('Permanently delete this account? A confirmation code will be e-mailed for approval.')">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <button type="submit" class="ab ab-danger">Delete</button>
-  </form>
-</div>
-{%- endmacro %}
-
-{% macro yn(v) -%}
-<span class="pill {{ 'pill-yes' if v else 'pill-no' }}">{{ 'Yes' if v else 'No' }}</span>
+{# One account = one card row.  Same forms/routes as before; the less common
+   actions live in a "More" menu so nothing runs off the edge of the page. #}
+{% macro person(u, kind) -%}
+{% set nm = u.name or u.emp_code or u.username or '?' %}
+<li class="p-row" data-search="{{ ((u.name or '') ~ ' ' ~ (u.emp_code or u.username or '') ~ ' ' ~ (u.email or '') ~ ' ' ~ (u.branches or '') ~ ' ' ~ (u.school_code or '') ~ ' ' ~ (u.school_name or ''))|lower }}">
+  <div class="p-id">
+    <span class="avatar" aria-hidden="true">{{ (nm.split()|map('first')|join('')|upper)[:2] }}</span>
+    <div class="p-who">
+      <div class="p-name">{{ nm }}</div>
+      <div class="p-meta"><span class="emp">{{ u.emp_code or u.username }}</span><span class="sep">·</span><span class="em">{{ u.email or 'no email' }}</span></div>
+    </div>
+  </div>
+  <div class="p-depts">
+    <span class="lbl">{{ 'Departments' if kind == 'hod' else 'School / departments' }}</span>
+    {% if kind == 'dean' and u.school_code %}<div class="p-school"><b>{{ u.school_code }}</b> · {{ u.school_name }}</div>{% endif %}
+    <div>{{ chips(u.branches) }}</div>
+  </div>
+  <div class="p-status">
+    <span class="badge {{ 'b-ok' if u.is_active else 'b-off' }}">{{ 'Active' if u.is_active else 'Inactive' }}</span>
+    <span class="badge {{ 'b-ok' if u.email_verified else 'b-warn' }}">{{ 'Email verified' if u.email_verified else 'Email not verified' }}</span>
+    <span class="badge {{ 'b-ok' if u.onboarding_complete else 'b-warn' }}">{{ 'Onboarded' if u.onboarding_complete else 'Not onboarded' }}</span>
+  </div>
+  <div class="p-actions">
+    {% if kind == 'hod' %}
+    <button type="button" class="ab ab-primary" data-hod-edit
+            data-action="{{ url_for('admin.hod_dean_edit_hod', uid=u.id) }}"
+            data-emp="{{ u.emp_code or u.username or '' }}" data-name="{{ u.name or '' }}"
+            data-email="{{ u.email or '' }}" data-des="{{ u.designation or '' }}"
+            data-depts="{{ u.branches or '' }}">✎ Edit</button>
+    {% endif %}
+    <details class="more">
+      <summary class="ab ab-ghost" aria-label="More actions for {{ nm }}">More ▾</summary>
+      <div class="more-menu">
+        <form method="post" action="{{ url_for('admin.hod_dean_reset_onboarding', uid=u.id) }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button type="submit" class="mi">Reset onboarding</button>
+        </form>
+        <form method="post" action="{{ url_for('admin.hod_dean_toggle_active', uid=u.id) }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button type="submit" class="mi">{{ 'Deactivate' if u.is_active else 'Activate' }}</button>
+        </form>
+        <form method="post" action="{{ url_for('admin.hod_dean_delete_request', uid=u.id) }}"
+              onsubmit="return confirm('Permanently delete this account? A confirmation code will be e-mailed for approval.')">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <button type="submit" class="mi mi-danger">Delete…</button>
+        </form>
+      </div>
+    </details>
+  </div>
+</li>
 {%- endmacro %}
 
 {% macro chips(csv) -%}
-{%- if csv -%}{% for c in csv.split(',') %}<span class="chip">{{ c.strip() }}</span>{% endfor %}{%- else -%}<span class="muted">—</span>{%- endif -%}
+{%- if csv -%}{% for c in csv.split(',') %}<span class="chip">{{ c.strip() }}</span>{% endfor %}{%- else -%}<span class="muted">No departments</span>{%- endif -%}
 {%- endmacro %}
 
 {% block body %}
 <style>
-  .acc{--a-blue:#1558C0;--a-navy:#0f2a6b;--a-line:#e3e9f4;--a-soft:#f3f6fc;--a-ok:#0e8a46;--a-err:#c0392b;--a-muted:#6b7a94}
-  .acc .acc-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-  .acc .acc-top h1{margin:0}
+  .acc{--a-blue:#1558C0;--a-navy:#0f2a6b;--a-line:#e3e9f4;--a-soft:#f3f6fc;--a-ok:#0e8a46;--a-warn:#9a6200;--a-err:#c0392b;--a-muted:#5f6f8a;--a-ink:#1f2733}
+  .acc .acc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+  .acc .acc-head h1{margin:0 0 4px}
+  .acc .acc-lead{margin:0;color:var(--a-muted);font-size:.95rem;max-width:62ch}
+
+  /* summary tiles */
+  .acc .acc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+  .acc .stat{background:#fff;border:1px solid var(--a-line);border-radius:14px;padding:14px 16px;box-shadow:0 2px 10px rgba(20,50,120,.05)}
+  .acc .stat b{display:block;font-size:1.7rem;line-height:1.1;color:var(--a-navy)}
+  .acc .stat span{font-size:.82rem;color:var(--a-muted);font-weight:600}
+  .acc .stat.warn b{color:var(--a-warn)}
+
+  /* tabs */
+  .acc .acc-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:2px solid var(--a-line);margin-bottom:18px}
+  .acc .acc-tab{appearance:none;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;font:inherit;font-weight:700;font-size:.95rem;color:var(--a-muted);cursor:pointer;border-radius:8px 8px 0 0}
+  .acc .acc-tab:hover{color:var(--a-blue);background:var(--a-soft)}
+  .acc .acc-tab[aria-selected=true]{color:var(--a-blue);border-bottom-color:var(--a-blue)}
+  .acc .acc-tab .n{margin-left:6px;font-size:.75rem;background:#e6eefc;color:var(--a-blue);border-radius:999px;padding:1px 8px}
+  .acc.acc-js .acc-pane{display:none}
+  .acc.acc-js .acc-pane.on{display:block}
+
   .acc .acc-card{background:#fff;border:1px solid var(--a-line);border-radius:14px;padding:18px 20px;margin-bottom:18px;box-shadow:0 2px 10px rgba(20,50,120,.05)}
-  .acc .acc-card h2{margin:0 0 4px;font-size:1.2rem;color:var(--a-navy);display:flex;align-items:center;gap:10px}
+  .acc .acc-card h2{margin:0 0 4px;font-size:1.15rem;color:var(--a-navy);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .acc .acc-count{font-size:.78rem;font-weight:700;color:var(--a-blue);background:#e6eefc;border-radius:999px;padding:2px 10px}
   .acc .acc-sub{margin:0 0 12px;color:var(--a-muted);font-size:.9rem}
-  .acc .acc-import{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px}
-  .acc .acc-import input[type=file]{flex:1;min-width:220px;border:1px dashed #b9c6e0;border-radius:10px;padding:8px 10px;background:var(--a-soft)}
+  .acc .empty{color:var(--a-muted);padding:8px 0}
+  .acc .muted{color:var(--a-muted);font-size:.85rem}
 
+  /* search bar */
+  .acc .acc-search{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+  .acc .acc-search input{flex:1;min-width:220px;max-width:460px;height:40px;padding:0 12px;border:1px solid #c9d6ef;border-radius:10px;font:inherit;font-size:.92rem;background:#fff;color:var(--a-ink)}
+  .acc .acc-search input:focus{outline:2px solid #bcd0f5;border-color:var(--a-blue)}
+  .acc .acc-found{color:var(--a-muted);font-size:.85rem}
+  .acc .acc-nomatch{display:none;color:var(--a-muted);padding:10px 2px}
+
+  /* account list: one card row per person, no sideways scrolling */
+  .acc ul.p-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+  .acc .p-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:14px 18px;align-items:center;
+      border:1px solid var(--a-line);border-radius:12px;padding:12px 14px;background:#fff}
+  .acc .p-row:hover{border-color:#bcd0f5;box-shadow:0 2px 10px rgba(20,50,120,.07)}
+  .acc .p-id{display:flex;gap:12px;align-items:center;min-width:0}
+  .acc .avatar{flex:none;width:42px;height:42px;border-radius:50%;background:#e6eefc;color:var(--a-blue);font-weight:800;display:grid;place-items:center;font-size:.9rem}
+  .acc .p-who{min-width:0}
+  .acc .p-name{font-weight:800;color:var(--a-ink);overflow-wrap:anywhere}
+  .acc .p-meta{font-size:.84rem;color:var(--a-muted);overflow-wrap:anywhere}
+  .acc .p-meta .emp{font-family:ui-monospace,Consolas,monospace;color:var(--a-navy);font-weight:700}
+  .acc .p-meta .sep{margin:0 6px}
+  .acc .p-depts .lbl{display:block;font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--a-muted);margin-bottom:3px}
+  .acc .p-school{font-size:.86rem;margin-bottom:3px}
+  .acc .chip{display:inline-block;margin:0 4px 4px 0;padding:2px 9px;border-radius:8px;background:#e6eefc;color:var(--a-blue);font-weight:700;font-size:.78rem}
+  .acc .p-status{display:flex;flex-wrap:wrap;gap:6px}
+  .acc .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.76rem;font-weight:700;white-space:nowrap}
+  .acc .b-ok{background:#d8f5e5;color:var(--a-ok)}
+  .acc .b-warn{background:#fff1d6;color:var(--a-warn)}
+  .acc .b-off{background:#eceff5;color:#5d6b85}
+  .acc .p-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+
+  .acc .ab{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:9px;font:inherit;font-size:.84rem;font-weight:700;cursor:pointer;white-space:nowrap;border:1px solid transparent;list-style:none}
+  .acc .ab::-webkit-details-marker{display:none}
+  .acc .ab-primary{background:var(--a-blue);color:#fff}
+  .acc .ab-primary:hover{background:var(--a-navy)}
+  .acc .ab-ghost{background:#fff;color:var(--a-blue);border-color:#c9d6ef}
+  .acc .ab-ghost:hover{background:#eef3fc}
+  .acc details.more{position:relative}
+  .acc details.more[open] .ab-ghost{background:#eef3fc}
+  .acc .more-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:200px;background:#fff;border:1px solid var(--a-line);border-radius:12px;box-shadow:0 10px 28px rgba(16,24,40,.16);padding:6px}
+  .acc .more-menu form{margin:0}
+  .acc .mi{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 12px;font:inherit;font-size:.88rem;font-weight:600;color:var(--a-ink);cursor:pointer}
+  .acc .mi:hover{background:var(--a-soft)}
+  .acc .mi-danger{color:var(--a-err)}
+  .acc .mi-danger:hover{background:#fdecea}
+
+  /* tables that remain (allocations, Dean -> HOD, import preview) */
   .acc .acc-scroll{overflow-x:auto;border:1px solid var(--a-line);border-radius:12px}
-  .acc table.acc-table{width:100%;border-collapse:collapse;table-layout:fixed;min-width:1180px;font-size:.92rem}
-  .acc .acc-table th{background:var(--a-soft);color:var(--a-navy);text-align:left;font-size:.74rem;font-weight:700;
-      text-transform:uppercase;letter-spacing:.04em;padding:11px 12px;border-bottom:1px solid var(--a-line)}
-  .acc .acc-table td{padding:11px 12px;border-bottom:1px solid var(--a-line);vertical-align:middle;color:#1f2733}
-  .acc .acc-table tbody tr:last-child td{border-bottom:0}
-  .acc .acc-table tbody tr:hover td{background:#fafcff}
+  .acc table.acc-table{width:100%;border-collapse:collapse;font-size:.92rem}
+  .acc .acc-table th{background:var(--a-soft);color:var(--a-navy);text-align:left;font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:11px 12px;border-bottom:1px solid var(--a-line)}
+  .acc .acc-table td{padding:11px 12px;border-bottom:1px solid var(--a-line);vertical-align:middle;color:var(--a-ink)}
+  .acc .acc-table tbody:last-child tr:last-child td{border-bottom:0}
   .acc .acc-table .c{text-align:center}
-  .acc .acc-table .emp{font-family:ui-monospace,Consolas,monospace;font-size:.85rem;color:var(--a-navy);font-weight:600;word-break:break-all}
-  .acc .acc-table .nm{font-weight:700;word-break:break-word}
+  .acc .acc-table .emp{font-family:ui-monospace,Consolas,monospace;font-size:.85rem;color:var(--a-navy);font-weight:600}
+  .acc .acc-table .nm{font-weight:700}
   .acc .acc-table .em{color:#44546f;word-break:break-all;font-size:.88rem}
-
   .acc .pill{display:inline-block;min-width:44px;text-align:center;padding:3px 10px;border-radius:999px;font-size:.78rem;font-weight:700}
   .acc .pill-yes{background:#d8f5e5;color:var(--a-ok)}
   .acc .pill-no{background:#eceff5;color:#5d6b85}
-  .acc .chip{display:inline-block;margin:0 4px 4px 0;padding:2px 9px;border-radius:8px;background:#e6eefc;color:var(--a-blue);font-weight:700;font-size:.78rem}
-
-  .acc .acc-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-  .acc .acc-actions form{margin:0}
-  .acc .ab{height:32px;padding:0 12px;border-radius:8px;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap;border:1px solid transparent}
-  .acc .ab-ghost{background:#fff;color:var(--a-blue);border-color:#c9d6ef}
-  .acc .ab-ghost:hover{background:#eef3fc}
-  .acc .ab-outline{background:#fff;color:#8a5a00;border-color:#ecd29a}
-  .acc .ab-outline:hover{background:#fff7e6}
-  .acc .ab-danger{background:#fff;color:var(--a-err);border-color:#f0b9b2}
-  .acc .ab-danger:hover{background:var(--a-err);color:#fff}
-
-  .acc .group-row td{background:#fbfcff}
-
-  /* search box + grouped allocations */
-  .acc .acc-search{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
-  .acc .acc-search input{flex:1;min-width:220px;max-width:460px;height:38px;padding:0 12px;border:1px solid #c9d6ef;border-radius:10px;font:inherit;font-size:.92rem;background:#fff;color:#1f2733}
-  .acc .acc-search input:focus{outline:2px solid #bcd0f5;border-color:var(--a-blue)}
-  .acc .acc-search .acc-found{color:var(--a-muted);font-size:.85rem}
-  .acc .acc-nomatch{display:none;color:var(--a-muted);padding:10px 2px}
-  .acc table.al-table{min-width:560px;table-layout:auto}
   .acc .al-head td{background:var(--a-soft);border-top:1px solid var(--a-line);padding:10px 12px;cursor:pointer;user-select:none}
   .acc .al-head .al-n{float:right;font-size:.78rem;font-weight:700;color:var(--a-blue);background:#e6eefc;border-radius:999px;padding:2px 10px}
   .acc .al-head .al-arrow{display:inline-block;width:14px;color:var(--a-muted);transition:transform .15s}
@@ -90,24 +151,43 @@
   .acc .al-group.collapsed .al-row{display:none}
   .acc .al-row td{padding:8px 12px}
   .acc .al-tt{display:inline-block;margin:2px 4px 2px 0;padding:2px 9px;border-radius:8px;background:#f1f4fa;border:1px solid var(--a-line);font-size:.8rem}
-  html.dark-mode .acc .acc-search input{background:#1e2b49;border-color:#2b3a5e;color:#e5ecfa}
-  html.dark-mode .acc .al-head td{background:#1e2b49;border-color:#2b3a5e}
-  html.dark-mode .acc .al-tt{background:#1e2b49;border-color:#2b3a5e}
-  .acc .empty{color:var(--a-muted);padding:6px 0}
 
-  html.dark-mode .acc .acc-card{background:#16213a;border-color:#2b3a5e}
-  html.dark-mode .acc .acc-card h2,html.dark-mode .acc .acc-table th,html.dark-mode .acc .acc-table .emp{color:#e5ecfa}
-  html.dark-mode .acc .acc-table th{background:#1e2b49}
-  html.dark-mode .acc .acc-table td{color:#e5ecfa;border-color:#2b3a5e}
-  html.dark-mode .acc .acc-table tbody tr:hover td,html.dark-mode .acc .group-row td{background:#1b2c52}
-  html.dark-mode .acc .acc-scroll{border-color:#2b3a5e}
-  html.dark-mode .acc .ab{background:#1e2b49}
-  html.dark-mode .acc .pill-no{background:#2b3a5e;color:#cbd5ea}
+  /* import: three clear steps */
+  .acc .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+  .acc .step{border:1px solid var(--a-line);border-radius:12px;padding:12px 14px;background:var(--a-soft)}
+  .acc .step b{display:block;color:var(--a-navy);margin-bottom:4px}
+  .acc .step .n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--a-blue);color:#fff;font-size:.78rem;margin-right:6px}
+  .acc .acc-import{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .acc .acc-import input[type=file]{flex:1;min-width:220px;border:1px dashed #b9c6e0;border-radius:10px;padding:8px 10px;background:var(--a-soft)}
+
+  @media (max-width:1000px){
+    .acc .p-row{grid-template-columns:minmax(0,1fr) auto}
+    .acc .p-depts,.acc .p-status{grid-column:1 / -1}
+    .acc .p-actions{grid-column:2;grid-row:1}
+    .acc .acc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .acc .steps{grid-template-columns:1fr}
+  }
+
+  /* dark mode */
+  html.dark-mode .acc .stat,html.dark-mode .acc .acc-card,html.dark-mode .acc .p-row,html.dark-mode .acc .more-menu{background:#16213a;border-color:#2b3a5e}
+  html.dark-mode .acc .stat b,html.dark-mode .acc .acc-card h2,html.dark-mode .acc .p-name,html.dark-mode .acc .acc-table th,html.dark-mode .acc .p-meta .emp,html.dark-mode .acc .step b{color:#e5ecfa}
+  html.dark-mode .acc .acc-table td,html.dark-mode .acc .mi{color:#e5ecfa;border-color:#2b3a5e}
+  html.dark-mode .acc .acc-table th,html.dark-mode .acc .al-head td,html.dark-mode .acc .step{background:#1e2b49;border-color:#2b3a5e}
+  html.dark-mode .acc .mi:hover{background:#1e2b49}
+  html.dark-mode .acc .acc-scroll,html.dark-mode .acc .acc-tabs{border-color:#2b3a5e}
+  html.dark-mode .acc .acc-search input{background:#1e2b49;border-color:#2b3a5e;color:#e5ecfa}
+  html.dark-mode .acc .ab-ghost,html.dark-mode .acc .al-tt{background:#1e2b49;border-color:#2b3a5e}
+  html.dark-mode .acc .b-off,html.dark-mode .acc .pill-no{background:#2b3a5e;color:#cbd5ea}
+  html.dark-mode .acc .avatar,html.dark-mode .acc .chip,html.dark-mode .acc .acc-count,html.dark-mode .acc .acc-tab .n{background:#22355f;color:#cfe0ff}
 </style>
 
-<div class="container page acc">
-  <div class="acc-top">
-    <h1 class="admin-title">HOD &amp; Dean accounts</h1>
+{% set pending_onboarding = (hods|rejectattr('onboarding_complete')|list|length) + (deans|rejectattr('onboarding_complete')|list|length) %}
+<div class="container page acc" id="acc">
+  <div class="acc-head">
+    <div>
+      <h1 class="admin-title">HOD &amp; Dean accounts</h1>
+      <p class="acc-lead">See who can sign in as a HOD or a Dean, fix their details and manage access. Pick a tab below.</p>
+    </div>
     <a class="btn" href="{{ url_for('admin.hod_dean_template') }}">⬇ Download CSV template</a>
   </div>
 
@@ -131,22 +211,150 @@
   </div>
   {% endif %}
 
-  <div class="acc-card">
-    <h2>Import Dean accounts from CSV</h2>
-    <p class="acc-sub">For existing faculty, use their employee ID and official email.
-      They will receive a separate Dean password and keep their teaching assignments.</p>
-    <p class="acc-sub">Columns: <code>employee_id, full_name, official_email, designation, school_code, school_name, active</code>.
-      No departments needed: each Dean imports their own HODs and chooses the departments under their school.
-      No passwords in the file.</p>
-    <form method="post" action="{{ url_for('admin.hod_dean_import') }}" enctype="multipart/form-data" class="acc-import">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <input type="file" name="csv_file" accept=".csv" required>
-      <button type="submit" class="btn btn-ghost" name="mode" value="preview"
-              formaction="{{ url_for('admin.hod_dean_import') }}#preview">Preview</button>
-      <button type="submit" class="btn primary">Import</button>
-    </form>
+  <div class="acc-stats">
+    <div class="stat"><b>{{ hods|length }}</b><span>HOD accounts</span></div>
+    <div class="stat"><b>{{ deans|length }}</b><span>Dean accounts</span></div>
+    <div class="stat"><b>{{ (hods|selectattr('is_active')|list|length) + (deans|selectattr('is_active')|list|length) }}</b><span>Active accounts</span></div>
+    <div class="stat {{ 'warn' if pending_onboarding }}"><b>{{ pending_onboarding }}</b><span>Not onboarded yet</span></div>
   </div>
 
+  <div class="acc-tabs" role="tablist" aria-label="Account sections">
+    <button type="button" class="acc-tab" role="tab" data-tab="hods">HODs <span class="n">{{ hods|length }}</span></button>
+    <button type="button" class="acc-tab" role="tab" data-tab="deans">Deans <span class="n">{{ deans|length }}</span></button>
+    <button type="button" class="acc-tab" role="tab" data-tab="allocations">Allocations <span class="n">{{ alloc_groups|length }}</span></button>
+    <button type="button" class="acc-tab" role="tab" data-tab="assignments">Dean → HOD <span class="n">{{ dean_hods|length }}</span></button>
+    <button type="button" class="acc-tab" role="tab" data-tab="import">⬆ Import</button>
+  </div>
+
+  {# ================= HOD ACCOUNTS ================= #}
+  <section class="acc-pane" data-pane="hods">
+    <div class="acc-card">
+      <h2>HOD accounts <span class="acc-count">{{ hods|length }}</span></h2>
+      <p class="acc-sub">Heads of department. The chips show which departments each HOD covers.</p>
+      {% if hods %}
+      <div class="acc-search">
+        <input type="search" placeholder="Search by name, ID, email or department…" autocomplete="off"
+               data-filter-items="#hodList .p-row" data-filter-found="#hodFound" data-filter-none="#hodNone">
+        <span class="acc-found" id="hodFound"></span>
+      </div>
+      <ul class="p-list" id="hodList">{% for h in hods %}{{ person(h, 'hod') }}{% endfor %}</ul>
+      <p class="acc-nomatch" id="hodNone">No HOD matches your search.</p>
+      {% else %}
+      <p class="empty">No HOD accounts yet. Deans import them from My HODs.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  {# ================= DEAN ACCOUNTS ================= #}
+  <section class="acc-pane" data-pane="deans">
+    <div class="acc-card">
+      <h2>Dean accounts <span class="acc-count">{{ deans|length }}</span></h2>
+      <p class="acc-sub">Each Dean oversees one school and its departments.</p>
+      {% if deans %}
+      <div class="acc-search">
+        <input type="search" placeholder="Search by name, ID, email, school or department…" autocomplete="off"
+               data-filter-items="#deanList .p-row" data-filter-found="#deanFound" data-filter-none="#deanNone">
+        <span class="acc-found" id="deanFound"></span>
+      </div>
+      <ul class="p-list" id="deanList">{% for d in deans %}{{ person(d, 'dean') }}{% endfor %}</ul>
+      <p class="acc-nomatch" id="deanNone">No Dean matches your search.</p>
+      {% else %}
+      <p class="empty">No Dean accounts yet. Use the Import tab to add them from a CSV file.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  {# ================= HOD ALLOCATIONS ================= #}
+  <section class="acc-pane" data-pane="allocations">
+    <div class="acc-card">
+      <h2>HOD allocations (exclusive) <span class="acc-count">{{ alloc_groups|length }} HOD{{ '' if alloc_groups|length == 1 else 's' }} · {{ allocations|length }}</span></h2>
+      <p class="acc-sub">Key: academic year + department + semester + timetable. One HOD per exact key.</p>
+      {% if alloc_groups %}
+      <div class="acc-search">
+        <input type="search" id="alSearch" placeholder="Search HOD name, ID, department, year, timetable…"
+               data-filter-items="#alList .al-group" data-filter-found="#alFound" data-filter-none="#alNone" autocomplete="off">
+        <button type="button" class="ab ab-ghost" id="alToggle">Collapse all</button>
+        <span class="acc-found" id="alFound"></span>
+      </div>
+      <div class="acc-scroll" id="alList">
+        <table class="acc-table al-table">
+          <thead><tr><th>Year</th><th>Dept</th><th class="c">Sem</th><th>Timetables</th></tr></thead>
+          {% for g in alloc_groups %}
+          <tbody class="al-group" data-search="{{ g.search }}">
+            <tr class="al-head">
+              <td colspan="4"><span class="al-arrow">▾</span><span class="nm">{{ g.name }}</span> <span class="emp">({{ g.emp }})</span>
+                <span class="al-n">{{ g.total }} allocation{{ '' if g.total == 1 else 's' }}</span></td>
+            </tr>
+            {% for b in g.blocks %}
+            <tr class="al-row">
+              <td>{{ b.year }}</td>
+              <td><span class="chip">{{ b.branch }}</span></td>
+              <td class="c">{{ b.sem }}</td>
+              <td>{% for tt in b.timetables %}<span class="al-tt">{{ tt }}</span>{% endfor %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          {% endfor %}
+        </table>
+      </div>
+      <p class="acc-nomatch" id="alNone">No HOD or allocation matches your search.</p>
+      {% else %}
+      <p class="empty">No exclusive allocations claimed yet (HODs claim them during onboarding).</p>
+      {% endif %}
+    </div>
+  </section>
+
+  {# ================= DEAN -> HOD ================= #}
+  <section class="acc-pane" data-pane="assignments">
+    <div class="acc-card">
+      <h2>Dean → HOD assignments <span class="acc-count">{{ dean_hods|length }}</span></h2>
+      <p class="acc-sub">Which HODs each Dean oversees.</p>
+      {% if dean_hods %}
+      <div class="acc-search">
+        <input type="search" id="dhSearch" placeholder="Search Dean or HOD name / ID…"
+               data-filter-items="#dhList tbody tr" data-filter-found="#dhFound" data-filter-none="#dhNone" autocomplete="off">
+        <span class="acc-found" id="dhFound"></span>
+      </div>
+      <div class="acc-scroll" id="dhList">
+        <table class="acc-table">
+          <thead><tr><th style="width:32%">Dean</th><th>HODs under this Dean</th></tr></thead>
+          <tbody>
+          {% for g in dean_hods|groupby('dean_name') %}
+            <tr data-search="{{ (g.grouper ~ ' ' ~ g.list[0].dean_emp ~ ' ' ~ (g.list|map(attribute='hod_name')|join(' ')) ~ ' ' ~ (g.list|map(attribute='hod_emp')|join(' ')))|lower }}">
+              <td><span class="nm">{{ g.grouper }}</span> <span class="emp">({{ g.list[0].dean_emp }})</span></td>
+              <td>{% for r in g.list %}<span class="chip">{{ r.hod_name }} ({{ r.hod_emp }})</span>{% endfor %}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="acc-nomatch" id="dhNone">No Dean or HOD matches your search.</p>
+      {% else %}
+      <p class="empty">No Dean–HOD assignments yet.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  {# ================= IMPORT ================= #}
+  <section class="acc-pane" data-pane="import">
+    <div class="acc-card">
+      <h2>Import Dean accounts from CSV</h2>
+      <p class="acc-sub">For existing faculty, use their employee ID and official email. They get a separate Dean password and keep their teaching assignments.</p>
+      <div class="steps">
+        <div class="step"><b><span class="n">1</span>Get the template</b>Use <a href="{{ url_for('admin.hod_dean_template') }}">the CSV template</a> and fill one row per Dean.</div>
+        <div class="step"><b><span class="n">2</span>Preview</b>Choose your file and click <em>Preview</em>. Nothing is saved yet.</div>
+        <div class="step"><b><span class="n">3</span>Import</b>Check the result, then confirm. Passwords are e-mailed; none go in the file.</div>
+      </div>
+      <p class="acc-sub">Columns: <code>employee_id, full_name, official_email, designation, school_code, school_name, active</code>.
+        No departments needed: each Dean imports their own HODs and chooses the departments under their school.</p>
+      <form method="post" action="{{ url_for('admin.hod_dean_import') }}" enctype="multipart/form-data" class="acc-import">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="file" name="csv_file" accept=".csv" required>
+        <button type="submit" class="btn btn-ghost" name="mode" value="preview"
+                formaction="{{ url_for('admin.hod_dean_import') }}#preview">Preview</button>
+        <button type="submit" class="btn primary">Import</button>
+      </form>
+    </div>
   {% if preview %}
   <div class="acc-card" id="preview">
     <h2>Preview <span class="acc-count">{{ preview.ready }} ready · {{ preview.rejected }} rejected</span></h2>
@@ -174,148 +382,28 @@
   </div>
   {% endif %}
 
-  {# ================= HOD ACCOUNTS ================= #}
-  <div class="acc-card">
-    <h2>HOD accounts <span class="acc-count">{{ hods|length }}</span></h2>
-    <p class="acc-sub">Heads of department. “Branches” are the departments each HOD covers.</p>
-    {% if hods %}
-    <div class="acc-scroll">
-      <table class="acc-table">
-        <colgroup>
-          <col style="width:8%"><col style="width:14%"><col style="width:20%"><col style="width:9%">
-          <col style="width:8%"><col style="width:9%"><col style="width:7%"><col style="width:310px">
-        </colgroup>
-        <thead><tr>
-          <th>Emp ID</th><th>Name</th><th>Email</th><th>Branches</th>
-          <th class="c">Verified</th><th class="c">Onboarded</th><th class="c">Active</th><th style="text-align:right">Actions</th>
-        </tr></thead>
-        <tbody>
-        {% for h in hods %}
-          <tr>
-            <td class="emp">{{ h.emp_code or h.username }}</td>
-            <td class="nm">{{ h.name }}</td>
-            <td class="em">{{ h.email or '—' }}</td>
-            <td>{{ chips(h.branches) }}</td>
-            <td class="c">{{ yn(h.email_verified) }}</td>
-            <td class="c">{{ yn(h.onboarding_complete) }}</td>
-            <td class="c">{{ yn(h.is_active) }}</td>
-            <td>{{ acct_actions(h, true) }}</td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="empty">No HOD accounts yet. Deans import them from My HODs.</p>
-    {% endif %}
-  </div>
-
-  {# ================= DEAN ACCOUNTS ================= #}
-  <div class="acc-card">
-    <h2>Dean accounts <span class="acc-count">{{ deans|length }}</span></h2>
-    <p class="acc-sub">“Scopes” are the departments each Dean oversees.</p>
-    {% if deans %}
-    <div class="acc-scroll">
-      <table class="acc-table">
-        <colgroup>
-          <col style="width:8%"><col style="width:14%"><col style="width:20%"><col style="width:9%">
-          <col style="width:8%"><col style="width:9%"><col style="width:7%"><col style="width:310px">
-        </colgroup>
-        <thead><tr>
-          <th>Emp ID</th><th>Name</th><th>Email</th><th>School / Scopes</th>
-          <th class="c">Verified</th><th class="c">Onboarded</th><th class="c">Active</th><th style="text-align:right">Actions</th>
-        </tr></thead>
-        <tbody>
-        {% for d in deans %}
-          <tr>
-            <td class="emp">{{ d.emp_code or d.username }}</td>
-            <td class="nm">{{ d.name }}</td>
-            <td class="em">{{ d.email or '—' }}</td>
-            <td>{% if d.school_code %}<b>{{ d.school_code }}</b> · {{ d.school_name }}<br>{% endif %}{{ chips(d.branches) }}</td>
-            <td class="c">{{ yn(d.email_verified) }}</td>
-            <td class="c">{{ yn(d.onboarding_complete) }}</td>
-            <td class="c">{{ yn(d.is_active) }}</td>
-            <td>{{ acct_actions(d) }}</td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="empty">No Dean accounts yet. Import via CSV.</p>
-    {% endif %}
-  </div>
-
-  {# ================= HOD ALLOCATIONS ================= #}
-  <div class="acc-card">
-    <h2>HOD allocations (exclusive) <span class="acc-count">{{ alloc_groups|length }} HOD{{ '' if alloc_groups|length == 1 else 's' }} · {{ allocations|length }}</span></h2>
-    <p class="acc-sub">Key: academic year + department + semester + timetable. One HOD per exact key.</p>
-    {% if alloc_groups %}
-    <div class="acc-search">
-      <input type="search" id="alSearch" placeholder="Search HOD name, ID, department, year, timetable…"
-             data-filter-items="#alList .al-group" data-filter-found="#alFound" data-filter-none="#alNone" autocomplete="off">
-      <button type="button" class="ab ab-ghost" id="alToggle">Collapse all</button>
-      <span class="acc-found" id="alFound"></span>
-    </div>
-    <div class="acc-scroll" id="alList">
-      <table class="acc-table al-table">
-        <thead><tr><th>Year</th><th>Dept</th><th class="c">Sem</th><th>Timetables</th></tr></thead>
-        {% for g in alloc_groups %}
-        <tbody class="al-group" data-search="{{ g.search }}">
-          <tr class="al-head">
-            <td colspan="4"><span class="al-arrow">▾</span><span class="nm">{{ g.name }}</span> <span class="emp">({{ g.emp }})</span>
-              <span class="al-n">{{ g.total }} allocation{{ '' if g.total == 1 else 's' }}</span></td>
-          </tr>
-          {% for b in g.blocks %}
-          <tr class="al-row">
-            <td>{{ b.year }}</td>
-            <td><span class="chip">{{ b.branch }}</span></td>
-            <td class="c">{{ b.sem }}</td>
-            <td>{% for tt in b.timetables %}<span class="al-tt">{{ tt }}</span>{% endfor %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-        {% endfor %}
-      </table>
-    </div>
-    <p class="acc-nomatch" id="alNone">No HOD or allocation matches your search.</p>
-    {% else %}
-    <p class="empty">No exclusive allocations claimed yet (HODs claim them during onboarding).</p>
-    {% endif %}
-  </div>
-
-  {# ================= DEAN -> HOD ================= #}
-  <div class="acc-card">
-    <h2>Dean → HOD assignments <span class="acc-count">{{ dean_hods|length }}</span></h2>
-    <p class="acc-sub">Which HODs each Dean oversees.</p>
-    {% if dean_hods %}
-    <div class="acc-search">
-      <input type="search" id="dhSearch" placeholder="Search Dean or HOD name / ID…"
-             data-filter-items="#dhList tbody tr" data-filter-found="#dhFound" data-filter-none="#dhNone" autocomplete="off">
-      <span class="acc-found" id="dhFound"></span>
-    </div>
-    <div class="acc-scroll" id="dhList">
-      <table class="acc-table" style="min-width:640px">
-        <thead><tr><th style="width:32%">Dean</th><th>HODs under this Dean</th></tr></thead>
-        <tbody>
-        {% for g in dean_hods|groupby('dean_name') %}
-          <tr data-search="{{ (g.grouper ~ ' ' ~ g.list[0].dean_emp ~ ' ' ~ (g.list|map(attribute='hod_name')|join(' ')) ~ ' ' ~ (g.list|map(attribute='hod_emp')|join(' ')))|lower }}">
-            <td><span class="nm">{{ g.grouper }}</span> <span class="emp">({{ g.list[0].dean_emp }})</span></td>
-            <td>{% for r in g.list %}<span class="chip">{{ r.hod_name }} ({{ r.hod_emp }})</span>{% endfor %}</td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <p class="acc-nomatch" id="dhNone">No Dean or HOD matches your search.</p>
-    {% else %}
-    <p class="empty">No Dean–HOD assignments yet.</p>
-    {% endif %}
-  </div>
+  </section>
 </div>
 
 <script>
 (function () {
+  var root = document.getElementById('acc');
+  var tabs = root.querySelectorAll('.acc-tab'), panes = root.querySelectorAll('.acc-pane');
+  var names = Array.prototype.map.call(tabs, function (t) { return t.getAttribute('data-tab'); });
+  root.classList.add('acc-js');
+  function show(name, push) {
+    if (names.indexOf(name) === -1) name = names[0];
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', t.getAttribute('data-tab') === name ? 'true' : 'false'); });
+    panes.forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-pane') === name); });
+    if (push && history.replaceState) history.replaceState(null, '', '#' + name);
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.getAttribute('data-tab'), true); }); });
+  var start = (location.hash || '').replace('#', '');
+  if (start === 'preview') start = 'import';
+  {% if preview %}start = 'import';{% endif %}
+  show(start || 'hods', false);
+  window.addEventListener('hashchange', function () { show((location.hash || '').replace('#', '') || 'hods', false); });
+
   // Live search: every whitespace-separated word must appear in the item's data-search text.
   document.querySelectorAll('input[data-filter-items]').forEach(function (box) {
     var items = document.querySelectorAll(box.getAttribute('data-filter-items'));
@@ -340,10 +428,22 @@
   });
   var tg = document.getElementById('alToggle');
   if (tg) tg.addEventListener('click', function () {
-    var groups = document.querySelectorAll('.al-group');
     var collapse = tg.textContent.indexOf('Collapse') === 0;
-    groups.forEach(function (g) { g.classList.toggle('collapsed', collapse); });
+    document.querySelectorAll('.al-group').forEach(function (g) { g.classList.toggle('collapsed', collapse); });
     tg.textContent = collapse ? 'Expand all' : 'Collapse all';
+  });
+  // Only one "More" menu open at a time; close on outside click or Escape.
+  var menus = root.querySelectorAll('details.more');
+  menus.forEach(function (d) {
+    d.addEventListener('toggle', function () {
+      if (d.open) menus.forEach(function (o) { if (o !== d) o.open = false; });
+    });
+  });
+  document.addEventListener('click', function (e) {
+    menus.forEach(function (d) { if (d.open && !d.contains(e.target)) d.open = false; });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') menus.forEach(function (d) { d.open = false; });
   });
 })();
 </script>
