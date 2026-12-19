@@ -97,7 +97,6 @@
             {% else %}<span class="rf-s">No deadline</span>{% endif %}</td>
           <td class="rf-act">
             <div class="btn-row" style="justify-content:flex-end">
-              <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.form_edit', fid=f.id) }}">Edit</a>
               {% if not f.is_deleted %}
                 {% if f.status == 'draft' %}
                 <button type="button" class="btn btn-ok btn-sm" data-act="open" data-url="{{ url_for('admin.form_status', fid=f.id) }}" data-fid="{{ f.id }}" data-title="{{ description }}">Publish</button>
