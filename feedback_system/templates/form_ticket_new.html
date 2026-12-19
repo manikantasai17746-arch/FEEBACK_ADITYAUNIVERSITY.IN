@@ -57,7 +57,7 @@
           {% endfor %}
         </select>
       </label>
-      {% set closing = 'close' in choices and request.form.get('action') == 'close' %}
+      {% set closing = request.form.get('action') in ('close', 'reopen') %}
       <div id="newDeadline"{% if closing %} hidden{% endif %}>
         <label for="ticketDeadline">New deadline (college time)</label>
         <input id="ticketDeadline" type="datetime-local" name="deadline_at"
@@ -76,7 +76,7 @@
   const deadlineField = document.getElementById('newDeadline');
   const deadlineInput = document.getElementById('ticketDeadline');
   function updateTicketDeadline() {
-    const closing = changeSelect.value === 'close';
+    const closing = changeSelect.value === 'close' || changeSelect.value === 'reopen';
     deadlineField.hidden = closing;
     deadlineInput.disabled = closing;
     deadlineInput.required = !closing;

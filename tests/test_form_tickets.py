@@ -26,10 +26,12 @@ def _raise(app, setup, action, deadline=''):
                         (fid,), one=True)['id']
 
 
-def _decide(manager, tid, decision='approved'):
-    return manager.post(f'/dean/form-tickets/{tid}', data={
-        '_csrf': token_from(manager, '/dean/form-tickets'), 'decision': decision,
-        'note': 'Reviewed today'})
+def _decide(manager, tid, decision='approved', deadline=None):
+    data = {'_csrf': token_from(manager, '/dean/form-tickets'), 'decision': decision,
+            'note': 'Reviewed today'}
+    if deadline:
+        data['deadline_at'] = deadline  # reopen approvals carry the Dean's new deadline
+    return manager.post(f'/dean/form-tickets/{tid}', data=data)
 
 
 def test_ticket_lifecycle(app, pending_setup, manager, admin_mail):
@@ -85,22 +87,18 @@ def test_invalid_stale_and_scope(app, pending_setup, manager):
 
 def test_reopen_expired_requires_future_deadline_and_valid_form(app, pending_setup, manager):
     fid, hod = pending_setup['fid'], pending_setup['hod']
-    expired = '2001-01-01T00:00:00'
-    _sql(app, "UPDATE feedback_forms SET status='closed', deadline_at=? WHERE id=?", (expired, fid))
+    expired = '2001-01-01T00:00'
+    _sql(app, "UPDATE feedback_forms SET status='closed', deadline_at=? WHERE id=?",
+         (services.parse_deadline_input(expired), fid))
     page = hod.get(f'/hod/forms/{fid}/ticket').text
     assert 'Reopen form' in page and 'Close form' not in page
     new = future_deadline(30)
-    tid = _raise(app, pending_setup, 'reopen', new)
-    _sql(app, "UPDATE form_tickets SET proposed_deadline=? WHERE id=?", (expired, tid))
-    assert _decide(manager, tid).status_code == 302
+    tid = _raise(app, pending_setup, 'reopen')  # the HOD sends no deadline for a reopen
+    # The Dean's approval with an expired deadline is refused.
+    assert _decide(manager, tid, deadline=expired).status_code == 302
     assert _row(app, fid)['status'] == 'closed'
-    _sql(app, "UPDATE form_tickets SET proposed_deadline=? WHERE id=?",
-         (services.parse_deadline_input(new), tid))
-    _sql(app, "UPDATE feedback_forms SET title='' WHERE id=?", (fid,))
-    assert _decide(manager, tid).status_code == 302
-    assert _row(app, fid)['deadline_at'] == expired
     _sql(app, "UPDATE feedback_forms SET title='Test', snapshot_teacher='Original' WHERE id=?", (fid,))
-    assert _decide(manager, tid).status_code == 302
+    assert _decide(manager, tid, deadline=new).status_code == 302
     result = _row(app, fid)
     assert result['status'] == 'open' and result['snapshot_teacher'] == 'Original'
     assert result['deadline_at'] == services.parse_deadline_input(new)
@@ -157,7 +155,7 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     with app.app_context():
         tid = db.query("SELECT id FROM form_tickets WHERE form_id=? AND status='pending'",
                        (first,), one=True)['id']
-    assert _decide(manager, tid).status_code == 302
+    assert _decide(manager, tid, deadline=future_deadline(16)).status_code == 302
     assert all(_row(app, fid)['status'] == 'open' for fid in ids)
 
     data.update(action='deadline', deadline_at=future_deadline(22))

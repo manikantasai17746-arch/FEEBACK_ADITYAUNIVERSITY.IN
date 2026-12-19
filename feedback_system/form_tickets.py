@@ -166,7 +166,7 @@ def raise_ticket(fid=None):
             error = 'Choose an available change for this form.'
         elif not 1 <= len(reason) <= 1000:
             error = 'Enter a reason of up to 1,000 characters.'
-        elif action != 'close':
+        elif action == 'deadline':
             deadline = services.parse_deadline_input(request.form.get('deadline_at'))
             error = services.deadline_error(deadline)
             if not error and action == 'deadline' and any(deadline == f['deadline_at'] for f in forms):
@@ -248,6 +248,15 @@ def decide_ticket(tid):
         if len(rows) != count:
             abort(403)
         target = {'reopen': 'open', 'close': 'closed'}.get(rows[0]['action'])
+        if rows[0]['action'] == 'reopen':
+            # Only the Dean sets the new deadline for a reopen request.
+            new_deadline = services.parse_deadline_input(request.form.get('deadline_at'))
+            error = services.deadline_error(new_deadline)
+            if error:
+                conn.rollback()
+                flash(error, 'error')
+                return redirect(back)
+            rows = [dict(r, proposed_deadline=new_deadline) for r in rows]
     now = services._utc_now_iso()
     try:
         for ticket in rows:
@@ -264,9 +273,10 @@ def decide_ticket(tid):
                     insert_audit(conn, 'form.deadline', 'feedback_forms', fid, f'Ticket #{tid}')
                 if target:
                     services.write_form_status(conn, fid, target, preserve_snapshot=True)
-            conn.execute("""UPDATE form_tickets SET status=?, reviewed_by=?, reviewed_at=?, note=?
+            conn.execute("""UPDATE form_tickets SET status=?, reviewed_by=?, reviewed_at=?, note=?,
+                            proposed_deadline=COALESCE(?, proposed_deadline)
                             WHERE id=? AND status='pending'""",
-                         (decision, user['id'], now, note, ticket['id']))
+                         (decision, user['id'], now, note, ticket['proposed_deadline'], ticket['id']))
             insert_audit(conn, 'ticket.' + decision, 'form_tickets', ticket['id'],
                          f"{ticket['action']} form {fid} ticket #{tid}")
         conn.commit()
