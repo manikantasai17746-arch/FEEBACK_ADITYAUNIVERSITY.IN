@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}My HODs — Dean{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/row-actions.css') }}">{% endblock %}
 {% block body %}
 <div class="container page">
   <div class="page-header">
@@ -77,22 +78,30 @@
   <div class="card">
     <h2 style="margin-top:0">HODs in your scope <span class="muted">· {{ assigned|length }}</span></h2>
     <table class="data data-table">
-      <thead><tr><th>EMP ID</th><th>Name</th><th>Email</th><th>Department</th><th>Onboarded</th><th>Action</th></tr></thead>
+      <thead><tr><th>EMP ID</th><th>Name</th><th>Email</th><th>Department</th><th>Onboarded</th><th>Actions</th></tr></thead>
       <tbody>
       {% for h in assigned %}
       <tr>
         <td>{{ h.emp_code }}</td><td>{{ h.name }}</td><td>{{ h.email or '—' }}</td>
         <td>{{ h.departments or '—' }}</td><td>{{ 'Yes' if h.onboarding_complete else 'No' }}</td>
-        <td><button type="button" class="btn" data-hod-edit
-                    data-action="{{ url_for('dean.edit_hod', hod_id=h.id) }}"
-                    data-emp="{{ h.emp_code or '' }}" data-name="{{ h.name or '' }}"
-                    data-email="{{ h.email or '' }}" data-des="{{ h.designation or '' }}"
-                    data-depts="{{ h.departments or '' }}">Edit</button>
-            <form method="post" style="display:inline" action="{{ url_for('dean.remove_hod', hod_id=h.id) }}"
-                  data-hod-removal data-name="{{ h.name or '' }}">
-          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <input type="hidden" name="confirm_name" value="">
-          <button type="submit" class="btn">Remove</button></form></td>
+        <td><div class="ra">
+          <button type="button" class="ra-btn ra-primary" data-hod-edit
+                  data-action="{{ url_for('dean.edit_hod', hod_id=h.id) }}"
+                  data-emp="{{ h.emp_code or '' }}" data-name="{{ h.name or '' }}"
+                  data-email="{{ h.email or '' }}" data-des="{{ h.designation or '' }}"
+                  data-depts="{{ h.departments or '' }}">Edit</button>
+          <details class="ra-more">
+            <summary class="ra-btn ra-ghost" aria-label="More actions for {{ h.name }}">More ▾</summary>
+            <div class="ra-menu">
+              <form method="post" action="{{ url_for('dean.remove_hod', hod_id=h.id) }}"
+                    data-hod-removal data-name="{{ h.name or '' }}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <input type="hidden" name="confirm_name" value="">
+                <button type="submit" class="ra-mi ra-mi-danger">Remove</button>
+              </form>
+            </div>
+          </details>
+        </div></td>
       </tr>
       {% else %}
       <tr><td colspan="6" class="muted">No HODs assigned yet.</td></tr>
@@ -105,4 +114,5 @@
 {% block scripts %}
 {% include '_hod_edit_dialog.html' %}
 <script src="{{ url_for('static', filename='js/dean_hods.js') }}"></script>
+<script src="{{ url_for('static', filename='js/row-actions.js') }}"></script>
 {% endblock %}

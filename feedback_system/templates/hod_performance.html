@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}Teacher Performance — HOD{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/row-actions.css') }}">{% endblock %}
 {% block body %}
 {% macro multiselect(name, items, selected, all_label, noun, searchable=False) %}
 <details class="ms" data-all-label="{{ all_label }}" data-noun="{{ noun }}">
@@ -248,8 +249,8 @@
           </td>
           <td>
             {% if r.teacher_user_id %}
-            <a class="btn btn-ghost btn-sm"
-               href="{{ url_for('hod.performance_detail', teacher_id=r.teacher_user_id) }}">👁 View</a>
+            <a class="ra-btn ra-primary"
+               href="{{ url_for('hod.performance_detail', teacher_id=r.teacher_user_id) }}">View</a>
             {% endif %}
           </td>
         </tr>

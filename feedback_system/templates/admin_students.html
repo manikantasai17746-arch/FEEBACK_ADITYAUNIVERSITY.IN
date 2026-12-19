@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% import '_macros.html' as m %}
 {% block title %}Students — Admin{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-students.css') }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-students.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/row-actions.css') }}">{% endblock %}
 {% block body %}
 <div class="student-admin">
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
@@ -34,22 +34,22 @@
       <td>{{ s.academic_year or '—' }}</td>
       <td><span class="sa-state {{ 'is-active' if s.is_active and s.status != 'tc' }}">{{ 'TC issued' if s.status == 'tc' else ('Active' if s.is_active else 'Removed') }}</span></td>
       <td>
-        <div class="sa-actions">
-          <a class="btn btn-ghost btn-sm" href="{{ detail }}">Timetable</a>
-          <details name="student-actions">
-            <summary aria-label="More actions for {{ s.roll }}">More</summary>
-            <div class="sa-options">
-            <a class="btn btn-ghost btn-sm" href="{{ url_for('people.student', uid=s.id) }}">TC / remove</a>
-            <form method="post" action="{{ url_for('admin.clear_student_email', uid=s.id) }}"
-                  onsubmit="return confirm('Clear this student\'s confirmed email? They can set a new one once.')">
-              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-              <button class="btn btn-ghost btn-sm" type="submit">Clear email</button>
-            </form>
-            <form method="post" action="{{ url_for('admin.reset_student_authenticator', uid=s.id) }}"
-                  onsubmit="return confirm('Reset this student\'s authenticator app? They will set up a new one at their next login.')">
-              <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-              <button class="btn btn-ghost btn-sm" type="submit">Reset authenticator</button>
-            </form>
+        <div class="ra">
+          <a class="ra-btn ra-primary" href="{{ detail }}">Timetable</a>
+          <details class="ra-more" name="student-actions">
+            <summary class="ra-btn ra-ghost" aria-label="More actions for {{ s.roll }}">More ▾</summary>
+            <div class="ra-menu">
+              <a class="ra-mi" href="{{ url_for('people.student', uid=s.id) }}">TC / remove</a>
+              <form method="post" action="{{ url_for('admin.clear_student_email', uid=s.id) }}"
+                    onsubmit="return confirm('Clear this student\'s confirmed email? They can set a new one once.')">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <button class="ra-mi" type="submit">Clear email</button>
+              </form>
+              <form method="post" action="{{ url_for('admin.reset_student_authenticator', uid=s.id) }}"
+                    onsubmit="return confirm('Reset this student\'s authenticator app? They will set up a new one at their next login.')">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <button class="ra-mi" type="submit">Reset authenticator</button>
+              </form>
             </div>
           </details>
         </div>
@@ -61,3 +61,4 @@
 </div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/row-actions.js') }}"></script>{% endblock %}

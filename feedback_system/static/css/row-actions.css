@@ -1,0 +1,37 @@
+/* Shared row actions: a filled primary button (Edit / Timetable / View) plus an
+   outlined "More ▾" menu.  Same look as Admin > HOD & Dean accounts. */
+.ra { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.ra-btn {
+  display:inline-flex; align-items:center; height:34px; padding:0 14px; border-radius:9px;
+  font:inherit; font-size:.84rem; font-weight:700; line-height:1; cursor:pointer; white-space:nowrap;
+  border:1px solid transparent; list-style:none; text-decoration:none; box-shadow:none;
+}
+.ra-btn::-webkit-details-marker { display:none; }
+.ra-primary { background:#1558C0; color:#fff; }
+.ra-primary:hover { background:#0f2a6b; color:#fff; }
+.ra-ghost { background:#fff; color:#1558C0; border-color:#c9d6ef; }
+.ra-ghost:hover { background:#eef3fc; color:#1558C0; }
+.ra-btn:focus-visible { outline:2px solid #1558C0; outline-offset:2px; }
+details.ra-more { position:relative; }
+details.ra-more[open] > summary { background:#eef3fc; }
+.ra-menu {
+  display:none; position:absolute; right:0; top:calc(100% + 6px); z-index:1000; min-width:200px;
+  background:#fff; border:1px solid #e3e9f4; border-radius:12px; padding:6px;
+  box-shadow:0 10px 28px rgba(16,24,40,.16);
+}
+details.ra-more[open] > .ra-menu { display:block; }
+.ra-menu form { margin:0; }
+.ra-mi {
+  display:block; width:100%; text-align:left; background:none; border:0; border-radius:8px;
+  padding:9px 12px; font:inherit; font-size:.88rem; font-weight:600; color:#1f2733;
+  cursor:pointer; text-decoration:none; box-shadow:none;
+}
+.ra-mi:hover { background:#f3f6fc; color:#1f2733; }
+.ra-mi-danger { color:#c0392b; }
+.ra-mi-danger:hover { background:#fdecea; color:#c0392b; }
+html.dark-mode .ra-ghost { background:#1e2b49; color:#cfe0ff; border-color:#2b3a5e; }
+html.dark-mode .ra-ghost:hover, html.dark-mode details.ra-more[open] > summary { background:#22355f; }
+html.dark-mode .ra-menu { background:#16213a; border-color:#2b3a5e; }
+html.dark-mode .ra-mi { color:#e5ecfa; }
+html.dark-mode .ra-mi:hover { background:#1e2b49; }
+html.dark-mode .ra-mi-danger { color:#ff9b8f; }
