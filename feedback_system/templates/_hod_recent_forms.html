@@ -43,14 +43,24 @@
       {% endif %}
       <div class="rf-fld"><label for="rfCat">Feedback form</label>
         <select id="rfCat" class="rf-select" aria-label="Filter forms by feedback form">
+          {% if scope_filters %}
+          <option value="" selected>Select feedback form</option>
+          <option value="*" data-all>All feedback forms</option>
+          {% else %}
           <option value="">All feedback forms</option>
+          {% endif %}
           {% for k, lbl in cat_labels.items() if k in cats_present %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}
         </select></div>
       {% set names = forms|map(attribute='title')|map('trim')|select|unique|sort(case_sensitive=false)|list %}
       {% if names %}
       <div class="rf-fld"><label for="rfName">Form name</label>
         <select id="rfName" class="rf-select" aria-label="Filter forms by form name">
+          {% if scope_filters %}
+          <option value="" selected>Select form name</option>
+          <option value="*" data-all>All form names</option>
+          {% else %}
           <option value="">All form names</option>
+          {% endif %}
           {% for n in names %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
         </select></div>
       {% endif %}

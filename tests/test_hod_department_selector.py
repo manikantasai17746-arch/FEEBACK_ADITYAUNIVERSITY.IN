@@ -149,6 +149,9 @@ def test_recent_forms_follow_the_selected_department(app, world):
     c = _client(app)
     both = _page(c, '/hod/')
     assert 'id="rfResults" hidden' in both
+    for prompt in ('Select feedback form', 'Select form name'):
+        assert f'<option value="" selected>{prompt}</option>' in both
+    assert 'data-all>All feedback forms' in both and 'data-all>All form names' in both
     assert 'S-TC' in both and 'S-TM' in both and 'S-TE' not in both
     cse = _page(c, f"/hod/?branch_id={world['CSE']}")
     assert 'id="rfResults" data-filtered' in cse

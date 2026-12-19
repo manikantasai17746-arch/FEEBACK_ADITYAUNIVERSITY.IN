@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Recent Forms dropdown prompts
+
+HOD Overview starts Feedback form and Form name with empty prompts. Explicit All choices show matching results. Clearing the last filter hides results. The name list keeps its prompt when feedback type changes. Deploy _hod_recent_forms.html and hod_overview.js together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py::test_recent_forms_follow_the_selected_department tests/test_recent_forms_filters.py` passed 7 tests. Local Chrome with synthetic data verified the initial prompts, explicit All choices, clearing, name list updates and filtered ticket selection. No live deployment check.
+
 ## HOD Recent Forms visibility
 
 The HOD dashboard hides the table and bulk ticket controls until a department, semester, status, feedback type, form name or search narrows the results. The sole assigned department is a default. Clearing the last filter hides results and clears selections. This is a display change only. Authorized rows still render in the HTML. Deploy _hod_recent_forms.html and hod_overview.js together. No migration.

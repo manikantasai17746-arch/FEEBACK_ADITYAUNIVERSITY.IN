@@ -94,6 +94,9 @@
       boxes.forEach(function (box) { box.addEventListener('change', syncTickets); });
       syncTickets();
     }
+    function choseAll(select) {
+      return select && select.selectedOptions[0] && select.selectedOptions[0].hasAttribute('data-all');
+    }
     function matches(r) {
       return (!department || !department.value || r.dataset.department === department.value) &&
              (!sem || r.getAttribute('data-sem') === sem) &&
@@ -103,7 +106,8 @@
     }
     function apply() {                        /* status chip + semester + feedback form + form name + search together; counts follow the filters */
       if (results) {
-        results.hidden = !(results.hasAttribute('data-filtered') || flt !== 'all' || cat || fname || term);
+        results.hidden = !(results.hasAttribute('data-filtered') || flt !== 'all' || cat || fname || term ||
+          choseAll(catSel) || choseAll(nameSel));
       }
       var counts = { all: 0, draft: 0, open: 0, closed: 0 }, shown = 0;
       rows.forEach(function (r) {
@@ -143,13 +147,15 @@
       });
       names.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0; });
       if (fname && !seen[fname]) fname = '';
-      nameSel.innerHTML = '';
-      var o = document.createElement('option'); o.value = ''; o.textContent = 'All form names'; nameSel.appendChild(o);
+      var allNames = choseAll(nameSel);
+      // Keep the initial prompt and any explicit All option when rebuilding the list.
+      nameSel.options.length = nameSel.querySelector('[data-all]') ? 2 : 1;
       names.forEach(function (n) { var x = document.createElement('option'); x.value = n; x.textContent = n; nameSel.appendChild(x); });
-      nameSel.value = fname;
+      if (allNames) nameSel.selectedIndex = 1;
+      else nameSel.value = fname;
     }
-    if (catSel) catSel.addEventListener('change', function () { cat = catSel.value; syncNames(); apply(); });
-    if (nameSel) nameSel.addEventListener('change', function () { fname = nameSel.value; apply(); });
+    if (catSel) catSel.addEventListener('change', function () { cat = choseAll(catSel) ? '' : catSel.value; syncNames(); apply(); });
+    if (nameSel) nameSel.addEventListener('change', function () { fname = choseAll(nameSel) ? '' : nameSel.value; apply(); });
     if (qBox) {
       qBox.addEventListener('input', function () { term = qBox.value.trim().toLowerCase(); apply(); });
       qBox.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
