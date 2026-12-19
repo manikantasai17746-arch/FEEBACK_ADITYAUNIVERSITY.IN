@@ -3,10 +3,20 @@ from functools import lru_cache
 
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
 
-from . import db, dean, hod, mailer, services, semester_lifecycle as lifecycle
+from . import admin, db, dean, hod, mailer, services, semester_lifecycle as lifecycle
 from .security import current_user, insert_audit, role_required, scoped_branches, timetable_scope_sql
 
 LABELS = {'deadline': 'Change deadline', 'close': 'Close form', 'reopen': 'Reopen form'}
+
+# Per-role wording and links for the shared ticket page.
+_PAGE = {
+    'hod': dict(reviewer='Dean', back_endpoint='hod.dashboard', back_label='Back to Overview',
+                decide_endpoint=None),
+    'dean': dict(reviewer='Dean', back_endpoint='dean.dashboard', back_label='Back to Overview',
+                 decide_endpoint='dean.decide_ticket'),
+    'admin': dict(reviewer='Admin', back_endpoint='admin.forms', back_label='Back to Feedback forms',
+                  decide_endpoint='admin.decide_ticket'),
+}
 
 
 def _forms_table(items, teachers, deadline_label='Deadline'):
@@ -35,8 +45,9 @@ def _forms_table(items, teachers, deadline_label='Deadline'):
             f'<thead><tr>{thead}</tr></thead><tbody>{rows}</tbody></table>')
 
 
-def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=frozenset()):
-    """Tell the HOD the Dean approved or rejected the ticket. Approved deadline and reopen
+def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=frozenset(),
+                         reviewer='Dean'):
+    """Tell the HOD the Dean (or Admin) approved or rejected the ticket. Approved deadline and reopen
     requests show the Dean's new deadline in the table."""
     from html import escape
     if not rows or not mailer.is_configured():
@@ -61,7 +72,7 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=froz
         ('approved', 'reopen'): 'The form is reopened with the new deadline below.',
         ('approved', 'deadline'): 'The new deadline below is applied to the form.',
     }.get((decision, action), 'No changes have been made.')
-    head = f"Dean {dean_name} {verdict} your {LABELS[action].lower()} request (ticket #{tid})."
+    head = f"{reviewer} {dean_name} {verdict} your {LABELS[action].lower()} request (ticket #{tid})."
     subject = f'Ticket #{tid} {verdict}: {LABELS[action]}'
     lines = [head, outcome]
     if not_approved and decision == 'approved':
@@ -69,9 +80,9 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=froz
     for it in items:
         lines.append(f"Form #{it['id']} - {it['title']} - {it['ticket_subject']} - Timetable: {it['timetable'] or '—'} - {it['deadline_text']}")
     if note:
-        lines.append(f"Dean's note: {note}")
+        lines.append(f"{reviewer}'s note: {note}")
     body = '\n'.join(lines)
-    head_html = (f'Dean <strong style="color:#0A1F3D">{escape(dean_name)}</strong> {verdict} your '
+    head_html = (f'{reviewer} <strong style="color:#0A1F3D">{escape(dean_name)}</strong> {verdict} your '
                  '<strong style="display:inline-block;background:#FFE9D6;color:#9A4513;'
                  'padding:2px 10px;border-radius:999px">' + escape(LABELS[action]) + '</strong>'
                  f' request (ticket #{tid}).')
@@ -79,7 +90,7 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=froz
              + (mailer.para(escape('Not approved: ' + ', '.join(f'Form #{fid}' for fid in not_approved)))
                 if not_approved and decision == 'approved' else '')
              + _forms_table(items, teachers)
-             + (mailer.para(escape(f"Dean's note: {note}")) if note else ''))
+             + (mailer.para(escape(f"{reviewer}'s note: {note}")) if note else ''))
     html = mailer.card('', inner)
     try:
         mailer.send_email(mailer.clean_email(hod['email']), subject, body, html=html)
@@ -164,8 +175,8 @@ def _hod_forms(user, ids):
 
 
 def _tickets(user, *, pending=False, tid=None):
-    reviewing = user['role'] == 'dean'
-    branches = dean._dean_branches(user) if reviewing else scoped_branches(user)
+    reviewing = user['role'] in ('dean', 'admin')
+    branches = dean._dean_branches(user) if user['role'] == 'dean' else scoped_branches(user)
     ids = [b['id'] for b in branches]
     if not ids:
         return []
@@ -182,6 +193,7 @@ def _tickets(user, *, pending=False, tid=None):
         where.append('t.hod_id=?' + scope)
         args.extend((user['id'], *tt))
     rows = db.query(f"""SELECT t.*, COALESCE(t.batch_id,t.id) AS ticket_id, u.name AS requester, b.code AS department,
+                        (SELECT r.role FROM users r WHERE r.id=t.reviewed_by) AS reviewer_role,
                         f.title, COALESCE(NULLIF(TRIM(f.snapshot_subject_name), ''), NULLIF(TRIM(f.subject_name), ''), '—') AS ticket_subject,
                         f.status AS form_status, f.deadline_at,
                         s.number AS semester_number, f.phase AS phase,
@@ -193,7 +205,7 @@ def _tickets(user, *, pending=False, tid=None):
                         WHERE {' AND '.join(where)}
                         ORDER BY CASE WHEN t.status='pending' THEN 0 ELSE 1 END, t.id DESC""",
                     tuple(args))
-    if reviewing and rows:
+    if user['role'] == 'dean' and rows:
         allowed = {f['id']: f for f in dean._managed_forms(user, branches, tickets_only=True)}
         rows = [r for r in rows if r['form_id'] in allowed]
         if dean._dean_manages_hods(user):
@@ -224,7 +236,7 @@ def ticket_context():
     @lru_cache(maxsize=1)
     def pending():
         user = current_user()
-        if not user or user['role'] not in ('dean', 'hod'):
+        if not user or user['role'] not in ('dean', 'hod', 'admin'):
             return []
         return _tickets(user, pending=True)
 
@@ -238,14 +250,22 @@ def ticket_context():
 @role_required('hod')
 def form_tickets():
     return render_template('form_tickets.html', **_ticket_views(current_user()), labels=LABELS,
-                           reviewing=False)
+                           reviewing=False, **_PAGE['hod'])
 
 
 @dean.bp.get('/form-tickets')
 @role_required('dean')
 def form_tickets_review():
     return render_template('form_tickets.html', **_ticket_views(current_user()), labels=LABELS,
-                           reviewing=True)
+                           reviewing=True, **_PAGE['dean'])
+
+
+@admin.bp.get('/form-tickets', endpoint='form_tickets_review')
+@role_required('admin')
+def form_tickets_review_admin():
+    """Admin reviews the tickets of every department in the university."""
+    return render_template('form_tickets.html', **_ticket_views(current_user()), labels=LABELS,
+                           reviewing=True, **_PAGE['admin'])
 
 
 def _choices(form):
@@ -345,11 +365,20 @@ def _approval_error(ticket):
 @dean.bp.post('/form-tickets/<int:tid>')
 @role_required('dean')
 def decide_ticket(tid):
+    return _decide(current_user(), tid, url_for('dean.form_tickets_review'), 'Dean')
+
+
+@admin.bp.post('/form-tickets/<int:tid>', endpoint='decide_ticket')
+@role_required('admin')
+def decide_ticket_admin(tid):
+    return _decide(current_user(), tid, url_for('admin.form_tickets_review'), 'Admin')
+
+
+def _decide(user, tid, back, reviewer):
     decision = request.form.get('decision')
     note = request.form.get('note', '').strip()
     if decision not in ('approved', 'rejected') or len(note) > 1000:
         abort(400)
-    user = current_user()
     conn = db.get_db()
     lifecycle.lock_lifecycle(conn)
     if db.using_postgres():
@@ -359,7 +388,6 @@ def decide_ticket(tid):
     rows = _tickets(user, tid=tid, pending=True)
     if not rows:
         abort(403)
-    back = url_for('dean.form_tickets_review')
     target = None
     selected = set()
     if decision == 'approved':
@@ -414,6 +442,6 @@ def decide_ticket(tid):
         for ticket in rows:
             if ticket['form_id'] in selected:
                 services.after_form_status(ticket['form_id'], target, preserve_snapshot=True)
-    _notify_hod_decision(tid, rows, decision, note, user['name'], selected)
+    _notify_hod_decision(tid, rows, decision, note, user['name'], selected, reviewer)
     flash(f'Ticket #{tid} {decision}.', 'success')
     return redirect(back)

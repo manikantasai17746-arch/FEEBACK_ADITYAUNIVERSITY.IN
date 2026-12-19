@@ -14,7 +14,7 @@
 {% endblock %}
 {% block body %}
 <div class="tickets-page">
-  <a class="btn btn-sm" href="{{ url_for('dean.dashboard' if reviewing else 'hod.dashboard') }}">&larr; Back to Overview</a>
+  <a class="btn btn-sm" href="{{ url_for(back_endpoint) }}">&larr; {{ back_label }}</a>
   <h1>Form tickets</h1>
   {% for group in tickets %}
   {% set t = group[0] %}
@@ -55,13 +55,13 @@
       </table>
     </div>
     {% if t.status == 'pending' and reviewing %}
-    <form id="dec-{{ t.ticket_id }}" method="post" action="{{ url_for('dean.decide_ticket', tid=t.ticket_id) }}">
+    <form id="dec-{{ t.ticket_id }}" method="post" action="{{ url_for(decide_endpoint, tid=t.ticket_id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       {% if t.action in ('deadline', 'reopen') %}
       <label>New deadline (college time)
         <input type="datetime-local" name="deadline_at">
       </label>
-      <p class="muted">Required to approve. Only the Dean sets this deadline.</p>
+      <p class="muted">Required to approve. Only the {{ reviewer }} sets this deadline.</p>
       {% endif %}
       <label>Note to HOD (optional)<textarea rows="2" name="note" maxlength="1000"></textarea></label>
       <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.75rem">
@@ -71,7 +71,7 @@
     </form>
     {% elif t.reviewed_at %}
       <p>Reviewed {{ t.reviewed_at|deadline }}</p>
-      {% if t.note %}<p>Dean’s note &mdash; {{ t.note }}</p>{% endif %}
+      {% if t.note %}<p>{{ 'Admin' if t.reviewer_role == 'admin' else 'Dean' }}’s note &mdash; {{ t.note }}</p>{% endif %}
     {% endif %}
   </article>
   {% else %}
