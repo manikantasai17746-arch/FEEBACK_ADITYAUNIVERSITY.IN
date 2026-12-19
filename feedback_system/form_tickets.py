@@ -7,6 +7,72 @@ from .security import current_user, insert_audit, role_required, scoped_branches
 LABELS = {'deadline': 'Change deadline', 'close': 'Close form', 'reopen': 'Reopen form'}
 
 
+def _forms_table(items, teachers, deadline_label='Deadline'):
+    """HTML table: one row per form. ``items`` are dicts with id, department, semester_number,
+    snapshot_subject_code, title and deadline_text. Same columns as the HOD ticket page."""
+    from html import escape
+    head_style = ('padding:10px 12px;border-bottom:2px solid #0A1F3D;text-align:left;'
+                  'font-size:12px;text-transform:uppercase;letter-spacing:.04em;background:#F3F6FB')
+    headers = ['Department', 'Semester', 'Teacher name', 'Subject code', 'Form', deadline_label]
+    thead = ''.join(f'<th style="{head_style}">{h}</th>' for h in headers)
+    cell_style = 'padding:10px 12px;border-bottom:1px solid #E3E9F2;vertical-align:top'
+    rows = ''
+    for it in items:
+        rows += ('<tr>'
+                 f'<td style="{cell_style}">{escape(str(it["department"] or "—"))}</td>'
+                 f'<td style="{cell_style}">{escape(str(it["semester_number"] or "—"))}</td>'
+                 f'<td style="{cell_style}">{escape(", ".join(teachers.get(it["id"], [])) or "—")}</td>'
+                 f'<td style="{cell_style}">{escape(it["snapshot_subject_code"] or "—")}</td>'
+                 f'<td style="{cell_style}">{escape(it["title"] or "")}<br>'
+                 f'<span style="color:#5b6b84;font-size:12px">Form #{it["id"]}</span></td>'
+                 f'<td style="{cell_style};white-space:nowrap">{escape(it["deadline_text"])}</td>'
+                 '</tr>')
+    return ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            'style="border-collapse:collapse;font-size:14px;color:#0A1F3D;margin:6px 0 4px">'
+            f'<thead><tr>{thead}</tr></thead><tbody>{rows}</tbody></table>')
+
+
+def _notify_hod_decision(tid, rows, decision, note, dean_name):
+    """Tell the HOD the Dean approved or rejected the ticket. Approved deadline and reopen
+    requests show the Dean's new deadline in the table."""
+    from html import escape
+    if not rows or not mailer.is_configured():
+        return
+    hod = db.query('SELECT name, email FROM users WHERE id=?', (rows[0]['hod_id'],), one=True)
+    if not hod or not hod['email'] or not mailer.is_valid_email(hod['email']):
+        return
+    action = rows[0]['action']
+    applied = decision == 'approved' and action in ('deadline', 'reopen')
+    items = [dict(id=t['form_id'], department=t['department'], semester_number=t['semester_number'],
+                  snapshot_subject_code=t['snapshot_subject_code'], title=t['title'],
+                  deadline_text=services.format_deadline(
+                      t['proposed_deadline'] if applied else t['deadline_at']))
+             for t in rows]
+    teachers = services.form_teachers_map([t['form_id'] for t in rows])
+    verdict = 'approved' if decision == 'approved' else 'rejected'
+    outcome = {
+        ('approved', 'close'): 'The form is now closed.',
+        ('approved', 'reopen'): 'The form is reopened with the new deadline below.',
+        ('approved', 'deadline'): 'The new deadline below is applied to the form.',
+    }.get((decision, action), 'No changes have been made.')
+    head = f"Dean {dean_name} {verdict} your {LABELS[action].lower()} request (ticket #{tid})."
+    subject = f'Ticket #{tid} {verdict}: {LABELS[action]}'
+    lines = [head, outcome]
+    for it in items:
+        lines.append(f"Form #{it['id']} - {it['title']}: {it['deadline_text']}")
+    if note:
+        lines.append(f"Dean's note: {note}")
+    body = '\n'.join(lines)
+    inner = (mailer.para(escape(head)) + mailer.para(escape(outcome))
+             + _forms_table(items, teachers)
+             + (mailer.para(escape(f"Dean's note: {note}")) if note else ''))
+    html = mailer.card('', inner)
+    try:
+        mailer.send_email(mailer.clean_email(hod['email']), subject, body, html=html)
+    except Exception:
+        current_app.logger.warning('HOD decision notification failed for ticket #%s', tid)
+
+
 def _notify_admin(tid, forms, user, action, deadline, reason):
     """Email the admin inboxes and the Dean(s) linked to this HOD once the ticket is saved."""
     from html import escape
@@ -39,26 +105,11 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
     body = '\n'.join(lines)
 
     # HTML: the same table columns as the HOD ticket page
-    def cell(value, extra=''):
-        return (f'<td style="padding:10px 12px;border-bottom:1px solid #E3E9F2;vertical-align:top;{extra}">'
-                f'{value}</td>')
-    head_style = ('padding:10px 12px;border-bottom:2px solid #0A1F3D;text-align:left;'
-                  'font-size:12px;text-transform:uppercase;letter-spacing:.04em;background:#F3F6FB')
-    headers = ['Department', 'Semester', 'Teacher name', 'Subject code', 'Form', 'Current deadline']
-    thead = ''.join(f'<th style="{head_style}">{h}</th>' for h in headers)
-    rows = ''
-    for form in forms:
-        rows += '<tr>' + cell(escape(str(form['department'] or '—'))) + \
-            cell(escape(str(form['semester_number'] or '—'))) + \
-            cell(escape(', '.join(teachers.get(form['id'], [])) or '—')) + \
-            cell(escape(form['snapshot_subject_code'] or '—')) + \
-            cell(f"{escape(form['title'] or '')}<br><span style=\"color:#5b6b84;font-size:12px\">"
-                 f"Form #{form['id']}</span>") + \
-            cell(escape(services.format_deadline(form['deadline_at']))) + '</tr>'
-    table = ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-             'style="border-collapse:collapse;font-size:14px;color:#0A1F3D;margin:6px 0 4px">'
-             f'<thead><tr>{thead}</tr></thead><tbody>{rows}</tbody></table>')
-    inner = (mailer.para(escape(head)) + mailer.para(escape(request_line)) + table
+    items = [dict(id=f['id'], department=f['department'], semester_number=f['semester_number'],
+                  snapshot_subject_code=f['snapshot_subject_code'], title=f['title'],
+                  deadline_text=services.format_deadline(f['deadline_at'])) for f in forms]
+    inner = (mailer.para(escape(head)) + mailer.para(escape(request_line))
+             + _forms_table(items, teachers, 'Current deadline')
              + (mailer.para(escape(f"Requested deadline: {services.format_deadline(deadline)} (college time)"))
                 if deadline else '')
              + mailer.para(escape(f"Reason: {reason}"))
@@ -319,5 +370,6 @@ def decide_ticket(tid):
     if target:
         for ticket in rows:
             services.after_form_status(ticket['form_id'], target, preserve_snapshot=True)
+    _notify_hod_decision(tid, rows, decision, note, user['name'])
     flash(f'Ticket #{tid} {decision}.', 'success')
     return redirect(back)

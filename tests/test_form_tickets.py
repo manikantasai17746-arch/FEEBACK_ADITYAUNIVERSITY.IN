@@ -26,6 +26,11 @@ def _raise(app, setup, action, deadline=''):
                         (fid,), one=True)['id']
 
 
+def _ticket_mails(sent):
+    """Only the ticket notifications to admin and Dean; HOD decision mails are separate."""
+    return [m for m in sent if m[1].startswith('Form ticket')]
+
+
 def _decide(manager, tid, decision='approved', deadline=None):
     data = {'_csrf': token_from(manager, '/dean/form-tickets'), 'decision': decision,
             'note': 'Reviewed today'}
@@ -45,7 +50,7 @@ def test_ticket_lifecycle(app, pending_setup, manager, admin_mail):
     assert '1 pending' in manager.get('/dean/').text
     assert 'Extra time for students' in manager.get('/dean/form-tickets').text
     assert _raise(app, pending_setup, 'close') == tid
-    assert len(admin_mail) == 1
+    assert len(_ticket_mails(admin_mail)) == 1
     address, subject, body = admin_mail[0]
     assert address == 'admin@outlook.com' and f'#{tid}' in subject
     assert 'Change deadline' in subject and 'Extra time for students' in body
@@ -137,7 +142,7 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     data = {'_csrf': token_from(hod, '/hod/'), 'form_id': ids, 'action': 'close', 'reason': 'Finished'}
     assert hod.post(url, data=dict(data, form_id=[first, 999999999])).status_code == 403
     assert hod.post(url, data=data).status_code == 302
-    assert len(admin_mail) == 1 and 'Second selection' in admin_mail[0][2]
+    assert len(_ticket_mails(admin_mail)) == 1 and 'Second selection' in admin_mail[0][2]
     with app.app_context():
         tid = db.query("SELECT id FROM form_tickets WHERE form_id=?", (first,), one=True)['id']
     assert 'Approve and apply to 2 forms' in manager.get('/dean/form-tickets').text
@@ -169,7 +174,7 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     assert all(_row(app, fid)['deadline_at'] == expected for fid in ids)
     _sql(app, "UPDATE feedback_forms SET status='closed' WHERE id=?", (first,))
     assert hod.post(url, data=data).status_code == 302
-    assert len(admin_mail) == 3
+    assert len(_ticket_mails(admin_mail)) == 3
 
 
 def test_close_retry_hides_deadline(app, pending_setup, admin_mail):
