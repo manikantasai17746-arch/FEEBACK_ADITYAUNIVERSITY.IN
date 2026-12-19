@@ -26,7 +26,7 @@ def test_admin_forms_page_has_recent_forms_layout(admin, app):
     assert 'Bulk create' in html and 'Create feedback form' in html
     row = _row(html, fid)
     assert 'data-status="draft"' in row and 'style check form' in row   # searchable text
-    assert f'/admin/forms/{fid}/edit' in row
+    assert f'/admin/forms/{fid}/edit' not in row and '>Edit<' not in row   # no Edit option
     assert f'data-url="/admin/forms/{fid}/status"' in row and 'data-act="open"' in row
     assert f'data-dl="/admin/forms/{fid}/deadline"' in row
     assert f'/admin/forms/{fid}/delete' in row
