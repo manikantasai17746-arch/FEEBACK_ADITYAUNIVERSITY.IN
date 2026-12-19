@@ -106,43 +106,6 @@
   <p class="sub">Tip: choose a specific <strong>feedback form</strong> for the most precise
     eligible-student list; leave it on “All matching forms” to combine reports across filters.</p>
 </div>
-
-<div class="grid grid-2">
-  <div class="card">
-    <h3>Recent forms</h3>
-    {% if recent %}
-    <div class="table-wrap" style="max-height:none">
-      <table class="data">
-        <thead><tr><th>ID</th><th>Title</th><th>Status</th><th></th></tr></thead>
-        <tbody>
-        {% for f in recent %}
-          <tr><td>{{ f.id }}</td><td class="wrap">{{ f.title }}</td>
-            <td>{{ m.status_badge(f.status) }}</td>
-            <td><a class="btn btn-ghost btn-sm" href="{{ url_for('admin.form_edit', fid=f.id) }}">Edit</a></td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}{{ m.empty('No forms created yet.', 'Use “Create feedback form” in Quick Actions.') }}{% endif %}
-  </div>
-  <div class="card">
-    <h3>Awaiting result publication</h3>
-    {% if to_publish %}
-    <div class="table-wrap" style="max-height:none">
-      <table class="data">
-        <thead><tr><th>ID</th><th>Subject</th><th>Status</th><th></th></tr></thead>
-        <tbody>
-        {% for f in to_publish %}
-          <tr><td>{{ f.id }}</td><td class="wrap">{{ f.subject_name or f.title }}</td>
-            <td>{{ m.status_badge(f.status) }}</td>
-            <td><a class="btn btn-ghost btn-sm" href="{{ url_for('admin.result_detail', fid=f.id) }}">Review</a></td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}{{ m.empty('Nothing awaiting publication.') }}{% endif %}
-  </div>
-</div>
 {% endblock %}
 
 {% block scripts %}

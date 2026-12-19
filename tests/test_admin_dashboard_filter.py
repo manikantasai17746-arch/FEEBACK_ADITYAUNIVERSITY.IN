@@ -1,3 +1,5 @@
+import re
+
 from feedback_system import db, services
 from helpers import login
 
@@ -45,7 +47,8 @@ def test_quick_actions_follow_department_and_reset_clears_it(app):
     assert client.get('/admin/photos').status_code == 200
     # Reset (no params): links are plain again.
     plain = client.get('/admin/').get_data(as_text=True)
-    assert 'branch_id=' not in plain.split('Quick Actions')[1].split('Recent forms')[0]
+    links = ' '.join(re.findall(r'href="[^"]*"', plain.split('Quick Actions')[1]))
+    assert 'branch_id=' not in links
 
 
 def test_subjects_and_teachers_narrow_by_branch(app):

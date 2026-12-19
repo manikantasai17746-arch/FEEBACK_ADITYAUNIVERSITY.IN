@@ -113,21 +113,10 @@ def dashboard():
 
     stats = services.dashboard_stats(branch_ids)
     report_forms = services.list_forms({'branch_ids': branch_ids}, limit=500)
-    recent = report_forms[:8]            # same ordering: avoids a second identical query
-    scope_sql, scope_args = '', ()
-    if branch_ids is not None:
-        scope_args = tuple(branch_ids) or (-1,)
-        scope_sql = f" AND f.branch_id IN ({','.join('?' * len(scope_args))})"
-    to_publish = db.query(f"""SELECT f.*, cs.subject_name FROM feedback_forms f
-        LEFT JOIN class_sessions cs ON cs.id=f.session_id
-        LEFT JOIN result_publications rp ON rp.form_id=f.id AND rp.session_id=f.session_id
-        WHERE f.is_deleted=0 AND f.status<>'draft' AND COALESCE(rp.is_published,0)=0{scope_sql}
-        ORDER BY f.id DESC LIMIT 6""", scope_args)
     # Quick Actions open their pages already narrowed to the chosen department.
     scope_args = {'branch_id': department['id']} if department else {}
     return render_template('admin_dashboard.html', user=current_user(), stats=stats,
                            scope_args=scope_args,
-                           recent=recent, to_publish=to_publish,
                            years=services.academic_years(), semesters=services.semesters(),
                            branches=all_branches, deans=deans, dean=dean,
                            departments=departments, department=department,
