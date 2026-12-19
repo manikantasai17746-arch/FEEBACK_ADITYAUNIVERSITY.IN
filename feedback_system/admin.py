@@ -2528,6 +2528,74 @@ def hod_dean_edit_hod(uid):
     return update_hod_details(uid, request.form, allowed, url_for('admin.hod_dean_accounts'))
 
 
+@bp.route('/accounts/hod-dean/<int:uid>/edit-dean', methods=['POST'])
+@role_required('admin')
+def hod_dean_edit_dean(uid):
+    """Edit one Dean's details (the Admin pop-up).
+
+    The school code and the Dean's departments are left alone; renaming the
+    school renames it for every Dean of that school so the names stay in step.
+    """
+    import re
+    back = url_for('admin.hod_dean_accounts') + '#deans'
+    dean = db.query("SELECT id, name, emp_code, username, email, school_code FROM users "
+                    "WHERE id=? AND role='dean'", (uid,), one=True)
+    if not dean:
+        abort(404)
+    emp = (request.form.get('employee_id') or '').strip()
+    name = (request.form.get('full_name') or '').strip()
+    email = (request.form.get('official_email') or '').strip().lower()
+    designation = (request.form.get('designation') or '').strip()
+    school_name = (request.form.get('school_name') or '').strip()
+
+    def fail(message):
+        flash(message, 'error')
+        return redirect(back)
+
+    if not emp or not name:
+        return fail('Employee ID and name are required. Nothing was changed.')
+    if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+        return fail('Enter a valid official email. Nothing was changed.')
+    if dean['school_code'] and (not school_name or len(school_name) > 120):
+        return fail('Enter the school name (up to 120 characters). Nothing was changed.')
+    matches = db.query("""SELECT id, role, emp_code FROM users WHERE id<>?
+                          AND (UPPER(TRIM(emp_code))=UPPER(?) OR UPPER(TRIM(username))=UPPER(?))""",
+                       (uid, emp, emp))
+    teacher_id = None
+    if matches:
+        # A Dean is existing faculty, so the same teacher account may share the Employee ID.
+        if (len(matches) != 1 or matches[0]['role'] != 'teacher'
+                or (matches[0]['emp_code'] or '').strip().upper() != emp.upper()
+                or (dean['emp_code'] or '').strip().upper() != emp.upper()):
+            return fail('Another account already uses that Employee ID. Nothing was changed.')
+        teacher_id = matches[0]['id']
+    if db.query('SELECT 1 FROM users WHERE id<>? AND id<>? AND LOWER(TRIM(email))=?',
+                (uid, teacher_id or uid, email), one=True):
+        return fail('Another account already uses that email. Nothing was changed.')
+
+    email_changed = email != (dean['email'] or '').strip().lower()
+    conn = db.get_db()
+    try:
+        username = emp if (dean['username'] or '') == (dean['emp_code'] or '') else dean['username']
+        conn.execute('UPDATE users SET emp_code=?, username=?, name=?, email=?, designation=? '
+                     'WHERE id=?', (emp, username, name, email, designation, uid))
+        if email_changed:
+            # Same effect as "Reset onboarding": the Dean verifies the new address again.
+            conn.execute('UPDATE users SET email_verified=0, onboarding_complete=0 WHERE id=?',
+                         (uid,))
+        if dean['school_code']:
+            conn.execute('UPDATE users SET school_name=? WHERE school_code=?',
+                         (school_name, dean['school_code']))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    audit('dean.details_edited', 'users', uid, 'Edited Dean details')
+    flash('Dean details saved.' + (' The new email must be verified by the Dean at next login.'
+                                   if email_changed else ''), 'success')
+    return redirect(back)
+
+
 @bp.route('/accounts/hod-dean/<int:uid>/reset-onboarding', methods=['POST'])
 @role_required('admin')
 def hod_dean_reset_onboarding(uid):

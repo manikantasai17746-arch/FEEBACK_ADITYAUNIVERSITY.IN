@@ -1,0 +1,68 @@
+{# Pop-up for "Edit Dean details" (Admin > HOD & Dean accounts). #}
+<style>
+  .ded-ov{position:fixed;inset:0;background:rgba(7,30,61,.45);display:none;place-items:center;z-index:1000;padding:16px}
+  .ded-ov.show{display:grid}
+  .ded-dlg{background:#fff;border-radius:12px;padding:22px;width:min(520px,100%);max-height:92vh;overflow:auto;color:#071E3D}
+  .ded-dlg h2{margin:0 0 4px}
+  .ded-dlg label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  .ded-dlg .ded-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .ded-dlg input[type=text],.ded-dlg input[type=email]{width:100%;padding:8px 10px;border:1.5px solid #D3DDEC;border-radius:8px;font:inherit}
+  .ded-dlg input[readonly]{background:#f1f4fa;color:#475C7A}
+  .ded-dlg .ded-hint{font-size:12px;color:#475C7A;margin-top:4px}
+  .ded-dlg .ded-foot{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+  html.dark-mode .ded-dlg{background:#16213a;color:#e5ecfa}
+  html.dark-mode .ded-dlg input[type=text],html.dark-mode .ded-dlg input[type=email]{background:#1e2b49;border-color:#2b3a5e;color:#e5ecfa}
+  @media(max-width:520px){.ded-dlg .ded-row{grid-template-columns:1fr}}
+</style>
+<div class="ded-ov" id="deanEditOverlay" aria-hidden="true">
+  <form class="ded-dlg" method="post" action="" role="dialog" aria-modal="true" aria-labelledby="dedTitle">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2 id="dedTitle">Edit Dean details</h2>
+    <div class="ded-hint" id="dedWho"></div>
+    <div class="ded-row">
+      <div><label for="dedEmp">Employee ID</label><input type="text" id="dedEmp" name="employee_id" required></div>
+      <div><label for="dedName">Full name</label><input type="text" id="dedName" name="full_name" required></div>
+    </div>
+    <label for="dedEmail">Official email</label>
+    <input type="email" id="dedEmail" name="official_email" required>
+    <div class="ded-hint">If the email changes, the Dean will be asked to verify the new one at next login.</div>
+    <label for="dedDes">Designation</label>
+    <input type="text" id="dedDes" name="designation">
+    <div class="ded-row">
+      <div><label for="dedSchoolCode">School code</label><input type="text" id="dedSchoolCode" readonly tabindex="-1"></div>
+      <div><label for="dedSchoolName">School name</label><input type="text" id="dedSchoolName" name="school_name" maxlength="120"></div>
+    </div>
+    <div class="ded-hint">The school code cannot be changed. Renaming the school renames it for every Dean of that school.</div>
+    <div class="ded-foot">
+      <button type="button" class="btn" data-dean-edit-cancel>Cancel</button>
+      <button type="submit" class="btn btn-accent">Save changes</button>
+    </div>
+  </form>
+</div>
+<script>
+(function () {
+  var overlay = document.getElementById('deanEditOverlay');
+  if (!overlay) return;
+  var form = overlay.querySelector('form');
+  function close() { overlay.classList.remove('show'); overlay.setAttribute('aria-hidden', 'true'); }
+  document.addEventListener('click', function (event) {
+    var btn = event.target.closest('[data-dean-edit]');
+    if (btn) {
+      form.action = btn.getAttribute('data-action');
+      form.elements.employee_id.value = btn.getAttribute('data-emp') || '';
+      form.elements.full_name.value = btn.getAttribute('data-name') || '';
+      form.elements.official_email.value = btn.getAttribute('data-email') || '';
+      form.elements.designation.value = btn.getAttribute('data-des') || '';
+      document.getElementById('dedSchoolCode').value = btn.getAttribute('data-school-code') || '';
+      form.elements.school_name.value = btn.getAttribute('data-school-name') || '';
+      document.getElementById('dedWho').textContent = btn.getAttribute('data-name') || '';
+      overlay.classList.add('show');
+      overlay.setAttribute('aria-hidden', 'false');
+      form.elements.full_name.focus();
+      return;
+    }
+    if (event.target === overlay || event.target.closest('[data-dean-edit-cancel]')) close();
+  });
+  document.addEventListener('keydown', function (event) { if (event.key === 'Escape') close(); });
+})();
+</script>
