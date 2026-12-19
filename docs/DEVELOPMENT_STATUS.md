@@ -1615,3 +1615,9 @@ Admin now has `/admin/form-tickets` (list of every department's HOD tickets: pen
 ## 2026-12-10 — Admin Feedback forms: Edit button removed
 
 The per-row Edit button is gone from `/admin/forms`. The `/admin/forms/<id>/edit` route itself is unchanged (a failed Publish still redirects there to show what is missing). Verified: `tests/test_admin_forms_recent_style.py`, `test_admin_form_tickets.py`, `test_admin_dashboard_filter.py` — 15 passed. Full suite and browser check not run.
+
+## Student details dialog styling
+
+Deploy student_dashboard.html and student-theme.css together. The dialog uses the login sun and both close controls. No route, privacy or schema changes.
+- python -m pytest -o addopts= -q --tb=short tests/test_student_dashboard_archived_term.py ran 6 tests, all passed.
+- python -m pytest -o addopts= -q --tb=short tests/test_student_flow_changes.py tests/test_student_phase_flow.py recorded 6 passes, 4 skips and 3 failures (phase page, one submit, missing answer). The earlier handoff lists the same failures. No fresh baseline or full suite run.

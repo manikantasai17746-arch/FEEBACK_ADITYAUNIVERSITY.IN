@@ -17,6 +17,11 @@
 
 {% if ctx %}
 <dialog class="stu-details" id="student-details" aria-labelledby="student-details-title" closedby="any">
+  <button type="button" class="stu-details-x" aria-label="Close">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <div class="stu-details-sun" aria-hidden="true">{% include 'partials/login_sun.html' %}</div>
+  <p class="stu-details-eyebrow">STUDENT</p>
   <h2 id="student-details-title">Student details</h2>
   <dl>
     {% if ctx.graduated or ctx.term_status == 'archived' %}
@@ -162,7 +167,7 @@
     document.querySelector('.stu-details-link').addEventListener('click', () => {
       if (!document.body.classList.contains('as-active')) details.showModal();
     });
-    details.querySelector('button').addEventListener('click', () => details.close());
+    details.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => details.close()));
   })();
 </script>
 {% endif %}

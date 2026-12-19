@@ -102,3 +102,19 @@ def test_academic_details_are_inside_closed_dialog(app):
     contents = dialog.split('</dialog>', 1)[0]
     for text in ('Year and semester', 'Department', 'TT1', '2025-26', 'Close'):
         assert text in contents
+
+
+def test_details_dialog_uses_the_sign_in_card_style(app):
+    """Round close button, sun watermark and eyebrow like the login popup; every button closes it."""
+    load(app, 3, '2025-26', SEM3)
+    client = app.test_client()
+    login_as_test_user(client, 'student', 'R1')
+    html = client.get('/student/').get_data(as_text=True)
+    dialog = html.split('<dialog class="stu-details"', 1)[1].split('</dialog>', 1)[0]
+    assert 'class="stu-details-x"' in dialog and 'aria-label="Close"' in dialog
+    assert 'class="stu-details-sun"' in dialog and 'lp-sun-body' in dialog
+    assert 'class="stu-details-eyebrow">STUDENT<' in dialog and 'Student details' in dialog
+    assert dialog.count('<button') == 2                     # round X + the full-width Close
+    assert "details.querySelectorAll('button')" in html     # both of them close the dialog
+    css = client.get('/static/css/student-theme.css').get_data(as_text=True)
+    assert 'linear-gradient(90deg, var(--st-blue), var(--st-orange))' in css

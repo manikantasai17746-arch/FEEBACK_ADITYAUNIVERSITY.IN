@@ -482,3 +482,9 @@ Overview saves an authorized selection in the signed session. Choose All my depa
 Main and Second offer Phase 1 and Phase 2 shared questions. Lab offers Lab and CRT. The three wizards apply this filter on initial load, after a reset and at submission, including private overrides identified by base_key. Independent HOD sets remain available. The dropdown hides empty Common questions. Deploy hod_feedback.py and hod_feedback_main.js together. No migration is needed. Live deployment was not tested.
 
 All 87 tests passed with `python -m pytest -o addopts="" -q --tb=short tests/test_hod_feedback_department.py tests/test_hod_feedback_wizard_second_lab.py tests/test_hod_feedback_main.py tests/test_hod_feedback_lab.py tests/test_hod_timetable_scope.py tests/test_question_sets.py tests/test_admin_shared_questions.py`. The JavaScript passed `node --check feedback_system/static/js/hod_feedback_main.js`.
+
+## Student details dialog styling
+
+Deploy student_dashboard.html and student-theme.css together. The dialog uses the login sun and both close controls. No route, privacy or schema changes.
+- python -m pytest -o addopts= -q --tb=short tests/test_student_dashboard_archived_term.py ran 6 tests, all passed.
+- python -m pytest -o addopts= -q --tb=short tests/test_student_flow_changes.py tests/test_student_phase_flow.py recorded 6 passes, 4 skips and 3 failures (phase page, one submit, missing answer). The earlier handoff lists the same failures. No fresh baseline or full suite run.

@@ -574,21 +574,33 @@ body.role-student .stu-details-link {
   text-underline-offset: .2em;
   cursor: pointer;
 }
+/* Same card as the sign-in popup: sunrise tint, blue-to-orange bar, sun watermark, round close. */
 body.role-student .stu-details {
   box-sizing: border-box;
   width: min(26rem, calc(100% - 2rem));
   max-height: 90dvh;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   overflow-wrap: anywhere;
   margin: auto;
-  padding: 1.25rem;
-  border: 1px solid var(--st-line);
-  border-radius: 1rem;
+  padding: 1.5rem 1.5rem 1.6rem;
+  border: 1px solid rgb(245 112 37 / 18%);
+  border-radius: 16px;
   color: var(--st-ink);
   background: var(--st-card);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--st-orange) 9%, var(--st-card)) 0, var(--st-card) 150px);
+  box-shadow: 0 24px 64px rgb(7 30 61 / 35%);
 }
-body.role-student .stu-details::backdrop { background: rgb(7 30 61 / 55%); }
-body.role-student .stu-details h2 { margin: 0; font-size: 1.25rem; }
+body.role-student .stu-details[open] { animation: stDetailsIn .2s ease-out; }
+@keyframes stDetailsIn { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+body.role-student .stu-details::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  background: linear-gradient(90deg, var(--st-blue), var(--st-orange));
+}
+body.role-student .stu-details::backdrop { background: rgb(7 30 61 / 55%); backdrop-filter: blur(8px); }
+body.role-student .stu-details > :is(.stu-details-eyebrow, h2, dl, .btn-primary) { position: relative; z-index: 1; }
+body.role-student .stu-details-eyebrow { margin: 0 0 .3rem; font-size: .75rem; font-weight: 700; letter-spacing: .05em; color: var(--st-muted); }
+body.role-student .stu-details h2 { margin: 0 0 .75rem; padding-right: 3rem; font: 700 1.6rem/1.15 var(--st-display); letter-spacing: -.02em; }
 body.role-student .stu-details dt {
   border-top: 1px solid var(--st-line);
   padding-top: .65rem;
@@ -596,4 +608,26 @@ body.role-student .stu-details dt {
   color: var(--st-muted);
 }
 body.role-student .stu-details dd { margin: .2rem 0 .75rem; font-weight: 600; }
-body.role-student .stu-details button { width: 100%; min-height: 44px; }
+body.role-student .stu-details .btn-primary { width: 100%; min-height: 44px; border-radius: 12px; }
+body.role-student .stu-details .stu-details-x {
+  position: absolute; top: 10px; right: 12px; z-index: 2; width: 44px; min-height: 44px; padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: 10px;
+  background: var(--st-paper); color: var(--st-ink); cursor: pointer;
+}
+body.role-student .stu-details .stu-details-x:hover { background: var(--st-blue-bg); }
+body.role-student .stu-details-sun {
+  position: absolute; bottom: 0; right: 0; width: 130px; height: 130px; overflow: hidden;
+  border-bottom-right-radius: 16px; pointer-events: none; z-index: 0; opacity: .22;
+}
+body.role-student .stu-details-sun svg { position: absolute; right: -90px; bottom: -90px; display: block; width: 220px; height: 220px; }
+body.role-student .stu-details .lp-sun-body { fill: var(--st-orange); fill-rule: evenodd; }
+body.role-student .stu-details .lp-sun-logo { fill: var(--st-orange); stroke: var(--st-orange); stroke-width: .8; stroke-linejoin: round; }
+body.role-student .stu-details .lp-sun-ring {
+  transform-box: fill-box; transform-origin: 50% 50%; vector-effect: non-scaling-stroke;
+  fill: none; stroke: var(--st-orange); stroke-width: 1.2; opacity: 0; animation: stSunRing 7s ease-out infinite;
+}
+body.role-student .stu-details .lp-sun-ring.b { animation-delay: 3.5s; }
+@keyframes stSunRing { 0% { transform: scale(1); opacity: .45; } 100% { transform: scale(3.75); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  body.role-student .stu-details[open], body.role-student .stu-details .lp-sun-ring { animation: none; }
+}
