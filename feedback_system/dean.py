@@ -170,10 +170,12 @@ def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=No
                         f.timetable_id, f.phase, f.status, f.category, f.deadline_at,
                         f.snapshot_subject_code, f.snapshot_subject_name, b.code AS department,
                         s.number AS semester,
+                        COALESCE(ftt.code, f.snapshot_timetable) AS timetable,
                         (SELECT COUNT(*) FROM form_sessions fs WHERE fs.form_id=f.id) AS sections,
                         (SELECT COUNT(*) FROM form_eligible_students es WHERE es.form_id=f.id) AS students
                         FROM feedback_forms f JOIN branches b ON b.id=f.branch_id
                         LEFT JOIN semesters s ON s.id=f.semester_id
+                        LEFT JOIN timetables ftt ON ftt.id=f.timetable_id
                         WHERE {' AND '.join(where)} ORDER BY f.created_at DESC, f.id DESC""", tuple(args))
     return [f for f in map(dict, rows) if not owners or any(_hod_owns(h, f) for h in owners)]
 

@@ -374,6 +374,13 @@ def _register_jinja(app):
         from . import services
         return services.deadline_input_value(value)
 
+    @app.template_filter('natural_sort')
+    def natural_sort(values):
+        """Sort so 'Time Table-2' comes before 'Time Table-10'."""
+        import re
+        return sorted(values, key=lambda v: [int(p) if p.isdigit() else p.lower()
+                                             for p in re.split(r'(\d+)', str(v or ''))])
+
     @app.template_filter('pct')
     def pct(value, total):
         if not total:

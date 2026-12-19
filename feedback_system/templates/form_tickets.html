@@ -2,17 +2,18 @@
 {% block title %}Form tickets{% endblock %}
 {% block head %}
 <style>
+  .tickets-page { width:calc(100% - 2rem); max-width:90rem; margin:1rem auto }
   .ticket-list { max-height:22rem; overflow:auto; border:1px solid var(--line); border-radius:12px; margin-top:.5rem }
   .ticket-list .faculty { min-width:12rem; overflow-wrap:anywhere }
-  .ticket-list .deadline { white-space:nowrap }
+  .ticket-list .deadline, .ticket-list .timetable { white-space:nowrap }
   .ticket-list small { display:block; color:var(--muted) }
-  .ticket-list table.data { min-width:0 }
+  .ticket-list table.data { min-width:0; width:100% }
   .ticket-list table.data th { text-transform:uppercase; font-size:.78rem; letter-spacing:.04em; background:#f3f6fb; color:var(--navy, #0b2d6b); border-bottom:2px solid var(--navy, #0b2d6b); padding:.8rem .9rem }
   .ticket-list table.data td { padding:.9rem .9rem; vertical-align:middle }
 </style>
 {% endblock %}
 {% block body %}
-<div style="max-width:56rem;margin:1rem auto">
+<div class="tickets-page">
   <a class="btn btn-sm" href="{{ url_for('dean.dashboard' if reviewing else 'hod.dashboard') }}">&larr; Back to Overview</a>
   <h1>Form tickets</h1>
   {% for group in tickets %}
@@ -31,6 +32,7 @@
           {% if t.status == 'pending' and reviewing %}<th scope="col">Select</th>{% endif %}
           <th scope="col">Department</th>
           <th scope="col">Semester</th>
+          <th scope="col">Timetable</th>
           <th scope="col">Teacher name</th>
           <th scope="col">Subject code</th>
           <th scope="col">Form</th>
@@ -42,6 +44,7 @@
             {% if t.status == 'pending' and reviewing %}<td><input type="checkbox" name="form_id" value="{{ item.form_id }}" form="dec-{{ t.ticket_id }}" checked aria-label="Approve form #{{ item.form_id }}"></td>{% endif %}
             <td>{{ item.department }}</td>
             <td>{{ item.semester_number or '—' }}</td>
+            <td class="timetable">{{ item.timetable or '—' }}</td>
             <td class="faculty">{{ (teachers.get(item.form_id) or [])|join(', ') or '—' }}</td>
             <td>{{ item.snapshot_subject_code or '—' }}</td>
             <td>{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(item.phase, item.title) }}<small>Form #{{ item.form_id }}</small></td>

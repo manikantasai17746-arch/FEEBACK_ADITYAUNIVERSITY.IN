@@ -1,5 +1,13 @@
 # Development Status
 
+## Timetable on form tickets and Recent Forms
+
+Form tickets (HOD and Dean) now show a Timetable column (the form's timetable code, else its saved snapshot) and the page frame is wider (up to 90rem) so the table fits without sideways scrolling. Recent Forms (HOD overview and Dean page) gets a Timetable filter that narrows the list live and is hidden when no form has a timetable; options are the timetables present, in natural order (Time Table-2 before Time Table-10). The forms queries in hod.py and dean._managed_forms and the tickets query now LEFT JOIN timetables; new natural_sort template filter. No migration. Deploy form_tickets.py, hod.py, dean.py, __init__.py, the two templates and hod_overview.js together.
+
+- `python -m pytest -q -p no:cacheprovider tests/test_recent_forms_filters.py` passed 8 tests; `tests/test_form_tickets.py::test_ticket_page_shows_the_forms_timetable_and_a_wide_frame` passed.
+- Failing identically on unchanged main, so not caused by this change: tests/test_form_tickets.py::test_ticket_lifecycle, tests/test_hod_department_selector.py::test_score_band_downloads_and_filters_keep_the_department, and three tests in tests/test_dean_hod_scope.py (one view link per HOD, same department and semester rows, overview prefills quick action filters). Causes not investigated.
+- Not run: the full suite and a browser check of the wider frame or the new filter. SQLite only.
+
 ## HOD ticket selection table
 
 Raise a ticket shows department, semester, teacher names with employee codes, subject code, form title and ID, and current deadline in one row per form. The existing faculty lookup resolves second faculty separately. Deploy form_tickets.py and form_ticket_new.html together. No migration.

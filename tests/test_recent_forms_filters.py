@@ -73,3 +73,20 @@ def test_hod_cannot_manage_existing_forms(app):
     html = _render(app, FORMS)
     for control in ('Change deadline', 'Close feedback', 'Reopen', 'rfDlForm', 'rfScopePh'):
         assert control not in html
+
+
+def test_timetable_filter_lists_natural_sorted_timetables_and_tags_rows(app):
+    forms = [dict(FORMS[0], id=11, timetable='Time Table-10'),
+             dict(FORMS[1], id=12, timetable='Time Table-2'),
+             dict(FORMS[2], id=13, timetable='Time Table-2'),
+             dict(FORMS[3], id=14, timetable=None)]
+    html = _render(app, forms)
+    assert '>Timetable</label>' in html
+    # unique, and 2 sorts before 10 (not alphabetically)
+    assert _opts(html, 'rfTT') == ['', 'Time Table-2', 'Time Table-10']
+    assert re.findall(r'data-name="[^"]*" data-tt="([^"]*)"', html) == [
+        'Time Table-10', 'Time Table-2', 'Time Table-2', '']
+
+
+def test_timetable_filter_hidden_when_no_form_has_a_timetable(app):
+    assert 'id="rfTT"' not in _render(app, FORMS)

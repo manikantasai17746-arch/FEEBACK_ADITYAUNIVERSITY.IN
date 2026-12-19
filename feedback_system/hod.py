@@ -297,11 +297,13 @@ def dashboard():
                        f.published_at, f.closed_at, f.created_at, f.deadline_at, f.phase, f.created_by, f.academic_year_id, f.semester_id,
                        COALESCE((SELECT s.number FROM semesters s WHERE s.id=f.semester_id),
                                 f.snapshot_semester) AS semester,
+                       COALESCE(ftt.code, f.snapshot_timetable) AS timetable,
                        (SELECT COUNT(*) FROM form_sessions fs
                          WHERE fs.form_id=f.id) AS sections,
                        (SELECT COUNT(*) FROM form_eligible_students fes
                          WHERE fes.form_id=f.id) AS students
                 FROM feedback_forms f
+                LEFT JOIN timetables ftt ON ftt.id=f.timetable_id
                 WHERE f.branch_id IN ({','.join('?' * len(recent_ids))}) AND f.is_deleted=0
                   AND NOT {lifecycle.archived_form_clause('f')}{tt_f}{recent_sem_sql}
                 ORDER BY f.created_at DESC, f.id DESC LIMIT 50""",

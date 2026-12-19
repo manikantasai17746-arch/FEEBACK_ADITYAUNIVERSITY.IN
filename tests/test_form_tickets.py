@@ -205,3 +205,16 @@ def test_ticket_email_is_a_table_without_title(app, pending_setup, monkeypatch):
     for header in ('Department', 'Semester', 'Teacher name', 'Subject code', 'Form', 'Current deadline'):
         assert f'>{header}</th>' in html
     assert '<table' in html and '<h1' not in html
+
+
+def test_ticket_page_shows_the_forms_timetable_and_a_wide_frame(app, pending_setup, manager):
+    fid, hod = pending_setup['fid'], pending_setup['hod']
+    with app.app_context():
+        code = db.query("""SELECT t.code FROM feedback_forms f JOIN timetables t ON t.id=f.timetable_id
+                           WHERE f.id=?""", (fid,), one=True)['code']
+    _raise(app, pending_setup, 'close')
+    for client, url in ((manager, '/dean/form-tickets'), (hod, '/hod/form-tickets')):
+        page = client.get(url).get_data(as_text=True)
+        assert '<th scope="col">Timetable</th>' in page
+        assert f'<td class="timetable">{code}</td>' in page
+        assert 'class="tickets-page"' in page and 'max-width:56rem' not in page

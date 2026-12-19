@@ -59,6 +59,7 @@
     var department = $('#rfDepartment');
     if (department) department.addEventListener('change', apply);
     var semSel = $('#rfSem'), sem = '', catSel = $('#rfCat'), cat = '', nameSel = $('#rfName'), fname = '';
+    var ttSel = $('#rfTT'), tt = '';
     rows.forEach(function (r) { var s = r.querySelector('.rf-sub'); if (s) s.setAttribute('data-orig', s.textContent); });
     function esc(t) { return t.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function mark(el) {                       /* highlight the search term in the subject / faculty line */
@@ -102,6 +103,7 @@
     function matches(r) {
       return (!department || !department.value || r.dataset.department === department.value) &&
              (!sem || r.getAttribute('data-sem') === sem) &&
+             (!tt || r.getAttribute('data-tt') === tt) &&
              (!cat || r.getAttribute('data-cat') === cat) &&
              (!fname || r.getAttribute('data-name') === fname) &&
              (!term || (r.getAttribute('data-q') || '').indexOf(term) > -1);
@@ -119,7 +121,7 @@
       if (emptyMsg) {
         emptyMsg.hidden = shown > 0;
         emptyMsg.textContent = term ? 'No forms match \u201c' + qBox.value.trim() + '\u201d. Try an employee ID or a subject code or name.'
-          : (sem || cat || fname || (department && department.value)) ? 'No forms match these filters in this status.' : 'No forms in this status.';
+          : (sem || tt || cat || fname || (department && department.value)) ? 'No forms match these filters in this status.' : 'No forms in this status.';
       }
       if (syncTickets) {
         ticketForm.style.display = shown ? '' : 'none';
@@ -135,6 +137,8 @@
       });
     });
     if (semSel) semSel.addEventListener('change', function () { sem = semSel.value; apply(); });
+    /* Timetable narrows the list live, like Semester; it never gates the Apply button. */
+    if (ttSel) ttSel.addEventListener('change', function () { tt = ttSel.value; apply(); });
     /* Form name list offers only names that exist for the chosen Feedback form (never an empty result). */
     function syncNames() {
       if (!nameSel) return;

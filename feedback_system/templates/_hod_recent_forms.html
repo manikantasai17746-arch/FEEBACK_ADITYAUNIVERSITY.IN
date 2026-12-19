@@ -76,6 +76,14 @@
           {% for s in sems %}<option value="{{ s }}">Semester {{ s }}</option>{% endfor %}
         </select></div>
       {% endif %}
+      {% set timetables = forms|map(attribute='timetable')|select|unique|list|natural_sort %}
+      {% if timetables %}
+      <div class="rf-fld"><label for="rfTT">Timetable</label>
+        <select id="rfTT" class="rf-select" aria-label="Filter forms by timetable">
+          <option value="">All timetables</option>
+          {% for tt in timetables %}<option value="{{ tt }}">{{ tt }}</option>{% endfor %}
+        </select></div>
+      {% endif %}
       <div class="rf-fld"><label for="rfCat">Feedback form</label>
         <select id="rfCat" class="rf-select" aria-label="Filter forms by feedback form">
           {% if scope_filters %}
@@ -119,7 +127,7 @@
         {% set description = ([f.department, f.snapshot_subject_code or '', f.title]|join(' · ')) if dean else f.title %}
         {% set dr = f.status == 'draft' %}
         {% set late = f.status == 'open' and f.deadline_passed %}
-        <tr data-status="{{ f.status }}" data-sem="{{ f.semester or '' }}" data-cat="{{ f.category or 'main' }}" data-name="{{ (f.title or '')|trim }}" data-fid="{{ f.id }}" data-deadline="{{ f.deadline_at or '' }}"{% if dean %} data-department="{{ f.department }}"{% endif %}
+        <tr data-status="{{ f.status }}" data-sem="{{ f.semester or '' }}" data-cat="{{ f.category or 'main' }}" data-name="{{ (f.title or '')|trim }}" data-tt="{{ f.timetable or '' }}" data-fid="{{ f.id }}" data-deadline="{{ f.deadline_at or '' }}"{% if dean %} data-department="{{ f.department }}"{% endif %}
             data-q="{{ ([f.snapshot_subject_code or '', f.snapshot_subject_name or '', f.teachers|join(' ')]|join(' '))|lower }}">
           {% if scope_filters %}
           <td>
