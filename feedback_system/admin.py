@@ -1116,6 +1116,17 @@ def _performance_context(args):
                   semester_id=semester_id, category=category, phase=phase)
     choices = {k: 'all' if args.get(k) == 'all' else v for k, v in chosen.items()}
     ready = all(choices.values())
+    # The picked Dean / HOD / department has no active semester (e.g. its only term was archived).
+    no_semesters = bool((dean_pick or hod_pick or branch_id) and not semesters)
+    dept = next((b for b in departments if b['id'] == branch_id), None)
+    who = (f"{dept['code']} ({dept['name']})" if dept else f"HOD {hod_pick['name']}" if hod_pick
+           else f"Dean {dean_pick['name']}" if dean_pick else 'the selected department')
+    semester_notice = (f'No active semesters for {who}. Its semester has been archived, '
+                       'so there is nothing to show. Choose another department or HOD.'
+                       if no_semesters else '')
+    labels = (('dean_id', 'Dean'), ('hod_id', 'HOD'), ('branch_id', 'Department'),
+              ('semester_id', 'Semester'), ('category', 'Faculty type'), ('phase', 'Phase'))
+    missing = [label for key, label in labels if not choices.get(key)]
     optional = dict(academic_year_id=academic_year_id, timetable_id=timetable_id,
                     teacher_id=teacher_id, subject_code=subject_code)
     choices.update(optional)
@@ -1123,7 +1134,8 @@ def _performance_context(args):
                 filters=dict(chosen, **optional), choices=choices, ready=ready,
                 years=services.academic_years(), timetables=services.timetables(),
                 teachers=services.teachers_list(limit=1000), subjects=services.subjects_list(),
-                dean_pick=dean_pick, hod_pick=hod_pick,
+                dean_pick=dean_pick, hod_pick=hod_pick, no_semesters=no_semesters,
+                semester_notice=semester_notice, missing=missing,
                 rows=[], bands=[], summary=None)
     if not ready:
         return view

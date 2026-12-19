@@ -7,7 +7,7 @@
 <p class="sub">Scores come from the central scoring service (same as HOD and Dean). Each student gives 10 marks in total; groups below the response threshold show N/A.</p>
 
 <div class="card perf-filters">
-  <form method="get" action="{{ url_for('admin.results') }}" class="perf-grid" data-performance-filters>
+  <form method="get" action="{{ url_for('admin.results') }}" class="perf-grid" data-performance-filters novalidate>
     <label>Dean name
       <select required name="dean_id">
         <option value="">Select Dean</option>
@@ -29,7 +29,7 @@
     <label>Semester
       <select required name="semester_id">
         <option value="">Select semester</option>
-        <option value="all" {{ 'selected' if choices.semester_id == 'all' }}>All semesters</option>
+        {% if not no_semesters %}<option value="all" {{ 'selected' if choices.semester_id == 'all' }}>All semesters</option>{% endif %}
         {% for s in semesters %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id == s.id }}>Semester {{ s.number }}</option>{% endfor %}
       </select></label>
     <label>Faculty type
@@ -66,15 +66,23 @@
     </details>
 
     <div class="perf-apply">
-      <span role="status" class="sub"></span>
+      <span role="status" aria-live="polite" class="sub"></span>
       <button type="submit" class="btn">Apply</button>
       <a class="btn btn-ghost" href="{{ url_for('admin.results') }}">Reset</a>
     </div>
   </form>
 </div>
 
+<div class="flash flash-warning" role="alert" data-semester-notice {{ '' if no_semesters else 'hidden' }}>{{ semester_notice }}</div>
+
 {% if not ready %}
+{% if no_semesters %}
+<p class="perf-note">There is no performance to show for this selection because it has no active semester.</p>
+{% elif missing and missing|length < 6 %}
+<p class="perf-note">Please select: {{ missing|join(', ') }}. Then click Apply to view performance.</p>
+{% else %}
 <p class="perf-note">Select a Dean, HOD, department, semester, faculty type and phase then click Apply to view performance.</p>
+{% endif %}
 {% else %}
 <div data-performance-results>
   <div class="perf-stats">

@@ -41,6 +41,12 @@ document.addEventListener('change', async function (event) {
     for (const select of dependents) {
       select.replaceChildren(...Array.from(fresh.elements[select.name].options));
     }
+    const notice = document.querySelector('[data-semester-notice]');
+    const freshNotice = doc.querySelector('[data-semester-notice]');
+    if (notice && freshNotice) {
+      notice.textContent = freshNotice.textContent;
+      notice.hidden = freshNotice.hidden;
+    }
     status.textContent = '';
   } catch (error) {
     if (controller.signal.aborted) return;

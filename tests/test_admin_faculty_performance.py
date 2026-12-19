@@ -92,3 +92,18 @@ def test_downloads_follow_the_filters(app):
 
 def test_result_popup_unknown_teacher_is_404(app):
     assert _admin(app).get('/admin/results/faculty/999999').status_code == 404
+
+
+def test_missing_filters_are_named_and_apply_is_not_blocked_by_the_browser(app):
+    page = _admin(app).get('/admin/results?dean_id=all&hod_id=all').get_data(as_text=True)
+    assert 'novalidate' in page
+    assert 'Please select: Department, Semester, Faculty type, Phase' in page
+
+
+def test_no_active_semester_notice(app):
+    uid, a, b = _seed(app)
+    page = _admin(app).get(f"/admin/results?dean_id={uid['APDEAN']}&hod_id=all&branch_id={a}"
+                           ).get_data(as_text=True)
+    assert 'No active semesters for' in page
+    assert 'nothing to show' in page
+    assert 'All semesters' not in page
