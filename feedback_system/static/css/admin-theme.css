@@ -36,10 +36,9 @@ html.dark-mode body.role-admin {
 .role-admin .brand-text small { color: var(--accent); }
 .role-admin .topnav { gap: .35rem; align-items: center; }
 .role-admin .topnav > a, .role-admin .topnav .nav-logout { white-space: nowrap; }
-/* Left: work links (Dashboard, Forms, Tracking, Suggestions). Right: account links, tools, Logout. */
+/* One row, no gap: work links (Dashboard, Forms, Tracking, Suggestions), then account links, tools, Logout. */
 .role-admin .topnav > a.nav-account { font-weight: 500; font-size: .85rem; padding-inline: .6rem; }
-.role-admin .topnav > a.nav-account-start { margin-left: auto; }
-.role-admin .topnav .a11y-bar { margin-left: .5rem; gap: .35rem; }
+.role-admin .topnav .a11y-bar { margin-left: .35rem; gap: .35rem; }
 .role-admin .topnav .logout-form { margin-left: .35rem; }
 .role-admin .topnav > a { font-weight: 600; color: var(--muted); padding: .45rem .75rem; border-radius: 999px; }
 .role-admin .topnav > a:hover { background: var(--navy-soft); color: var(--accent); }
