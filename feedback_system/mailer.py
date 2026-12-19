@@ -585,7 +585,7 @@ def security_notice(to, name, event):
 
 
 
-def pending_feedback_email(name, link):
+def pending_feedback_email(name, link, deadlines=()):
     """Return the send_email arguments reminding a student to submit pending feedback:
     (subject, text, html, attachments, inline_images).
 
@@ -594,8 +594,17 @@ def pending_feedback_email(name, link):
     """
     from html import escape
     name = name or 'Student'
+    deadline_lines = []
+    deadline_box = ''
+    if deadlines:
+        label = 'Feedback deadline' if len(deadlines) == 1 else 'Feedback deadlines'
+        heading = f'{label} (college time)'
+        deadline_lines.append(heading + '\n' + '\n'.join(deadlines))
+        deadline_box = callout(escape(heading) + '<br><strong>'
+                               + '<br>'.join(escape(d) for d in deadlines) + '</strong>')
     text, _ = _portal_mail(name, [
         'Our records show that you have not submitted your faculty feedback yet.',
+        *deadline_lines,
         'Please sign in to the Faculty Feedback Portal and complete it before the deadline.',
         'Please give your honest review of your teachers. Your name is completely hidden, '
         'so your teachers will not know who wrote the feedback.',
@@ -604,6 +613,7 @@ def pending_feedback_email(name, link):
     html = card('Your feedback is pending',
                 para(f'Dear {escape(name)},')
                 + para('Our records show that you have not submitted your faculty feedback yet.')
+                + deadline_box
                 + para('Please sign in to the Faculty Feedback Portal and complete it before the deadline.')
                 + para(f'Please give your honest review of your teachers. Your responses are <b {b}>anonymous</b> '
                        '&#8212; your name is completely hidden, so your teachers will not know who wrote the feedback.')

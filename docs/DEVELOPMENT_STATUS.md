@@ -1,5 +1,11 @@
 # Development Status
 
+## Pending student email deadlines
+
+HOD Email pending students now shows each recipient's distinct pending deadlines in college time, earliest first, in HTML and plain text. The existing recipient logic is unchanged. Forms without dates retain the generic reminder. Deploy hod.py and mailer.py together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_hod_pending_reminder.py tests/test_hod_department_progress.py tests/test_mailer.py` yielded 28 passes including all reminder tests and two Dean dashboard failures. Both failures reproduced on unmodified 559cf65 with `python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_progress.py::test_dean_progress_is_scoped_with_pending_downloads tests/test_hod_department_progress.py::test_dean_shortcuts_open_existing_pages`. They concern link counts and Quick Actions text. Mail was simulated. No live delivery check.
+
 ## Teaching assignments for existing HODs and Deans
 
 The semester timetable importer accepts an active HOD or Dean employee code for main, lab and second faculty. A separate teacher row uses a distinct internal username, the same employee code and the staff name. Reimport reuses the teacher row. No staff login, role or password is changed. No staff email or credentials are copied. Student rolls, admin usernames and unrelated staff usernames remain protected. Deploy feedback_system/import_data.py and retry the rejected workbook. No migration. The separate Teacher Master import is unchanged.

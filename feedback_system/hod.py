@@ -99,7 +99,7 @@ def _progress_axis(peak):
 
 
 def _department_progress(user, branches, sem_id, form_id, timetable_id=None, phase=None, *, pending_groups=None, options_only=False,
-                         form_scope=None, timetable_scope=None, split_phases=False):
+                         form_scope=None, timetable_scope=None, split_phases=False, reminder_dates=None):
     """Department-wise feedback progress for the HOD Overview chart.
 
     Same counting rules as the Dean dashboard chart: only published forms (open /
@@ -191,6 +191,11 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
     for f in forms:
         group_of[f['id']] = (f['branch_id'], sem_no.get(f['semester_id'], f['snapshot_semester']))
     deadlines = {f['id']: f['deadline_at'] for f in forms}
+    # Keep per-student dates separate from the section totals used in Dean exports.
+    if reminder_dates is not None:
+        for fid, sid in elig_pairs - sub_pairs:
+            if deadlines[fid]:
+                reminder_dates.setdefault(sid, set()).add(deadlines[fid])
     # Reuse one scoped query result. A submission counts only in its own phase.
     panels = out.get('panels', [out])
     for panel in panels:
@@ -1677,7 +1682,8 @@ def pending():
                            all_branches=branches, progress=progress, progress_filters=filters)
 
 
-def _progress_request(user, branches, branch_id=None, *, split_phases=False, pending_groups=None, form_scope=None, timetable_scope=None):
+def _progress_request(user, branches, branch_id=None, *, split_phases=False, pending_groups=None, form_scope=None, timetable_scope=None,
+                      reminder_dates=None):
     if branch_id:
         branches = [b for b in branches if b['id'] == branch_id]
     # Missing or cleared filters default to all. Reject malformed selections.
@@ -1699,7 +1705,7 @@ def _progress_request(user, branches, branch_id=None, *, split_phases=False, pen
         user, branches, None if semester == 'all' else semester, None,
         None if timetable == 'all' else timetable, phase,
         pending_groups=pending_groups, options_only=not ready, split_phases=split_phases,
-        form_scope=form_scope, timetable_scope=timetable_scope)
+        form_scope=form_scope, timetable_scope=timetable_scope, reminder_dates=reminder_dates)
     filters = dict(department=department, semester=semester, timetable=timetable, ready=ready)
     return progress, filters
 
@@ -1775,8 +1781,10 @@ def pending_remind():
 
     open_ids = _open_form_ids(scope_ids)
     groups = {}
+    reminder_dates = {}
     _, filters = _progress_request(user, branches, branch_id,
-                                   pending_groups=groups, form_scope=open_ids)
+                                   pending_groups=groups, form_scope=open_ids,
+                                   reminder_dates=reminder_dates)
     if not filters['ready']:
         abort(400)
     ids = sorted({sid for rows in groups.values() for row in rows for sid in row[4]})
@@ -1807,7 +1815,9 @@ def pending_remind():
                   or mailer.clean_email(person['email']))
             if not to:
                 no_email += 1
-            elif send(to, *mailer.pending_feedback_email(person['name'], link)):
+            elif send(to, *mailer.pending_feedback_email(
+                    person['name'], link,
+                    [services.format_deadline(d) for d in sorted(reminder_dates.get(person['id'], ()))])):
                 sent += 1
                 streak = 0
             else:

@@ -86,3 +86,41 @@ def test_student_without_stored_email_gets_roll_address(app, world, client, outb
     finally:
         with app.app_context():
             db_module.execute("UPDATE users SET email='me0@t.edu' WHERE username='ME0'")
+
+
+def test_reminder_deadlines_are_local_and_specific_to_student(app, world, client, monkeypatch):
+    messages = {}
+    monkeypatch.setenv('APP_UTC_OFFSET_MINUTES', '330')
+
+    def capture(to, subject, text, html, *args, **kwargs):
+        messages[to] = (text, html)
+        return True
+
+    monkeypatch.setattr(mailer, 'send_email', capture)
+    with app.app_context():
+        db_module.executemany('UPDATE feedback_forms SET deadline_at=? WHERE id=?', [
+            ('2099-12-23T16:34:00', world['cse_f1']),
+            ('2099-12-21T22:00:00', world['cse_f2']),
+            ('2099-12-26T04:30:00', world['mech_f1'])])
+    try:
+        _post(app, client, '?pg_phase=phase2')
+        for body in messages['cs2@adityauniversity.in']:
+            assert '23 Dec 2099, 10:04 PM' in body and '22 Dec' not in body
+        messages.clear()
+        _post(app, client, '?pg_phase=all')
+        for body in messages['cs2@adityauniversity.in']:
+            assert 'Feedback deadlines (college time)' in body
+            assert body.index('22 Dec 2099, 03:30 AM') < body.index('23 Dec 2099, 10:04 PM')
+            assert '26 Dec' not in body
+        for body in messages['me0@adityauniversity.in']:
+            assert 'Feedback deadline (college time)' in body
+            assert '26 Dec 2099, 10:00 AM' in body and '23 Dec' not in body
+    finally:
+        with app.app_context():
+            db_module.execute('UPDATE feedback_forms SET deadline_at=NULL')
+
+
+def test_reminder_without_deadline_keeps_generic_message():
+    _, text, html, *_ = mailer.pending_feedback_email('Student', 'https://example.org/')
+    for body in (text, html):
+        assert 'before the deadline' in body and 'No deadline' not in body
