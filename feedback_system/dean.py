@@ -140,7 +140,7 @@ def _recent_filters():
             if k in request.args}
 
 
-def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=None, phase_of=None):
+def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=None, phase_of=None, tickets_only=False):
     """The same active, allocated department scope for display and writes."""
     ids = [b['id'] for b in branches]
     if not ids:
@@ -158,6 +158,8 @@ def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=No
         if value is not None:
             where.append(f'f.{field}=?')
             args.append(value)
+    if tickets_only:
+        where.append("EXISTS (SELECT 1 FROM form_tickets t WHERE t.form_id=f.id)")
     if phase_of:
         for field in ('branch_id', 'academic_year_id', 'semester_id', 'phase'):
             if phase_of[field] is None:

@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Form tickets{% endblock %}
+{% block body %}
+<div style="max-width:56rem;margin:1rem auto">
+  <a class="btn btn-sm" href="{{ url_for('dean.dashboard' if reviewing else 'hod.dashboard') }}">&larr; Back to Overview</a>
+  <h1>Form tickets</h1>
+  {% for t in tickets %}
+  <article class="card" style="margin-bottom:1rem;overflow-wrap:anywhere">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
+      <h2 style="margin:0">#{{ t.id }} · {{ labels[t.action] }}</h2>
+      <strong>{{ t.status|capitalize }}</strong>
+    </div>
+    <p>{{ t.department }} · {{ t.title }} (Form #{{ t.form_id }}) {{ t.snapshot_subject_code or '' }}</p>
+    <p>{{ t.requester }} · {{ t.created_at|deadline }}</p>
+    <p><strong>{{ t.reason }}</strong></p>
+    <p>Original deadline &mdash; {{ t.original_deadline|deadline if t.original_deadline else 'None' }}
+      {% if t.proposed_deadline %}<br>Requested deadline &mdash; <strong>{{ t.proposed_deadline|deadline }}</strong>{% endif %}
+    </p>
+    {% if t.status == 'pending' and reviewing %}
+    <p>Currently {{ t.form_status }} · {{ t.deadline_at|deadline if t.deadline_at else 'No deadline' }}</p>
+    <form method="post" action="{{ url_for('dean.decide_ticket', tid=t.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>Note to HOD (optional)<textarea rows="2" name="note" maxlength="1000"></textarea></label>
+      <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.75rem">
+        <button class="btn btn-primary" name="decision" value="approved">Approve and apply</button>
+        <button class="btn btn-outline" name="decision" value="rejected">Reject</button>
+      </div>
+    </form>
+    {% elif t.reviewed_at %}
+      <p>Reviewed {{ t.reviewed_at|deadline }}</p>
+      {% if t.note %}<p>Dean’s note &mdash; {{ t.note }}</p>{% endif %}
+    {% endif %}
+  </article>
+  {% else %}
+    <p class="card">No form tickets yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1123,4 +1123,22 @@ MIGRATIONS = [
         "ALTER TABLE dean_request_mails ADD COLUMN student_deadline_at TEXT",
         "CREATE INDEX IF NOT EXISTS ix_request_deadlines ON dean_request_mails(hod_id, phase, academic_year_id, semester_id)",
     ]),
+    (53, "HOD form change tickets for Dean review", [
+        """CREATE TABLE IF NOT EXISTS form_tickets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            form_id INTEGER NOT NULL REFERENCES feedback_forms(id) ON DELETE CASCADE,
+            hod_id INTEGER NOT NULL REFERENCES users(id),
+            action TEXT NOT NULL CHECK(action IN ('deadline','close','reopen')),
+            original_status TEXT NOT NULL,
+            original_deadline TEXT,
+            proposed_deadline TEXT,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+            reviewed_by INTEGER REFERENCES users(id),
+            reviewed_at TEXT,
+            note TEXT)""",
+        """CREATE UNIQUE INDEX IF NOT EXISTS ix_form_ticket_pending
+           ON form_tickets(form_id, hod_id) WHERE status='pending'""",
+    ]),
 ]

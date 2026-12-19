@@ -1,6 +1,10 @@
 {% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem', dean=false, show_actions=true) %}
+{% set pending = pending_form_tickets() if pending_form_tickets is defined else [] %}
+{% set inbox = url_for('dean.form_tickets_review' if dean else 'hod.form_tickets') %}
 <div class="card" style="margin-top:{{ top }}">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">{{ title }}</h2>{% if edit_sets_url %}<a class="btn btn-sm btn-edit-sets" href="{{ edit_sets_url }}">&#9998; Edit sets</a>{% endif %}</div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">{{ title }}</h2>
+    <a class="btn btn-sm {{ 'btn-accent' if pending else 'btn-primary' }}" href="{{ inbox }}">Form tickets ({{ pending|length }} pending)</a>
+    {% if edit_sets_url %}<a class="btn btn-sm btn-edit-sets" href="{{ edit_sets_url }}">&#9998; Edit sets</a>{% endif %}</div>
   {% if forms %}
   <div id="rfForm">
     <div class="rf-bar">
@@ -65,7 +69,14 @@
           <td><span class="badge badge-{{ f.status }}">{{ 'Published' if f.status == 'open' else f.status }}</span>
             {% if f.deadline_at %}<span class="rf-s">{{ 'closes' if f.status == 'open' else 'deadline' }} {{ f.deadline_at|deadline }}</span>
             {% else %}<span class="rf-s">No deadline</span>{% endif %}
-            {% if late and not show_actions %}<span class="rf-note">Deadline passed</span>{% endif %}</td>
+            {% if late and not show_actions %}<span class="rf-note">Deadline passed</span>{% endif %}
+            {% if not dean and f.status in ('open', 'closed') %}
+              {% if f.id in pending|map(attribute='form_id') %}
+                <a class="btn btn-sm" href="{{ inbox }}">Ticket pending</a>
+              {% else %}
+                <a class="btn btn-sm btn-primary" href="{{ url_for('hod.raise_ticket', fid=f.id) }}">Raise ticket</a>
+              {% endif %}
+            {% endif %}</td>
           {% if show_actions %}
           <td class="rf-act">
             {% if not dean %}

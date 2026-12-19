@@ -1,5 +1,13 @@
 # Development Status
 
+## HOD form tickets and Dean review
+
+Recent Forms links to /hod/forms/<id>/ticket and /hod/form-tickets. An HOD can request a deadline change or closure for an open form, or reopening with a future deadline for a closed or expired form. One pending request per HOD and form is allowed. The Dean reviews requests under /dean/form-tickets and posts a decision to /dean/form-tickets/<id>. Each new ticket triggers an informational email to each distinct valid DELETE_OTP_EMAIL recipient after commit. Configure MAIL_USER and MAIL_APP_PASSWORD for delivery. A failed send logs a warning and leaves the ticket pending for Dean review. Existing direct Dean controls are unchanged.
+
+Deploy the Python files and templates together. App startup runs additive migration 53 before handling requests. Scope checks cover the HOD timetable, Dean-managed forms and assigned HODs. Decisions use the lifecycle lock, audit entries and CSRF protection. Approval rechecks status, deadline and reopening eligibility. Ticket reopening preserves the original snapshot. Reject stale requests so the HOD can submit an updated one.
+
+SQLite verification with `python -m pytest -o addopts="" -q --tb=short tests/test_form_tickets.py tests/test_close_phase.py tests/test_form_deadline_change.py tests/test_recent_forms_filters.py tests/test_recent_forms_search_close.py` passed all 24 tests with mocked ticket email delivery, including duplicate suppression and failed delivery. Running test_form_deadline_change.py before test_close_phase.py produced a phase reopening failure, also reproduced on unchanged a324672 with `python -m pytest -o addopts="" -q --tb=short tests/test_form_deadline_change.py tests/test_close_phase.py` (9 passed, 1 failed). The tests share a database. No live PostgreSQL or browser verification.
+
 ## Dean request form: department for Phase-I
 
 On Dean > Actions > Request a feedback form, choosing Phase-I shows a Department section (select all plus one checkbox per department). Unticking a department hides and disables its semesters. Phase-II hides the section and is unchanged. The form posts dept_scope with the department list only while Phase-I is chosen; the server then keeps only semesters of the chosen departments and requires at least one, ignoring departments the Dean was not offered. Posts without dept_scope keep every department. active_term_options now also returns branch_name. Deploy dean.py, dean_requests.py and dean_request_form.html together. No migration.

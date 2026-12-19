@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}Raise a form ticket{% endblock %}
+{% block body %}
+<div style="max-width:42rem;margin:1rem auto">
+  <a class="btn btn-sm" href="{{ url_for('hod.dashboard') }}">&larr; Back to Overview</a>
+  <h1>Raise a ticket</h1>
+  <form class="card" method="post" style="display:grid;gap:1rem">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div>
+      <h2>{{ form.title }}</h2>
+      <p>{{ form.department }} · {{ form.snapshot_subject_code or '' }} · Form #{{ form.id }}</p>
+      <p>Current deadline &mdash; {{ form.deadline_at|deadline if form.deadline_at else 'None' }}</p>
+    </div>
+    <label>Requested change
+      <select name="action" id="change" required>
+        {% for action in choices %}
+        <option value="{{ action }}" {% if request.form.get('action') == action %}selected{% endif %}>{{ labels[action] }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label id="newDeadline">New deadline (college time)
+      <input type="datetime-local" name="deadline_at" value="{{ request.form.get('deadline_at', '') }}">
+    </label>
+    <label>Reason for the request
+      <textarea name="reason" rows="4" maxlength="1000" required>{{ request.form.get('reason', '') }}</textarea>
+    </label>
+    <p>The form stays unchanged until the Dean approves your request.</p>
+    <div><button class="btn btn-primary">Submit to Dean</button></div>
+  </form>
+</div>
+<script>
+  const changeSelect = document.getElementById('change');
+  const deadlineLabel = document.getElementById('newDeadline');
+  function updateTicketDeadline() {
+    deadlineLabel.hidden = changeSelect.value === 'close';
+    deadlineLabel.querySelector('input').required = !deadlineLabel.hidden;
+  }
+  changeSelect.addEventListener('change', updateTicketDeadline);
+  updateTicketDeadline();
+</script>
+{% endblock %}

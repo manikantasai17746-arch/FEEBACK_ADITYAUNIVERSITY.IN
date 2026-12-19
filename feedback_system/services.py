@@ -1010,7 +1010,7 @@ def set_form_deadline(form_id, deadline_iso):
     audit('form.deadline', 'feedback_forms', form_id, f'Deadline set to {deadline_iso} UTC')
 
 
-def set_form_status(form_id, status, admin_id=None):
+def set_form_status(form_id, status, admin_id=None, *, preserve_snapshot=False):
     assert status in ('draft', 'open', 'closed', 'archived')
     if status == 'draft' and form_has_submissions(form_id):
         # Fail closed for every caller: a form students have answered can never
@@ -1032,7 +1032,7 @@ def set_form_status(form_id, status, admin_id=None):
         if status in ('open', 'draft'):
             lifecycle.lock_lifecycle(conn)
             lifecycle.assert_form_not_archived(conn, form_id)
-        if status == 'open':
+        if status == 'open' and not preserve_snapshot:
             _snapshot(form_id, conn)
         conn.execute(f'UPDATE feedback_forms SET status=?, updated_at=?{extra} WHERE id=?',
                      (status, now, *args, form_id))
@@ -1047,7 +1047,8 @@ def set_form_status(form_id, status, admin_id=None):
         from . import teacher_report
         teacher_report.switch_off_if_all_closed(form_id)
     if status == 'open':
-        _freeze_category_eligibility(form_id)
+        if not preserve_snapshot:
+            _freeze_category_eligibility(form_id)
         link_form_to_requirement(form_id)
 
 
