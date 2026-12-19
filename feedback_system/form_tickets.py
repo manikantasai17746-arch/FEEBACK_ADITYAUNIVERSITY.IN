@@ -108,7 +108,11 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
     items = [dict(id=f['id'], department=f['department'], semester_number=f['semester_number'],
                   snapshot_subject_code=f['snapshot_subject_code'], title=f['title'],
                   deadline_text=services.format_deadline(f['deadline_at'])) for f in forms]
-    inner = (mailer.para(escape(head)) + mailer.para(escape(request_line))
+    name_html = (f'<strong style="color:#0A1F3D">{escape(user["name"])}</strong>'
+                 f' (HOD, {escape(str(forms[0]["department"]))}) requested a form change.')
+    request_html = ('Request: <strong style="display:inline-block;background:#FFE9D6;color:#9A4513;'
+                    'padding:2px 10px;border-radius:999px">' + escape(LABELS[action]) + '</strong>')
+    inner = (mailer.para(name_html) + mailer.para(request_html)
              + _forms_table(items, teachers, 'Current deadline')
              + (mailer.para(escape(f"Requested deadline: {services.format_deadline(deadline)} (college time)"))
                 if deadline else '')
