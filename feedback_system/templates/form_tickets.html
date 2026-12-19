@@ -6,6 +6,9 @@
   .ticket-list .faculty { min-width:12rem; overflow-wrap:anywhere }
   .ticket-list .deadline { white-space:nowrap }
   .ticket-list small { display:block; color:var(--muted) }
+  .ticket-list table.data { min-width:0 }
+  .ticket-list table.data th { text-transform:uppercase; font-size:.78rem; letter-spacing:.04em; background:#f3f6fb; color:var(--navy, #0b2d6b); border-bottom:2px solid var(--navy, #0b2d6b); padding:.8rem .9rem }
+  .ticket-list table.data td { padding:.9rem .9rem; vertical-align:middle }
 </style>
 {% endblock %}
 {% block body %}
@@ -14,7 +17,6 @@
   <h1>Form tickets</h1>
   {% for group in tickets %}
   {% set t = group[0] %}
-  {% set show_now = t.status == 'pending' and reviewing %}
   <article class="card" style="margin-bottom:1rem;overflow-wrap:anywhere">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
       <h2 style="margin:0">#{{ t.ticket_id }} · {{ labels[t.action] }}</h2>
@@ -31,8 +33,7 @@
           <th scope="col">Teacher name</th>
           <th scope="col">Subject code</th>
           <th scope="col">Form</th>
-          <th scope="col">Original deadline</th>
-          {% if show_now %}<th scope="col">Current</th>{% endif %}
+          <th scope="col">Current deadline</th>
         </tr></thead>
         <tbody>
           {% for item in group %}
@@ -41,9 +42,8 @@
             <td>{{ item.semester_number or '—' }}</td>
             <td class="faculty">{{ (teachers.get(item.form_id) or [])|join(', ') or '—' }}</td>
             <td>{{ item.snapshot_subject_code or '—' }}</td>
-            <td>{{ item.title }}<small>Form #{{ item.form_id }}</small></td>
-            <td class="deadline">{{ item.original_deadline|deadline if item.original_deadline else 'None' }}</td>
-            {% if show_now %}<td class="deadline">{{ item.form_status|capitalize }} · {{ item.deadline_at|deadline if item.deadline_at else 'No deadline' }}</td>{% endif %}
+            <td>{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(item.phase, item.title) }}<small>Form #{{ item.form_id }}</small></td>
+            <td class="deadline">{{ item.deadline_at|deadline if item.deadline_at else 'No deadline' }}</td>
           </tr>
           {% endfor %}
         </tbody>

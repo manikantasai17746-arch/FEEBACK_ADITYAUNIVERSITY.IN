@@ -70,7 +70,7 @@ def _tickets(user, *, pending=False, tid=None):
         args.extend((user['id'], *tt))
     rows = db.query(f"""SELECT t.*, COALESCE(t.batch_id,t.id) AS ticket_id, u.name AS requester, b.code AS department,
                         f.title, f.snapshot_subject_code, f.status AS form_status, f.deadline_at,
-                        s.number AS semester_number
+                        s.number AS semester_number, f.phase AS phase
                         FROM form_tickets t JOIN feedback_forms f ON f.id=t.form_id
                         JOIN users u ON u.id=t.hod_id JOIN branches b ON b.id=f.branch_id
                         LEFT JOIN semesters s ON s.id=f.semester_id
