@@ -1,11 +1,20 @@
 {% extends 'base.html' %}
 {% block title %}Form tickets{% endblock %}
+{% block head %}
+<style>
+  .ticket-list { max-height:22rem; overflow:auto; border:1px solid var(--line); border-radius:12px; margin-top:.5rem }
+  .ticket-list .faculty { min-width:12rem; overflow-wrap:anywhere }
+  .ticket-list .deadline { white-space:nowrap }
+  .ticket-list small { display:block; color:var(--muted) }
+</style>
+{% endblock %}
 {% block body %}
 <div style="max-width:56rem;margin:1rem auto">
   <a class="btn btn-sm" href="{{ url_for('dean.dashboard' if reviewing else 'hod.dashboard') }}">&larr; Back to Overview</a>
   <h1>Form tickets</h1>
   {% for group in tickets %}
   {% set t = group[0] %}
+  {% set show_now = t.status == 'pending' and reviewing %}
   <article class="card" style="margin-bottom:1rem;overflow-wrap:anywhere">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
       <h2 style="margin:0">#{{ t.ticket_id }} · {{ labels[t.action] }}</h2>
@@ -14,15 +23,31 @@
     <p>{{ t.department }} · {{ t.requester }} · {{ t.created_at|deadline }}</p>
     <p><strong>{{ t.reason }}</strong></p>
     {% if t.proposed_deadline %}<p>Requested deadline &mdash; <strong>{{ t.proposed_deadline|deadline }}</strong></p>{% endif %}
-    <div style="max-height:18rem;overflow:auto">
-      {% for item in group %}
-      <p>{{ item.title }} (Form #{{ item.form_id }}) {{ item.snapshot_subject_code or '' }}<br>
-        Original deadline &mdash; {{ item.original_deadline|deadline if item.original_deadline else 'None' }}
-        {% if t.status == 'pending' and reviewing %}
-        <br>Currently {{ item.form_status }} · {{ item.deadline_at|deadline if item.deadline_at else 'No deadline' }}
-        {% endif %}
-      </p>
-      {% endfor %}
+    <div class="ticket-list" tabindex="0" role="region" aria-label="Selected forms">
+      <table class="data" aria-label="Selected feedback forms">
+        <thead><tr>
+          <th scope="col">Department</th>
+          <th scope="col">Semester</th>
+          <th scope="col">Teacher name</th>
+          <th scope="col">Subject code</th>
+          <th scope="col">Form</th>
+          <th scope="col">Original deadline</th>
+          {% if show_now %}<th scope="col">Current</th>{% endif %}
+        </tr></thead>
+        <tbody>
+          {% for item in group %}
+          <tr>
+            <td>{{ item.department }}</td>
+            <td>{{ item.semester_number or '—' }}</td>
+            <td class="faculty">{{ (teachers.get(item.form_id) or [])|join(', ') or '—' }}</td>
+            <td>{{ item.snapshot_subject_code or '—' }}</td>
+            <td>{{ item.title }}<small>Form #{{ item.form_id }}</small></td>
+            <td class="deadline">{{ item.original_deadline|deadline if item.original_deadline else 'None' }}</td>
+            {% if show_now %}<td class="deadline">{{ item.form_status|capitalize }} · {{ item.deadline_at|deadline if item.deadline_at else 'No deadline' }}</td>{% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
     {% if t.status == 'pending' and reviewing %}
     <form method="post" action="{{ url_for('dean.decide_ticket', tid=t.ticket_id) }}">

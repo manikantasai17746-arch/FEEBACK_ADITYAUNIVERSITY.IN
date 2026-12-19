@@ -69,9 +69,11 @@ def _tickets(user, *, pending=False, tid=None):
         where.append('t.hod_id=?' + scope)
         args.extend((user['id'], *tt))
     rows = db.query(f"""SELECT t.*, COALESCE(t.batch_id,t.id) AS ticket_id, u.name AS requester, b.code AS department,
-                        f.title, f.snapshot_subject_code, f.status AS form_status, f.deadline_at
+                        f.title, f.snapshot_subject_code, f.status AS form_status, f.deadline_at,
+                        s.number AS semester_number
                         FROM form_tickets t JOIN feedback_forms f ON f.id=t.form_id
                         JOIN users u ON u.id=t.hod_id JOIN branches b ON b.id=f.branch_id
+                        LEFT JOIN semesters s ON s.id=f.semester_id
                         WHERE {' AND '.join(where)}
                         ORDER BY CASE WHEN t.status='pending' THEN 0 ELSE 1 END, t.id DESC""",
                     tuple(args))
@@ -93,6 +95,13 @@ def _groups(user):
     return groups.values()
 
 
+def _ticket_views(user):
+    """Ticket groups plus each form's teacher names, for the table on the ticket pages."""
+    groups = list(_groups(user))
+    ids = [item['form_id'] for group in groups for item in group]
+    return {'tickets': groups, 'teachers': services.form_teachers_map(ids) if ids else {}}
+
+
 @hod.bp.context_processor
 @dean.bp.context_processor
 def ticket_context():
@@ -102,14 +111,14 @@ def ticket_context():
 @hod.bp.get('/form-tickets')
 @role_required('hod')
 def form_tickets():
-    return render_template('form_tickets.html', tickets=_groups(current_user()), labels=LABELS,
+    return render_template('form_tickets.html', **_ticket_views(current_user()), labels=LABELS,
                            reviewing=False)
 
 
 @dean.bp.get('/form-tickets')
 @role_required('dean')
 def form_tickets_review():
-    return render_template('form_tickets.html', tickets=_groups(current_user()), labels=LABELS,
+    return render_template('form_tickets.html', **_ticket_views(current_user()), labels=LABELS,
                            reviewing=True)
 
 
