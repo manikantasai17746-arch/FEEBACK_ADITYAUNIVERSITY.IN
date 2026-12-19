@@ -1,5 +1,11 @@
 # Development Status
 
+## Timetable in ticket emails
+
+Request and decision emails include the current timetable code or its saved snapshot for each form. The HTML table places Timetable after Semester. Plain text includes the same value. No database changes.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_form_tickets.py tests/test_dean_recent_forms_page.py` passed all 10 tests with mocked email delivery. Outlook rendering was not verified.
+
 ## Subject names on form tickets
 
 HOD ticket creation, HOD and Dean history, and HTML and plain-text request and decision emails show the saved subject name, then the current name, then a dash. No schema or permission changes. Deploy form_tickets.py with both ticket templates. The lifecycle test now checks the Dean Recent Forms count and Dean-supplied deadlines.

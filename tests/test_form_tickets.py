@@ -199,18 +199,24 @@ def test_close_retry_hides_deadline(app, pending_setup, admin_mail):
 def test_ticket_email_is_a_table_without_title(app, pending_setup, monkeypatch, manager):
     fid = pending_setup['fid']
     _sql(app, "UPDATE feedback_forms SET snapshot_subject_code='CS109', snapshot_subject_name='Data & Algorithms' WHERE id=?", (fid,))
+    with app.app_context():
+        timetable = db.query("""SELECT t.code FROM feedback_forms f JOIN timetables t ON t.id=f.timetable_id
+                                WHERE f.id=?""", (fid,), one=True)['code']
     sent = []
     monkeypatch.setattr(mailer, 'is_configured', lambda: True)
     monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: sent.append((a, k)) is None)
     tid = _raise(app, pending_setup, 'close')
     assert sent
     html = sent[0][1]['html']
-    for header in ('Department', 'Semester', 'Teacher name', 'Subject', 'Form', 'Current deadline'):
+    for header in ('Department', 'Semester', 'Timetable', 'Teacher name', 'Subject', 'Form', 'Current deadline'):
         assert f'>{header}</th>' in html
     assert '<table' in html and '<h1' not in html
     assert _decide(manager, tid).status_code == 302
     assert any(args[1].startswith('Ticket #') for args, kwargs in sent)
     for args, kwargs in sent:
+        assert f'Timetable: {timetable}' in args[2]
+        assert f'>{timetable}</td>' in kwargs['html']
+        assert kwargs['html'].index('>Semester</th>') < kwargs['html'].index('>Timetable</th>') < kwargs['html'].index('>Teacher name</th>')
         assert 'Data & Algorithms' in args[2] and 'CS109' not in args[2]
         assert 'Data &amp; Algorithms' in kwargs['html'] and 'CS109' not in kwargs['html']
 

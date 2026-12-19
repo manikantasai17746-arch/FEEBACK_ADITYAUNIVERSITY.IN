@@ -9,26 +9,27 @@ LABELS = {'deadline': 'Change deadline', 'close': 'Close form', 'reopen': 'Reope
 
 def _forms_table(items, teachers, deadline_label='Deadline'):
     """HTML table: one row per form. ``items`` are dicts with id, department, semester_number,
-    ticket_subject, title and deadline_text. Same columns as the HOD ticket page."""
+    timetable, ticket_subject, title and deadline_text. Same columns as the HOD ticket page."""
     from html import escape
-    head_style = ('padding:10px 12px;border-bottom:2px solid #0A1F3D;text-align:left;'
-                  'font-size:12px;text-transform:uppercase;letter-spacing:.04em;background:#F3F6FB')
-    headers = ['Department', 'Semester', 'Teacher name', 'Subject', 'Form', deadline_label]
+    head_style = ('padding:9px 5px;border-bottom:2px solid #0A1F3D;text-align:left;'
+                  'font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:#F3F6FB')
+    headers = ['Department', 'Semester', 'Timetable', 'Teacher name', 'Subject', 'Form', deadline_label]
     thead = ''.join(f'<th style="{head_style}">{h}</th>' for h in headers)
-    cell_style = 'padding:10px 12px;border-bottom:1px solid #E3E9F2;vertical-align:top'
+    cell_style = 'padding:9px 5px;border-bottom:1px solid #E3E9F2;vertical-align:top'
     rows = ''
     for it in items:
         rows += ('<tr>'
                  f'<td style="{cell_style}">{escape(str(it["department"] or "—"))}</td>'
                  f'<td style="{cell_style}">{escape(str(it["semester_number"] or "—"))}</td>'
+                 f'<td style="{cell_style}">{escape(str(it["timetable"] or "—"))}</td>'
                  f'<td style="{cell_style}">{escape(", ".join(teachers.get(it["id"], [])) or "—")}</td>'
                  f'<td style="{cell_style}">{escape(it["ticket_subject"] or "—")}</td>'
                  f'<td style="{cell_style}">{escape(it["title"] or "")}<br>'
                  f'<span style="color:#5b6b84;font-size:12px">Form #{it["id"]}</span></td>'
-                 f'<td style="{cell_style};white-space:nowrap">{escape(it["deadline_text"])}</td>'
+                 f'<td style="{cell_style}">{escape(it["deadline_text"])}</td>'
                  '</tr>')
     return ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-            'style="border-collapse:collapse;font-size:14px;color:#0A1F3D;margin:6px 0 4px">'
+            'style="border-collapse:collapse;font-size:13px;overflow-wrap:anywhere;color:#0A1F3D;margin:6px 0 4px">'
             f'<thead><tr>{thead}</tr></thead><tbody>{rows}</tbody></table>')
 
 
@@ -45,7 +46,7 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=froz
     applied = decision == 'approved' and action in ('deadline', 'reopen')
     approved_ids = set(approved_ids) if decision == 'approved' else set()
     items = [dict(id=t['form_id'], department=t['department'], semester_number=t['semester_number'],
-                  ticket_subject=t['ticket_subject'], title=t['title'],
+                  timetable=t['timetable'], ticket_subject=t['ticket_subject'], title=t['title'],
                   deadline_text=services.format_deadline(
                       t['proposed_deadline'] if applied and t['form_id'] in approved_ids
                       else t['deadline_at']))
@@ -64,7 +65,7 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=froz
     if not_approved and decision == 'approved':
         lines.append('Not approved: ' + ', '.join(f'Form #{fid}' for fid in not_approved))
     for it in items:
-        lines.append(f"Form #{it['id']} - {it['title']} - {it['ticket_subject']}: {it['deadline_text']}")
+        lines.append(f"Form #{it['id']} - {it['title']} - {it['ticket_subject']} - Timetable: {it['timetable'] or '—'} - {it['deadline_text']}")
     if note:
         lines.append(f"Dean's note: {note}")
     body = '\n'.join(lines)
@@ -109,6 +110,7 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
     lines = [head, request_line]
     for form in forms:
         lines.extend([f"Form #{form['id']} - {form['title']} - {form['ticket_subject']}",
+                      f"Timetable: {form['timetable'] or '—'}",
                       f"Current deadline: {services.format_deadline(form['deadline_at'])}"])
     if deadline:
         lines.append(f"Requested deadline: {services.format_deadline(deadline)} (college time)")
@@ -117,7 +119,7 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
 
     # HTML: the same table columns as the HOD ticket page
     items = [dict(id=f['id'], department=f['department'], semester_number=f['semester_number'],
-                  ticket_subject=f['ticket_subject'], title=f['title'],
+                  timetable=f['timetable'], ticket_subject=f['ticket_subject'], title=f['title'],
                   deadline_text=services.format_deadline(f['deadline_at'])) for f in forms]
     name_html = (f'<strong style="color:#0A1F3D">{escape(user["name"])}</strong>'
                  f' (HOD, {escape(str(forms[0]["department"]))}) requested a form change.')
@@ -145,9 +147,11 @@ def _hod_forms(user, ids):
     allowed = {b['id'] for b in scoped_branches(user)}
     rows = db.query(f"""SELECT f.*, b.code AS department,
                               COALESCE(NULLIF(TRIM(f.snapshot_subject_name), ''), NULLIF(TRIM(f.subject_name), ''), '—') AS ticket_subject,
-                              COALESCE(s.number, f.snapshot_semester) AS semester_number
+                              COALESCE(s.number, f.snapshot_semester) AS semester_number,
+                              COALESCE(tt.code, f.snapshot_timetable) AS timetable
                        FROM feedback_forms f JOIN branches b ON b.id=f.branch_id
                        LEFT JOIN semesters s ON s.id=f.semester_id
+                       LEFT JOIN timetables tt ON tt.id=f.timetable_id
                        WHERE f.id IN ({','.join('?' * len(ids))}) AND f.is_deleted=0
                        AND f.status IN ('open','closed')
                        AND NOT {lifecycle.archived_form_clause('f')}{scope}
