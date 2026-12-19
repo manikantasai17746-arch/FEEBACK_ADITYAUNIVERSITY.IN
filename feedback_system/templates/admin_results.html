@@ -18,7 +18,7 @@
       <select required name="dean_id">
         <option value="">Select Dean</option>
         <option value="all" {{ 'selected' if choices.dean_id == 'all' }}>All Deans</option>
-        {% for d in deans %}<option value="{{ d.id }}" {{ 'selected' if filters.dean_id == d.id }}>{{ d.name }}</option>{% endfor %}
+        {% for d in deans %}<option value="{{ d.id }}" {{ 'selected' if filters.dean_id == d.id }}>{{ d.name }}{% if d.school_name or d.school_code %} – {{ d.school_name or d.school_code }}{% endif %}</option>{% endfor %}
       </select></label>
     <label>HOD name
       <select required name="hod_id">

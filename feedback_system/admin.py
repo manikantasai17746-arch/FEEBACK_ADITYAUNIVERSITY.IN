@@ -1088,7 +1088,7 @@ def _performance_context(args):
     school_code = (args.get('school_code') or '').strip()
     school_pick = next((x for x in schools if x['school_code'] == school_code), None)
     school_code = school_pick['school_code'] if school_pick else None
-    deans = db.query("SELECT id, name, role, school_code FROM users WHERE role='dean' AND is_active=1 ORDER BY name")
+    deans = db.query("SELECT id, name, role, school_code, school_name FROM users WHERE role='dean' AND is_active=1 ORDER BY name")
     if school_pick:
         deans = [d for d in deans if d['school_code'] == school_code]
     dean_id = args.get('dean_id', type=int)
