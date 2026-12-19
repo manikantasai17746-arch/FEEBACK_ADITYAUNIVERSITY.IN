@@ -103,3 +103,25 @@ def test_migration_adds_archive_column(complaint_app):
     with complaint_app.app_context():
         columns = [row['name'] for row in db.query('PRAGMA table_info(student_complaints)')]
     assert 'archived_at' in columns
+
+
+def test_archiving_the_semester_moves_suggestions_to_archived_for_dean_and_admin(complaint_app):
+    """Dean and Admin read the same Archived tab, so both follow the semester archive."""
+    from feedback_system import semester_lifecycle as lc
+    from test_bulk_complaint_status import _as, _insert
+    app = complaint_app
+    in_term = _insert(app, 10, 'pending', 'Fan in the archived semester')       # CSE, sem 3, year 1
+    _insert(app, 11, 'pending', 'Different semester stays active')              # filed below
+    with app.app_context():
+        db.execute('UPDATE student_complaints SET semester_id=2, timetable_id=2 WHERE id<>?',
+                   (in_term,))
+        lc.archive_terms(db.get_db(), [lc.term_token(1, 1, 1)], None, acknowledge_warnings=True)
+    for who, url in (('DEAN-A', '/dean/student-complaints'), ('ADMIN-A', '/admin/student-complaints')):
+        client = _as(app, who)
+        active = client.get(url).get_data(as_text=True)
+        archived = client.get(url, query_string={'view': 'archived'}).get_data(as_text=True)
+        assert 'Fan in the archived semester' not in active, who
+        assert 'Fan in the archived semester' in archived, who
+        assert 'Different semester stays active' in active, who
+    with app.app_context():
+        assert db.query('SELECT COUNT(*) AS n FROM student_complaints', one=True)['n'] == 2

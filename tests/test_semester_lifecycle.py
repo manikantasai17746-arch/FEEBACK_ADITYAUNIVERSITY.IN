@@ -201,6 +201,64 @@ def test_archive_keeps_every_record_and_form_statuses(app):
     assert snapshot(app) == before
 
 
+def _add_suggestion(app, sem, year, text, status='pending'):
+    """A Suggestions to Management row for the term, as a student would file it."""
+    with app.app_context():
+        c = db.get_db()
+        t = c.execute(
+            """SELECT t.id, t.branch_id, t.semester_id, t.academic_year_id FROM timetables t
+               JOIN academic_years ay ON ay.id=t.academic_year_id
+               JOIN semesters s ON s.id=t.semester_id
+               WHERE s.number=? AND ay.name=? LIMIT 1""", (sem, year)).fetchone()
+        student = c.execute("SELECT id FROM users WHERE role='student' LIMIT 1").fetchone()[0]
+        c.execute(
+            'INSERT INTO student_complaints(student_user_id, branch_id, semester_id, timetable_id, '
+            'academic_year_id, submission_key, category, description, status) '
+            "VALUES(?,?,?,?,?,?,'lighting',?,?)",
+            (student, t['branch_id'], t['semester_id'], t['id'], t['academic_year_id'],
+             uuid4().hex, text, status))
+        c.commit()
+
+
+def _suggestions(app):
+    with app.app_context():
+        return {r[0]: r[1] for r in db.get_db().execute(
+            'SELECT description, archived_at FROM student_complaints').fetchall()}
+
+
+def test_archiving_a_term_archives_its_suggestions_only(app):
+    load(app, 3, '2025-26', SEM3)
+    load(app, 1, '2025-26', [('TT9', 'CS101', 'T3', 'N1')])          # a different cohort
+    _add_suggestion(app, 3, '2025-26', 'Sem 3 pending')
+    _add_suggestion(app, 3, '2025-26', 'Sem 3 resolved earlier', status='resolved')
+    _add_suggestion(app, 1, '2025-26', 'Sem 1 pending')
+    with app.app_context():
+        db.get_db().execute("UPDATE student_complaints SET archived_at='2026-01-01T00:00:00' "
+                            "WHERE description='Sem 3 resolved earlier'")
+        db.get_db().commit()
+    assert _suggestions(app)['Sem 3 pending'] is None
+    with app.app_context():
+        done = lc.archive_terms(db.get_db(), [term(app, 3, '2025-26')], admin_user(app),
+                                acknowledge_warnings=True)
+        assert done[0]['suggestions_archived'] == 1
+    after = _suggestions(app)
+    assert after['Sem 3 pending'] is not None                        # moved to Archived
+    assert after['Sem 3 resolved earlier'] == '2026-01-01T00:00:00'  # keeps its own date
+    assert after['Sem 1 pending'] is None                            # other term untouched
+    assert len(after) == 3                                           # nothing deleted
+
+
+def test_failed_archive_leaves_suggestions_active(app):
+    load(app, 3, '2025-26', SEM3)
+    _add_suggestion(app, 3, '2025-26', 'Stays active')
+    fid = make_form(app, session_of(app, 3, '2025-26'), 'open')      # an open form blocks archive
+    assert fid
+    with app.app_context():
+        with pytest.raises(lc.LifecycleError):
+            lc.archive_terms(db.get_db(), [term(app, 3, '2025-26')], admin_user(app))
+    assert _suggestions(app)['Stays active'] is None
+
+
 def test_archive_is_all_or_nothing(app):
     load(app, 3, '2025-26', SEM3)
     load(app, 5, '2025-26', [('TT1', 'CS501', 'T2', 'R9')])
