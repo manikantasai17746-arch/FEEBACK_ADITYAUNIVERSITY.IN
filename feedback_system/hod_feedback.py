@@ -199,18 +199,28 @@ def _group_by_subject(rows):
     return out
 
 
-def _question_sets_payload(user_id):
+_TEACHING_SETS = ('shared-phase1', 'shared-phase2')
+_CATEGORY_SETS = {MAIN: _TEACHING_SETS, SECOND: _TEACHING_SETS,
+                  LAB: ('shared-lab', 'shared-crt')}
+
+
+def _question_sets_payload(user_id, category=None):
+    # Private, independent sets are category-neutral. Edited shared sets keep
+    # their original base_key even when their id becomes numeric.
     own = [x for x in services.question_sets_for(user_id) if not x.get('base_key')]
     shared = services.effective_shared_sets(user_id)
-    return own + shared
+    if category is not None:
+        allowed = _CATEGORY_SETS[category]
+        shared = [s for s in shared if (s.get('base_key') or s['id']) in allowed]
+    return shared + own
 
 
-def _questions_from_set(user_id, set_id):
+def _questions_from_set(user_id, set_id, category=None):
     # Shared phase sets use string keys ('shared-phase1'); own sets use integer ids.
     if set_id is None or str(set_id).strip() == '':
         return None
     sid = str(set_id).strip()
-    for s in _question_sets_payload(user_id):
+    for s in _question_sets_payload(user_id, category):
         if str(s['id']) == sid:
             return s.get('questions') or []
     return None
@@ -267,14 +277,14 @@ def _wizard_options(data, questions):
     return questions, phase, title_in, auth_required, None
 
 
-def _wizard_context(user, **extra):
+def _wizard_context(user, category, **extra):
     """Template context shared by the Second and Lab create wizards."""
     ctx = dict(
-        question_sets_json=json.dumps(_question_sets_payload(user['id'])),
+        question_sets_json=json.dumps(_question_sets_payload(user['id'], category)),
         presets_json=json.dumps(services.SCALE_PRESETS),
         default_instructions=services.DEFAULT_INSTRUCTIONS,
         api_qsets=url_for('hod.api_question_set_create'),
-        api_qsets_list=url_for('hod_feedback.api_question_sets'),
+        api_qsets_list=url_for('hod_feedback.api_question_sets', category=category),
         overview_url=url_for('hod.dashboard'),
         forms_url=url_for('hod.dashboard', _anchor='sec-recent'),
     )
@@ -358,7 +368,7 @@ def main_create():
     if not branch_ids:
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
-    sets = _question_sets_payload(user['id'])
+    sets = _question_sets_payload(user['id'], MAIN)
     preselect = None
     pre_raw = request.args.get('session_id', type=int)
     pre_row = _session_in_scope(user, pre_raw) if pre_raw else None
@@ -391,7 +401,10 @@ def main_create():
 def api_question_sets():
     """Fresh list of the HOD's selectable question sets (used by the create page)."""
     user, _b, _ids = _hod_or_abort()
-    return jsonify(ok=True, sets=_question_sets_payload(user['id']))
+    category = request.args.get('category', MAIN)
+    if category not in _CATEGORY_SETS:
+        abort(400)
+    return jsonify(ok=True, sets=_question_sets_payload(user['id'], category))
 
 
 @bp.route('/main/api/sessions')
@@ -476,7 +489,7 @@ def api_create():
     if bad:
         return jsonify(ok=False, error=bad[0]), bad[1]
 
-    questions = _questions_from_set(user['id'], data.get('question_set_id'))
+    questions = _questions_from_set(user['id'], data.get('question_set_id'), MAIN)
     if questions is None:
         return jsonify(ok=False, error='Choose a question set.'), 400
     if not questions:
@@ -706,7 +719,7 @@ def lab_create():
         api_sessions=url_for('hod_feedback.api_lab_sessions'),
         api_preview=url_for('hod_feedback.api_lab_preview'),
         api_create=url_for('hod_feedback.api_lab_create'),
-        **_wizard_context(user),
+        **_wizard_context(user, LAB),
     )
 
 
@@ -791,7 +804,7 @@ def api_lab_create():
     if bad:
         return jsonify(ok=False, error=bad[0]), bad[1]
 
-    questions = _questions_from_set(user['id'], data.get('question_set_id'))
+    questions = _questions_from_set(user['id'], data.get('question_set_id'), LAB)
     if questions is None:
         return jsonify(ok=False, error='Choose a question set.'), 400
     if not questions:
@@ -999,7 +1012,7 @@ def second_create():
         api_sessions=url_for('hod_feedback.api_second_list'),
         api_preview=url_for('hod_feedback.api_second_preview'),
         api_create=url_for('hod_feedback.api_second_create'),
-        **_wizard_context(user),
+        **_wizard_context(user, SECOND),
     )
 
 
@@ -1100,7 +1113,7 @@ def api_second_create():
     if bad:
         return jsonify(ok=False, error=bad[0]), bad[1]
 
-    questions = _questions_from_set(user['id'], data.get('question_set_id'))
+    questions = _questions_from_set(user['id'], data.get('question_set_id'), SECOND)
     if questions is None:
         return jsonify(ok=False, error='Choose a question set.'), 400
     if not questions:

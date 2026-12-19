@@ -396,9 +396,10 @@
   function fillQuestionSets() {
     var sel = $('hfQSet');
     if (!curSet || qsets.indexOf(curSet) === -1) {
-      curSet = qsets.filter(function (s) { return /^phase 1/i.test(s.name); })[0] || qsets[0] || null;
+      curSet = qsets[0] || null;
     }
     sel.innerHTML = qsets.length ? qsets.map(function (s, i) {
+      if (s.is_common && !s.questions.length && s !== curSet) return '';
       return '<option value="' + i + '"' + (s === curSet ? ' selected' : '') + '>' + esc(setLabel(s)) + '</option>';
     }).join('') : '<option value="">No question sets available</option>';
     showQPreview();
@@ -608,7 +609,7 @@
       return '<button type="button" class="hfc-setbtn' + (s === activeSet ? ' is-active' : '') + '" data-i="' + qsets.indexOf(s) + '"><span>' + esc(setLabel(s)) +
         '</span><small>' + (s.questions || []).length + ' Q</small></button>';
     }
-    $('hfSetNav').innerHTML = '<div class="hfc-cap">Phase sets (shared)</div>' + phase.map(btn).join('') +
+    $('hfSetNav').innerHTML = '<div class="hfc-cap">Shared question sets</div>' + phase.map(btn).join('') +
       '<div class="hfc-cap">My sets</div>' + mine.map(btn).join('') +
       '<button type="button" class="btn btn-primary hfc-wide" id="hfNewSet">+ New set</button>';
     $('hfSetNav').querySelectorAll('.hfc-setbtn').forEach(function (b) {

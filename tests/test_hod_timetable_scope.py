@@ -189,7 +189,7 @@ def test_cannot_leave_out_every_question(app):
 
 # ---- Regressions found by the browser walk-through of the create page ----
 def test_create_page_embeds_question_sets_as_valid_json_attribute(app):
-    """Phase 2 has "teacher's" in a question; the JSON sits in an HTML attribute and an
+    """Lab has "teacher's" in a question; the JSON sits in an HTML attribute and an
     unescaped apostrophe used to truncate it, leaving the page with no question sets."""
     import json
     from html.parser import HTMLParser
@@ -206,7 +206,11 @@ def test_create_page_embeds_question_sets_as_valid_json_attribute(app):
     sets = json.loads(P.attrs['data-question-sets'])
     names = {s['name'] for s in sets}
     assert {'Phase 1 Questions', 'Phase 2 Questions'} <= names
-    assert any("teacher's" in q['text'] for s in sets for q in s['questions'])
+    assert json.loads(P.attrs['data-presets'])
+    P.attrs = {}
+    P().feed(client.get('/hod/feedback/lab/create').get_data(as_text=True))
+    lab_sets = json.loads(P.attrs['data-question-sets'])
+    assert any("teacher's" in q['text'] for s in lab_sets for q in s['questions'])
     assert json.loads(P.attrs['data-presets'])
 
 

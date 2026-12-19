@@ -378,3 +378,52 @@ def test_overview_limits_wizard_and_write_without_query(app, world, kind):
     assert c.get(f"{api}?branch_id={world['CSE']}").status_code == 403
     assert c.get(preview, query_string={key: _ids(world, kind, 'CSE')[0]}).status_code in (400, 403)
     assert _post(c, submit, _create_body(world, kind, ['CSE'])).status_code in (400, 403)
+
+
+@pytest.mark.parametrize('kind', list(KINDS))
+def test_question_sets_match_category_on_load_refresh_and_save(app, world, kind):
+    import json
+    from html import unescape
+    from feedback_system import services
+
+    client = _client(app)
+    _, create, _, _, submit, _, _ = KINDS[kind]
+    expected = ['shared-lab', 'shared-crt'] if kind == 'lab' else ['shared-phase1', 'shared-phase2']
+    wrong = 'shared-phase1' if kind == 'lab' else 'shared-lab'
+    page = _page(client, create)
+    embedded = json.loads(unescape(re.search(r'data-question-sets="([^"]+)"', page)[1]))
+    url = unescape(re.search(r'data-api-qsets-list="([^"]+)"', page)[1])
+    for sets in (embedded, client.get(url).get_json()['sets']):
+        assert [s['id'] for s in sets if s.get('shared')] == expected
+        assert sets[0]['id'] == expected[0]
+    with app.app_context():
+        private, error = services.customise_shared_set(world['hod'], wrong)
+        assert not error
+    try:
+        assert private not in [s['id'] for s in client.get(url).get_json()['sets']]
+        for key in (wrong, private):
+            body = _create_body(world, kind, ['CSE'], question_set_id=key)
+            response = _post(client, submit, body)
+            assert response.status_code == 400
+            assert 'question set' in response.get_json()['error']
+    finally:
+        with app.app_context():
+            services.reset_shared_set(world['hod'], wrong)
+
+
+def test_lab_saves_selected_questions(app, world):
+    from feedback_system import services
+
+    client = _client(app)
+    for key, phase in [('shared-lab', 'phase1'), ('shared-crt', 'phase2')]:
+        body = _create_body(world, 'lab', ['CSE'], question_set_id=key, phase=phase)
+        response = _post(client, KINDS['lab'][4], body)
+        assert response.status_code == 200, response.get_data(as_text=True)
+        fid = response.get_json()['created'][0]['form_id']
+        with app.app_context():
+            expected = next(s for s in services.shared_question_sets() if s['id'] == key)
+            rows = db_module.query(
+                'SELECT text FROM form_questions WHERE form_id=? ORDER BY position', (fid,))
+            assert [row['text'] for row in rows] == [q['text'] for q in expected['questions']]
+            if phase == 'phase1':
+                db_module.execute("UPDATE feedback_forms SET status='closed' WHERE id=?", (fid,))
