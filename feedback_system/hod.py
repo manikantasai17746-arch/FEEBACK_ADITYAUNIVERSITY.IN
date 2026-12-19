@@ -277,6 +277,42 @@ def dashboard():
         'sfa_unresolved': 0,
         'recent_forms': [],
     }
+    if recent_ids:
+        tt_f, tt_a = timetable_scope_sql(user, 'f.timetable_id')
+        recent_sem_sql = ''
+        recent_sem_args = ()
+        if recent_semester_id:
+            # Filter before LIMIT so newer forms from other semesters cannot crowd out matches.
+            recent_sem_sql = """ AND (f.semester_id=? OR (f.semester_id IS NULL AND
+                                f.snapshot_semester=(SELECT number FROM semesters WHERE id=?)))"""
+            recent_sem_args = (recent_semester_id, recent_semester_id)
+        stats['recent_forms'] = db.query(
+            f"""SELECT f.id, f.title, f.status, f.category, f.snapshot_subject_code,
+                       f.snapshot_subject_name, f.snapshot_branch, f.snapshot_timetable,
+                       f.published_at, f.closed_at, f.created_at, f.deadline_at, f.phase, f.created_by, f.academic_year_id, f.semester_id,
+                       COALESCE((SELECT s.number FROM semesters s WHERE s.id=f.semester_id),
+                                f.snapshot_semester) AS semester,
+                       (SELECT COUNT(*) FROM form_sessions fs
+                         WHERE fs.form_id=f.id) AS sections,
+                       (SELECT COUNT(*) FROM form_eligible_students fes
+                         WHERE fes.form_id=f.id) AS students
+                FROM feedback_forms f
+                WHERE f.branch_id IN ({','.join('?' * len(recent_ids))}) AND f.is_deleted=0
+                  AND NOT {lifecycle.archived_form_clause('f')}{tt_f}{recent_sem_sql}
+                ORDER BY f.created_at DESC, f.id DESC LIMIT 50""",
+            tuple(recent_ids) + tt_a + recent_sem_args)
+        _tm = services.form_teachers_map([f['id'] for f in stats['recent_forms']])
+        locked = dean_requests.locked_forms(user['id'], stats['recent_forms'])
+        stats['recent_forms'] = [dict(f, deadline_locked=f['id'] in locked, teachers=_tm.get(f['id'], []),
+                                      deadline_passed=services.deadline_passed(f))
+                                 for f in stats['recent_forms']]
+
+    if request.args.get('panel') == 'recent':
+        return render_template(
+            '_hod_recent_panel.html', stats=stats, all_branches=all_branches,
+            branch_id=branch_id, semester_id=semester_id, recent_branch_id=recent_branch_id,
+            recent_semester_id=recent_semester_id, recent_semesters=_semesters_with_data(recent_ids))
+
     if branch_ids:
         ph = ','.join('?' * len(branch_ids))
         _tts = scoped_timetable_ids(user)
@@ -328,34 +364,6 @@ def dashboard():
         for key in ('student_count', 'faculty_count', 'forms_draft', 'forms_open',
                     'forms_closed', 'sfa_confirmed', 'sfa_unresolved'):
             stats[key] = r[key]
-        recent_sem_sql = ''
-        recent_sem_args = ()
-        if recent_semester_id:
-            # Filter before LIMIT so newer forms from other semesters cannot crowd out matches.
-            recent_sem_sql = """ AND (f.semester_id=? OR (f.semester_id IS NULL AND
-                                f.snapshot_semester=(SELECT number FROM semesters WHERE id=?)))"""
-            recent_sem_args = (recent_semester_id, recent_semester_id)
-        stats['recent_forms'] = db.query(
-            f"""SELECT f.id, f.title, f.status, f.category, f.snapshot_subject_code,
-                       f.snapshot_subject_name, f.snapshot_branch, f.snapshot_timetable,
-                       f.published_at, f.closed_at, f.created_at, f.deadline_at, f.phase, f.created_by, f.academic_year_id, f.semester_id,
-                       COALESCE((SELECT s.number FROM semesters s WHERE s.id=f.semester_id),
-                                f.snapshot_semester) AS semester,
-                       (SELECT COUNT(*) FROM form_sessions fs
-                         WHERE fs.form_id=f.id) AS sections,
-                       (SELECT COUNT(*) FROM form_eligible_students fes
-                         WHERE fes.form_id=f.id) AS students
-                FROM feedback_forms f
-                WHERE f.branch_id IN ({','.join('?' * len(recent_ids))}) AND f.is_deleted=0
-                  AND NOT {lifecycle.archived_form_clause('f')}{tt_f}{recent_sem_sql}
-                ORDER BY f.created_at DESC, f.id DESC LIMIT 50""",
-            tuple(recent_ids) + tt_a + recent_sem_args)
-        _tm = services.form_teachers_map([f['id'] for f in stats['recent_forms']])
-        locked = dean_requests.locked_forms(user['id'], stats['recent_forms'])
-        stats['recent_forms'] = [dict(f, deadline_locked=f['id'] in locked, teachers=_tm.get(f['id'], []),
-                                      deadline_passed=services.deadline_passed(f))
-                                 for f in stats['recent_forms']]
-
         # Overview counts per feedback category (main / second / lab).
         stats['category_overview'] = _category_overview(
             branch_ids, _overview_timetable_ids(user, branch_ids, semester_id))

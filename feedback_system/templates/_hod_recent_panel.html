@@ -1,0 +1,4 @@
+{% from '_hod_recent_forms.html' import hod_recent_forms, recent_scope with context %}
+<div id="recentContent">
+  {{ hod_recent_forms(stats.recent_forms, url_for('hod.dashboard'), show_actions=false, scope_filters=recent_scope) }}
+</div>

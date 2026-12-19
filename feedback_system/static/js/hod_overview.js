@@ -50,8 +50,9 @@
   }
 
   /* ---- recent forms ---- */
-  var rf = document.getElementById('rfForm');
-  if (rf) {
+  function initRecentForms() {
+    var rf = document.getElementById('rfForm');
+    if (!rf) return;
     var rows = $$('tbody tr', rf), chips = $$('.rf-chip', rf);
     var qBox = $('#rfQ'), qClr = $('#rfQx'), emptyMsg = $('#rfEmpty'), flt = 'all', term = '';
     var department = $('#rfDepartment');
@@ -181,6 +182,8 @@
       qBox.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
       qClr.addEventListener('click', function () { qBox.value = ''; term = ''; apply(); qBox.focus(); });
     }
+    // Overview tickets use links and have no direct status or deadline actions.
+    if (ticketForm) return;
     /* Close is allowed only before the deadline: a page left open past it disables the button
        (the server refuses too, and closes the form by itself). */
     function lateSweep() {
@@ -276,6 +279,60 @@
       dlOv.addEventListener('click', function (e) { if (e.target === dlOv) dlClose(); });
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape') dlClose(); });
     }
+  }
+
+  initRecentForms();
+  var recentPanel = $('#sec-recent');
+  if (recentPanel) {
+    var pendingScope;
+    recentPanel.addEventListener('change', async function (event) {
+      var field = event.target;
+      if (field.id !== 'recentDepartment' && field.id !== 'recentSemester') return;
+      var form = field.form;
+      if (field.id === 'recentDepartment') form.elements.recent_semester_id.value = '';
+      var url = new URL(form.action);
+      url.search = new URLSearchParams(new FormData(form));
+      url.searchParams.set('panel', 'recent');
+      if (pendingScope) pendingScope.abort();
+      var controller = new AbortController();
+      pendingScope = controller;
+      var content = $('#recentContent', recentPanel);
+      var results = $('#rfResults', content);
+      if (results) results.hidden = true;
+      var controls = $$('#rfCat, #rfName, #rfApply', content);
+      controls.forEach(function (el) { el.disabled = true; });
+      var notice = $('#recentNotice', content);
+      if (!notice) {
+        notice = document.createElement('p');
+        notice.id = 'recentNotice';
+        notice.setAttribute('role', 'status');
+        form.after(notice);
+      }
+      notice.textContent = 'Loading forms…';
+      try {
+        var response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok || response.redirected) throw new Error('Unavailable');
+        var doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+        var replacement = doc.getElementById('recentContent');
+        if (!replacement) throw new Error('Missing forms');
+        if (pendingScope !== controller) return;
+        content.replaceWith(replacement);
+        initRecentForms();
+        if (document.activeElement === document.body) {
+          var next = document.getElementById(field.id);
+          if (next) next.focus({ preventScroll: true });
+        }
+      } catch (error) {
+        if (pendingScope !== controller) return;
+        notice.textContent = 'Could not load forms. ';
+        var retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn btn-sm';
+        retry.textContent = 'Retry';
+        retry.onclick = function () { field.dispatchEvent(new Event('change', { bubbles: true })); };
+        notice.appendChild(retry);
+      }
+    });
   }
 
   if (document.body.classList.contains('role-dean')) return;

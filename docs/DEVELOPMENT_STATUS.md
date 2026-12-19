@@ -1,5 +1,17 @@
 # Development Status
 
+## Recent Forms without page navigation
+
+Department and Semester in Recent Forms fetch only the HOD dashboard fragment with panel=recent. The top Overview remains in place. Changing department clears the local semester. Replaced results require Apply again. Requests supersede earlier requests and a failed load offers Retry. Deploy hod.py, hod_overview.js and the updated templates including _hod_recent_panel.html together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py::test_recent_fragment_is_scoped_and_excludes_overview tests/test_hod_department_selector.py::test_recent_forms_follow_the_selected_department tests/test_hod_department_selector.py::test_single_department_hod_gets_that_department_only tests/test_hod_department_selector.py::test_recent_filters_mirror_overview_before_limit tests/test_hod_department_selector.py::test_recent_filters_leave_overview_unchanged tests/test_hod_overview_auto_filter.py tests/test_recent_forms_filters.py tests/test_form_tickets.py` passed 19 tests. `node --check feedback_system/static/js/hod_overview.js` passed. Local Chrome with synthetic Flask responses verified the original Overview element remained through both changes, then Apply and ticket selection worked. No live deployment check.
+
+## Close form ticket deadline
+
+The shared HOD ticket template hides and disables the new deadline for Close form, including validation retries. Change deadline and Reopen still require a date. Deploy form_ticket_new.html. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_form_tickets.py` passed 6 tests. Local Chrome with synthetic data verified visibility, validation and deadline omission from FormData when closing. No live deployment check.
+
 ## Independent HOD Recent Forms filters
 
 Overview Department and Semester set the initial Recent Forms selections. The lower controls submit recent_branch_id and recent_semester_id and preserve the Overview values. The lower department is checked against assigned departments and existing timetable scope still applies. Changing it resets only the lower semester. The Apply requirement stays in place. Deploy hod.py, hod_dashboard.html and _hod_recent_forms.html together. No migration.

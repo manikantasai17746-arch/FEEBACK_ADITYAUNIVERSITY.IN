@@ -1,3 +1,38 @@
+{% macro department_options(selected_id) %}
+    {% if all_branches|length > 1 %}<option value="" {{ 'selected' if not selected_id }}>All my departments</option>{% endif %}
+    {% for b in all_branches %}
+    <option value="{{ b.id }}" {{ 'selected' if selected_id == b.id or all_branches|length == 1 }}>{{ b.name }} ({{ b.code }})</option>
+    {% endfor %}
+{% endmacro %}
+{% macro semester_options(options, selected_id) %}
+    <option value="" {{ 'selected' if not selected_id }}>All semesters</option>
+    {% for sem in options %}
+    <option value="{{ sem.id }}" {{ 'selected' if selected_id == sem.id }}>{{ sem.label or ('Sem ' ~ sem.number) }}</option>
+    {% endfor %}
+{% endmacro %}
+
+{% macro recent_scope() %}
+  {% if all_branches %}
+  <form method="get" action="{{ url_for('hod.dashboard', _anchor='sec-recent') }}" style="display:contents">
+    <input type="hidden" name="branch_id" value="{{ branch_id or '' }}">
+    <input type="hidden" name="semester_id" value="{{ semester_id or '' }}">
+    <div class="rf-fld">
+      <label for="recentDepartment">Department</label>
+      <select id="recentDepartment" name="recent_branch_id" class="rf-select">
+        {{ department_options(recent_branch_id) }}
+      </select>
+    </div>
+    <div class="rf-fld">
+      <label for="recentSemester">Semester</label>
+      <select id="recentSemester" name="recent_semester_id" class="rf-select">
+        {{ semester_options(recent_semesters, recent_semester_id) }}
+      </select>
+    </div>
+    <noscript><button class="btn btn-sm btn-accent" type="submit">Apply filter</button></noscript>
+  </form>
+  {% endif %}
+{% endmacro %}
+
 {% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem', dean=false, show_actions=true, scope_filters=none) %}
 {% set scope_selected = scope_filters and ((recent_branch_id and all_branches|length > 1) or recent_semester_id) %}
 {% set pending = pending_form_tickets() if pending_form_tickets is defined else [] %}

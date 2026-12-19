@@ -163,3 +163,14 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     _sql(app, "UPDATE feedback_forms SET status='closed' WHERE id=?", (first,))
     assert hod.post(url, data=data).status_code == 302
     assert len(admin_mail) == 3
+
+
+def test_close_retry_hides_deadline(app, pending_setup, admin_mail):
+    hod, fid = pending_setup['hod'], pending_setup['fid']
+    url = f'/hod/forms/{fid}/ticket'
+    data = {'_csrf': token_from(hod, url), 'action': 'close'}
+    retry = hod.post(url, data=data)
+    assert 'id="newDeadline" hidden' in retry.text
+    assert 'name="deadline_at"' in retry.text and 'value="" disabled' in retry.text
+    assert hod.post(url, data=dict(data, reason='Completed')).status_code == 302
+    assert 'Requested deadline' not in admin_mail[0][2]

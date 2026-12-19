@@ -233,7 +233,8 @@ def test_recent_filters_mirror_overview_before_limit(app, world):
         for control, value in [('deptPick', branch), ('recentDepartment', branch),
                                ('semPick', semester), ('recentSemester', semester)]:
             select = re.search(fr'<select id="{control}".*?</select>', page, re.S).group()
-            assert f'value="{value}" selected' in select and 'onchange=' in select
+            assert f'value="{value}" selected' in select
+            assert ('onchange=' in select) == (control in ('deptPick', 'semPick'))
         panel = page.split('id="sec-recent"', 1)[1].split('id="sec-pending"', 1)[0]
         assert 'id="rfApply" aria-controls="rfResults" disabled' in panel
         assert 'id="rfResults" hidden' in panel
@@ -262,3 +263,12 @@ def test_recent_filters_leave_overview_unchanged(app, world):
     assert 'S-TM' in panel and 'S-TC' not in panel
     assert 'id="rfResults" hidden' in panel
     assert 'S-TE' not in _page(client, f"/hod/?recent_branch_id={world['EEE']}")
+
+
+def test_recent_fragment_is_scoped_and_excludes_overview(app, world):
+    c = _client(app)
+    page = _page(c, f"/hod/?panel=recent&recent_branch_id={world['MECH']}")
+    assert 'id="recentContent"' in page and 'id="deptPick"' not in page
+    assert 'S-TM' in page and 'S-TC' not in page
+    assert 'id="rfResults" hidden' in page
+    assert 'S-TE' not in _page(c, f"/hod/?panel=recent&recent_branch_id={world['EEE']}")
