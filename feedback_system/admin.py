@@ -21,6 +21,40 @@ def admin_only(view):
     return role_required('admin')(view)
 
 
+@bp.route('/question-sets', methods=['GET', 'POST'])
+@admin_only
+def question_sets():
+    sets = services.shared_question_sets()
+    key = request.form['key'] if request.method == 'POST' else request.args.get('key', sets[0]['id'])
+    selected = next((item for item in sets if item['id'] == key), None)
+    if not selected:
+        abort(404)
+    if request.method == 'POST':
+        revision = request.form.get('revision', type=int)
+        ratings = request.form.get('ratings', '')
+        comments = request.form['comments']
+        prompts = [line.strip() for line in ratings.splitlines() if line.strip()]
+        notes = [line.strip() for line in comments.splitlines() if line.strip()]
+        if not prompts:
+            flash('Enter at least one rating question.', 'error')
+        elif revision != selected['revision'] or not services.publish_shared_questions(
+                key, revision, prompts, notes):
+            flash('This set changed. Copy your edits and reload before publishing.', 'error')
+        else:
+            audit('admin.questions.publish', 'shared_question_sets', None,
+                  f'{key} revision {revision + 1}')
+            flash('Question set published for all HODs.', 'success')
+            return redirect(url_for('admin.question_sets', key=key))
+        status = 409 if prompts else 400
+    else:
+        revision = selected['revision']
+        ratings = '\n'.join(q['text'] for q in selected['questions'] if q['qtype'] == 'rating')
+        comments = '\n'.join(q['text'] for q in selected['questions'] if q['qtype'] == 'text')
+        status = 200
+    return render_template('admin_question_sets.html', sets=sets, selected=selected,
+                           revision=revision, ratings=ratings, comments=comments), status
+
+
 # --------------------------------------------------------------------------- #
 # Student complaints (shared list and export, admin-only status updates)
 # --------------------------------------------------------------------------- #

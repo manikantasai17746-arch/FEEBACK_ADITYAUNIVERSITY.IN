@@ -6,6 +6,7 @@ Anonymity is enforced here: every teacher-facing query reads from the
 without ever selecting student identity.
 """
 import csv
+import json
 import io
 import os
 from datetime import datetime, timedelta, timezone
@@ -2236,18 +2237,41 @@ SHARED_KEYS = {'Phase 1 Questions': 'shared-phase1', 'Phase 2 Questions': 'share
                'CRT Questions (Phase 1 & 2)': 'shared-crt'}
 
 
+def publish_shared_questions(key, revision, ratings, comments):
+    """Publish one complete set only if the admin edited the current revision."""
+    if key not in SHARED_KEYS.values() or not ratings or revision is None or revision < 0:
+        return False
+    payload = json.dumps([ratings, comments])
+    if revision == 0:
+        result = db.execute(
+            'INSERT INTO shared_question_sets(set_key, revision, prompts_json) '
+            'VALUES(?, 1, ?) ON CONFLICT(set_key) DO NOTHING', (key, payload))
+    else:
+        result = db.execute(
+            'UPDATE shared_question_sets SET prompts_json=?, revision=revision+1 '
+            'WHERE set_key=? AND revision=?', (payload, key, revision))
+    return result.rowcount == 1
+
+
 def shared_question_sets():
-    """Sets that are common to ALL HODs (read-only for them).  A HOD can copy one
-    into their own sets to customise it."""
+    """Use built-in prompts until an admin publishes a replacement."""
+    from flask import has_app_context
+    published = {}
+    if has_app_context():
+        published = {r['set_key']: r for r in db.query('SELECT * FROM shared_question_sets')}
     out = []
     for name, texts in _STARTER_RATING.items():
+        row = published.get(SHARED_KEYS[name])
+        written = _STARTER_WRITTEN.get(name, [])
+        if row:
+            texts, written = json.loads(row['prompts_json'])
         qs = [{'text': t, 'qtype': 'rating', 'is_required': True,
                'options': [dict(o) for o in SCALE_PRESETS['five_point']['options']]}
               for t in texts]
         qs += [{'text': t, 'qtype': 'text', 'is_required': False, 'options': []}
-               for t in _STARTER_WRITTEN.get(name, [])]
+               for t in written]
         out.append({'id': SHARED_KEYS[name], 'name': name, 'is_common': False,
-                    'shared': True, 'questions': qs})
+                    'shared': True, 'revision': row['revision'] if row else 0, 'questions': qs})
     return out
 
 
@@ -2330,6 +2354,9 @@ def effective_shared_sets(owner_id):
             out.append({'id': row['id'], 'name': row['name'], 'is_common': False,
                         'shared': False, 'customised': True, 'base_key': s['id'],
                         'questions': _set_items(row['id'])})
+            # Keep the private version first and offer the published version alongside it.
+            if s['revision']:
+                out.append(s)
         else:
             out.append(s)
     return out

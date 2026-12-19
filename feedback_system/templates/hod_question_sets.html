@@ -38,8 +38,8 @@
       <div id="qs-active"></div></div>
   </div>
 
-  <script type="application/json" id="qs-sets-data">{{ sets_json|safe }}</script>
-  <script type="application/json" id="qs-shared-data">{{ shared_json|safe }}</script>
+  <script type="application/json" id="qs-sets-data">{{ sets_json|replace('<', '\\u003c')|safe }}</script>
+  <script type="application/json" id="qs-shared-data">{{ shared_json|replace('<', '\\u003c')|safe }}</script>
   <script type="application/json" id="qs-presets-data">{{ presets_json|safe }}</script>
   <script src="{{ url_for('static', filename='js/question_sets.js') }}"></script>
 </div>

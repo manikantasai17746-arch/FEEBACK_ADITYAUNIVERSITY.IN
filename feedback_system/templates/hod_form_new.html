@@ -188,7 +188,7 @@
   </div>
 
   <script type="application/json" id="initial-questions">[]</script>
-  <script type="application/json" id="hod-sets-data">{{ question_sets_json|safe }}</script>
+  <script type="application/json" id="hod-sets-data">{{ question_sets_json|replace('<', '\\u003c')|safe }}</script>
   <script src="{{ url_for('static', filename='js/multiselect.js') }}"></script>
   {% endif %}
 </div>

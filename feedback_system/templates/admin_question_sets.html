@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Shared question sets | Admin{% endblock %}
+{% block body %}
+<div class="container page" style="max-width:1050px">
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.dashboard') }}">&larr; Dashboard</a>
+  <h1 style="font-size:2rem;margin:18px 0 8px">Shared question sets</h1>
+  <p class="sub">All HODs can use published questions in new forms. Existing forms and private HOD copies stay unchanged.</p>
+  <nav class="btn-row" aria-label="Question sets" style="margin:20px 0">
+    {% for item in sets %}
+    <a href="{{ url_for('admin.question_sets', key=item.id) }}"
+       class="btn btn-sm{% if item.id != selected.id %} btn-ghost{% endif %}"
+       {% if item.id == selected.id %}aria-current="page"{% endif %}>{{ item.name }}</a>
+    {% endfor %}
+  </nav>
+  <form method="post" class="card" style="display:grid;gap:18px"
+        onsubmit="return confirm('Publish these questions for all HODs?')">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="key" value="{{ selected.id }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <div>
+      <h2 style="font-size:1.3rem">{{ selected.name }}</h2>
+      <p class="sub">Enter one question per line in display order. Add, move or delete lines to change the set. Publish before switching sets.</p>
+    </div>
+    <div class="field">
+      <label for="ratings">Required rating questions &middot; five-point scale</label>
+      <textarea id="ratings" name="ratings" required rows="9" style="line-height:1.8">{{ ratings }}</textarea>
+    </div>
+    <div class="field">
+      <label for="comments">Optional written questions</label>
+      <textarea id="comments" name="comments" rows="3">{{ comments }}</textarea>
+    </div>
+    <div class="btn-row">
+      <button class="btn" type="submit">Publish to all HODs</button>
+      <a class="btn btn-ghost" href="{{ url_for('admin.question_sets', key=selected.id) }}">Discard edits</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

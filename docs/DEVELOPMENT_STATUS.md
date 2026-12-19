@@ -1,5 +1,13 @@
 # Development Status
 
+## Admin shared question sets
+
+Admin Quick Actions opens GET/POST /admin/question-sets. Admins can publish required five-point prompts and optional written prompts for Phase 1, Phase 2, Lab and CRT. CSRF, admin authorization, revision checks and audit logging apply. HODs can select a published set alongside their private copy. Existing forms retain their questions. Reload open builders after publication.
+
+Deploy with additive migration 55 through the normal database startup migration. Built-in defaults remain until publication. SQLite tested locally. Live PostgreSQL untested.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_admin_shared_questions.py tests/test_question_sets.py tests/test_hod_feedback_department.py` ran 42 tests. 41 passed. The dashboard link test expects the previous HOD links and also failed on an isolated archive of 4a13ed6 with `python -m pytest -o addopts= -q --tb=short tests/test_hod_feedback_department.py::test_dashboard_links_carry_the_shared_department`. `node --check feedback_system/static/js/hod_feedback_main.js` passed.
+
 ## Admin student directory and detail
 
 The directory keeps Timetable visible and groups account actions under More. Detail preserves search filters and separates timetable and feedback into full-width tables with completion counts. Narrow windows retain the desktop tables with horizontal scrolling. Deploy both student templates and admin-students.css together. No migration is required.

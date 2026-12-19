@@ -1145,4 +1145,10 @@ MIGRATIONS = [
         "ALTER TABLE form_tickets ADD COLUMN batch_id INTEGER",
         "CREATE INDEX IF NOT EXISTS ix_ticket_batch ON form_tickets(batch_id)",
     ]),
+    (55, "University-wide shared question set revisions", [
+        """CREATE TABLE IF NOT EXISTS shared_question_sets (
+            set_key TEXT PRIMARY KEY,
+            revision INTEGER NOT NULL,
+            prompts_json TEXT NOT NULL)""",
+    ]),
 ]

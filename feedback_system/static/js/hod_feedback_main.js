@@ -605,7 +605,7 @@
   function renderModal() {
     var phase = qsets.filter(isPhase), mine = qsets.filter(function (s) { return !isPhase(s); });
     function btn(s) {
-      return '<button type="button" class="hfc-setbtn' + (s === activeSet ? ' is-active' : '') + '" data-i="' + qsets.indexOf(s) + '"><span>' + esc(s.name) +
+      return '<button type="button" class="hfc-setbtn' + (s === activeSet ? ' is-active' : '') + '" data-i="' + qsets.indexOf(s) + '"><span>' + esc(setLabel(s)) +
         '</span><small>' + (s.questions || []).length + ' Q</small></button>';
     }
     $('hfSetNav').innerHTML = '<div class="hfc-cap">Phase sets (shared)</div>' + phase.map(btn).join('') +
@@ -645,6 +645,12 @@
   function renderEditor() {
     var s = activeSet, host = $('hfSetEditor');
     if (!s) { host.innerHTML = '<p class="sub">No sets yet. Use “+ New set”.</p>'; return; }
+    // The form picker offers both versions. Never save the admin version over a private copy.
+    if (s.shared && qsets.some(function (item) { return item.base_key === s.id; })) {
+      host.innerHTML = '<p class="sub">This is the published university set. To edit your copy, select the customised version.</p>' +
+        '<ol>' + s.questions.map(function (q) { return '<li>' + esc(q.text) + '</li>'; }).join('') + '</ol>';
+      return;
+    }
     var scale = (presets.five_point && presets.five_point.label) || '';
     var head = isPhase(s)
       ? '<div class="hfc-sethead"><h3>' + esc(s.name) + '</h3><span class="hfc-tagpill">Shared phase set</span></div>' +
