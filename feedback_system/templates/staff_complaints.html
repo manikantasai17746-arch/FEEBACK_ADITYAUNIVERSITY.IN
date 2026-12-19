@@ -1,8 +1,17 @@
 {% extends 'base.html' %}
 {% block title %}Suggestions to Management — Faculty Feedback{% endblock %}
+{# Admin sees the same page as the Dean: the Dean theme is scoped to body.role-dean. #}
+{% block head %}{% if current_user and current_user.role == 'admin' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-theme.css') }}">
+<style>
+  /* This page only: drop the admin title bar and tinted filter bar so it matches the Dean page. */
+  .role-admin main .page-header h1 { padding-inline-start: 0; border-inline-start: 0; line-height: inherit; }
+  .role-admin main .filter-bar { background-color: transparent; border: 0; box-shadow: none; }
+</style>{% endif %}{% endblock %}
+{% block bodyclass %}{% if current_user and current_user.role == 'admin' %}role-dean{% endif %}{% endblock %}
 {% block body %}
 <div class="page">
-  {% if current_user and current_user.role == 'dean' %}{% include '_dean_back.html' %}{% endif %}
+  {% if current_user and current_user.role == 'dean' %}{% include '_dean_back.html' %}
+  {% elif current_user and current_user.role == 'admin' %}<a class="dz-back" href="{{ url_for('admin.dashboard') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>Back to Dashboard</a>{% endif %}
   <div class="page-header"><h1>Suggestions to Management</h1></div>
   <section class="card">
     <nav class="btn-row" aria-label="Complaint views" style="margin-bottom:.75rem">
@@ -49,17 +58,6 @@
           {% endfor %}
         </select>
       </div>
-      {% if can_update_status %}
-      <div class="field">
-        <label for="complaint-status">Status</label>
-        <select id="complaint-status" name="status">
-          <option value="">All statuses</option>
-          {% for key, label in statuses.items() %}
-          <option value="{{ key }}"{% if filters.get('status') == key %} selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      {% endif %}
       <button class="btn" type="submit">Filter</button>
       {% if filters %}<a class="btn btn-ghost" href="{{ url_for(endpoints.page) }}">Clear filters</a>{% endif %}
       <a class="btn" href="{{ url_for(endpoints.export, **filters) }}" id="complaint-excel-link" download>
@@ -69,64 +67,30 @@
         </svg>
         Download Excel
       </a>
-      {% if current_user.role == 'dean' %}
       <button type="button" class="btn btn-ghost" id="complaint-customize" hidden>Customize</button>
-      {% endif %}
     </form>
     {% if rows %}
-    {% if can_update_status %}
-    <form id="complaint-bulk" method="post" action="{{ url_for(endpoints.bulk, **filters) }}"
-          class="btn-row" style="flex-wrap:wrap;margin-bottom:.75rem;align-items:center">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <label for="complaint-bulk-status">Mark as</label>
-      <select id="complaint-bulk-status" name="status">
-        {% for key, label in statuses.items() %}
-        <option value="{{ key }}">{{ label }}</option>
-        {% endfor %}
-      </select>
-      <button class="btn btn-ghost btn-sm" type="submit" name="scope" value="selected">Update selected</button>
-      <button class="btn btn-ghost btn-sm" type="submit" name="scope" value="filtered">Update all matching filters</button>
-      <span class="sub" id="complaint-bulk-count" role="status"></span>
-    </form>
-    {% endif %}
     <div class="table-wrap">
       <table class="data" id="complaint-table">
         <thead>
           <tr>
-            {% if can_update_status %}<th scope="col"><input type="checkbox" id="complaint-select-all" aria-label="Select all shown complaints" form="complaint-bulk"></th>{% endif %}
             <th scope="col">Department</th>
             <th scope="col">Semester</th>
             <th scope="col">Assigned HOD</th>
             <th scope="col">Category</th>
             <th scope="col">Description</th>
             <th scope="col">Date</th>
-            {% if can_update_status %}<th scope="col">Status</th>{% endif %}
           </tr>
         </thead>
         <tbody>
           {% for complaint in rows %}
           <tr>
-            {% if can_update_status %}<td><input type="checkbox" name="complaint_ids" value="{{ complaint.id }}" form="complaint-bulk" aria-label="Select complaint {{ complaint.id }}"></td>{% endif %}
             <td>{{ complaint.department }}{% if complaint.timetable %}<br><small>{{ complaint.timetable }}</small>{% endif %}</td>
             <td>{{ complaint.semester }}</td>
             <td>{{ complaint.hod_name or 'Unassigned' }}</td>
             <td>{{ categories[complaint.category] }}</td>
             <td class="wrap" style="white-space:pre-wrap;overflow-wrap:anywhere">{{ complaint.description }}</td>
             <td>{{ complaint.created_at|deadline }}</td>
-            {% if can_update_status %}
-            <td>
-              <form class="btn-row" method="post" action="{{ url_for(endpoints.status, complaint_id=complaint.id, **filters) }}">
-                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                <input type="hidden" name="prior_status" value="{{ complaint.status }}">
-                <select name="status" aria-label="Status for complaint {{ complaint.id }}">
-                  {% for key, label in statuses.items() %}
-                  <option value="{{ key }}"{% if key == complaint.status %} selected{% endif %}>{{ label }}</option>
-                  {% endfor %}
-                </select>
-                <button type="submit" class="btn btn-ghost btn-sm">Update</button>
-              </form>
-            </td>
-            {% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -177,6 +141,5 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/multiselect.js') }}"></script>
 <script src="{{ url_for('static', filename='js/complaints_excel_picker.js') }}"></script>
-{% if can_update_status %}<script src="{{ url_for('static', filename='js/complaints_bulk.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/complaints_department_filter.js') }}"></script>
 {% endblock %}

@@ -382,19 +382,20 @@ def test_staff_filters_and_status_updates(complaint_app):
     with admin.session_transaction() as session:
         session.update(uid=50, role='admin')
     admin_url = '/admin/student-complaints'
-    admin_token = get_csrf(admin.get(admin_url).text)
+    admin_token = get_csrf(admin.get('/admin/').text)     # the list page has no forms to post
     change['_csrf'] = admin_token
     assert hod.post(f'{admin_url}/{ids[10]}/status', data={**change, '_csrf': hod_token}).status_code == 403
     assert admin.post(f'{admin_url}/{ids[10]}/status', data={'status': 'in_progress'}).status_code == 400
     assert admin.post(f'{admin_url}/{ids[10]}/status', data={**change, 'status': 'bad'}).status_code == 400
     assert admin.post(f'{admin_url}/{ids[10]}/status', data=change).status_code == 302
-    assert b'value="in_progress" selected' in admin.get(admin_url).data
+    with app.app_context():
+        assert db.query('SELECT status FROM student_complaints WHERE id=?', (ids[10],), one=True)['status'] == 'in_progress'
     resolved = {'_csrf': admin_token, 'prior_status': 'in_progress', 'status': 'resolved'}
     assert admin.post(f'{admin_url}/{ids[10]}/status', data=resolved).status_code == 302
     stale = admin.post(f'{admin_url}/{ids[10]}/status', data=change, follow_redirects=True)
     assert b'This complaint changed' in stale.data
     archived_page = admin.get(admin_url, query_string={'view': 'archived'}).data
-    assert b'value="resolved" selected' in archived_page
+    assert b'Fan in Room A' in archived_page and b'value="resolved" selected' not in archived_page
     assert _portal(app, 'student', 'STUDENT-A').get(dean_url).status_code == 403
     assert hod.get(dean_url).status_code == 403
     assert dean.post('/student/complaints', data={'_csrf': dean_token}).status_code == 403

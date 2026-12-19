@@ -40,7 +40,7 @@ def test_admin_page_filters_exports_and_updates_status(complaint_app):
     html = page.get_data(as_text=True)
     assert page.status_code == 200
     assert 'Projector broken' in html and 'Fan noisy' not in html  # resolved ones are archived
-    assert 'id="complaint-status"' in html
+    assert 'id="complaint-status"' not in html          # read-only page, same as the Dean's
     assert 'action="/admin/student-complaints"' in html
     assert 'href="/admin/student-complaints/export.xlsx"' in html
     assert 'href="/dean/' not in html
@@ -57,7 +57,7 @@ def test_admin_page_filters_exports_and_updates_status(complaint_app):
     export = admin.get('/admin/student-complaints/export.xlsx')
     assert export.status_code == 200 and export.data[:2] == b'PK'
 
-    token = get_csrf(html)
+    token = get_csrf(admin.get('/admin/').get_data(as_text=True))   # the page itself has no forms to post
     change = {'_csrf': token, 'prior_status': 'pending', 'status': 'in_progress'}
     response = admin.post(f'/admin/student-complaints/{open_id}/status', data=change)
     assert response.status_code == 302 and '/admin/student-complaints' in response.location

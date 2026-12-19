@@ -96,13 +96,19 @@ def test_bulk_status_rejects_bad_input_and_other_roles(complaint_app):
     assert _status(app, complaint) == 'pending'
 
 
-def test_only_admin_has_status_controls(complaint_app):
+def test_admin_and_dean_pages_have_no_status_controls(complaint_app):
+    """Admin sees the same read-only page as the Dean (with the Customize export button)."""
     app = complaint_app
     _insert(app, 10, 'pending', 'Visible complaint')
     for role in ('admin', 'dean'):
         html = _as(app, role.upper() + '-A').get(f'/{role}/student-complaints').text
-        assert 'Visible complaint' in html and 'Download Excel' in html
+        assert 'Visible complaint' in html and 'Download Excel' in html, role
+        assert 'id="complaint-customize"' in html, role
         for marker in ('id="complaint-bulk"', 'name="complaint_ids"', 'id="complaint-select-all"',
                        'Update all matching filters', 'js/complaints_bulk.js', '>Status</th>',
-                       'name="prior_status"', 'Update selected', 'Mark as', '>Update</button>'):
-            assert (marker in html) == (role == 'admin'), marker
+                       'name="prior_status"', 'Update selected', 'Mark as', '>Update</button>',
+                       'id="complaint-status"'):
+            assert marker not in html, (role, marker)
+    admin_html = _as(app, 'ADMIN-A').get('/admin/student-complaints').text
+    assert 'css/dean-theme.css' in admin_html and 'role-dean' in admin_html
+    assert 'href="/admin/"' in admin_html and 'Back to Dashboard' in admin_html

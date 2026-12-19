@@ -302,8 +302,6 @@ def _endpoints(actor):
     """Dean and Admin share one page; each role's own routes are used for links and redirects."""
     prefix = 'admin' if actor['role'] == 'admin' else 'dean'
     endpoints = {'page': f'{prefix}.student_complaints', 'export': f'{prefix}.student_complaints_export'}
-    if actor['role'] == 'admin':
-        endpoints.update(status='admin.complaint_status', bulk='admin.complaint_bulk_status')
     return endpoints
 
 
@@ -330,7 +328,7 @@ def staff_list(actor):
     ]
     return render_template(
         'staff_complaints.html', rows=rows, categories=CATEGORIES, statuses=STATUSES,
-        endpoints=endpoints, can_update_status=actor['role'] == 'admin',
+        endpoints=endpoints,
         view_tabs=view_tabs, current_view=current_view,
         export_columns=EXPORT_COLUMNS, standard_columns=STANDARD_COLUMNS, export_preview=_preview_groups(rows),
         preview_limit=PREVIEW_LIMIT,
