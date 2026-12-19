@@ -96,11 +96,15 @@ def test_filtered_template_round_trip():
     assert tuple(sheet.values)[0] == ('S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email')
     assert all(c.fill.fgColor.rgb.endswith('04529B') and c.font.bold for c in sheet[1])
     assert sheet.sheet_format.defaultRowHeight == 15
-    assert sheet.row_dimensions[2].height is None
     codes = {c.value: c.row for c in sheet['B'][1:]}
     assert set(codes) == {'001', '002', '003'}
     assert sheet.cell(codes['001'], 3).data_type == 's'
-    assert sheet.cell(codes['001'], 4).value == 'Photo saved'
+    assert sheet.cell(codes['001'], 4).value is None
+    assert len(sheet._images) == 1
+    anchor = sheet._images[0].anchor._from
+    assert (anchor.col, anchor.row) == (3, codes['001'] - 1)
+    assert sheet.row_dimensions[codes['001']].height == 72
+    assert sheet.row_dimensions[codes['002']].height is None
     assert sheet.cell(codes['002'], 5).value == 'Professor'
     assert sheet.cell(codes['002'], 6).value == 'two@college.edu'
     for code, col in [('001', 6), ('002', 4), ('003', 4), ('003', 6)]:
@@ -111,6 +115,9 @@ def test_filtered_template_round_trip():
     output = BytesIO()
     book.save(output)
     with app.app_context():
+        entries, _, problems = photos.read_photo_workbook(output.getvalue())
+        assert not problems
+        assert {e['emp_code']: e['data'] for e in entries}['001'] == photos.get_photo('001')['data']
         result = photos.import_photo_workbook(output.getvalue(), None, overwrite=False)
         assert not result['problems'] and photos.has_any_photo('002')
         assert db.query("SELECT email FROM users WHERE emp_code='001'", one=True)['email'] == 'one@college.edu'

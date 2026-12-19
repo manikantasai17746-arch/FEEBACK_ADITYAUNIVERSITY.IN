@@ -861,6 +861,43 @@ def employees_without_photo():
     return [dict(r) for r in rows if not _legacy_static_path(r['emp_code'])]
 
 
+def _add_template_photos(sheet, positions):
+    """Embed original pictures in small batches, preserving quality on reimport."""
+    from openpyxl.drawing.image import Image
+    from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+    from openpyxl.drawing.xdr import XDRPositiveSize2D
+    from openpyxl.utils.units import pixels_to_EMU
+
+    codes = list(positions)
+    for offset in range(0, len(codes), 200):
+        batch = codes[offset:offset + 200]
+        records = db.query(f"SELECT emp_code, data FROM employee_photos "
+                           f"WHERE emp_code IN ({','.join('?' * len(batch))})", tuple(batch))
+        stored = {r['emp_code']: r['data'] for r in records}
+        for code in batch:
+            try:
+                data = stored.get(code)
+                if not data:
+                    path = _legacy_static_path(code)
+                    if not path:
+                        continue
+                    with open(path, 'rb') as file:
+                        data = file.read()
+                image = Image(io.BytesIO(data))
+            except (OSError, ValueError):
+                current_app.logger.warning('Unreadable employee photo in teacher template')
+                continue
+            row = positions[code]
+            scale = min(116 / image.width, 88 / image.height)
+            width, height = round(image.width * scale), round(image.height * scale)
+            sheet.row_dimensions[row].height = 72
+            anchor = AnchorMarker(col=3, row=row - 1, colOff=pixels_to_EMU((133 - width) / 2),
+                                  rowOff=pixels_to_EMU((96 - height) / 2))
+            image.anchor = OneCellAnchor(_from=anchor, ext=XDRPositiveSize2D(
+                pixels_to_EMU(width), pixels_to_EMU(height)))
+            sheet.add_image(image)
+
+
 def teacher_template_xlsx(teachers=()):
     """Use the update import columns for both blank and filtered templates."""
     from openpyxl import Workbook
@@ -878,17 +915,23 @@ def teacher_template_xlsx(teachers=()):
         cell.fill = PatternFill('solid', fgColor='04529B')
         cell.alignment = Alignment(vertical='center', horizontal='center')
     sheet.column_dimensions['B'].number_format = '@'  # Keep leading zeros in Emp.Code.
+    positions = {}
     for number, teacher in enumerate(teachers, 1):
         email = teacher['email'] if teacher['email_status'] == 'Email saved' else None
         sheet.append([number, str(teacher['emp_code'] or ''), teacher['name'],
-                      'Photo saved' if teacher['has_photo'] else None, teacher['designation'], email])
+                      None, teacher['designation'], email])
         row = number + 1
+        code = normalize_emp(teacher['emp_code'])
+        if code and teacher['has_photo']:
+            positions[code] = row
         sheet.cell(row, 2).number_format = '@'
         for col in range(1, len(EMPLOYEE_COLUMNS) + 1):
             cell = sheet.cell(row, col)
             if isinstance(cell.value, str):
                 cell.data_type = 's'
             cell.alignment = Alignment(vertical='center', wrap_text=True)
+    if positions:
+        _add_template_photos(sheet, positions)
     output = io.BytesIO()
     book.save(output)
     return output.getvalue()
