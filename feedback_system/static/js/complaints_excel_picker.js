@@ -101,7 +101,10 @@ function bindComplaintExport() {
     render();
   }
 
-  link.addEventListener('click', function (event) {
+  var customize = document.getElementById('complaint-customize');
+  if (customize) customize.hidden = false;
+  var trigger = customize || link;
+  trigger.addEventListener('click', function (event) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     render();

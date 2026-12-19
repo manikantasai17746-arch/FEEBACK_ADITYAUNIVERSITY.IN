@@ -1,5 +1,11 @@
 # Development Status
 
+## Dean suggestion downloads
+
+Download Excel directly exports one A4 portrait sheet per department. Each semester groups suggestions alphabetically by category, then by timetable with serial numbers restarting at 1. Category headings are consistently centered and uppercase. Customize opens the previous picker. Admin downloads are unchanged. Deploy the template, picker script and complaints module together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_student_complaints.py tests/test_archive_complaints.py tests/test_admin_student_complaints.py -k "excel or export or category_first or suggestion or admin_can"` passed 14 tests with 22 deselected. `node --check feedback_system/static/js/complaints_excel_picker.js` passed. An in-memory comparison preserved 45 descriptions across three sheets, column widths, logos and print title rows.
+
 ## Read-only suggestions for Deans
 
 Deans can filter, view active and archived suggestions, and download Excel within their department scope. The Dean status column, row selection, bulk actions and both status POST routes are removed. Admin retains status and archive management. No migration or automatic status changes. Deploy the shared template and Flask changes together.

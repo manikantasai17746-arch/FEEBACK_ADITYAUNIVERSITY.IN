@@ -461,7 +461,11 @@ def test_staff_can_download_complaints_as_excel(complaint_app):
         return load_workbook(BytesIO(response.data))
 
     path = '/dean/student-complaints/export.xlsx'
+    assert 'id="complaint-customize"' in dean.get('/dean/student-complaints').text
     plain = workbook(dean.get(path)).active
+    assert 'CSE A' not in plain['A3'].value
+    assert plain['A6'].value == 'CSE A'
+    assert plain['A7'].value == 1 and plain['B7'].data_type == 's'
     assert [c.value for c in plain[4]] == ['S.No', 'Description']
 
     wb = workbook(dean.get(path, query_string={'cols': 'serial,description,hod,date,status'}))
@@ -774,3 +778,24 @@ def test_suggestion_export_puts_categories_in_rows_not_columns():
         rows, columns=('serial', 'description'), split=True)))
     assert split.sheetnames == ['Bus transport', 'Fans']
     assert [split['Bus transport'].cell(i, 1).value for i in (5, 6)] == [1, 2]
+
+
+def test_dean_category_first_workbook():
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from feedback_system.complaints import build_xlsx
+
+    rows = [dict(department_id=1, department='BCA', semester=1, timetable=f'Time Table-{num}',
+                 description=description, category=category, hod_name=None, status='pending',
+                 created_at='2026-12-16 10:00:00')
+            for category, num, description in [('fans', 2, 'A'), ('bus', 10, 'B'),
+                                                ('bus', 2, 'C'), ('bus', 2, 'D')]]
+    ws = load_workbook(BytesIO(build_xlsx(rows, category_first=True))).active
+    assert ws.title == 'BCA' and ws._images
+    assert [cell.value for cell in ws['A'][1:]] == [
+        'Suggestions to Management (I Semester)', 'BCA', 'S.No', 'BUS TRANSPORT',
+        'TIME TABLE-2', 1, 2, 'TIME TABLE-10', 1, 'FANS', 'TIME TABLE-2', 1]
+    assert [c.value for c in ws['B'] if c.value] == ['Description', 'C', 'D', 'B', 'A']
+    assert ws['A5'].alignment.horizontal == 'center' and ws['A6'].alignment.horizontal == 'left'
+    assert ws.print_title_rows.replace('$', '') == '4:4'
+    assert ws.page_setup.orientation == 'portrait' and str(ws.page_setup.paperSize) == '9'

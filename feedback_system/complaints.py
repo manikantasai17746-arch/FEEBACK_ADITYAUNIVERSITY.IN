@@ -412,11 +412,26 @@ def _column_keys(raw):
     return tuple(key for key in requested if key in EXPORT_COLUMNS) or STANDARD_COLUMNS
 
 
-def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
+def _suggestion_sections(group, category_first, split):
+    """Yield headings and the rows that share one serial-number sequence."""
+    if category_first:
+        group = sorted(group, key=lambda r: (_category_label(r['category']).casefold(),
+                                             r['category'], _timetable_key(r['timetable']), r['timetable']))
+    for category, suggestions in groupby(group, key=lambda r: r['category']):
+        if not category_first:
+            yield None if split else _category_label(category), None, suggestions
+            continue
+        heading = _category_label(category).upper()
+        for timetable, items in groupby(suggestions, key=lambda r: r['timetable']):
+            yield heading, (timetable or 'Unassigned timetable').upper(), items
+            heading = None
+
+
+def build_xlsx(rows, semester=None, department=None, columns=None, split=False, *, category_first=False):
     """Portrait workbook with the reference's logo, semester title and department bands.
 
     ``split`` puts every complaint category on its own sheet (department/semester bands inside)
-    instead of one sheet per branch. Within a branch, rows follow Time Table order.
+    instead of one sheet per branch. The Dean's direct download groups timetables under categories.
     """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -498,11 +513,11 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
         ws.print_options.horizontalCentered = True
         row_number = 3
         mixed = len({r['semester'] for r in complaints}) > 1
-        by_department = lambda r: (r['semester'], r['department_id'], r['timetable'])
-        for _, group in groupby(complaints, key=by_department):
+        by_department = lambda r: (r['semester'], r['department_id'], None if category_first else r['timetable'])
+        for (_, _, timetable), group in groupby(complaints, key=by_department):
             group = list(group)
             band = ' \u00b7 '.join(filter(None, (group[0]['department'],
-                                                group[0]['timetable']))).upper()
+                                                timetable))).upper()
             if split or mixed:
                 band += f' \u00b7 {_roman(group[0]["semester"])} SEMESTER'
             text_band(ws, row_number, band, 12, yellow, bold=True)
@@ -519,17 +534,19 @@ def build_xlsx(rows, semester=None, department=None, columns=None, split=False):
                 cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
             ws.row_dimensions[row_number].height = 22
             row_number += 1
-            for category, in_category in groupby(group, key=lambda r: r['category']):
-                if not split:
-                    # Category heading row, then its suggestions numbered from 1.
-                    text_band(ws, row_number, _category_label(category), 11, category_fill, bold=True)
-                    ws.cell(row_number, 1).alignment = Alignment(horizontal='left', vertical='center',
-                                                                 indent=1)
+            for category, section, items in _suggestion_sections(group, category_first, split):
+                for heading, centered in ((category, category_first), (section, False)):
+                    if not heading:
+                        continue
+                    text_band(ws, row_number, heading, 11, category_fill, bold=True)
+                    if not centered:
+                        ws.cell(row_number, 1).alignment = Alignment(horizontal='left', vertical='center',
+                                                                     indent=1)
                     for column in range(1, len(columns) + 1):
                         ws.cell(row_number, column).border = border
                     ws.row_dimensions[row_number].height = 21
                     row_number += 1
-                for index, complaint in enumerate(in_category, 1):
+                for index, complaint in enumerate(items, 1):
                     data = _export_values(index, complaint)
                     values = [data[key] if key == 'serial' else _excel_text(data[key]) for key in columns]
                     for column, (key, value) in enumerate(zip(columns, values), 1):
@@ -572,7 +589,8 @@ def export_xlsx(actor):
     department_label = ', '.join(b['name'] for b in branches) or None
     data = build_xlsx(rows, semester=sem['number'] if sem else None,
                       department=department_label,
-                      columns=_column_keys(request.args.get('cols')), split=split)
+                      columns=_column_keys(request.args.get('cols')), split=split,
+                      category_first=actor['role'] == 'dean' and 'cols' not in request.args and not split)
     audit('complaint.export', 'student_complaints', 0,
           f'xlsx, {len(rows)} row(s)' + (', sheet per category' if split else ''), actor=actor)
     return Response(

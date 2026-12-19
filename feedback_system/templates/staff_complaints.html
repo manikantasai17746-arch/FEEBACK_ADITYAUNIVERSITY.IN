@@ -69,6 +69,9 @@
         </svg>
         Download Excel
       </a>
+      {% if current_user.role == 'dean' %}
+      <button type="button" class="btn btn-ghost" id="complaint-customize" hidden>Customize</button>
+      {% endif %}
     </form>
     {% if rows %}
     {% if can_update_status %}
