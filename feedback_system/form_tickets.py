@@ -150,12 +150,10 @@ def raise_ticket(fid=None):
                      AND form_id IN ({','.join('?' * len(ids))})""", (user['id'], *ids), one=True):
         flash('A selected form already has a pending ticket. No new ticket was created.', 'info')
         return redirect(url_for('hod.form_tickets'))
-    all_choices = _choices(forms[0])
-    if any(_choices(f) != all_choices for f in forms):
+    choices = _choices(forms[0])
+    if any(_choices(f) != choices for f in forms):
         flash('Select open forms or closed forms separately.', 'error')
         return redirect(url_for('hod.dashboard', _anchor='sec-recent'))
-    # Only Dean and Admin change deadlines; HODs can still request close or reopen.
-    choices = tuple(c for c in all_choices if c != 'deadline')
     departments = {}
     for form in forms:
         departments.setdefault(form['branch_id'], []).append(form)
