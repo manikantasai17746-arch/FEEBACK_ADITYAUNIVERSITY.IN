@@ -124,7 +124,7 @@
 
   <h3>Submitted</h3>
   {% if active_cat.submitted %}
-  <div class="table-wrap">
+  <div class="table-wrap stu-submissions">
     <table class="data">
       <thead><tr><th>Course</th><th>Faculty</th><th>Timetable</th><th>Submitted</th><th></th></tr></thead>
     
@@ -132,7 +132,8 @@
         {% for f in active_cat.submitted %}
         <tr>
           <td>{{ f.subject_name }}</td><td>{{ f.teacher_name }}</td>
-          <td>{{ f.timetable }}</td><td>{{ f.submitted_at|deadline if f.submitted_at else '' }}</td>
+          <td data-label="Timetable">{{ f.timetable }}</td>
+          <td data-label="Submitted">{{ f.submitted_at|deadline if f.submitted_at else '' }}</td>
           <td><a class="btn btn-ghost btn-sm" href="{{ url_for('student.view_form', form_id=f.id) }}">View</a></td>
         </tr>
         {% endfor %}

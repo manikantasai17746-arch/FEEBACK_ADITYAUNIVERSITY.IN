@@ -12,7 +12,7 @@
   {% if current_user and current_user.role == 'dean' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-theme.css') }}">{% endif %}
   {% if current_user and current_user.role == 'teacher' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/teacher-theme.css') }}">{% endif %}
   {% if current_user and current_user.role == 'hod' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-theme.css') }}">{% endif %}
-  {% if current_user and current_user.role == 'student' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/student-theme.css') }}">{% endif %}
+  {% if current_user and current_user.role == 'student' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/student-theme.css', v='history-1') }}">{% endif %}
   {% if show_page_loader %}<link rel="stylesheet" href="{{ url_for('static', filename='css/loader.css') }}">{% endif %}
   {% if current_user %}<link rel="stylesheet" href="{{ url_for('static', filename='css/logout-button.css') }}">{% endif %}
   {% if current_user and current_user.role in ('hod', 'dean', 'admin') %}

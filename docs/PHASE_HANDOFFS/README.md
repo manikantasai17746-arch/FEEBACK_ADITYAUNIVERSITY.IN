@@ -488,3 +488,10 @@ All 87 tests passed with `python -m pytest -o addopts="" -q --tb=short tests/tes
 Deploy student_dashboard.html and student-theme.css together. The dialog uses the login sun and both close controls. No route, privacy or schema changes.
 - python -m pytest -o addopts= -q --tb=short tests/test_student_dashboard_archived_term.py ran 6 tests, all passed.
 - python -m pytest -o addopts= -q --tb=short tests/test_student_flow_changes.py tests/test_student_phase_flow.py recorded 6 passes, 4 skips and 3 failures (phase page, one submit, missing answer). The earlier handoff lists the same failures. No fresh baseline or full suite run.
+
+## Student dashboard submitted history
+
+Deploy student_dashboard.html, base.html and student-theme.css together. Submitted rows stack at 800px and below. The versioned stylesheet also wraps long desktop names. No route, authorization, data or schema changes.
+- python -m pytest -o addopts= -q --tb=short tests/test_student_dashboard_archived_term.py tests/test_student_portal_theme.py recorded 23 passes and 2 failures before the final desktop CSS adjustment.
+- python -m pytest -o addopts= -q --tb=short tests/test_student_portal_theme.py -k 'current_menu_item or feedback_categories_on_forms' reproduced both failures on clean a0ce882 (17 deselected). Security menu highlighting and a phase redirect remain unresolved.
+- Headless Chrome with synthetic rows confirmed no horizontal overflow and visible View links at 320, 390, 768, 820 and 1100px after the final change. Full suite and live site not tested.
