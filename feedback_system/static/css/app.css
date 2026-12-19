@@ -1320,3 +1320,17 @@ body:is(.role-admin, .role-hod, .role-dean) select:enabled {
 }
 @keyframes site-click-ring { 0% { opacity: .8; transform: scale(.3); } 100% { opacity: 0; transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) { .site-click-ring { display: none; } }
+
+/* Admin Faculty Performance (/admin/results) */
+.perf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.perf-grid label,.perf-more-grid label{display:flex;flex-direction:column;gap:5px;font-size:.8rem;font-weight:600}
+.perf-more,.perf-apply{grid-column:1/-1}
+.perf-more summary{cursor:pointer;font-weight:600;margin-bottom:8px}
+.perf-more-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.perf-apply{display:flex;justify-content:flex-end;align-items:center;gap:10px}
+.perf-note{background:#dde8f7;border-radius:10px;padding:11px 14px;font-size:.9rem;margin-top:14px}
+.perf-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.perf-stat{border:1px solid var(--line,#d9e0ec);border-radius:12px;padding:10px 14px;background:#fff}
+.perf-stat small{display:block;color:var(--muted,#475569)}
+.perf-stat strong{font-size:1.4rem}
+@media(max-width:720px){.perf-grid,.perf-more-grid,.perf-stats{grid-template-columns:1fr}}

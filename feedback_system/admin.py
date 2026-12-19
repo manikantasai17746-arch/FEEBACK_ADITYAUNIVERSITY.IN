@@ -1039,34 +1039,137 @@ def tracking_rolls_export():
 # --------------------------------------------------------------------------- #
 # Result preview & publication
 # --------------------------------------------------------------------------- #
+def _admin_hods(dean_id=None):
+    """Active HODs (optionally only those assigned to one Dean), in the shape the
+    Dean performance page uses: {id, name, triples, branch_ids, timetable_ids, whole_dept}."""
+    sql = """SELECT u.id, u.name, ha.academic_year_id AS ay, ha.branch_id AS br,
+                    ha.semester_id AS sem, ha.timetable_id AS tt
+             FROM users u LEFT JOIN hod_allocations ha ON ha.hod_user_id = u.id
+             WHERE u.role='hod' AND u.is_active=1"""
+    args = ()
+    if dean_id:
+        sql += " AND u.id IN (SELECT hod_user_id FROM dean_hod_assignments WHERE dean_user_id=?)"
+        args = (dean_id,)
+    hods = {}
+    for r in db.query(sql + ' ORDER BY u.name, u.id', args):
+        h = hods.setdefault(r['id'], {'id': r['id'], 'name': r['name'] or 'HOD',
+                                      'triples': set(), 'branch_ids': set(),
+                                      'timetable_ids': set(), 'whole_dept': False})
+        if r['br'] is not None:
+            h['triples'].add((r['ay'], r['br'], r['sem']))
+            h['branch_ids'].add(r['br'])
+            if r['tt'] is not None:
+                h['timetable_ids'].add(r['tt'])
+    for h in hods.values():
+        if not h['branch_ids']:
+            for b in db.query('SELECT branch_id FROM user_department_scopes WHERE user_id=?',
+                              (h['id'],)):
+                h['branch_ids'].add(b['branch_id'])
+            h['whole_dept'] = True
+    return list(hods.values())
+
+
 @bp.route('/results')
 @admin_only
 def results():
-    filters = {
-        'academic_year_id': request.args.get('academic_year_id', type=int),
-        'semester_id': request.args.get('semester_id', type=int),
-        'branch_id': request.args.get('branch_id', type=int),
-        'timetable_id': request.args.get('timetable_id', type=int),
-        'teacher_id': request.args.get('teacher_id', type=int),
-        'subject_code': request.args.get('subject_code') or None,
+    """Admin faculty performance: the Dean's page (same scoring service), with a Dean filter."""
+    from . import scoring
+    from .dean import _active_scores, _filter_semester_ids, _hod_owns, _performance_category, _performance_phase
+    from .hod import SCORE_BANDS
+
+    user = current_user()
+    deans = db.query("SELECT id, name, role FROM users WHERE role='dean' AND is_active=1 ORDER BY name")
+    dean_id = request.args.get('dean_id', type=int)
+    dean_pick = next((d for d in deans if d['id'] == dean_id), None)
+    dean_id = dean_pick['id'] if dean_pick else None
+    hods = _admin_hods(dean_id)
+    hod_id = request.args.get('hod_id', type=int)
+    hod_pick = next((h for h in hods if h['id'] == hod_id), None)
+    hod_id = hod_pick['id'] if hod_pick else None
+
+    # Dean narrows HOD and Department; HOD narrows Department; all of them narrow Semester.
+    departments = scoped_branches(dean_pick, all_departments=True) if dean_pick else services.branches()
+    if hod_pick:
+        departments = [b for b in departments if b['id'] in hod_pick['branch_ids']]
+    branch_id = request.args.get('branch_id', type=int)
+    if branch_id not in {b['id'] for b in departments}:
+        branch_id = None
+    scope_ids = [branch_id] if branch_id else [b['id'] for b in departments]
+
+    def _opt_int(name):
+        return request.args.get(name, type=int) or None
+    academic_year_id, timetable_id, teacher_id = (_opt_int(n) for n in
+                                                  ('academic_year_id', 'timetable_id', 'teacher_id'))
+    subject_code = (request.args.get('subject_code') or '').strip() or None
+
+    semesters = services.semesters()
+    if dean_pick or hod_pick or branch_id:
+        allowed = _filter_semester_ids(scope_ids, hod_pick, academic_year_id)
+        semesters = [s for s in semesters if s['id'] in allowed]
+    semester_id = request.args.get('semester_id', type=int)
+    if semester_id not in {s['id'] for s in semesters}:
+        semester_id = None
+    category = _performance_category(request.args)
+    phase = _performance_phase(request.args)
+
+    # An explicit "all" is a choice; a missing or stale value stays unselected.
+    chosen = dict(dean_id=dean_id, hod_id=hod_id, branch_id=branch_id,
+                  semester_id=semester_id, category=category, phase=phase)
+    choices = {k: 'all' if request.args.get(k) == 'all' else v for k, v in chosen.items()}
+    ready = all(choices.values())
+    optional = dict(academic_year_id=academic_year_id, timetable_id=timetable_id,
+                    teacher_id=teacher_id, subject_code=subject_code)
+    choices.update(optional)
+    view = dict(user=user, deans=deans, hods=hods, branches=departments, semesters=semesters,
+                filters=dict(chosen, **optional), choices=choices, ready=ready,
+                years=services.academic_years(), timetables=services.timetables(),
+                teachers=services.teachers_list(limit=1000), subjects=services.subjects_list(),
+                dean_pick=dean_pick, hod_pick=hod_pick, rows=[], bands=[], active=None,
+                band_key='', summary=None)
+    if not ready:
+        return render_template('admin_results.html', **view)
+
+    score_args = dict(academic_year_id=academic_year_id, semester_id=semester_id,
+                      category=category, phase=phase, subject_code=subject_code,
+                      teacher_user_id=teacher_id,
+                      timetable_ids=[timetable_id] if timetable_id else None)
+    score_args = {k: v for k, v in score_args.items() if v is not None}
+
+    def _scoped(rows):
+        return [r for r in rows if _hod_owns(hod_pick, r)] if hod_pick else list(rows)
+
+    rows = _scoped(_active_scores(scope_ids, **score_args)) if scope_ids else []
+    fids = [r['form_id'] for r in rows]
+    elig_map = services.eligible_counts_for_forms(fids)
+    fm_map = scoring.form_marks_bulk(fids, elig_map)
+    scored = [r['overall_score'] for r in rows
+              if not r.get('hidden') and r.get('overall_score') is not None]
+    view['rows'] = rows
+    view['summary'] = {
+        'forms': len(rows),
+        'faculty': len({r.get('teacher_user_id') for r in rows if r.get('teacher_user_id')}),
+        'avg': round(sum(scored) / len(scored), 1) if scored else None,
+        'responded': sum(fm_map[f]['students'] or 0 for f in fids),
     }
-    candidates = [f for f in services.list_forms(filters) if f['status'] != 'draft']
-    rows = []
-    fids = [f['id'] for f in candidates]
-    elig_map = services.eligible_counts_for_forms(fids)       # 1 query, not 1 per form
-    resp_map = services.response_counts_for_forms(fids)       # 1 query, not 1 per form
-    pub_map = services.publication_infos(
-        [(f['id'], f['session_id']) for f in candidates if f['session_id']])
-    for f in candidates:
-        pub = pub_map.get((f['id'], f['session_id'])) if f['session_id'] else None
-        rows.append({'form': f, 'published': bool(pub and pub['is_published']),
-                     'responses': resp_map.get(f['id'], 0),
-                     'eligible': elig_map.get(f['id'], 0),
-                     'pub': pub})
-    return render_template('admin_results.html', user=current_user(), rows=rows, filters=filters,
-                           years=services.academic_years(), semesters=services.semesters(),
-                           branches=services.branches(), teachers=services.teachers_list(limit=1000),
-                           subjects=services.subjects_list(), timetables=services.timetables())
+
+    # Score bands (same ranges as HOD and Dean): click a band to list its teachers.
+    band_rows = [dict(r) for r in _scoped(
+        _active_scores(scope_ids, min_responses=1, **score_args) if scope_ids else [])
+        if r.get('overall_score') is not None]
+    for r in band_rows:
+        r['hod_names'] = ', '.join(h['name'] for h in hods if _hod_owns(h, r)) or '—'
+    bands = []
+    for key, label, lo, hi in SCORE_BANDS:
+        members = sorted((r for r in band_rows
+                          if (lo is None or r['overall_score'] > lo)
+                          and (hi is None or r['overall_score'] <= hi)),
+                         key=lambda r: r['overall_score'])
+        bands.append({'key': key, 'label': label, 'rows': members, 'count': len(members)})
+    band_key = (request.args.get('band') or '').strip()
+    view['bands'] = bands
+    view['active'] = next((b for b in bands if b['key'] == band_key), None)
+    view['band_key'] = band_key if view['active'] else ''
+    return render_template('admin_results.html', **view)
 
 
 @bp.route('/results/<int:fid>')
