@@ -609,10 +609,32 @@ def forms():
         'teacher_id': request.args.get('teacher_id', type=int),
         'include_deleted': request.args.get('include_deleted') == '1',
     }
-    rows = services.list_forms(filters)
+    rows = [dict(r) for r in services.list_forms(filters)]
+    ids = [r['id'] for r in rows]
+    teachers = services.form_teachers_map(ids)
+    counts = _form_section_counts(ids)
+    for r in rows:
+        r['teachers'] = teachers.get(r['id'], [])
+        r['sections'], r['students'] = counts.get(r['id'], (0, 0))
     return render_template('admin_forms.html', user=current_user(), rows=rows, filters=filters,
                            years=services.academic_years(),
                            semesters=services.semesters(), branches=services.branches())
+
+
+def _form_section_counts(form_ids):
+    """{form_id: (sections, eligible students)} for the Feedback forms list."""
+    out = {}
+    ids = list(dict.fromkeys(form_ids))
+    for i in range(0, len(ids), 400):
+        chunk = ids[i:i + 400]
+        ph = ','.join('?' * len(chunk))
+        for r in db.query(f'SELECT form_id, COUNT(*) AS n FROM form_sessions '
+                          f'WHERE form_id IN ({ph}) GROUP BY form_id', tuple(chunk)):
+            out[r['form_id']] = (r['n'], 0)
+        for r in db.query(f'SELECT form_id, COUNT(*) AS n FROM form_eligible_students '
+                          f'WHERE form_id IN ({ph}) GROUP BY form_id', tuple(chunk)):
+            out[r['form_id']] = (out.get(r['form_id'], (0, 0))[0], r['n'])
+    return out
 
 
 def _builder_context(form=None):

@@ -109,7 +109,7 @@
              (!term || (r.getAttribute('data-q') || '').indexOf(term) > -1);
     }
     function apply() {                        /* status chip + semester + feedback form + form name + search together; counts follow the filters */
-      var counts = { all: 0, draft: 0, open: 0, closed: 0 }, shown = 0;
+      var counts = { all: 0, draft: 0, open: 0, closed: 0, archived: 0 }, shown = 0;
       rows.forEach(function (r) {
         var st = r.getAttribute('data-status'), m = matches(r);
         if (m) { counts.all++; if (counts[st] !== undefined) counts[st]++; }
