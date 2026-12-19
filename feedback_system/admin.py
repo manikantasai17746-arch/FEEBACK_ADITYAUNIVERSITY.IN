@@ -1069,6 +1069,63 @@ def _admin_hods(dean_id=None):
     return list(hods.values())
 
 
+def _optional_filter_options(scope_ids, hod_pick, semester_id, category, phase):
+    """Choices for the optional filters (academic year, timetable, teacher, subject).
+
+    Only what exists under the selected Dean / HOD / department, semester, faculty type and
+    phase, so every option offered can actually have results.
+    """
+    from .dean import _hod_owns
+    empty = dict(years=[], timetables=[], teachers=[], subjects=[])
+    if not scope_ids:
+        return empty
+    where = [f"ff.branch_id IN ({','.join('?' * len(scope_ids))})", 'ff.is_deleted=0',
+             "ff.status IN ('open','closed','archived')",
+             'NOT ' + lifecycle.archived_form_clause('ff')]
+    args = list(scope_ids)
+    for column, value in (('semester_id', semester_id), ('category', category), ('phase', phase)):
+        if value:
+            where.append(f'ff.{column}=?')
+            args.append(value)
+    rows = [dict(r) for r in db.query(f"""
+        SELECT DISTINCT ff.branch_id, ff.academic_year_id, ff.semester_id, ff.timetable_id,
+               ff.snapshot_subject_code AS subject_code,
+               u.id AS teacher_user_id, u.name AS teacher_name
+        FROM feedback_forms ff
+        LEFT JOIN class_sessions cs ON cs.id = ff.session_id
+        LEFT JOIN second_faculty_assignments sfa
+               ON sfa.id = ff.second_faculty_assignment_id AND ff.category = 'second'
+        LEFT JOIN users u ON u.id = (CASE WHEN ff.category = 'second'
+                                          THEN sfa.second_teacher_user_id
+                                          ELSE cs.teacher_user_id END)
+        WHERE {' AND '.join(where)}""", tuple(args))]
+    if hod_pick:
+        rows = [r for r in rows if _hod_owns(hod_pick, r)]
+    year_ids = {r['academic_year_id'] for r in rows if r['academic_year_id'] is not None}
+    timetable_ids = {r['timetable_id'] for r in rows if r['timetable_id'] is not None}
+    teachers = {r['teacher_user_id']: r['teacher_name'] for r in rows if r['teacher_user_id']}
+    codes = sorted({(r['subject_code'] or '').strip() for r in rows} - {''})
+    return dict(
+        years=[y for y in services.academic_years() if y['id'] in year_ids],
+        timetables=[t for t in services.timetables() if t['id'] in timetable_ids],
+        teachers=[{'id': i, 'name': n} for i, n in sorted(teachers.items(), key=lambda kv: (kv[1] or '').lower())],
+        subjects=[{'course_code': c} for c in codes])
+
+
+def _keep_picked(options, academic_year_id, timetable_id, teacher_id, subject_code):
+    """Add an explicitly picked value that is not on offer, so the page does not hide the filter."""
+    if academic_year_id and academic_year_id not in {y['id'] for y in options['years']}:
+        options['years'] += [y for y in services.academic_years() if y['id'] == academic_year_id]
+    if timetable_id and timetable_id not in {t['id'] for t in options['timetables']}:
+        options['timetables'] += [t for t in services.timetables() if t['id'] == timetable_id]
+    if teacher_id and teacher_id not in {t['id'] for t in options['teachers']}:
+        row = db.query("SELECT id, name FROM users WHERE id=? AND role='teacher'", (teacher_id,), one=True)
+        if row:
+            options['teachers'].append({'id': row['id'], 'name': row['name']})
+    if subject_code and subject_code not in {s['course_code'] for s in options['subjects']}:
+        options['subjects'].append({'course_code': subject_code})
+
+
 def _performance_context(args):
     """Filters, scores and score bands of the admin Faculty Performance page (page and downloads)."""
     from . import scoring
@@ -1127,16 +1184,23 @@ def _performance_context(args):
     labels = (('dean_id', 'Dean'), ('hod_id', 'HOD'), ('branch_id', 'Department'),
               ('semester_id', 'Semester'), ('category', 'Faculty type'), ('phase', 'Phase'))
     missing = [label for key, label in labels if not choices.get(key)]
+    # The optional filters follow the upper ones: only what exists under them is offered. A value
+    # that is picked anyway (an old link) is still applied and stays visible in its list.
+    options = _optional_filter_options(scope_ids, hod_pick, semester_id, category, phase)
+    _keep_picked(options, academic_year_id, timetable_id, teacher_id, subject_code)
     optional = dict(academic_year_id=academic_year_id, timetable_id=timetable_id,
                     teacher_id=teacher_id, subject_code=subject_code)
     choices.update(optional)
     view = dict(deans=deans, hods=hods, branches=departments, semesters=semesters,
                 filters=dict(chosen, **optional), choices=choices, ready=ready,
-                years=services.academic_years(), timetables=services.timetables(),
-                teachers=services.teachers_list(limit=1000), subjects=services.subjects_list(),
+                years=options['years'], timetables=options['timetables'],
+                teachers=options['teachers'], subjects=options['subjects'],
                 dean_pick=dean_pick, hod_pick=hod_pick, no_semesters=no_semesters,
                 semester_notice=semester_notice, missing=missing,
                 rows=[], bands=[], summary=None)
+    if args.get('options_only'):        # the page script refreshing the lists: nothing to score or draw
+        view['ready'] = False
+        return view
     if not ready:
         return view
 
