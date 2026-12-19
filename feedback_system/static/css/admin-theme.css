@@ -37,7 +37,10 @@ html.dark-mode body.role-admin {
 .role-admin .topnav { gap: .35rem; align-items: center; }
 .role-admin .topnav > a, .role-admin .topnav .nav-logout { white-space: nowrap; }
 /* One row, no gap: work links (Dashboard, Forms, Tracking, Suggestions), then account links, tools, Logout. */
-.role-admin .topnav > a.nav-account { font-weight: 500; font-size: .85rem; padding-inline: .6rem; }
+.role-admin .topnav > a { line-height: 1.2; }
+.role-admin .topnav > a.nav-account { font-weight: 500; }   /* same size and padding as the work links */
+.role-admin .topnav > a.nav-account-start { position: relative; margin-left: .9rem; }
+.role-admin .topnav > a.nav-account-start::before { content: ''; position: absolute; left: -.5rem; top: 20%; height: 60%; border-left: 1px solid var(--line); }
 .role-admin .topnav .a11y-bar { margin-left: .35rem; gap: .35rem; }
 .role-admin .topnav .logout-form { margin-left: .35rem; }
 .role-admin .topnav > a { font-weight: 600; color: var(--muted); padding: .45rem .75rem; border-radius: 999px; }
@@ -73,6 +76,7 @@ html.dark-mode .role-admin .theme-toggle .moon { display: inline-flex; }
   .role-admin .topnav { display: none; position: absolute; inset: 100% 0 auto; flex-direction: column; align-items: stretch; max-height: 75vh; overflow-y: auto; background: var(--admin-header); border-bottom: 1px solid var(--line); padding: .75rem; }
   body.role-admin.nav-open .topnav { display: flex; }
   .role-admin .topnav > a.nav-account-start, .role-admin .topnav .a11y-bar, .role-admin .topnav .logout-form { margin-left: 0; }
+  .role-admin .topnav > a.nav-account-start::before { display: none; }
   .role-admin .topnav .a11y-bar { padding-block: .35rem; }
   .role-admin .admin-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
