@@ -1,4 +1,4 @@
-{% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem', dean=false, show_actions=true) %}
+{% macro hod_recent_forms(forms, next_url, title='📋 Recent Forms', edit_sets_url=none, top='1.25rem', dean=false, show_actions=true, scope_filters=none) %}
 {% set pending = pending_form_tickets() if pending_form_tickets is defined else [] %}
 {% set inbox = url_for('dean.form_tickets_review' if dean else 'hod.form_tickets') %}
 <div class="card" style="margin-top:{{ top }}">
@@ -31,7 +31,9 @@
           {% endfor %}
         </select></div>
       {% endif %}
-      {% if sems %}
+      {% if scope_filters %}
+        {{ scope_filters() }}
+      {% elif sems %}
       <div class="rf-fld"><label for="rfSem">Semester</label>
         <select id="rfSem" class="rf-select" aria-label="Filter forms by semester">
           <option value="">All semesters</option>
@@ -117,7 +119,12 @@
     <input type="hidden" name="next" value="{{ next_url }}">
   </form>
   {% else %}
-  <p class="sub">No forms yet for your department(s).</p>
+  {% if scope_filters %}
+    <div class="rf-filters">{{ scope_filters() }}</div>
+    <p class="sub">No forms match the selected department and semester.</p>
+  {% else %}
+    <p class="sub">No forms yet for your department(s).</p>
+  {% endif %}
   {% endif %}
 </div>
 <div class="rv-ov" id="rfOv" role="dialog" aria-modal="true" aria-labelledby="rfMt">

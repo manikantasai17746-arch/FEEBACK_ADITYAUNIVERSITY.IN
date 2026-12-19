@@ -211,3 +211,28 @@ def test_score_band_downloads_and_filters_keep_the_department(app, world):
     assert f"/hod/performance/bands/download.xlsx?band=all&amp;branch_id={world['CSE']}" in html \
         or re.search(r'/hod/performance/bands/download\.xlsx\?[^"]*branch_id=%d' % world['CSE'], html)
     assert re.search(r'href="/hod/\?[^"]*branch_id=%d[^"]*#bands"' % world['CSE'], html)
+
+
+def test_recent_filters_mirror_overview_before_limit(app, world):
+    client = _client(app)
+    branch, semester = world['CSE'], world['sem']
+    with app.app_context():
+        other = db_module.insert_id("INSERT INTO semesters(number,label) VALUES(5,'Semester 5')")
+        db_module.executemany("""INSERT INTO feedback_forms(title, branch_id, timetable_id, semester_id)
+            SELECT 'Newer semester form', branch_id, timetable_id, ? FROM feedback_forms WHERE id=?""",
+            [(other, world['forms']['CSE'])] * 51)
+    try:
+        page = _page(client, f'/hod/?branch_id={branch}&semester_id={semester}')
+        for control, value in [('deptPick', branch), ('recentDepartment', branch),
+                               ('semPick', semester), ('recentSemester', semester)]:
+            select = re.search(fr'<select id="{control}".*?</select>', page, re.S).group()
+            assert f'value="{value}" selected' in select and 'onchange=' in select
+        panel = page.split('id="sec-recent"', 1)[1].split('id="sec-pending"', 1)[0]
+        assert 'S-TC' in panel and 'S-TM' not in panel and 'Newer semester form' not in panel
+        assert 'Semester 5' in panel and '#sec-recent' in panel
+        other_page = _page(client, f'/hod/?branch_id={branch}&semester_id={other}')
+        assert 'Newer semester form' in other_page and 'All (50)' in other_page
+    finally:
+        with app.app_context():
+            db_module.execute('DELETE FROM feedback_forms WHERE semester_id=?', (other,))
+            db_module.execute('DELETE FROM semesters WHERE id=?', (other,))

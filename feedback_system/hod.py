@@ -257,6 +257,7 @@ def _progress_rows(out, sessions, sub_pairs, group_of, code_of, compare, deadlin
 def dashboard():
     user = current_user()
     all_branches, branch_id, branch_ids = _selected_branch(user)
+    semester_id = request.args.get('semester_id', type=int)
     # The banner counts follow the Department selector; the selector itself lists all_branches.
     branches = [b for b in all_branches if branch_id is None or b['id'] == branch_id]
 
@@ -322,6 +323,13 @@ def dashboard():
         for key in ('student_count', 'faculty_count', 'forms_draft', 'forms_open',
                     'forms_closed', 'sfa_confirmed', 'sfa_unresolved'):
             stats[key] = r[key]
+        recent_sem_sql = ''
+        recent_sem_args = ()
+        if semester_id:
+            # Filter before LIMIT so newer forms from other semesters cannot crowd out matches.
+            recent_sem_sql = """ AND (f.semester_id=? OR (f.semester_id IS NULL AND
+                                f.snapshot_semester=(SELECT number FROM semesters WHERE id=?)))"""
+            recent_sem_args = (semester_id, semester_id)
         stats['recent_forms'] = db.query(
             f"""SELECT f.id, f.title, f.status, f.category, f.snapshot_subject_code,
                        f.snapshot_subject_name, f.snapshot_branch, f.snapshot_timetable,
@@ -334,9 +342,9 @@ def dashboard():
                          WHERE fes.form_id=f.id) AS students
                 FROM feedback_forms f
                 WHERE f.branch_id IN ({ph}) AND f.is_deleted=0
-                  AND NOT {lifecycle.archived_form_clause('f')}{tt_f}
+                  AND NOT {lifecycle.archived_form_clause('f')}{tt_f}{recent_sem_sql}
                 ORDER BY f.created_at DESC, f.id DESC LIMIT 50""",
-            tuple(branch_ids) + tt_a)
+            tuple(branch_ids) + tt_a + recent_sem_args)
         _tm = services.form_teachers_map([f['id'] for f in stats['recent_forms']])
         locked = dean_requests.locked_forms(user['id'], stats['recent_forms'])
         stats['recent_forms'] = [dict(f, deadline_locked=f['id'] in locked, teachers=_tm.get(f['id'], []),
@@ -344,10 +352,9 @@ def dashboard():
                                  for f in stats['recent_forms']]
 
         # Overview counts per feedback category (main / second / lab).
-        ov_sem = request.args.get('semester_id', type=int)
         stats['category_overview'] = _category_overview(
-            branch_ids, _overview_timetable_ids(user, branch_ids, ov_sem))
-        stats['overview_semester_id'] = ov_sem
+            branch_ids, _overview_timetable_ids(user, branch_ids, semester_id))
+        stats['overview_semester_id'] = semester_id
 
     # Score bands and results cover only the departments the Dean has published.
     phase_releases = hod_release.released_phase_map()
@@ -379,7 +386,6 @@ def dashboard():
     category = (request.args.get('category') or '').strip().lower()
     if category not in ('main', 'second', 'lab'):
         category = ''
-    semester_id = request.args.get('semester_id', type=int)
     # Time Table filter (Time Table-1, 2, 3 ... exactly as imported from the Excel sheet).
     timetable_codes = _timetable_code_options(result_ids, semester_id)
     timetable = (request.args.get('timetable') or '').strip()

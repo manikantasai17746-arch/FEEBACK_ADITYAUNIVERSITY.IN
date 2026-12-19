@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## HOD Recent Forms dashboard filters
+
+The HOD dashboard and Recent Forms share Department and Semester choices. Either pair submits the dashboard filters. Changing department clears semester. Recent Forms applies semester within the existing department and timetable scope before the 50-row limit, including snapshot-only semester numbers. The All defaults still show the latest accessible forms. Deploy hod.py, hod_dashboard.html and _hod_recent_forms.html together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py tests/test_hod_overview_auto_filter.py tests/test_recent_forms_filters.py tests/test_recent_forms_search_close.py tests/test_form_tickets.py` gave 25 passes including the new 51-row regression test and one existing score-band #bands link failure. On unchanged 47a33ec, `python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py` reproduced that failure with 8 passes. Flask/SQLite tests only, no live browser check.
+
 ## HOD form tickets and Dean review
 
 Recent Forms links to /hod/forms/<id>/ticket and /hod/form-tickets. An HOD can request a deadline change or closure for an open form, or reopening with a future deadline for a closed or expired form. One pending request per HOD and form is allowed. The Dean reviews requests under /dean/form-tickets and posts a decision to /dean/form-tickets/<id>. Each new ticket triggers an informational email to each distinct valid DELETE_OTP_EMAIL recipient after commit. Configure MAIL_USER and MAIL_APP_PASSWORD for delivery. A failed send logs a warning and leaves the ticket pending for Dean review. Existing direct Dean controls are unchanged.
