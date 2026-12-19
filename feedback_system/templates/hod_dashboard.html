@@ -52,13 +52,8 @@
       </div>
       <hr>
       <div class="nb-foot">
-        {% if c.key == 'main' %}
-          <a class="btn btn-sm" href="{{ url_for('hod_feedback.main_list', branch_id=branch_id) }}">Open Main</a>
-        {% elif c.key == 'second' %}
-          <a class="btn btn-sm" href="{{ url_for('hod_feedback.second_list', branch_id=branch_id) }}">Open Second</a>
-        {% else %}
-          <a class="btn btn-sm" href="{{ url_for('hod_feedback.lab_list', branch_id=branch_id) }}">Open Lab</a>
-        {% endif %}
+        <a class="btn btn-sm" aria-label="Create Form for {{ c.label }}"
+           href="{{ url_for('hod_feedback.' ~ c.key ~ '_create', branch_id=branch_id) }}">Create Form</a>
         <div class="nb-stamp" aria-hidden="true">
           <svg viewBox="0 0 200 200" focusable="false">
             <defs>

@@ -272,3 +272,16 @@ def test_recent_fragment_is_scoped_and_excludes_overview(app, world):
     assert 'S-TM' in page and 'S-TC' not in page
     assert 'id="rfResults" hidden' in page
     assert 'S-TE' not in _page(c, f"/hod/?panel=recent&recent_branch_id={world['EEE']}")
+
+
+def test_hod_cards_open_category_builders_without_duplicate_navigation(app, world):
+    client = _client(app)
+    page = _page(client, f"/hod/?branch_id={world['CSE']}")
+    nav = page.split('id="portal-navigation">', 1)[1].split('</nav>', 1)[0]
+    assert '/hod/feedback/' not in nav
+    assert 'Form Management' in nav
+    for key in ('main', 'second', 'lab'):
+        card = page.split(f'class="nb-sheet nb-{key}"', 1)[1].split('class="nb-stamp"', 1)[0]
+        path = f"/hod/feedback/{key}/create?branch_id={world['CSE']}"
+        assert f'href="{path}">Create Form</a>' in card
+        _page(client, path)

@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## HOD Overview form creation
+
+The HOD header no longer repeats the three category links. Each Overview card links directly to its category's Create Form page and carries the selected department. Form Management remains available. Deploy base.html and hod_dashboard.html together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py::test_hod_cards_open_category_builders_without_duplicate_navigation tests/test_hod_overview_auto_filter.py tests/test_hod_teacher_picker.py` passed 8 tests including all three builder links through the Flask test client. No live deployment check.
+
 ## Pending student email deadlines
 
 HOD Email pending students now shows each recipient's distinct pending deadlines in college time, earliest first, in HTML and plain text. The existing recipient logic is unchanged. Forms without dates retain the generic reminder. Deploy hod.py and mailer.py together. No migration.
