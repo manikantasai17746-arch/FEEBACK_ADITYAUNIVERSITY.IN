@@ -67,9 +67,6 @@
 {% endblock %}
 {% block body %}
 <div class="dd">
-  <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
-    <a class="btn btn-primary" href="{{ url_for('dean.recent_forms_page') }}">📋 Recent Forms →</a>
-  </div>
   {% if new_hod_count %}
   <div class="alert alert-info" style="margin-bottom:14px">
     <strong>{{ new_hod_count }} new HOD{{ '' if new_hod_count == 1 else 's' }} available.</strong>
