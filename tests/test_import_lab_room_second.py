@@ -145,3 +145,25 @@ def test_second_faculty_equal_to_main_is_skipped():
     with app.app_context():
         _run(app, _workbook(rows))
         assert not db.query('SELECT 1 FROM second_faculty_assignments')
+
+
+def test_staff_first_import_uses_distinct_teaching_profiles_and_preserves_logins():
+    app = _app()
+    with app.app_context():
+        db.executemany("""INSERT INTO users(role, username, emp_code, name, password_hash)
+                          VALUES(?,?,?,?,?)""",
+                       [('dean', '9001', '9001', 'Dean One', 'secret1'),
+                        ('hod', '9002', '9002', 'Head Two', 'secret2')])
+        before = [tuple(r) for r in db.query('SELECT * FROM users ORDER BY id')]
+        for _ in range(2):
+            _run(app, _workbook())
+        assert before == [tuple(r) for r in db.query(
+            "SELECT * FROM users WHERE role IN ('dean','hod') ORDER BY id")]
+        profiles = db.query("""SELECT id, role, emp_code, name, password_hash FROM users
+                               WHERE role='teacher' AND emp_code IN ('9001','9002') ORDER BY emp_code""")
+        assert [r['name'] for r in profiles] == ['Dean One', 'Head Two']
+        assert all(r['password_hash'] not in ('secret1', 'secret2') for r in profiles)
+        pair = db.query("""SELECT cs.teacher_user_id, s.second_teacher_user_id
+                           FROM class_sessions cs JOIN second_faculty_assignments s ON s.session_id=cs.id
+                           WHERE cs.subject_code='X101'""")
+        assert [tuple(r) for r in pair] == [(profiles[0]['id'], profiles[1]['id'])]

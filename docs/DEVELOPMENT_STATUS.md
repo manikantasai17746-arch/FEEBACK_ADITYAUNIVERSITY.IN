@@ -1,5 +1,11 @@
 # Development Status
 
+## Teaching assignments for existing HODs and Deans
+
+The semester timetable importer accepts an active HOD or Dean employee code for main, lab and second faculty. A separate teacher row uses a distinct internal username, the same employee code and the staff name. Reimport reuses the teacher row. No staff login, role or password is changed. No staff email or credentials are copied. Student rolls, admin usernames and unrelated staff usernames remain protected. Deploy feedback_system/import_data.py and retry the rejected workbook. No migration. The separate Teacher Master import is unchanged.
+
+SQLite verification with `python -m pytest -o addopts="" -q --tb=short tests/test_import_lab_room_second.py tests/test_semester_lifecycle.py tests/test_dean_add_one_hod.py` passed 54 tests with 5 isolated PostgreSQL checks skipped. Four additional cases passed with `python -m pytest -o addopts="" -q --tb=short tests/test_semester_lifecycle.py::test_staff_teaching_exception_rejects_other_conflicts`. A temporary SQLite database with a synthetic Dean accepted the supplied workbook twice with one teaching profile and an unchanged Dean row. No production data was modified.
+
 ## Recent Forms without page navigation
 
 Department and Semester in Recent Forms fetch only the HOD dashboard fragment with panel=recent. The top Overview remains in place. Changing department clears the local semester. Replaced results require Apply again. Requests supersede earlier requests and a failed load offers Retry. Deploy hod.py, hod_overview.js and the updated templates including _hod_recent_panel.html together. No migration.

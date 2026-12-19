@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import time
 from collections import defaultdict
 from io import BytesIO
@@ -681,8 +682,8 @@ def validate_import_lifecycle(conn, raw, semester_number, academic_year,
 
     * the import may not write into an archived semester;
     * a student may appear in only one timetable of the workbook;
-    * a roll number / employee code may not already belong to an account of another
-      role (it would silently lose its sessions);
+    * only active HODs and Deans with a matching employee code can share
+      their login identifier with a separate teaching profile;
     * students still active in an EARLIER, un-archived semester produce a warning, or
       block the import when ``enforce_archive_first`` is set (archive that semester
       first) - this is how promotion is made explicit.
@@ -709,9 +710,19 @@ def validate_import_lifecycle(conn, raw, semester_number, academic_year,
     for names, role in ((rolls, 'student'), (emps, 'teacher')):
         for i in range(0, len(names), 500):
             chunk = names[i:i + 500]
-            clash += [f'{u} ({r})' for u, r in conn.execute(
-                f"SELECT username, role FROM users WHERE username IN "
-                f"({','.join('?' * len(chunk))}) AND role <> ?", (*chunk, role))]
+            marks = ','.join('?' * len(chunk))
+            for username, existing_role, code, active in conn.execute(
+                    f"SELECT username, role, emp_code, is_active FROM users "
+                    f"WHERE username IN ({marks}) AND role <> ?", (*chunk, role)):
+                if (role == 'teacher' and existing_role in ('hod', 'dean')
+                        and active and code == username):
+                    continue
+                clash.append(f'{username} ({existing_role})')
+            if role == 'student':
+                # A staff login may have a role-specific username instead of its employee code.
+                clash.extend(f'{code} ({staff_role})' for code, staff_role in conn.execute(
+                    f"SELECT emp_code, role FROM users WHERE emp_code IN ({marks}) "
+                    "AND role IN ('teacher','hod','dean') AND username<>emp_code", tuple(chunk)))
     both = sorted(set(rolls) & set(emps))
     if both:
         clash += [f'{x} (used as both roll number and employee code)' for x in both]
@@ -862,12 +873,37 @@ def _import_timetable(app, semester_number, academic_year, progress,
         teacher_users.setdefault(emp, empname)
     for code, name in second_teachers.items():
         teacher_users.setdefault(code, name)
-    conn.executemany(
-        """INSERT OR IGNORE INTO users(role, username, name, emp_code, password_hash)
-           VALUES('teacher', ?, ?, ?, ?)""",
-        [(emp, name, emp, teacher_hash) for emp, name in teacher_users.items()])
+    # A staff login owns its username and credentials. Class sessions always
+    # reference a teacher row, even when staff were registered before teaching.
+    existing = {code for (code,) in conn.execute("SELECT emp_code FROM users WHERE role='teacher'")}
+    staff = {}
+    for uid, code, name, active in conn.execute(
+            "SELECT id, emp_code, name, is_active FROM users WHERE role IN ('hod','dean')"):
+        if code not in teacher_users or code in existing:
+            continue
+        if not active or code in staff:
+            raise ImportErrorReport([f'Identity conflict - inactive or ambiguous staff code: {code}'])
+        staff[code] = (f'teacher:staff:{uid}', name)
+    disabled_hash = generate_password_hash(secrets.token_urlsafe(32)) if staff else None
+    new_teachers = []
+    for emp, name in teacher_users.items():
+        if emp in existing:
+            continue
+        if emp in staff:
+            username, official_name = staff[emp]
+            new_teachers.append((username, official_name or name, emp, disabled_hash))
+        else:
+            new_teachers.append((emp, name, emp, teacher_hash))
+    if new_teachers:
+        conn.executemany(
+            """INSERT OR IGNORE INTO users(role, username, name, emp_code, password_hash)
+               VALUES('teacher', ?, ?, ?, ?)""", new_teachers)
     teacher_id = {row[0]: row[1] for row in
                   conn.execute("SELECT emp_code, id FROM users WHERE role='teacher'")}
+    missing = sorted(set(teacher_users) - teacher_id.keys())
+    if missing:
+        raise ImportErrorReport(['Identity conflict - cannot create teaching profile for '
+                                 + ', '.join(missing[:8])])
     progress(f'Teachers: {len(teacher_id)}')
 
     # 3d. student users
@@ -907,7 +943,7 @@ def _import_timetable(app, semester_number, academic_year, progress,
                timetable_id, subject_code, subject_name, teacher_user_id, period_no)
            VALUES(?,?,?,?,?)""",
         [(timetable_id[(dept, tt)], cc, sess_names[(dept, tt, cc, emp)],
-          teacher_id.get(emp), period)
+          teacher_id[emp], period)
          for (dept, tt, cc, emp), period in sess_period.items()])
     # Rows for a class whose teacher was replaced go to the replacement (or nowhere
     # when no teacher is assigned), and removed students get nothing new.

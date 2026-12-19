@@ -459,10 +459,10 @@ def test_archive_year_actor_and_audit_are_distinct(app):
         assert lc.list_terms(conn)[0]['restored_by'] == actor['name']
 
 
-def test_identity_clash_with_another_role_is_rejected(app):
+def test_staff_username_with_different_employee_code_is_rejected(app):
     with app.app_context():
         db.get_db().execute("INSERT INTO users(role, username, name, emp_code, password_hash) "
-                            "VALUES('hod','E77','Head','E77','x')")
+                            "VALUES('hod','E77','Head','OTHER','x')")
         db.get_db().commit()
     with pytest.raises(imp.ImportErrorReport) as exc:
         load(app, 3, '2025-26', [('TT1', 'CS301', 'E77', 'R1')])
@@ -766,3 +766,19 @@ def test_postgres_lifecycle_lock_order(app, monkeypatch, operation):
             app, monkeypatch, lambda: load(app, 3, '2025-26', SEM3 + [('TT1', 'CS301', 'T1', 'R3')]),
             archive_target, advisory=True)
         assert archived[0]['summary']['students'] == 3
+
+
+@pytest.mark.parametrize('role, username, active, teacher, roll', [
+    ('dean', 'E77', 0, 'E77', 'R1'),
+    ('admin', 'E77', 1, 'E77', 'R1'),
+    ('hod', 'hod:faculty:7', 1, 'T1', 'E77'),
+    ('dean', 'E77', 1, 'E77', 'E77'),
+])
+def test_staff_teaching_exception_rejects_other_conflicts(app, role, username, active, teacher, roll):
+    with app.app_context():
+        db.execute("""INSERT INTO users(role, username, name, emp_code, password_hash, is_active)
+                      VALUES(?, ?, 'Staff', 'E77', 'x', ?)""", (role, username, active))
+    before = snapshot(app)
+    with pytest.raises(imp.ImportErrorReport, match='Identity conflict'):
+        load(app, 3, '2025-26', [('TT1', 'CS301', teacher, roll)])
+    assert snapshot(app) == before
