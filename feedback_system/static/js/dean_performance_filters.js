@@ -7,7 +7,7 @@ document.addEventListener('change', async function (event) {
   const results = form.closest('.dz').querySelector('[data-performance-results]');
   if (results) results.hidden = true;
   const status = form.querySelector('[role="status"]');
-  if (field.name !== 'hod_id' && field.name !== 'branch_id') {
+  if (!['dean_id', 'hod_id', 'branch_id'].includes(field.name)) {
     if (!performanceRequests.has(form)) status.textContent = 'Click Apply to update results.';
     return;
   }
@@ -18,10 +18,15 @@ document.addEventListener('change', async function (event) {
   performanceRequests.set(form, controller);
   const department = form.elements.branch_id;
   const semester = form.elements.semester_id;
-  const changeHod = field.name === 'hod_id';
+  // Admin only: a Dean field sits above HOD and narrows HOD, Department and Semester.
+  const changeDean = field.name === 'dean_id';
+  const hod = form.elements.hod_id;
+  const changeHod = changeDean || field.name === 'hod_id';
+  if (changeDean) hod.value = '';
   if (changeHod) department.value = '';
   semester.value = '';
-  const dependents = changeHod ? [department, semester] : [semester];
+  const dependents = changeDean ? [hod, department, semester]
+    : changeHod ? [department, semester] : [semester];
   for (const select of dependents) select.options.length = 1;
   const url = new URL(form.action);
   url.search = new URLSearchParams(new FormData(form));
@@ -29,6 +34,7 @@ document.addEventListener('change', async function (event) {
   url.searchParams.delete('semester_id');
   const apply = form.querySelector('button[type="submit"]');
   department.disabled = changeHod;
+  if (changeDean) hod.disabled = true;
   semester.disabled = apply.disabled = true;
   status.textContent = 'Updating options…';
   try {
@@ -48,6 +54,7 @@ document.addEventListener('change', async function (event) {
   } finally {
     if (!controller.signal.aborted) {
       department.disabled = semester.disabled = apply.disabled = false;
+      if (hod) hod.disabled = false;
       performanceRequests.delete(form);
     }
   }

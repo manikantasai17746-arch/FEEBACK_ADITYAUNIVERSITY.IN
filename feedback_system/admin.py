@@ -1039,18 +1039,105 @@ def tracking_rolls_export():
 # --------------------------------------------------------------------------- #
 # Result preview & publication
 # --------------------------------------------------------------------------- #
+def _results_deans():
+    """Active Deans for the Dean filter, each with the school name shown beside it."""
+    rows = db.query("""SELECT id, name, role, school_code, school_name FROM users
+                       WHERE role='dean' AND is_active=1 ORDER BY name, id""")
+    return [dict(r, label=(r['name'] or 'Dean')
+                 + (f" ({r['school_name'] or r['school_code']})"
+                    if (r['school_name'] or r['school_code']) else ''))
+            for r in rows]
+
+
+def _results_hods(deans, dean_pick):
+    """HODs for the chosen Dean, or every Dean's HODs when 'All Deans' is chosen."""
+    from . import dean as dean_views
+    merged = {}
+    for d in ([dean_pick] if dean_pick else deans):
+        for h in dean_views._band_hods(d, all_departments=True):
+            m = merged.setdefault(h['id'], h)
+            if m is not h:                                   # same HOD under two Deans
+                m['triples'] |= h['triples']
+                m['branch_ids'] |= h['branch_ids']
+                m['timetable_ids'] |= h['timetable_ids']
+                m['whole_dept'] = m['whole_dept'] or h['whole_dept']
+    return sorted(merged.values(), key=lambda h: (h['name'].lower(), h['id']))
+
+
+def _safe_results_next():
+    """Where to go after a bulk publish: the same filtered results page, never off-site."""
+    nxt = request.form.get('next') or ''
+    if nxt.startswith('/admin/results') and '//' not in nxt and '\\' not in nxt:
+        return nxt
+    return url_for('admin.results')
+
+
 @bp.route('/results')
 @admin_only
 def results():
+    """Preview & publish results, filtered the way the Dean's performance page is."""
+    from . import dean as dean_views
+    args = request.args
+    deans = _results_deans()
+    dean_pick = next((d for d in deans if d['id'] == args.get('dean_id', type=int)), None)
+    dean_id = dean_pick['id'] if dean_pick else None
+    hods = _results_hods(deans, dean_pick)
+    hod_pick = next((h for h in hods if h['id'] == args.get('hod_id', type=int)), None)
+    hod_id = hod_pick['id'] if hod_pick else None
+    # Dean narrows HOD; both narrow Department; all three narrow Semester.
+    dept_choices = list(services.branches())
+    if dean_pick:
+        allowed = {b['id'] for b in scoped_branches(dean_pick, all_departments=True)}
+        dept_choices = [b for b in dept_choices if b['id'] in allowed]
+    if hod_pick:
+        dept_choices = [b for b in dept_choices if b['id'] in hod_pick['branch_ids']]
+    branch_id = args.get('branch_id', type=int)
+    if branch_id not in {b['id'] for b in dept_choices}:
+        branch_id = None
+    narrowed = bool(dean_pick or hod_pick or branch_id)
+    scope_ids = [branch_id] if branch_id else [b['id'] for b in dept_choices]
+    academic_year_id = args.get('academic_year_id', type=int)
+    semesters = list(services.semesters())
+    if narrowed:
+        keep = dean_views._filter_semester_ids(scope_ids, hod_pick, academic_year_id)
+        semesters = [s for s in semesters if s['id'] in keep]
+    semester_id = args.get('semester_id', type=int)
+    if semester_id not in {s['id'] for s in semesters}:
+        semester_id = None
+    category = dean_views._performance_category(args)
+    phase = dean_views._performance_phase(args)
+
+    # An explicit "all" is a choice; missing or stale values stay unselected.
+    picks = dict(dean_id=dean_id, hod_id=hod_id, branch_id=branch_id,
+                 semester_id=semester_id, category=category, phase=phase)
+    choices = {k: 'all' if args.get(k) == 'all' else v for k, v in picks.items()}
+    ready = all(choices.values())
     filters = {
-        'academic_year_id': request.args.get('academic_year_id', type=int),
-        'semester_id': request.args.get('semester_id', type=int),
-        'branch_id': request.args.get('branch_id', type=int),
-        'timetable_id': request.args.get('timetable_id', type=int),
-        'teacher_id': request.args.get('teacher_id', type=int),
-        'subject_code': request.args.get('subject_code') or None,
+        'academic_year_id': academic_year_id,
+        'semester_id': semester_id,
+        'branch_id': branch_id,
+        'timetable_id': args.get('timetable_id', type=int),
+        'teacher_id': args.get('teacher_id', type=int),
+        'subject_code': args.get('subject_code') or None,
     }
+    view = dict(user=current_user(), filters=filters, choices=choices, ready=ready,
+                deans=deans, hods=hods, dean_filters=picks,
+                dept_choices=dept_choices, semester_choices=semesters,
+                years=services.academic_years(), branches=services.branches(),
+                teachers=services.teachers_list(limit=1000),
+                subjects=services.subjects_list(), timetables=services.timetables())
+    if not ready:
+        return render_template('admin_results.html', rows=[], **view)
+
+    if narrowed:
+        filters['branch_ids'] = scope_ids        # stay inside the chosen Dean/HOD/department
     candidates = [f for f in services.list_forms(filters) if f['status'] != 'draft']
+    if hod_pick:
+        candidates = [f for f in candidates if dean_views._hod_owns(hod_pick, dict(f))]
+    if category:
+        candidates = [f for f in candidates if (f['category'] or 'main') == category]
+    if phase:
+        candidates = [f for f in candidates if f['phase'] == phase]
     rows = []
     fids = [f['id'] for f in candidates]
     elig_map = services.eligible_counts_for_forms(fids)       # 1 query, not 1 per form
@@ -1063,10 +1150,7 @@ def results():
                      'responses': resp_map.get(f['id'], 0),
                      'eligible': elig_map.get(f['id'], 0),
                      'pub': pub})
-    return render_template('admin_results.html', user=current_user(), rows=rows, filters=filters,
-                           years=services.academic_years(), semesters=services.semesters(),
-                           branches=services.branches(), teachers=services.teachers_list(limit=1000),
-                           subjects=services.subjects_list(), timetables=services.timetables())
+    return render_template('admin_results.html', rows=rows, **view)
 
 
 @bp.route('/results/<int:fid>')
@@ -1134,7 +1218,7 @@ def results_publish_selected():
         published += 1
     flash(f'Published results for {published} form(s)'
           + (f'; skipped {skipped}.' if skipped else '.'), 'success')
-    return redirect(url_for('admin.results'))
+    return redirect(_safe_results_next())
 
 
 @bp.route('/results/publish-all', methods=['POST'])
@@ -1160,7 +1244,7 @@ def results_publish_all():
         published += 1
     flash(f'Published results for {published} form(s)'
           + (f'; skipped {skipped} with 0 responses.' if skipped else '.'), 'success')
-    return redirect(url_for('admin.results'))
+    return redirect(_safe_results_next())
 
 
 # --------------------------------------------------------------------------- #

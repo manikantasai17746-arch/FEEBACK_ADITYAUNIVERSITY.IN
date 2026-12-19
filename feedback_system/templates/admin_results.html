@@ -7,31 +7,75 @@
 <p class="sub">Review feedback before releasing it. Teachers only see results you publish here.
   Publishing a form and publishing its results are separate operations.</p>
 
-<form method="get" class="filter-bar">
-  <div class="field"><label for="academic_year_id">Academic year</label>
-    <select id="academic_year_id" name="academic_year_id"><option value="">All</option>
-      {% for y in years %}<option value="{{ y.id }}" {{ 'selected' if filters.academic_year_id == y.id }}>{{ y.name }}</option>{% endfor %}</select></div>
-  <div class="field"><label for="semester_id">Semester</label>
-    <select id="semester_id" name="semester_id"><option value="">All</option>
-      {% for s in semesters %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id == s.id }}>{{ s.number }}</option>{% endfor %}</select></div>
-  <div class="field"><label for="branch_id">Branch</label>
-    <select id="branch_id" name="branch_id"><option value="">All</option>
-      {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if filters.branch_id == b.id }}>{{ b.code }}</option>{% endfor %}</select></div>
-  <div class="field"><label for="timetable_id">Timetable</label>
-    <select id="timetable_id" name="timetable_id"><option value="">All</option>
-      {% for t in timetables %}<option value="{{ t.id }}" {{ 'selected' if filters.timetable_id == t.id }}>{{ t.branch }} · {{ t.code }}</option>{% endfor %}</select></div>
-  <div class="field"><label for="teacher_id">Teacher</label>
-    <select id="teacher_id" name="teacher_id"><option value="">All</option>
-      {% for t in teachers %}<option value="{{ t.id }}" {{ 'selected' if filters.teacher_id == t.id }}>{{ t.name }}</option>{% endfor %}</select></div>
-  <div class="field"><label for="subject_code">Subject</label>
-    <select id="subject_code" name="subject_code"><option value="">All</option>
-      {% for s in subjects %}<option value="{{ s.course_code }}" {{ 'selected' if filters.subject_code == s.course_code }}>{{ s.course_code }}</option>{% endfor %}</select></div>
-  <button class="btn" type="submit">Filter</button>
+<div class="dz">
+<form method="get" action="{{ url_for('admin.results') }}" class="filter-bar" data-performance-filters>
+  <div class="field"><label for="f_dean">Dean</label>
+    <select id="f_dean" required name="dean_id">
+      <option value="">Select Dean</option>
+      <option value="all" {{ 'selected' if choices.dean_id == 'all' }}>All Deans</option>
+      {% for d in deans %}<option value="{{ d.id }}" {{ 'selected' if dean_filters.dean_id == d.id }}>{{ d.label }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label for="f_hod">HOD name</label>
+    <select id="f_hod" required name="hod_id">
+      <option value="">Select HOD</option>
+      <option value="all" {{ 'selected' if choices.hod_id == 'all' }}>All HODs</option>
+      {% for h in hods %}<option value="{{ h.id }}" {{ 'selected' if dean_filters.hod_id == h.id }}>{{ h.name }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label for="f_dept">Department</label>
+    <select id="f_dept" required name="branch_id">
+      <option value="">Select department</option>
+      <option value="all" {{ 'selected' if choices.branch_id == 'all' }}>All departments</option>
+      {% for b in dept_choices %}<option value="{{ b.id }}" {{ 'selected' if filters.branch_id == b.id }}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label for="f_sem">Semester</label>
+    <select id="f_sem" required name="semester_id">
+      <option value="">Select semester</option>
+      <option value="all" {{ 'selected' if choices.semester_id == 'all' }}>All semesters</option>
+      {% for s in semester_choices %}<option value="{{ s.id }}" {{ 'selected' if filters.semester_id == s.id }}>Semester {{ s.number }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label for="f_cat">Faculty type</label>
+    <select id="f_cat" required name="category">
+      <option value="">Select faculty type</option>
+      {% for key, label in [('all', 'All'), ('main', 'Main Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
+      <option value="{{ key }}" {{ 'selected' if choices.category == key }}>{{ label }}</option>
+      {% endfor %}
+    </select></div>
+  <div class="field"><label for="f_phase">Phase</label>
+    <select id="f_phase" required name="phase">
+      <option value="">Select phase</option>
+      {% for key, label in [('all', 'Both phases'), ('phase1', 'Phase 1'), ('phase2', 'Phase 2')] %}
+      <option value="{{ key }}" {{ 'selected' if choices.phase == key }}>{{ label }}</option>
+      {% endfor %}
+    </select></div>
+  <details class="field" style="flex-basis:100%" {{ 'open' if filters.academic_year_id or filters.timetable_id or filters.teacher_id or filters.subject_code }}>
+    <summary>More filters (optional)</summary>
+    <div class="filter-bar" style="margin-top:.5rem">
+      <div class="field"><label for="academic_year_id">Academic year</label>
+        <select id="academic_year_id" name="academic_year_id"><option value="">All</option>
+          {% for y in years %}<option value="{{ y.id }}" {{ 'selected' if filters.academic_year_id == y.id }}>{{ y.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="timetable_id">Timetable</label>
+        <select id="timetable_id" name="timetable_id"><option value="">All</option>
+          {% for t in timetables %}<option value="{{ t.id }}" {{ 'selected' if filters.timetable_id == t.id }}>{{ t.branch }} · {{ t.code }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="teacher_id">Teacher</label>
+        <select id="teacher_id" name="teacher_id"><option value="">All</option>
+          {% for t in teachers %}<option value="{{ t.id }}" {{ 'selected' if filters.teacher_id == t.id }}>{{ t.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="subject_code">Subject</label>
+        <select id="subject_code" name="subject_code"><option value="">All</option>
+          {% for s in subjects %}<option value="{{ s.course_code }}" {{ 'selected' if filters.subject_code == s.course_code }}>{{ s.course_code }}</option>{% endfor %}</select></div>
+    </div>
+  </details>
+  <span role="status" class="sub" style="margin:0"></span>
+  <button class="btn" type="submit">Apply</button>
   <a class="btn btn-ghost" href="{{ url_for('admin.results') }}">Reset</a>
 </form>
 
+{% if not ready %}
+<p class="sub">Select a Dean, HOD, department, semester, faculty type and phase, then click Apply to view results.</p>
+{% else %}
+<div data-performance-results>
 <form method="post" action="{{ url_for('admin.results_publish_selected') }}" id="bulkPublishForm">
 <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
 <div class="card" style="margin-bottom:1rem">
   <div class="btn-row">
     <button class="btn btn-ok" type="submit" onclick="return confirm('Publish results for selected forms?')">Publish selected</button>
@@ -81,9 +125,13 @@
   </div>
 </div>
 </form>
+</div>
+{% endif %}
+</div>
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/dean_performance_filters.js') }}" defer></script>
 <script>
 document.getElementById('checkAll')?.addEventListener('change', function(){
   document.querySelectorAll('input[name=form_ids]').forEach(cb => cb.checked = this.checked);

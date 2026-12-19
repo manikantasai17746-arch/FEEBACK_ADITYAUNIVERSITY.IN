@@ -1,5 +1,14 @@
 # Development Status
 
+## Admin Preview & publish results: Dean-style filters
+
+Admin > Results now filters like the Dean's Faculty Performance page: Dean (each shown with its school name), HOD name, Department, Semester, Faculty type and Phase, each with a "Select ..." placeholder and an explicit "All" choice, then Apply. Nothing is listed until all six are chosen. Dean narrows HOD, Department and Semester; HOD narrows Department and Semester. The old Academic year, Timetable, Teacher and Subject filters remain under "More filters (optional)". The publish table, Publish selected and Publish all are unchanged and appear after Apply; Publish selected and Publish all now return to the same filtered view (a next value that is not under /admin/results is ignored). Publish all still publishes every unpublished form, not only the listed ones. Reuses dean._band_hods, _filter_semester_ids, _hod_owns and the Dean filter script, which now also handles a dean_id field. No migration. Deploy admin.py, admin_results.html and dean_performance_filters.js together.
+
+- `python -m pytest -q -p no:cacheprovider tests/test_admin_results_filters.py` passed 7 tests.
+- Checked in a browser against a seeded database: changing Dean refreshes HOD and Department, Apply lists only that Dean's forms, no script errors.
+- Failing identically on unchanged main, so not caused by this change: three tests in tests/test_dean_hod_scope.py, tests/test_dean_quick_actions_inline.py::test_standalone_pages_load_their_own_scripts and tests/test_band_excel_summary_layout.py::test_layout_matches_the_summary_report; test_app.py::test_import_built_full_academic_structure also failed once in a larger run. Causes not investigated.
+- Not run: the full suite. The Dean's own filter card has no school field. SQLite only.
+
 ## Admin shared question sets
 
 Admin Quick Actions opens GET/POST /admin/question-sets. Admins can publish required five-point prompts and optional written prompts for Phase 1, Phase 2, Lab and CRT. CSRF, admin authorization, revision checks and audit logging apply. HODs can select a published set alongside their private copy. Existing forms retain their questions. Reload open builders after publication.
