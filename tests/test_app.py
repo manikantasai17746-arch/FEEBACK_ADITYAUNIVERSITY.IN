@@ -99,7 +99,10 @@ def test_role_login_uses_landing_modal_on_get_and_failure(client, role, path, da
     assert '<title>Aditya University — Faculty Feedback Portal</title>' in html
     assert 'Invalid credentials. Please check and try again.' in html
     assert active in html
-    assert f'openLogin("{role}")' in html
+    assert 'id="lpLoginOverlay" hidden' not in html
+    assert 'class="landing-page lp-login-open"' in html
+    assert r.headers['X-Robots-Tag'] == 'noindex, nofollow'
+    assert 'rel="canonical"' not in html
     assert f'name="next" value="{target}"' in html
     assert 'incorrect-example-password' not in html
 

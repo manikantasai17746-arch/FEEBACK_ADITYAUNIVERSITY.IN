@@ -1,5 +1,15 @@
 # Phase Handoffs and Verification Reports
 
+## Google Search for the university portal
+
+The public homepage has a shorter search description. Sign-in pages using the landing template omit homepage metadata and retain noindex. The login test now checks the rendered overlay instead of a removed inline script.
+
+Deploy the Flask app with feedback_system/seo.py, its registration in feedback_system/__init__.py and the updated landing template. No migration. SITE_URL defaults to https://tlfeedback.adityauniversity.in. Check that the proxy preserves the public Host and forwards /robots.txt and /sitemap.xml to Flask. Both returned 404 on the live domain before deployment. Verify HTTP 200 and the homepage canonical URL after restart.
+
+For HTML-tag verification in Google Search Console, set GOOGLE_SITE_VERIFICATION to the content value from the URL-prefix property and restart before verifying. Submit https://tlfeedback.adityauniversity.in/sitemap.xml after verification.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_seo.py tests/test_app.py::test_role_login_uses_landing_modal_on_get_and_failure` passed 11 tests and skipped disabled teacher password login.
+
 ## Timetable in ticket emails
 
 Request and decision emails include the current timetable code or its saved snapshot for each form. The HTML table places Timetable after Semester. Plain text includes the same value. No database changes.

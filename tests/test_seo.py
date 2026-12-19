@@ -1,6 +1,7 @@
 """robots.txt, sitemap.xml and which responses search engines may index."""
 import json
 import re
+from xml.etree import ElementTree
 
 import pytest
 
@@ -29,7 +30,21 @@ def test_home_page_is_indexable_and_described(client):
     assert f'<link rel="canonical" href="{HOST}/">' in html
     assert 'content="test-token"' in html
     data = re.search(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', html, re.S)
-    assert json.loads(data.group(1))['url'] == HOST + '/'
+    website = json.loads(data.group(1))
+    assert website['url'] == HOST + '/'
+    assert website['@type'] == 'WebSite'
+    assert 'TL Feedback Portal' in website['description']
+    assert f'content="{website["description"]}"' in html
+
+
+@pytest.mark.parametrize('path', ['/student/login', '/hod/login', '/dean/login', '/admin/login'])
+def test_sign_in_pages_do_not_advertise_themselves_as_the_homepage(client, path):
+    resp = client.get(path, base_url=HOST)
+    assert resp.status_code == 200
+    assert resp.headers['X-Robots-Tag'] == 'noindex, nofollow'
+    assert 'rel="canonical"' not in resp.text
+    assert 'google-site-verification' not in resp.text
+    assert 'application/ld+json' not in resp.text
 
 
 def test_other_hosts_are_not_indexable(client):
@@ -48,4 +63,5 @@ def test_robots_and_sitemap(client):
     assert f'Sitemap: {HOST}/sitemap.xml' in robots.get_data(as_text=True)
     sitemap = client.get('/sitemap.xml', base_url=HOST)
     assert sitemap.status_code == 200
-    assert f'<loc>{HOST}/</loc>' in sitemap.get_data(as_text=True)
+    root = ElementTree.fromstring(sitemap.data)
+    assert [loc.text for loc in root.findall('.//{*}loc')] == [HOST + '/']
