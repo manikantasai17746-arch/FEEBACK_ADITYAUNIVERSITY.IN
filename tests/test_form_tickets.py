@@ -160,17 +160,16 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     assert _decide(manager, tid).status_code == 302
     assert all(_row(app, fid)['status'] == 'open' for fid in ids)
 
+    # HODs cannot request a deadline change; only the Dean and Admin change deadlines.
     data.update(action='deadline', deadline_at=future_deadline(22))
-    assert hod.post(url, data=data).status_code == 302
+    hod.post(url, data=data)
     with app.app_context():
-        tid = db.query("SELECT id FROM form_tickets WHERE form_id=? AND status='pending'",
-                       (first,), one=True)['id']
-    assert _decide(manager, tid).status_code == 302
-    expected = services.parse_deadline_input(data['deadline_at'])
-    assert all(_row(app, fid)['deadline_at'] == expected for fid in ids)
+        pending = db.query("SELECT COUNT(*) c FROM form_tickets WHERE form_id=? AND action='deadline' "
+                           "AND status='pending'", (first,), one=True)['c']
+    assert pending == 0
     _sql(app, "UPDATE feedback_forms SET status='closed' WHERE id=?", (first,))
     assert hod.post(url, data=data).status_code == 302
-    assert len(admin_mail) == 3
+    assert len(admin_mail) == 2  # the HOD deadline request is refused, so no mail
 
 
 def test_close_retry_hides_deadline(app, pending_setup, admin_mail):
