@@ -34,7 +34,7 @@
           <th scope="col">Semester</th>
           <th scope="col">Timetable</th>
           <th scope="col">Teacher name</th>
-          <th scope="col">Subject code</th>
+          <th scope="col">Subject</th>
           <th scope="col">Form</th>
           <th scope="col">Current deadline</th>
         </tr></thead>
@@ -46,7 +46,7 @@
             <td>{{ item.semester_number or '—' }}</td>
             <td class="timetable">{{ item.timetable or '—' }}</td>
             <td class="faculty">{{ (teachers.get(item.form_id) or [])|join(', ') or '—' }}</td>
-            <td>{{ item.snapshot_subject_code or '—' }}</td>
+            <td>{{ item.ticket_subject }}</td>
             <td>{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(item.phase, item.title) }}<small>Form #{{ item.form_id }}</small></td>
             <td class="deadline">{{ item.deadline_at|deadline if item.deadline_at else 'No deadline' }}</td>
           </tr>

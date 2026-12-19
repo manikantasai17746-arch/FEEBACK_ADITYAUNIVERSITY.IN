@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Subject names on form tickets
+
+HOD ticket creation, HOD and Dean history, and HTML and plain-text request and decision emails show the saved subject name, then the current name, then a dash. No schema or permission changes. Deploy form_tickets.py with both ticket templates. The lifecycle test now checks the Dean Recent Forms count and Dean-supplied deadlines.
+
+Verified with `python -m pytest -o addopts="" -q --tb=short tests/test_form_tickets.py tests/test_dean_recent_forms_page.py` (10 passed, mocked email).
+
 ## HOD ticket selection table
 
 Raise a ticket shows department, semester, teacher names with employee codes, subject code, form title and ID, and current deadline in one row per form. The existing faculty lookup resolves second faculty separately. Deploy form_tickets.py and form_ticket_new.html together. No migration.

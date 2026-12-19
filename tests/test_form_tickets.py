@@ -53,15 +53,16 @@ def test_ticket_lifecycle(app, pending_setup, manager, admin_mail):
     tid = _raise(app, pending_setup, 'deadline', new)
     assert _row(app, fid)['deadline_at'] == before['deadline_at']
     assert 'Ticket pending' in hod.get('/hod/').text
-    assert '1 pending' in manager.get('/dean/').text
+    assert '1 pending' in manager.get('/dean/recent-forms').text
     assert 'Extra time for students' in manager.get('/dean/form-tickets').text
     assert _raise(app, pending_setup, 'close') == tid
     assert len(_ticket_mails(admin_mail)) == 1
     address, subject, body = admin_mail[0]
     assert address == 'admin@outlook.com' and f'#{tid}' in subject
     assert 'Change deadline' in subject and 'Extra time for students' in body
-    assert services.format_deadline(services.parse_deadline_input(new)) in body
-    assert _decide(manager, tid).status_code == 302
+    assert services.format_deadline(before['deadline_at']) in body
+    assert 'Requested deadline' not in body
+    assert _decide(manager, tid, deadline=new).status_code == 302
     assert _row(app, fid)['deadline_at'] == services.parse_deadline_input(new)
     assert _decide(manager, tid, 'rejected').status_code == 403
     assert 'Reviewed today' in hod.get('/hod/form-tickets').text
@@ -72,8 +73,8 @@ def test_ticket_lifecycle(app, pending_setup, manager, admin_mail):
     tid = _raise(app, pending_setup, 'close')
     assert _decide(manager, tid).status_code == 302
     assert _row(app, fid)['status'] == 'closed'
-    tid = _raise(app, pending_setup, 'reopen', future_deadline(20))
-    assert _decide(manager, tid).status_code == 302
+    tid = _raise(app, pending_setup, 'reopen')
+    assert _decide(manager, tid, deadline=future_deadline(20)).status_code == 302
     assert _row(app, fid)['status'] == 'open'
 
 
@@ -195,16 +196,23 @@ def test_close_retry_hides_deadline(app, pending_setup, admin_mail):
     assert 'Requested deadline' not in admin_mail[0][2]
 
 
-def test_ticket_email_is_a_table_without_title(app, pending_setup, monkeypatch):
+def test_ticket_email_is_a_table_without_title(app, pending_setup, monkeypatch, manager):
+    fid = pending_setup['fid']
+    _sql(app, "UPDATE feedback_forms SET snapshot_subject_code='CS109', snapshot_subject_name='Data & Algorithms' WHERE id=?", (fid,))
     sent = []
     monkeypatch.setattr(mailer, 'is_configured', lambda: True)
     monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: sent.append((a, k)) is None)
-    _raise(app, pending_setup, 'close')
+    tid = _raise(app, pending_setup, 'close')
     assert sent
     html = sent[0][1]['html']
-    for header in ('Department', 'Semester', 'Teacher name', 'Subject code', 'Form', 'Current deadline'):
+    for header in ('Department', 'Semester', 'Teacher name', 'Subject', 'Form', 'Current deadline'):
         assert f'>{header}</th>' in html
     assert '<table' in html and '<h1' not in html
+    assert _decide(manager, tid).status_code == 302
+    assert any(args[1].startswith('Ticket #') for args, kwargs in sent)
+    for args, kwargs in sent:
+        assert 'Data & Algorithms' in args[2] and 'CS109' not in args[2]
+        assert 'Data &amp; Algorithms' in kwargs['html'] and 'CS109' not in kwargs['html']
 
 
 def test_ticket_page_shows_the_forms_timetable_and_a_wide_frame(app, pending_setup, manager):
@@ -212,9 +220,15 @@ def test_ticket_page_shows_the_forms_timetable_and_a_wide_frame(app, pending_set
     with app.app_context():
         code = db.query("""SELECT t.code FROM feedback_forms f JOIN timetables t ON t.id=f.timetable_id
                            WHERE f.id=?""", (fid,), one=True)['code']
+    _sql(app, """UPDATE feedback_forms SET snapshot_subject_name='', subject_name='Networks',
+                 snapshot_subject_code='CS109', subject_code='CS109' WHERE id=?""", (fid,))
+    new_page = hod.get(f'/hod/forms/{fid}/ticket').text
+    assert '<td>Networks</td>' in new_page and 'CS109' not in new_page
     _raise(app, pending_setup, 'close')
     for client, url in ((manager, '/dean/form-tickets'), (hod, '/hod/form-tickets')):
         page = client.get(url).get_data(as_text=True)
         assert '<th scope="col">Timetable</th>' in page
+        assert '<th scope="col">Subject</th>' in page
+        assert '<td>Networks</td>' in page and 'CS109' not in page
         assert f'<td class="timetable">{code}</td>' in page
         assert 'class="tickets-page"' in page and 'max-width:56rem' not in page

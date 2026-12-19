@@ -1,5 +1,11 @@
 # Development Status
 
+## Subject names on form tickets
+
+HOD ticket creation, HOD and Dean history, and HTML and plain-text request and decision emails show the saved subject name, then the current name, then a dash. No schema or permission changes. Deploy form_tickets.py with both ticket templates. The lifecycle test now checks the Dean Recent Forms count and Dean-supplied deadlines.
+
+Verified with `python -m pytest -o addopts="" -q --tb=short tests/test_form_tickets.py tests/test_dean_recent_forms_page.py` (10 passed, mocked email).
+
 ## Timetable on form tickets and Recent Forms
 
 Form tickets (HOD and Dean) now show a Timetable column (the form's timetable code, else its saved snapshot) and the page frame is wider (up to 90rem) so the table fits without sideways scrolling. Recent Forms (HOD overview and Dean page) gets a Timetable filter that narrows the list live and is hidden when no form has a timetable; options are the timetables present, in natural order (Time Table-2 before Time Table-10). The forms queries in hod.py and dean._managed_forms and the tickets query now LEFT JOIN timetables; new natural_sort template filter. No migration. Deploy form_tickets.py, hod.py, dean.py, __init__.py, the two templates and hod_overview.js together.

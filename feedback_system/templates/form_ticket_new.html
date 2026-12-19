@@ -31,7 +31,7 @@
           <th scope="col">Department</th>
           <th scope="col">Semester</th>
           <th scope="col">Teacher name</th>
-          <th scope="col">Subject code</th>
+          <th scope="col">Subject</th>
           <th scope="col">Form</th>
           <th scope="col">Current deadline</th>
         </tr></thead>
@@ -41,7 +41,7 @@
             <td>{{ form.department }}</td>
             <td>{{ form.semester_number or '—' }}</td>
             <td class="faculty">{{ teachers[form.id]|join(', ') or form.snapshot_teacher or '—' }}</td>
-            <td>{{ form.snapshot_subject_code or form.subject_code or '—' }}</td>
+            <td>{{ form.ticket_subject }}</td>
             <td>{{ form.title }}<small>Form #{{ form.id }}</small></td>
             <td class="deadline">{{ form.deadline_at|deadline if form.deadline_at else 'None' }}</td>
           </tr>
