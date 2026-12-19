@@ -63,7 +63,11 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name):
     if note:
         lines.append(f"Dean's note: {note}")
     body = '\n'.join(lines)
-    inner = (mailer.para(escape(head)) + mailer.para(escape(outcome))
+    head_html = (f'Dean <strong style="color:#0A1F3D">{escape(dean_name)}</strong> {verdict} your '
+                 '<strong style="display:inline-block;background:#FFE9D6;color:#9A4513;'
+                 'padding:2px 10px;border-radius:999px">' + escape(LABELS[action]) + '</strong>'
+                 f' request (ticket #{tid}).')
+    inner = (mailer.para(head_html) + mailer.para(escape(outcome))
              + _forms_table(items, teachers)
              + (mailer.para(escape(f"Dean's note: {note}")) if note else ''))
     html = mailer.card('', inner)
