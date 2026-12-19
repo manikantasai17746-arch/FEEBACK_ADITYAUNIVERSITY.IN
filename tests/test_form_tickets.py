@@ -36,6 +36,12 @@ def _decide(manager, tid, decision='approved', deadline=None):
             'note': 'Reviewed today'}
     if deadline:
         data['deadline_at'] = deadline  # reopen approvals carry the Dean's new deadline
+    if decision == 'approved':
+        # The review card checks every form by default; tests approve the whole batch.
+        with manager.application.app_context():
+            data['form_id'] = [r['form_id'] for r in db.query(
+                "SELECT form_id FROM form_tickets WHERE COALESCE(batch_id,id)=? AND status='pending'",
+                (tid,))]
     return manager.post(f'/dean/form-tickets/{tid}', data=data)
 
 
@@ -145,7 +151,8 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     assert len(_ticket_mails(admin_mail)) == 1 and 'Second selection' in admin_mail[0][2]
     with app.app_context():
         tid = db.query("SELECT id FROM form_tickets WHERE form_id=?", (first,), one=True)['id']
-    assert 'Approve and apply to 2 forms' in manager.get('/dean/form-tickets').text
+    review_page = manager.get('/dean/form-tickets').text
+    assert 'Approve selected' in review_page and review_page.count('name="form_id"') >= 2
     assert all(_row(app, fid)['status'] == 'open' for fid in ids)
     assert _decide(manager, tid + 1).status_code == 403
     old = _row(app, first)['deadline_at']

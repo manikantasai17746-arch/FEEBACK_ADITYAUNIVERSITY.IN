@@ -32,7 +32,7 @@ def _forms_table(items, teachers, deadline_label='Deadline'):
             f'<thead><tr>{thead}</tr></thead><tbody>{rows}</tbody></table>')
 
 
-def _notify_hod_decision(tid, rows, decision, note, dean_name):
+def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=frozenset()):
     """Tell the HOD the Dean approved or rejected the ticket. Approved deadline and reopen
     requests show the Dean's new deadline in the table."""
     from html import escape
@@ -43,11 +43,14 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name):
         return
     action = rows[0]['action']
     applied = decision == 'approved' and action in ('deadline', 'reopen')
+    approved_ids = set(approved_ids) if decision == 'approved' else set()
     items = [dict(id=t['form_id'], department=t['department'], semester_number=t['semester_number'],
                   snapshot_subject_code=t['snapshot_subject_code'], title=t['title'],
                   deadline_text=services.format_deadline(
-                      t['proposed_deadline'] if applied else t['deadline_at']))
+                      t['proposed_deadline'] if applied and t['form_id'] in approved_ids
+                      else t['deadline_at']))
              for t in rows]
+    not_approved = [t['form_id'] for t in rows if t['form_id'] not in approved_ids]
     teachers = services.form_teachers_map([t['form_id'] for t in rows])
     verdict = 'approved' if decision == 'approved' else 'rejected'
     outcome = {
@@ -58,6 +61,8 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name):
     head = f"Dean {dean_name} {verdict} your {LABELS[action].lower()} request (ticket #{tid})."
     subject = f'Ticket #{tid} {verdict}: {LABELS[action]}'
     lines = [head, outcome]
+    if not_approved and decision == 'approved':
+        lines.append('Not approved: ' + ', '.join(f'Form #{fid}' for fid in not_approved))
     for it in items:
         lines.append(f"Form #{it['id']} - {it['title']}: {it['deadline_text']}")
     if note:
@@ -68,6 +73,8 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name):
                  'padding:2px 10px;border-radius:999px">' + escape(LABELS[action]) + '</strong>'
                  f' request (ticket #{tid}).')
     inner = (mailer.para(head_html) + mailer.para(escape(outcome))
+             + (mailer.para(escape('Not approved: ' + ', '.join(f'Form #{fid}' for fid in not_approved)))
+                if not_approved and decision == 'approved' else '')
              + _forms_table(items, teachers)
              + (mailer.para(escape(f"Dean's note: {note}")) if note else ''))
     html = mailer.card('', inner)
@@ -334,11 +341,18 @@ def decide_ticket(tid):
         abort(403)
     back = url_for('dean.form_tickets_review')
     target = None
+    selected = set()
     if decision == 'approved':
         count = db.query("SELECT COUNT(*) AS n FROM form_tickets WHERE COALESCE(batch_id,id)=?",
                          (tid,), one=True)['n']
         if len(rows) != count:
             abort(403)
+        # The Dean can approve only some forms; unchecked forms in the ticket are rejected.
+        selected = {int(x) for x in request.form.getlist('form_id') if x.isdigit()}
+        if not selected or not selected <= {r['form_id'] for r in rows}:
+            conn.rollback()
+            flash('Select at least one form to approve.', 'error')
+            return redirect(back)
         target = {'reopen': 'open', 'close': 'closed'}.get(rows[0]['action'])
         if rows[0]['action'] in ('deadline', 'reopen'):
             # Only the Dean sets the new deadline for deadline and reopen requests.
@@ -353,7 +367,8 @@ def decide_ticket(tid):
     try:
         for ticket in rows:
             fid = ticket['form_id']
-            if decision == 'approved':
+            status = 'approved' if fid in selected else 'rejected'
+            if status == 'approved':
                 error = _approval_error(ticket)
                 if error:
                     conn.rollback()
@@ -368,8 +383,8 @@ def decide_ticket(tid):
             conn.execute("""UPDATE form_tickets SET status=?, reviewed_by=?, reviewed_at=?, note=?,
                             proposed_deadline=COALESCE(?, proposed_deadline)
                             WHERE id=? AND status='pending'""",
-                         (decision, user['id'], now, note, ticket['proposed_deadline'], ticket['id']))
-            insert_audit(conn, 'ticket.' + decision, 'form_tickets', ticket['id'],
+                         (status, user['id'], now, note, ticket['proposed_deadline'], ticket['id']))
+            insert_audit(conn, 'ticket.' + status, 'form_tickets', ticket['id'],
                          f"{ticket['action']} form {fid} ticket #{tid}")
         conn.commit()
     except Exception:
@@ -377,7 +392,8 @@ def decide_ticket(tid):
         raise
     if target:
         for ticket in rows:
-            services.after_form_status(ticket['form_id'], target, preserve_snapshot=True)
-    _notify_hod_decision(tid, rows, decision, note, user['name'])
+            if ticket['form_id'] in selected:
+                services.after_form_status(ticket['form_id'], target, preserve_snapshot=True)
+    _notify_hod_decision(tid, rows, decision, note, user['name'], selected)
     flash(f'Ticket #{tid} {decision}.', 'success')
     return redirect(back)

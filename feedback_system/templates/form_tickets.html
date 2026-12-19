@@ -28,6 +28,7 @@
     <div class="ticket-list" tabindex="0" role="region" aria-label="Selected forms">
       <table class="data" aria-label="Selected feedback forms">
         <thead><tr>
+          {% if t.status == 'pending' and reviewing %}<th scope="col">Select</th>{% endif %}
           <th scope="col">Department</th>
           <th scope="col">Semester</th>
           <th scope="col">Teacher name</th>
@@ -38,6 +39,7 @@
         <tbody>
           {% for item in group %}
           <tr>
+            {% if t.status == 'pending' and reviewing %}<td><input type="checkbox" name="form_id" value="{{ item.form_id }}" form="dec-{{ t.ticket_id }}" checked aria-label="Approve form #{{ item.form_id }}"></td>{% endif %}
             <td>{{ item.department }}</td>
             <td>{{ item.semester_number or '—' }}</td>
             <td class="faculty">{{ (teachers.get(item.form_id) or [])|join(', ') or '—' }}</td>
@@ -50,7 +52,7 @@
       </table>
     </div>
     {% if t.status == 'pending' and reviewing %}
-    <form method="post" action="{{ url_for('dean.decide_ticket', tid=t.ticket_id) }}">
+    <form id="dec-{{ t.ticket_id }}" method="post" action="{{ url_for('dean.decide_ticket', tid=t.ticket_id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       {% if t.action in ('deadline', 'reopen') %}
       <label>New deadline (college time)
@@ -60,7 +62,7 @@
       {% endif %}
       <label>Note to HOD (optional)<textarea rows="2" name="note" maxlength="1000"></textarea></label>
       <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.75rem">
-        <button class="btn btn-primary" name="decision" value="approved">Approve and apply{% if group|length > 1 %} to {{ group|length }} forms{% endif %}</button>
+        <button class="btn btn-primary" name="decision" value="approved">Approve selected</button>
         <button class="btn btn-outline" name="decision" value="rejected">Reject</button>
       </div>
     </form>
