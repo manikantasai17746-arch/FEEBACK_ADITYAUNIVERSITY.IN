@@ -1,41 +1,61 @@
 {% extends 'base.html' %}
 {% import '_macros.html' as m %}
 {% block title %}{{ student.roll }} — Admin{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-students.css') }}">{% endblock %}
 {% block body %}
-{{ m.back(url_for('admin.students'), 'All students') }}
-<h1 class="admin-title">{{ student.roll }}</h1>
-<div class="grid grid-2">
-  <div class="card">
-    <h3>Student timetable</h3>
-    <div class="table-wrap" style="max-height:420px">
-      <table class="data">
-        <thead><tr><th>Period</th><th>Subject</th><th>Teacher</th><th>Timetable</th></tr></thead>
+{% set done = forms|selectattr('submission_id')|list|length %}
+<div class="student-admin">
+  {{ m.back(url_for('admin.students', q=request.args.get('q') or none, branch_id=request.args.get('branch_id', type=int)), 'All students') }}
+  <div class="sa-heading">
+    <div>
+      <div class="sa-kicker">Student roll number</div>
+      <h1>{{ student.roll }}</h1>
+    </div>
+    <div class="sa-progress">
+      <div>Feedback submitted <strong>{{ done }} of {{ forms|length }}</strong></div>
+      <progress aria-label="Feedback submitted" value="{{ done }}" max="{{ forms|length or 1 }}"></progress>
+    </div>
+  </div>
+  <div class="sa-panel">
+    <input class="sa-switch" type="radio" id="schedule" name="view" aria-controls="schedule-list" checked>
+    <label for="schedule">Timetable <b>{{ sessions|length }}</b></label>
+    <input class="sa-switch" type="radio" id="feedback" name="view" aria-controls="feedback-list">
+    <label for="feedback">Feedback <b>{{ forms|length }}</b></label>
+    <section id="schedule-list" aria-label="Student timetable">
+      <table class="sa-table sa-schedule">
+        <thead><tr><th>Subject</th><th>Period</th><th>Teacher</th><th>Timetable</th></tr></thead>
         <tbody>
         {% for s in sessions %}
-          <tr><td>{{ s.period_no }}</td><td class="wrap">{{ s.subject_name }} ({{ s.subject_code }})</td>
-            <td class="wrap">{{ s.teacher_name or '—' }}</td><td>{{ s.timetable }}</td></tr>
+          <tr>
+            <td><strong>{{ s.subject_name }}</strong><small>{{ s.subject_code }}</small></td>
+            <td>{{ s.period_no }}</td>
+            <td>{{ s.teacher_name or '—' }}</td>
+            <td>{{ s.timetable }}</td>
+          </tr>
         {% else %}<tr><td colspan="4">No sessions.</td></tr>{% endfor %}
         </tbody>
       </table>
-    </div>
-  </div>
-  <div class="card">
-    <h3>Feedback completion</h3>
-    <div class="table-wrap" style="max-height:420px">
-      <table class="data">
-        <thead><tr><th>Subject</th><th>Period</th><th>Status</th><th>Submitted</th></tr></thead>
+    </section>
+    <section id="feedback-list" aria-label="Feedback completion">
+      <table class="sa-table sa-feedback">
+        <thead><tr><th>Subject</th><th>Period</th><th>Phase</th><th>Type</th><th>Status</th><th>Submitted</th></tr></thead>
         <tbody>
         {% for f in forms %}
-          <tr><td class="wrap">{{ f.subject_name }}</td><td>{{ f.period_no }}</td>
-            <td>{% if f.submission_id %}<span class="badge badge-open">Submitted</span>
+          <tr>
+            <td><strong>{{ f.subject_name }}</strong><small>{{ f.subject_code or '' }}</small></td>
+            <td>{{ f.period_no }}</td>
+            <td>{{ {'phase1':'Phase 1', 'phase2':'Phase 2'}.get(f.phase, f.phase or '—') }}</td>
+            <td>{{ (f.category or '—')|capitalize }}</td>
+            <td>{% if f.submission_id %}<span class="sa-state is-active">Submitted</span>
+                {% elif f.status in ("open", "published") %}<span class="sa-state is-pending">Pending</span>
                 {% else %}{{ m.status_badge(f.status) }}{% endif %}</td>
-            <td>{{ f.submitted_at or '—' }}</td></tr>
-        {% else %}<tr><td colspan="4">No forms available.</td></tr>{% endfor %}
+            <td>{{ f.submitted_at|deadline if f.submitted_at else '—' }}</td>
+          </tr>
+        {% else %}<tr><td colspan="6">No forms available.</td></tr>{% endfor %}
         </tbody>
       </table>
-    </div>
-    <p class="sub">Submission completion is visible to administrators for monitoring. Individual
-      answers remain anonymous in teacher-facing results.</p>
+      <p class="sa-note">Admins can check completion. Individual answers remain anonymous in teacher reports.</p>
+    </section>
   </div>
 </div>
 {% endblock %}

@@ -1,5 +1,11 @@
 # Development Status
 
+## Admin student directory and detail
+
+The directory keeps Timetable visible and groups account actions under More. Detail preserves search filters and separates timetable and feedback into full-width tables with completion counts. Narrow windows retain the desktop tables with horizontal scrolling. Deploy both student templates and admin-students.css together. No migration is required.
+
+Four tests passed with `python -m pytest -o addopts="" -q --tb=short tests/test_admin_students_ui.py tests/test_admin_no_pagination.py tests/test_app.py::test_student_search_admin tests/test_email_lock_stepa.py::test_only_an_administrator_can_clear_the_email`. Desktop previews used synthetic data.
+
 ## Existing portraits in the filtered teacher template
 
 The admin-only missing details download now embeds saved portraits in column D, using uploaded images first and bundled photos as a fallback. Rows with photos expand to 72 points. Designations and valid emails remain prefilled. The blank import template is unchanged. No migration.

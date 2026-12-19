@@ -1,11 +1,15 @@
 {% extends 'base.html' %}
 {% import '_macros.html' as m %}
 {% block title %}Students — Admin{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-students.css') }}">{% endblock %}
 {% block body %}
+<div class="student-admin">
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-<h1 class="admin-title">Students</h1>
-<p><a class="btn btn-ghost btn-sm" href="{{ url_for('people.students_bulk') }}">Bulk TC / removal</a></p>
-<form method="get" class="filter-bar">
+<div class="sa-heading">
+  <h1>Students <small>{{ rows|length }} {{ 'record' if rows|length == 1 else 'records' }}</small></h1>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('people.students_bulk') }}">Bulk TC / removal</a></div>
+<div class="sa-panel">
+<form method="get" class="sa-search">
   <div class="field"><label for="q">Search roll number</label>
     <input type="search" id="q" name="q" value="{{ q }}" placeholder="e.g. 25B11CS015"></div>
   <div class="field"><label for="branch_id">Branch</label>
@@ -14,20 +18,27 @@
       {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if b.id == branch_id }}>{{ b.code }}</option>{% endfor %}
     </select></div>
   <button class="btn" type="submit">Search</button>
+  {% if q or branch_id %}<a class="sa-clear" href="{{ url_for('admin.students') }}">Clear</a>{% endif %}
 </form>
-<div class="card">
-  <div class="table-wrap">
-    <table class="data">
-      <thead><tr><th>Roll number</th><th>Branch</th><th>Timetable</th><th>Semester</th>
-        <th>Academic year</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>
-        {% for s in rows %}
-        <tr>
-          <td>{{ s.roll }}</td><td>{{ s.branch or '—' }}</td><td>{{ s.timetable or '—' }}</td>
-          <td>{{ s.semester or '—' }}</td><td>{{ s.academic_year or '—' }}</td>
-          <td>{{ 'TC issued' if s.status == 'tc' else ('Active' if s.is_active else 'Removed') }}</td>
-          <td class="btn-row">
-            <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.student_detail', uid=s.id) }}">Timetable</a>
+<table class="sa-table sa-directory">
+  <thead><tr><th>Roll number</th><th>Branch</th><th>Timetable</th><th>Semester</th>
+    <th>Academic year</th><th>Status</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for s in rows %}
+    {% set detail = url_for('admin.student_detail', uid=s.id, q=q or none, branch_id=branch_id) %}
+    <tr>
+      <td><a class="sa-roll" href="{{ detail }}">{{ s.roll }}</a></td>
+      <td>{{ s.branch or '—' }}</td>
+      <td>{{ s.timetable or '—' }}</td>
+      <td>{{ s.semester or '—' }}</td>
+      <td>{{ s.academic_year or '—' }}</td>
+      <td><span class="sa-state {{ 'is-active' if s.is_active and s.status != 'tc' }}">{{ 'TC issued' if s.status == 'tc' else ('Active' if s.is_active else 'Removed') }}</span></td>
+      <td>
+        <div class="sa-actions">
+          <a class="btn btn-ghost btn-sm" href="{{ detail }}">Timetable</a>
+          <details name="student-actions">
+            <summary aria-label="More actions for {{ s.roll }}">More</summary>
+            <div class="sa-options">
             <a class="btn btn-ghost btn-sm" href="{{ url_for('people.student', uid=s.id) }}">TC / remove</a>
             <form method="post" action="{{ url_for('admin.clear_student_email', uid=s.id) }}"
                   onsubmit="return confirm('Clear this student\'s confirmed email? They can set a new one once.')">
@@ -39,11 +50,14 @@
               <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
               <button class="btn btn-ghost btn-sm" type="submit">Reset authenticator</button>
             </form>
-          </td>
-        </tr>
+            </div>
+          </details>
+        </div>
+      </td>
+    </tr>
         {% else %}<tr><td colspan="7">No students match your search.</td></tr>{% endfor %}
       </tbody>
     </table>
-  </div>
+</div>
 </div>
 {% endblock %}
