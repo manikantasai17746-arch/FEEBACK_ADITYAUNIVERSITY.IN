@@ -128,6 +128,14 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     ids = [first, second, first]
     review = hod.get(url, query_string={'form_id': ids})
     assert review.status_code == 200 and review.text.count('name="form_id"') == 2
+    with app.app_context():
+        form = services.get_form(first)
+        teacher = services.form_teachers_map([first])[first][0]
+    assert review.text.count('<td class="faculty">') == 2
+    assert f'<td class="faculty">{teacher}</td>' in review.text
+    assert f'<td>{form["semester"]}</td>' in review.text
+    assert f'<td>{form["branch"]}</td>' in review.text
+    assert f'Form #{first}' in review.text and f'Form #{second}' in review.text
     data = {'_csrf': token_from(hod, '/hod/'), 'form_id': ids, 'action': 'close', 'reason': 'Finished'}
     assert hod.post(url, data=dict(data, form_id=[first, 999999999])).status_code == 403
     assert hod.post(url, data=data).status_code == 302

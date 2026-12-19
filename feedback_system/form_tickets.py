@@ -37,8 +37,10 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
 def _hod_forms(user, ids):
     scope, args = timetable_scope_sql(user, 'f.timetable_id')
     allowed = {b['id'] for b in scoped_branches(user)}
-    rows = db.query(f"""SELECT f.*, b.code AS department FROM feedback_forms f
-                       JOIN branches b ON b.id=f.branch_id
+    rows = db.query(f"""SELECT f.*, b.code AS department,
+                              COALESCE(s.number, f.snapshot_semester) AS semester_number
+                       FROM feedback_forms f JOIN branches b ON b.id=f.branch_id
+                       LEFT JOIN semesters s ON s.id=f.semester_id
                        WHERE f.id IN ({','.join('?' * len(ids))}) AND f.is_deleted=0
                        AND f.status IN ('open','closed')
                        AND NOT {lifecycle.archived_form_clause('f')}{scope}
@@ -184,6 +186,7 @@ def raise_ticket(fid=None):
         conn.rollback()
         flash(error, 'error')
     return render_template('form_ticket_new.html', forms=forms, choices=choices,
+                           teachers=services.form_teachers_map(ids),
                            departments=len(departments), labels=LABELS)
 
 

@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## HOD ticket selection table
+
+Raise a ticket shows department, semester, teacher names with employee codes, subject code, form title and ID, and current deadline in one row per form. The existing faculty lookup resolves second faculty separately. Deploy form_tickets.py and form_ticket_new.html together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_form_tickets.py tests/test_phase1_category_identity.py::test_form_teachers_map_second_uses_second_faculty` passed 7 tests. Local Chrome with synthetic data at 1500 and 390 pixels verified both selected form IDs, table scrolling without page overflow and deadline controls. No live deployment check.
+
 ## HOD Form Management page removal
 
 Removed the standalone HOD list and header entry. The HOD-only GET /hod/forms redirects to /hod/#sec-recent. Existing links and post-save navigation target Recent Forms. The existing form creation, question set, status and ticket routes remain. Recent Forms retains the 50-form limit and has no new draft publishing or Edit sets controls. No database migration or record changes.
