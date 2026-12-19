@@ -202,3 +202,59 @@ def test_substitute_has_nothing_to_take_back(env):
     ps.reactivate_teacher(uid('T1'), '', '', [r['id'] for r in
                           ps.open_replacements(teacher_id=uid('T1'))], None)
     assert not ps.open_replacements(teacher_id=uid('T2'))
+
+
+def _set_lab(session_id, teacher_id, status='available', room='LAB-1'):
+    db.execute('INSERT INTO teacher_subject_settings(session_id, teacher_user_id, room, '
+               'lab_available, lab_status) VALUES(?,?,?,?,?)',
+               (session_id, teacher_id, room, 1 if status == 'available' else 0, status))
+
+
+def test_lab_and_second_faculty_follow_the_replacement(env):
+    old = sessions()['T1'][0]
+    _set_lab(old, uid('T1'))
+    db.execute("INSERT INTO users(role,username,name,emp_code,password_hash) "
+               "VALUES('teacher','T3','Teacher Three','T3','x')")
+    db.execute("INSERT INTO second_faculty_assignments(session_id, subject_code, main_emp_code, "
+               "main_teacher_user_id, second_emp_code, second_teacher_user_id, status) "
+               "VALUES(?,?,?,?,?,?,'confirmed')",
+               (old, 'S1', 'T1', uid('T1'), 'T3', uid('T3')))
+    extras = ps.class_extras([old])[old]
+    assert extras['lab'] == 'Lab available' and extras['second'] == ['Teacher Three (T3)']
+    replace()
+    new = sessions()['T2'][0]
+    moved = ps.class_extras([new])[new]
+    assert moved['lab'] == 'Lab available' and moved['room'] == 'LAB-1'
+    assert moved['second'] == ['Teacher Three (T3)']
+
+
+def test_lab_follows_even_when_replacement_setting_was_unset(env):
+    old = sessions()['T1'][0]
+    _set_lab(old, uid('T1'))
+    # T2 already has a closed, never-configured session for the same class.
+    db.execute('INSERT INTO class_sessions(timetable_id, subject_code, subject_name, '
+               'teacher_user_id, period_no, is_deleted) SELECT timetable_id, subject_code, '
+               'subject_name, ?, period_no, 1 FROM class_sessions WHERE id=?', (uid('T2'), old))
+    pre = sessions()['T2'][0]
+    db.execute('INSERT INTO teacher_subject_settings(session_id, teacher_user_id, lab_available) '
+               'VALUES(?,?,0)', (pre, uid('T2')))
+    replace()
+    assert sessions()['T2'][0] == pre
+    assert ps.class_extras([pre])[pre]['lab'] == 'Lab available'
+
+
+def test_teacher_status_page_shows_second_and_lab_columns():
+    from test_photo_import_no_limit import _admin, _app
+    app = _app()
+    with app.app_context():
+        import_timetable(app, raw_data=DATA, progress=lambda *_: None)
+        teacher = uid('T1')
+        session = db.query('SELECT id FROM class_sessions WHERE teacher_user_id=?', (teacher,),
+                           one=True)['id']
+        _set_lab(session, teacher)
+    client = _admin(app)
+    page = client.get(f'/admin/people/teachers/{teacher}')
+    assert page.status_code == 200
+    html = page.text
+    assert '<th>Second Faculty</th><th>Lab</th>' in html
+    assert 'Lab available' in html and 'move with it to the replacement' in html

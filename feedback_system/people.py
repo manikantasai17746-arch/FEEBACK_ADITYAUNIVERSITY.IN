@@ -68,9 +68,11 @@ def teacher(uid):
 
 def _teacher_page(uid, form):
     person = ps.get_person(uid, 'teacher') or abort(404)
+    classes = ps.teacher_classes(uid)
     return render_template(
         'admin_person_teacher.html', user=current_user(), person=person, form=form,
-        statuses=ps.TEACHER_STATUSES, classes=ps.teacher_classes(uid),
+        statuses=ps.TEACHER_STATUSES, classes=classes,
+        extras=ps.class_extras([c['id'] for c in classes]),
         second_roles=ps.second_faculty_roles(uid), choices=ps.replacement_choices(uid),
         away=ps.open_replacements(teacher_id=uid), history=ps.history(uid))
 

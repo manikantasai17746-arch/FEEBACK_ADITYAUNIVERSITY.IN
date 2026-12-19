@@ -133,6 +133,37 @@ def teacher_classes(teacher_id):
         ORDER BY ay.name DESC, s.number DESC, b.code, t.code, cs.subject_code""", (teacher_id,))
 
 
+def class_extras(session_ids):
+    """Second Faculty and Lab details for the given classes, keyed by session id.
+
+    Lab is a property of the Main Faculty's session (``lab_status``), so it moves
+    with the class when the Main Faculty is replaced.  Plain queries only, so it
+    works on SQLite and PostgreSQL alike.
+    """
+    ids = [int(i) for i in session_ids]
+    extras = {i: {'second': [], 'lab': 'Not set', 'room': ''} for i in ids}
+    if not ids:
+        return extras
+    marks = ','.join('?' * len(ids))
+    for r in db.query(
+            f"""SELECT sfa.session_id, u.name, sfa.second_emp_code
+                FROM second_faculty_assignments sfa
+                LEFT JOIN users u ON u.id=sfa.second_teacher_user_id
+                WHERE sfa.status='confirmed' AND sfa.session_id IN ({marks})
+                ORDER BY u.name, sfa.second_emp_code""", tuple(ids)):
+        extras[r['session_id']]['second'].append(
+            f"{r['name'] or 'Unknown'} ({r['second_emp_code']})" if r['second_emp_code']
+            else (r['name'] or 'Unknown'))
+    for r in db.query(
+            f"""SELECT session_id, room, lab_available, lab_status
+                FROM teacher_subject_settings WHERE session_id IN ({marks})""", tuple(ids)):
+        status = r['lab_status'] or ('available' if r['lab_available'] else None)
+        extras[r['session_id']]['lab'] = {'available': 'Lab available',
+                                          'none': 'No lab'}.get(status, 'Not set')
+        extras[r['session_id']]['room'] = r['room'] or ''
+    return extras
+
+
 def second_faculty_roles(teacher_id):
     return db.query(
         """SELECT sfa.id, sfa.subject_code, sfa.subject_name, t.code AS timetable
@@ -229,13 +260,24 @@ def _open_class_for(conn, old_session_id, new_teacher_id):
     _copy_students(conn, old_session_id, new_id)
 
     # Carry the room / lab setting and the other Second Faculty to the new session.
-    if not conn.execute('SELECT 1 FROM teacher_subject_settings WHERE session_id=?',
-                        (new_id,)).fetchone():
+    existing_setting = conn.execute(
+        'SELECT id, lab_status, lab_available FROM teacher_subject_settings WHERE session_id=?',
+        (new_id,)).fetchone()
+    if not existing_setting:
         conn.execute(
             'INSERT INTO teacher_subject_settings(session_id, teacher_user_id, room, '
             'lab_available, lab_status) SELECT ?, ?, room, lab_available, lab_status '
             'FROM teacher_subject_settings WHERE session_id=?',
             (new_id, new_teacher_id, old_session_id))
+    elif existing_setting['lab_status'] is None and not existing_setting['lab_available']:
+        # The replacement's own setting was never configured: the Lab follows the class.
+        conn.execute(
+            'UPDATE teacher_subject_settings SET lab_available=COALESCE((SELECT lab_available '
+            'FROM teacher_subject_settings WHERE session_id=?), 0), lab_status=(SELECT lab_status '
+            'FROM teacher_subject_settings WHERE session_id=?), '
+            'room=COALESCE(room, (SELECT room FROM teacher_subject_settings WHERE session_id=?)), '
+            'updated_at=CURRENT_TIMESTAMP WHERE id=?',
+            (old_session_id, old_session_id, old_session_id, existing_setting['id']))
     new_code = teacher['emp_code']
     rows = conn.execute("SELECT * FROM second_faculty_assignments "
                         "WHERE session_id=? AND status='confirmed'",

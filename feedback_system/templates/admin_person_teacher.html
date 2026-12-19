@@ -20,11 +20,14 @@
       <div class="field"><label for="reason">Note (no medical details)</label><input type="text" id="reason" name="reason" maxlength="200" value="{{ form.get('reason', '') }}"></div>
     </div>
     <div class="table-wrap"><table class="data">
-      <thead><tr><th>Term</th><th>Section</th><th>Subject</th><th>Open/draft forms</th><th>What happens</th><th>Replacement Employee ID</th></tr></thead>
+      <thead><tr><th>Term</th><th>Section</th><th>Subject</th><th>Open/draft forms</th><th>Second Faculty</th><th>Lab</th><th>What happens</th><th>Replacement Employee ID</th></tr></thead>
       <tbody>
       {% for c in classes %}
         <tr><td>{{ c.academic_year }} · Sem {{ c.semester }}</td><td>{{ c.branch }} · {{ c.timetable }}</td>
           <td class="wrap">{{ c.subject_name }} ({{ c.subject_code }})</td><td>{{ c.live_forms }}</td>
+          {% set x = extras[c.id] %}
+          <td class="wrap">{% if x.second %}{{ x.second|join(', ') }}{% else %}—{% endif %}</td>
+          <td class="wrap">{{ x.lab }}</td>
           <td><input type="hidden" name="session_id" value="{{ c.id }}">
             <select name="mode_{{ c.id }}" aria-label="What happens to {{ c.timetable }} {{ c.subject_code }}" required>
               <option value="">Choose…</option>
@@ -33,12 +36,12 @@
               <option value="keep" {{ 'selected' if form.get('mode_' ~ c.id) == 'keep' }}>Leave unchanged (finished class)</option>
             </select></td>
           <td><input type="text" name="emp_{{ c.id }}" list="teacher-list" autocomplete="off" value="{{ form.get('emp_' ~ c.id, '') }}" aria-label="Replacement for {{ c.timetable }} {{ c.subject_code }}"></td></tr>
-      {% else %}<tr><td colspan="6">No current classes.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="8">No current classes.</td></tr>{% endfor %}
       </tbody>
     </table></div>
     {% if second_roles %}<p class="sub">Second Faculty duties that will also be removed (assign someone else on the Second Faculty screen):
       {% for r in second_roles %}{{ r.timetable }} {{ r.subject_code }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
-    <p class="sub">Open forms on a replaced or paused class stop accepting new feedback. Create new forms for the replacement teacher.</p>
+    <p class="sub">The Second Faculty and Lab shown for a class move with it to the replacement teacher. Open forms on a replaced or paused class stop accepting new feedback. Create new forms for the replacement teacher.</p>
     <label class="opt"><input type="checkbox" name="confirm" value="1" required> I have checked the classes above and the replacement teachers' timetables</label>
     <button class="btn" type="submit">Save</button>
   </form>
