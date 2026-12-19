@@ -9,7 +9,7 @@
   /* Teacher Reports opens below the cards in a frame: the page has its own scripts and styles. */
   function frame(m) {
     var src = m.getAttribute('data-src');
-    m.innerHTML = '<iframe title="Teacher Reports" src="' + src + '?embed=1" style="width:100%;border:0;min-height:480px" scrolling="no"></iframe>' +
+    m.innerHTML = '<iframe title="Teacher Reports" src="' + src + (src.includes('?') ? '&' : '?') + 'embed=1" style="width:100%;border:0;min-height:480px" scrolling="no"></iframe>' +
       '<p class="sub" style="margin-top:1rem"><a href="' + src + '">Open full page</a></p>';
     var f = m.querySelector('iframe');
     function fit() { try { f.style.height = f.contentDocument.documentElement.scrollHeight + 'px'; } catch (e) {} }

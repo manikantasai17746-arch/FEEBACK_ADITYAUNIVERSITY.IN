@@ -32,6 +32,8 @@
   </p>
   {% if action %}<noscript><button class="btn btn-sm" type="submit">Show</button></noscript>{% endif %}
 {% if action %}</form>{% else %}</div>{% endif %}
+{% elif selected and branches %}
+<p class="hf-dept-hint">Department · {{ branches[0].code }} · <a href="{{ url_for('hod.dashboard') }}">Change on Overview</a></p>
 {% endif %}
 {% endmacro %}
 

@@ -57,6 +57,7 @@
   <div class="trp-head">
     <div>
       <h1>Teacher Reports</h1>
+      {% if working_branch %}<strong>Department · {{ working_branch.code }}</strong>{% endif %}
       <p class="sub">One PDF per teacher with Main, Second and Lab feedback from closed forms in your department.
          Print it and hand it to the teacher.</p>
     </div>
@@ -72,6 +73,7 @@
   {% if teachers %}
   <form class="trp-filter" id="trp-filter" method="get" data-no-loader
         action="{{ url_for('hod.teacher_reports_all') }}" aria-label="Download filter">
+    {% if working_branch %}<input type="hidden" name="branch_id" value="{{ working_branch.id }}">{% endif %}
     <input type="hidden" name="filtered" value="1">
     <input type="hidden" name="phase_filtered" value="1">
     {% if semester_options %}<input type="hidden" name="semester_filtered" value="1">{% endif %}
@@ -167,11 +169,11 @@
           <td data-label="Emp ID" data-sort="{{ t.emp_code or '' }}">{{ t.emp_code or '—' }}</td>
           <td class="num" data-label="Closed forms" data-sort="{{ t.forms }}"><span class="trp-count">{{ t.forms }}</span></td>
           <td class="avg" data-label="Overall average">
-            <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.teacher_report_average', teacher_id=t.id, view=1) }}"
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.teacher_report_average', teacher_id=t.id, branch_id=working_branch.id if working_branch else None, view=1) }}"
                target="_blank" rel="noopener" aria-label="View average for {{ t.name }}">View</a>
-            <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.teacher_report_average', teacher_id=t.id) }}"
+            <a class="btn btn-sm btn-ghost" href="{{ url_for('hod.teacher_report_average', teacher_id=t.id, branch_id=working_branch.id if working_branch else None) }}"
                aria-label="Download average for {{ t.name }}">⬇ Download</a></td>
-          <td class="act"><a class="btn btn-sm" href="{{ url_for('hod.teacher_report_pdf', teacher_id=t.id) }}"
+          <td class="act"><a class="btn btn-sm" href="{{ url_for('hod.teacher_report_pdf', teacher_id=t.id, branch_id=working_branch.id if working_branch else None) }}"
                  aria-label="Download PDF for {{ t.name }}">⬇ Download PDF</a></td>
         </tr>
         {% endfor %}

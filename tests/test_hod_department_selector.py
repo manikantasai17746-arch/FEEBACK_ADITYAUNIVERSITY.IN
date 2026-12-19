@@ -166,7 +166,8 @@ def test_selection_is_marked_and_banner_counts_follow_it(app, world):
     assert re.search(r'<option value="%d"\s+selected' % world['CSE'], html)
     # Banner: forms draft/open/closed = 0 / 1 / 0 for the one department picked.
     assert re.search(r'id="rfTile">\s*0 / 1 / 0', html)
-    both = _page(c, '/hod/')
+    assert 'S-TM' not in _page(c, '/hod/')
+    both = _page(c, '/hod/?branch_id=')
     assert re.search(r'id="rfTile">\s*0 / 2 / 0', both)
 
 
@@ -216,7 +217,8 @@ def test_score_band_downloads_and_filters_keep_the_department(app, world):
     html = _page(c, f"/hod/?branch_id={world['CSE']}")
     assert f"/hod/performance/bands/download.xlsx?band=all&amp;branch_id={world['CSE']}" in html \
         or re.search(r'/hod/performance/bands/download\.xlsx\?[^"]*branch_id=%d' % world['CSE'], html)
-    assert re.search(r'href="/hod/\?[^"]*branch_id=%d[^"]*#bands"' % world['CSE'], html)
+    band_form = re.search(r'<form[^>]*js-band-filter.*?</form>', html, re.S).group()
+    assert f'name="branch_id" value="{world["CSE"]}"' in band_form
 
 
 def test_recent_filters_mirror_overview_before_limit(app, world):
@@ -254,13 +256,13 @@ def test_recent_filters_leave_overview_unchanged(app, world):
     url = f'/hod/?branch_id={top}&semester_id={sem}&recent_branch_id={local}&recent_semester_id='
     page = _page(client, url)
     for control, value in [('deptPick', top), ('semPick', sem),
-                           ('recentDepartment', local), ('recentSemester', '')]:
+                           ('recentDepartment', top), ('recentSemester', '')]:
         select = re.search(fr'<select id="{control}".*?</select>', page, re.S).group()
         assert f'value="{value}" selected' in select
     panel = page.split('id="sec-recent"', 1)[1].split('id="sec-pending"', 1)[0]
     assert f'name="branch_id" value="{top}"' in panel
     assert f'name="semester_id" value="{sem}"' in panel
-    assert 'S-TM' in panel and 'S-TC' not in panel
+    assert 'S-TC' in panel and 'S-TM' not in panel
     assert 'id="rfResults" hidden' in panel
     assert 'S-TE' not in _page(client, f"/hod/?recent_branch_id={world['EEE']}")
 
@@ -287,3 +289,20 @@ def test_hod_cards_open_category_builders_without_duplicate_navigation(app, worl
         path = f"/hod/feedback/{key}/create?branch_id={world['CSE']}"
         assert f'href="{path}">Create Form</a>' in card
         _page(client, path)
+
+
+def test_actions_follow_overview_department(app, world):
+    from helpers import get_csrf
+    client = _client(app)
+    with app.app_context():
+        ids = {code: db_module.insert_id(
+            'INSERT INTO improvement_actions(branch_id, title, owner_user_id) VALUES(?,?,?)',
+            (world[code], f'Action for {code}', world['hod'])) for code in ('CSE', 'MECH')}
+        db_module.get_db().commit()
+    _page(client, f"/hod/?branch_id={world['MECH']}")
+    page = _page(client, '/hod/actions')
+    assert 'Action for MECH' in page and 'Action for CSE' not in page
+    for operation in ('start', 'status'):
+        response = client.post(f"/hod/actions/{ids['CSE']}/{operation}",
+                               data={'_csrf': get_csrf(page), 'status': 'in_progress'})
+        assert response.status_code == 403

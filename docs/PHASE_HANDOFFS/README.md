@@ -468,3 +468,11 @@ Keep old reports as historical evidence. Add a dated follow-up rather than silen
 ## HOD semester import
 
 - HOD check/import page, department restriction and tests: `HOD_SEMESTER_IMPORT_HANDOFF.md`
+
+## HOD working department
+
+Overview saves an authorized selection in the signed session. Choose All my departments to clear it. The overview picker keeps its full list. Other HOD operations use the intersection with current assignments and applicable Dean releases. Archived terms cannot cause form creation to fall back to another department. Report links carrying a previous department return 403 after switching. Deploy Python, templates and hod_overview.js together. No migration for this fix. Tests used synthetic SQLite data. Production data and deployment were not verified.
+
+- `python -m pytest -o addopts="" -q --tb=short tests/test_hod_*.py tests/test_teacher_report*.py` during development recorded 306 passes, 12 failures and 5 skips. Seven failures also occurred on 4a13ed6, covering foreign key inventory, Dean shortcuts, three results UI/PDF tests, semester promotion and student rating markup.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py tests/test_hod_feedback_department.py tests/test_hod_picker_archived.py tests/test_teacher_report_department.py tests/test_hod_overview_auto_filter.py tests/test_hod_overview_teacher_reports_card.py tests/test_hod_raise_action.py tests/test_hod_department_progress.py tests/test_hod_feedback_lab.py tests/test_hod_feedback_main.py tests/test_admin_shared_questions.py` after integrating cd80237 recorded 107 passes and two failures. Dean shortcuts also failed on the original checkout. The phase test assumed that navigation clears the department, so it now checks persistence and explicitly resets the picker.
+- `python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_progress.py::test_hod_all_phases_keeps_counts_and_exports_separate tests/test_hod_feedback_lab.py::test_lab_submission_does_not_complete_main tests/test_hod_feedback_main.py::test_main_submission_does_not_complete_second_or_lab` passed all three after that test update. The complete broad suite was not rerun.

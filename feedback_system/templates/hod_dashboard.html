@@ -31,7 +31,7 @@
     {{ semester_options(semesters, semester_id) }}
   </select>
   <noscript><button class="btn btn-sm btn-accent" type="submit">Apply filter</button></noscript>
-  <span class="muted" style="font-size:.85rem;margin:0">These filters set the defaults for Recent Forms. Changes in Recent Forms only affect that section.</span>
+  <span class="muted" style="font-size:.85rem;margin:0">Department applies across HOD pages. You can change the semester separately in Recent Forms.</span>
 </form>
 {% endif %}
 
@@ -173,7 +173,7 @@
 </div>
 
 <div class="sec-panel" id="sec-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
-  <div id="rpMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.teacher_reports') }}">
+  <div id="rpMount" class="card" style="margin-top:1.25rem" data-src="{{ url_for('hod.teacher_reports', branch_id=branch_id) }}">
     <p class="sub">Loading teacher reports…</p></div>
 </div>
 {% endif %}

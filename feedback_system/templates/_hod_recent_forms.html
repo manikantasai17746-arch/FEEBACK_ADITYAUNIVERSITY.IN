@@ -19,7 +19,11 @@
     <div class="rf-fld">
       <label for="recentDepartment">Department</label>
       <select id="recentDepartment" name="recent_branch_id" class="rf-select">
-        {{ department_options(recent_branch_id) }}
+        {% if branch_id %}
+          <option value="{{ branch_id }}" selected>{{ stats.branches[0].code }}</option>
+        {% else %}
+          {{ department_options(recent_branch_id) }}
+        {% endif %}
       </select>
     </div>
     <div class="rf-fld">

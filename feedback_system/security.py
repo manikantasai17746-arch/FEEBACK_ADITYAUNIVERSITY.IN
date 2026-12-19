@@ -8,7 +8,7 @@ import secrets
 import threading
 import time
 
-from flask import current_app, g, jsonify, redirect, request, session, url_for, abort
+from flask import current_app, g, has_request_context, jsonify, redirect, request, session, url_for, abort
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import db
@@ -654,8 +654,8 @@ def timetable_scope_sql(user, column='t.id'):
 def scoped_branches(user, all_departments=False):
     """Branch rows (id, code, name) the HOD/Dean may see, in ONE query.
 
-    A Dean who picked a working department gets only that one, unless
-    ``all_departments=True`` asks for the Dean's full list (used by the picker).
+    An HOD or Dean sees their working department unless the overview picker
+    requests the full list with ``all_departments=True``.
 
     Same rules as :func:`scoped_branch_ids_or_none` (allocations first, then the
     explicit department scopes) but it returns the branch rows directly, so a
@@ -672,6 +672,11 @@ def scoped_branches(user, all_departments=False):
     else:
         rows = _load_scoped_branches(uid, role)
         cache[uid] = rows
+    if role == 'hod' and not all_departments:
+        picked = hod_working_department_id(user)
+        if picked is not None:
+            # Intersect with current permissions, including Dean release restrictions.
+            return [b for b in rows if b['id'] == picked]
     if role == 'dean' and not all_departments:
         # The Dean picked one working department on the dashboard: every Dean page
         # (and every scope helper built on this function) now sees only that one.
@@ -679,6 +684,22 @@ def scoped_branches(user, all_departments=False):
         if picked:
             return [b for b in rows if b['id'] == picked]
     return rows
+
+
+def hod_working_department_id(user):
+    choice = session.get('hod_dept') if has_request_context() else None
+    if choice and choice[0] == user['id']:
+        return choice[1]
+    return None
+
+
+def select_hod_department(user, raw):
+    allowed = scoped_branches(user, all_departments=True)
+    selected = pick_department(allowed, raw)
+    if selected is not None:
+        session['hod_dept'] = [user['id'], selected]
+    elif not raw or raw == 'all':
+        session.pop('hod_dept', None)
 
 
 DEAN_DEPT_SESSION_KEY = 'dean_dept'

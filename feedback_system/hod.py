@@ -11,6 +11,7 @@ from .feedback_categories import ScopeError
 from .security import (audit, current_user, role_required, require_branch_access,
                        scoped_branch_ids_or_none, scoped_branches, csrf_token,
                        scoped_timetable_ids, pick_department, student_college_email,
+                       hod_working_department_id, select_hod_department,
                        timetable_scope_sql)
 
 bp = Blueprint('hod', __name__, url_prefix='/hod')
@@ -27,6 +28,11 @@ def _require_dean_release():
     user = current_user()
     if not (user and user['role'] == 'hod' and name.startswith(_GATED)) or name in _GATE_EXEMPT:
         return
+    if name.startswith('teacher_report') and 'branch_id' in request.args:
+        # A report opened before a department switch must not download the new scope.
+        requested = request.args.get('branch_id', type=int)
+        if requested is None or requested != hod_working_department_id(user):
+            abort(403)
     mine = {str(b['id']) for b in scoped_branches(user)}
     published = {str(b['id']) for b in hod_release.limit_scope(user)}
     body = request.get_json(silent=True)
@@ -49,7 +55,7 @@ def _hod_branches(user):
 def _selected_branch(user):
     """(branches, selected_id, scope_ids) for the Department selector on the HOD overview.
 
-    ``branches``     every department this HOD may see (what the selector lists).
+    ``branches``     the working department or all departments in scope.
     ``selected_id``  the department picked with ``?branch_id=``, or None for "all".
                      The HOD feedback pages (feedback_system/hod_feedback.py) use the same
                      ``security.pick_department`` check, so both read one shared value.
@@ -60,7 +66,7 @@ def _selected_branch(user):
     """
     branches = _hod_branches(user)
     ids = [b['id'] for b in branches]
-    selected = pick_department(branches, request.args.get('branch_id'))
+    selected = pick_department(branches, hod_working_department_id(user) or request.args.get('branch_id'))
     return branches, selected, ([selected] if selected else ids)
 
 
@@ -261,15 +267,17 @@ def _progress_rows(out, sessions, sub_pairs, group_of, code_of, compare, deadlin
 @role_required('hod')
 def dashboard():
     user = current_user()
-    all_branches, branch_id, branch_ids = _selected_branch(user)
+    if 'branch_id' in request.args and request.args.get('panel') != 'recent':
+        select_hod_department(user, request.args.get('branch_id'))
+    branches, branch_id, branch_ids = _selected_branch(user)
+    all_branches = (scoped_branches(user, all_departments=True)
+                    if hod_working_department_id(user) is not None else branches)
     semester_id = request.args.get('semester_id', type=int)
-    # Recent Forms inherits the overview until its own filters are submitted.
-    recent_branch_id = pick_department(all_branches, request.args.get('recent_branch_id', branch_id))
-    recent_ids = [recent_branch_id] if recent_branch_id else [b['id'] for b in all_branches]
+    # Recent Forms can narrow an all-department view, never override a selection.
+    recent_branch_id = branch_id or pick_department(branches, request.args.get('recent_branch_id'))
+    recent_ids = [recent_branch_id] if recent_branch_id else branch_ids
     recent_semester_id = (request.args.get('recent_semester_id', type=int)
                           if 'recent_semester_id' in request.args else semester_id)
-    # The banner counts follow the Department selector; the selector itself lists all_branches.
-    branches = [b for b in all_branches if branch_id is None or b['id'] == branch_id]
 
     stats = {
         'branches': branches,
@@ -424,7 +432,7 @@ def dashboard():
     # so it lists semesters of those departments (not only the ones the Dean has published).
     semesters = _semesters_with_data(branch_ids)
     recent_semesters = semesters if recent_ids == branch_ids else _semesters_with_data(recent_ids)
-    progress, progress_filters = _progress_request(user, all_branches, branch_id, split_phases=True)
+    progress, progress_filters = _progress_request(user, branches, branch_id, split_phases=True)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
@@ -2133,11 +2141,14 @@ def teacher_reports():
     from flask import make_response
     from . import teacher_report
     user = current_user()
-    mine = {b['id'] for b in _hod_branches(user)}
+    working = hod_working_department_id(user)
+    departments = _hod_branches(user)
+    mine = {b['id'] for b in departments}
     teachers = _report_teachers(user)
     branch_options = _report_branch_options(user, teachers)
     response = make_response(render_template(
         'hod_teacher_reports.html', teachers=teachers, embed=request.args.get('embed') == '1',
+        working_branch=next((b for b in departments if b['id'] == working), None),
         semester_options=_report_semester_options(teachers),
         branch_options=branch_options if len(branch_options) > 1 else [],
         public_url=url_for('teacher_report.download', _external=True),
@@ -2559,6 +2570,12 @@ def _thread_entries(log_rows, me_id):
     return out
 
 
+def _action_in_department(user, action):
+    if hod_working_department_id(user) is None:
+        return True
+    return action['branch_id'] in scoped_branch_ids_or_none(user)
+
+
 def _load_my_actions(user):
     """Both tabs' actions for this HOD, decorated for the template."""
     base = """SELECT ia.*, b.code AS branch_code, b.name AS branch_name,
@@ -2576,6 +2593,7 @@ def _load_my_actions(user):
         base + "ia.created_by=? AND ia.raised_by_role='hod'", (user['id'],))
     rows = [dict(r, direction='assigned') for r in assigned] + \
            [dict(r, direction='raised') for r in raised]
+    rows = [row for row in rows if _action_in_department(user, row)]
     logs = {}
     if rows:
         ph = ','.join('?' * len(rows))
@@ -2781,7 +2799,7 @@ def _my_action_or_403(aid, user):
     a = db.query('SELECT * FROM improvement_actions WHERE id=?', (aid,), one=True)
     a = dict(a) if a else None
     direction = _action_direction(a, user) if a else None
-    if direction is None:
+    if direction is None or not _action_in_department(user, a):
         abort(403)
     return a, direction
 
@@ -2904,7 +2922,8 @@ def my_actions_reply():
     done, by_dean = 0, {}
     for aid in ids:
         a = db.query('SELECT * FROM improvement_actions WHERE id=?', (aid,), one=True)
-        if (not a or a['owner_user_id'] != user['id'] or a['status'] == 'cancelled'
+        if (not a or not _action_in_department(user, a)
+                or a['owner_user_id'] != user['id'] or a['status'] == 'cancelled'
                 or a['closed_at'] or (a['raised_by_role'] or 'dean') != 'dean'):
             continue
         old = a['status']
@@ -2950,7 +2969,8 @@ def my_action_status(aid):
     user = current_user()
     action = db.query('SELECT * FROM improvement_actions WHERE id=?', (aid,), one=True)
     # A HOD can only touch actions the Dean assigned to them.
-    if (not action or action['owner_user_id'] != user['id']
+    if (not action or not _action_in_department(user, action)
+            or action['owner_user_id'] != user['id']
             or (action['raised_by_role'] or 'dean') != 'dean'):
         abort(403)
     new_status = request.form.get('status') or ''

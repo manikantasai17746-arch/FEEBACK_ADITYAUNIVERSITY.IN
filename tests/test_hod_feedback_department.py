@@ -226,8 +226,8 @@ def test_dashboard_links_carry_the_shared_department(app, world):
     c = _client(app)
     html = _page(c, f"/hod/?branch_id={world['CSE']}")
     for kind in ('main', 'second', 'lab'):
-        assert f'/hod/feedback/{kind}?branch_id={world["CSE"]}' in html
-    assert f'branch_id=' not in ''.join(re.findall(r'href="/hod/feedback/main[^"]*"', _page(c, '/hod/')))
+        assert f'/hod/feedback/{kind}/create?branch_id={world["CSE"]}' in html
+    assert f'branch_id=' not in ''.join(re.findall(r'href="/hod/feedback/main[^"]*"', _page(c, '/hod/?branch_id=')))
 
 
 # --------------------------------------------------------------------------- #
@@ -276,6 +276,7 @@ def test_one_department_still_previews(app, world, kind):
 
 def test_create_inside_one_department_still_works(app, world):
     c = _client(app)
+    _page(c, f"/hod/?branch_id={world['MECH']}")
     with app.app_context():
         before = _form_count()
     r = _post(c, '/hod/feedback/main/api/create', _create_body(world, 'main', ('MECH',), branch_id=world['MECH']))
@@ -365,3 +366,15 @@ def test_single_department_hod_sees_no_department_block(app, world, kind):
     assert _subject_codes(c.get(f"{api_url}?branch_id={world['CSE']}").get_json()) == {'S-EEE'}
     item = _ids(world, kind, 'EEE')[0]
     assert f'data-preselect="{item}"' in _page(c, f'{create_url}?{id_param}={item}')
+
+
+@pytest.mark.parametrize('kind', list(KINDS))
+def test_overview_limits_wizard_and_write_without_query(app, world, kind):
+    c = _client(app)
+    _page(c, f"/hod/?branch_id={world['MECH']}")
+    _, create, api, preview, submit, key, _ = KINDS[kind]
+    assert f'data-branch-id="{world["MECH"]}"' in _page(c, create)
+    assert _subject_codes(c.get(api).get_json()) == {'S-MECH'}
+    assert c.get(f"{api}?branch_id={world['CSE']}").status_code == 403
+    assert c.get(preview, query_string={key: _ids(world, kind, 'CSE')[0]}).status_code in (400, 403)
+    assert _post(c, submit, _create_body(world, kind, ['CSE'])).status_code in (400, 403)

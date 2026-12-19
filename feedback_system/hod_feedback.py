@@ -15,7 +15,7 @@ from . import category_forms, db, dean_requests, form_open_mail, services
 from . import semester_lifecycle as lifecycle
 from .feedback_categories import (LAB, MAIN, SECOND, ScopeError, eligible_count,
                                    eligible_students, resolve_scope)
-from .security import (audit, current_user, pick_department, role_required,
+from .security import (audit, current_user, hod_working_department_id, pick_department, role_required,
                        scoped_branch_ids_or_none, scoped_branches,
                        scoped_timetable_ids, timetable_scope_sql)
 
@@ -44,9 +44,11 @@ def _dept_scope(raw=None):
     user, branches, branch_ids = _hod_or_abort()
     if raw is None:
         raw = request.args.get('branch_id')
-    # A department whose semesters are all archived is not offered, so a stale
-    # ?branch_id= link for it falls back to "All departments".
-    selected = pick_department(_pickable_branches(branches), raw)
+    # Hiding archived terms in the picker must never expand the data query.
+    working = hod_working_department_id(user)
+    if working and raw and str(working) != str(raw):
+        abort(403)
+    selected = pick_department(branches, working or raw)
     return user, branches, selected, ([selected] if selected else branch_ids)
 
 
@@ -60,7 +62,10 @@ def _pickable_branches(branches):
 
 def _dept_ctx(branches, selected):
     """Template context for the shared DEPARTMENT block."""
-    return dict(dept_branches=_pickable_branches(branches), dept_selected=selected)
+    options = _pickable_branches(branches)
+    if selected and not any(b['id'] == selected for b in options):
+        options = [b for b in branches if b['id'] == selected]
+    return dict(dept_branches=options, dept_selected=selected)
 
 
 def _check_one_department(branch_ids, selected, pairs, what='sections'):

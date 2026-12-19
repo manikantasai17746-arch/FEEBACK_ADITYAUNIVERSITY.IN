@@ -398,6 +398,10 @@ def test_hod_all_phases_keeps_counts_and_exports_separate(app, world):
             assert client.get(path + f'?pg_phase=phase{n}').text.count('class="pg-chart"') == 1
         mech = client.get(path, query_string={'branch_id': world['MECH']}).text
         assert mech.count('class="pg-chart"') == 1 and 'class="pg-empty"' in mech
+        if path == '/hod/':
+            # The overview department now persists when opening Pending.
+            assert client.get('/hod/pending').text.count('class="pg-chart"') == 1
+            client.get('/hod/?branch_id=')
 
 
 def test_dean_shortcuts_open_existing_pages(app, world, dean_account):

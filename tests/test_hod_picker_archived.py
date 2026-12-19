@@ -95,8 +95,10 @@ def test_create_page_and_stale_link(app, world):
     _archive(app, world, 'BETA')
     assert str(world['BETA']) not in _opts(_get(app, '/hod/feedback/main/create'))
     html = _get(app, f"/hod/feedback/main?branch_id={world['BETA']}")
-    sel = re.search(r'<select id="hfDeptSel".*?</select>', html, re.S).group(0)
-    assert 'value="" selected' in re.sub(r'\s+', ' ', sel)       # fell back to All departments
+    assert 'Department · BETA' in html
+    assert 'hfDeptSel' not in html
+    create = _get(app, f"/hod/feedback/main/create?branch_id={world['BETA']}")
+    assert f'data-branch-id="{world["BETA"]}"' in create
     _archive(app, world, 'BETA', on=False)
 
 

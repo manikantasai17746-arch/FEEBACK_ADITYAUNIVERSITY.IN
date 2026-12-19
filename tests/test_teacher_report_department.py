@@ -79,3 +79,26 @@ def test_department_filter_applies_to_the_other_all_teacher_downloads(app, data,
         r = client.get(f'/hod/teacher-reports/{route}?{BASE}&branches={data["b"]}')
         text = _pdf_text(r.data)
         assert r.status_code == 200 and 'OtherDeptSubject' in text and 'Maths' not in text, route
+
+
+def test_overview_limits_embedded_and_downloaded_reports(app, data):
+    from feedback_system import db
+    with app.app_context():
+        for bid in (data['a'], data['b']):
+            db.execute('INSERT INTO user_department_scopes(user_id, branch_id) VALUES(?,?)',
+                       (data['hod'], bid))
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session.update(uid=data['hod'], role='hod')
+    bid = data['b']
+    page = client.get(f'/hod/?branch_id={bid}').get_data(as_text=True)
+    assert f'data-src="/hod/teacher-reports?branch_id={bid}"' in page
+    frame = client.get(f'/hod/teacher-reports?embed=1&branch_id={bid}').get_data(as_text=True)
+    assert 'E100' in frame and 'E200' not in frame
+    for url in (ALL, f"/hod/teacher-reports/{data['t']}.pdf?branch_id={bid}"):
+        text = _pdf_text(client.get(url).data)
+        assert 'OtherDeptSubject' in text and 'Maths' not in text
+    client.get(f"/hod/?branch_id={data['a']}")
+    assert client.get(f'{ALL}?branch_id={bid}').status_code == 403
+    text = _pdf_text(client.get(ALL).data)
+    assert 'Maths' in text and 'OtherDeptSubject' not in text
