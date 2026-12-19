@@ -11,7 +11,7 @@ def admin_mail(monkeypatch):
     messages = []
     monkeypatch.setenv('DELETE_OTP_EMAIL', 'admin@outlook.com; ADMIN@outlook.com, invalid')
     monkeypatch.setattr(mailer, 'is_configured', lambda: True)
-    monkeypatch.setattr(mailer, 'send_email', lambda *args: messages.append(args) is None)
+    monkeypatch.setattr(mailer, 'send_email', lambda *args, **kwargs: messages.append(args) is None)
     return messages
 
 
@@ -107,7 +107,7 @@ def test_reopen_expired_requires_future_deadline_and_valid_form(app, pending_set
 
 
 def test_mail_failure_keeps_ticket(app, pending_setup, monkeypatch):
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise OSError('unavailable')
 
     monkeypatch.setattr(mailer, 'send_email', fail)

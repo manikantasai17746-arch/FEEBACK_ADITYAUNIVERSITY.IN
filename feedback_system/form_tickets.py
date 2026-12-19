@@ -24,9 +24,11 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
     if deadline:
         lines.append(f"Requested deadline: {services.format_deadline(deadline)} (college time)")
     lines.extend([f"Reason: {reason}", "", "Pending Dean approval. No changes have been made."])
+    body = '\n'.join(lines)
+    html = mailer.card('', mailer.text_to_inner(body))  # no title heading inside the card
     for address in addresses:
         try:
-            if mailer.send_email(address, subject, '\n'.join(lines)):
+            if mailer.send_email(address, subject, body, html=html):
                 continue
         except Exception:
             # A mail failure must not make the HOD resubmit a saved ticket.
