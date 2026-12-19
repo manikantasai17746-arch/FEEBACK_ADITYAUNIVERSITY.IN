@@ -293,3 +293,37 @@ def test_base_loader_includes_requested_portals(app, role):
         html = render_template('base.html', current_user={'role': role})
     assert ('id="ffs-loader-template"' in html) == (role != 'admin')
     assert ('css/loader.css' in html) == (role != 'admin')
+
+
+def test_submission_reads_only_matching_feedback_notices(app):
+    from feedback_system import services
+    from test_comment_stars import _form, _payload
+
+    fid, sid, rate, text = _form(app, 0)
+    with app.app_context():
+        db.execute("UPDATE users SET onboarding_complete=1, email_verified=1, "
+                   "email='test@example.org' WHERE id=?", (sid,))
+        student = db.query('SELECT roll FROM users WHERE id=?', (sid,), one=True)
+        db.execute("INSERT INTO notifications(user_id,form_id,kind,title) "
+                   "VALUES(?,?,'deadline','Due reminder'),(?,?,'announcement','Keep announcement')",
+                   (sid, fid, sid, fid))
+
+        def flags():
+            return {r['kind']: r['is_read'] for r in db.query(
+                'SELECT kind,is_read FROM notifications WHERE user_id=? AND form_id=?', (sid, fid))}
+
+        assert not services.submit_feedback(sid, fid, {})[0]
+        assert flags() == {'published': 0, 'deadline': 0, 'announcement': 0}
+        ok, msg = services.submit_feedback(sid, fid, _payload(rate, text))
+        assert ok, msg
+        assert flags() == {'published': 1, 'deadline': 1, 'announcement': 0}
+        assert db.query('SELECT 1 FROM notifications WHERE form_id=? AND user_id<>? AND is_read=0',
+                        (fid, sid), one=True)
+        # Simulate pre-upgrade unread reminders for an already completed form.
+        db.execute('UPDATE notifications SET is_read=0 WHERE form_id=? AND user_id=?', (fid, sid))
+
+    response = _client(app, student).get('/student/notifications')
+    assert response.status_code == 200
+    assert b'Keep announcement' in response.data and b'Due reminder' not in response.data
+    with app.app_context():
+        assert flags() == {'published': 1, 'deadline': 1, 'announcement': 0}

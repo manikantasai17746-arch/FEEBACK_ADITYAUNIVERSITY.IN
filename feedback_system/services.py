@@ -1414,6 +1414,17 @@ def notify_form_published(conn, form_id):
     """, (f'New {label}', form['title'], form_id))
 
 
+def mark_submitted_notices_read(conn, student_user_id):
+    """Clear only feedback notices backed by this student's completion records."""
+    conn.execute("""
+        UPDATE notifications SET is_read=1
+        WHERE user_id=? AND is_read=0 AND kind IN ('published', 'deadline')
+          AND EXISTS (SELECT 1 FROM submissions s
+                      WHERE s.student_user_id=notifications.user_id
+                        AND s.form_id=notifications.form_id)
+    """, (student_user_id,))
+
+
 def add_student_feedback_reminders(student_user_id, forms=None):
     """Record a single in-app reminder for each outstanding form due within 24 hours."""
     now = _utc_now_iso()
@@ -1609,6 +1620,7 @@ def submit_feedback(student_user_id, form_id, form_payload):
                 'comment_stars) VALUES(?,?,?,?,?)',
                 [(sub_id, qid, oid, txt, stars.get(qid) if txt else None)
                  for (qid, oid, txt) in prepared])
+        mark_submitted_notices_read(conn, student_user_id)
         conn.commit()
     except Exception:
         conn.rollback()

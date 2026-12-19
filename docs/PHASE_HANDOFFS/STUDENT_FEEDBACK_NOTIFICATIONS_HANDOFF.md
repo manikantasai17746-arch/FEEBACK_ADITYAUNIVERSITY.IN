@@ -25,3 +25,10 @@ On 2026-11-25 the inbox query began filtering by the current student and unread 
 
 - `uv run --offline --no-project --with-requirements requirements-dev.txt python -X utf8 -m pytest -q tests/test_student_portal_theme.py -k mark_as_read_removes --tb=short -o addopts=` gave 1 pass and 18 deselected. The Flask client checked the individual action, remaining row and count, bulk action, persistence after refresh and another student's read flag.
 - `uv run --offline --no-project --with-requirements requirements-dev.txt python -X utf8 -m pytest -q tests --maxfail=5 --tb=line -o addopts=` stopped after the five account-setup failures described above with one skip.
+
+## Automatically read completed feedback notices
+
+Deploy feedback_system/services.py and feedback_system/student.py together. No migration or manual backfill is needed. A successful single or phase submission updates unread published and deadline notices in the submission transaction. Opening /student/notifications reconciles earlier submissions before counting unread rows. Only matching student and form completion records are used. Pending forms, unrelated notices and other students are unaffected. Anonymous answers and access controls are unchanged.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_student_portal_theme.py -k 'submission_reads or mark_as_read' passed 2, deselected 18.
+- python -m pytest -o addopts= -q --tb=short tests/test_student_portal_theme.py tests/test_comment_stars.py tests/test_student_dashboard_archived_term.py tests/test_hod_feedback_lab.py passed 39, failed 2, no skips or errors. Security menu highlighting and the form redirect (302 instead of 200) also failed on clean a0ce882 in the previous verification. SQLite only. Full suite and live deployment untested.

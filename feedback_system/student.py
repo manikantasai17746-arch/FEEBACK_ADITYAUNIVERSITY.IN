@@ -583,6 +583,10 @@ def notifications():
     """Change 4: in-app notification inbox."""
     user = current_user()
     services.add_student_feedback_reminders(user['id'])
+    # Reconcile completions saved before automatic read tracking was enabled.
+    conn = db.get_db()
+    services.mark_submitted_notices_read(conn, user['id'])
+    conn.commit()
     rows = db.query(
         """SELECT n.*, f.deadline_at, f.status AS form_status, f.is_deleted AS form_deleted
            FROM notifications n LEFT JOIN feedback_forms f ON f.id=n.form_id

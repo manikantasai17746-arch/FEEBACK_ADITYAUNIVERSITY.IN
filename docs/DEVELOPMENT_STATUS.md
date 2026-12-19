@@ -1628,3 +1628,10 @@ Deploy student_dashboard.html, base.html and student-theme.css together. Submitt
 - python -m pytest -o addopts= -q --tb=short tests/test_student_dashboard_archived_term.py tests/test_student_portal_theme.py recorded 23 passes and 2 failures before the final desktop CSS adjustment.
 - python -m pytest -o addopts= -q --tb=short tests/test_student_portal_theme.py -k 'current_menu_item or feedback_categories_on_forms' reproduced both failures on clean a0ce882 (17 deselected). Security menu highlighting and a phase redirect remain unresolved.
 - Headless Chrome with synthetic rows confirmed no horizontal overflow and visible View links at 320, 390, 768, 820 and 1100px after the final change. Full suite and live site not tested.
+
+## Automatically read completed feedback notices
+
+Deploy feedback_system/services.py and feedback_system/student.py together. No migration or manual backfill is needed. A successful single or phase submission updates unread published and deadline notices in the submission transaction. Opening /student/notifications reconciles earlier submissions before counting unread rows. Only matching student and form completion records are used. Pending forms, unrelated notices and other students are unaffected. Anonymous answers and access controls are unchanged.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_student_portal_theme.py -k 'submission_reads or mark_as_read' passed 2, deselected 18.
+- python -m pytest -o addopts= -q --tb=short tests/test_student_portal_theme.py tests/test_comment_stars.py tests/test_student_dashboard_archived_term.py tests/test_hod_feedback_lab.py passed 39, failed 2, no skips or errors. Security menu highlighting and the form redirect (302 instead of 200) also failed on clean a0ce882 in the previous verification. SQLite only. Full suite and live deployment untested.
