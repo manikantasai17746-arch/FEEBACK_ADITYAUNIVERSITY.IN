@@ -154,7 +154,7 @@ def test_recent_forms_follow_the_selected_department(app, world):
     assert 'data-all>All feedback forms' in both and 'data-all>All form names' in both
     assert 'S-TC' in both and 'S-TM' in both and 'S-TE' not in both
     cse = _page(c, f"/hod/?branch_id={world['CSE']}")
-    assert 'id="rfResults" data-filtered' in cse
+    assert 'id="rfResults" hidden' in cse
     assert 'S-TC' in cse and 'S-TM' not in cse
     mech = _page(c, f"/hod/?branch_id={world['MECH']}")
     assert 'S-TM' in mech and 'S-TC' not in mech
@@ -228,13 +228,15 @@ def test_recent_filters_mirror_overview_before_limit(app, world):
             SELECT 'Newer semester form', branch_id, timetable_id, ? FROM feedback_forms WHERE id=?""",
             [(other, world['forms']['CSE'])] * 51)
     try:
-        assert 'id="rfResults" data-filtered' in _page(client, f'/hod/?semester_id={semester}')
+        assert 'id="rfResults" hidden' in _page(client, f'/hod/?semester_id={semester}')
         page = _page(client, f'/hod/?branch_id={branch}&semester_id={semester}')
         for control, value in [('deptPick', branch), ('recentDepartment', branch),
                                ('semPick', semester), ('recentSemester', semester)]:
             select = re.search(fr'<select id="{control}".*?</select>', page, re.S).group()
             assert f'value="{value}" selected' in select and 'onchange=' in select
         panel = page.split('id="sec-recent"', 1)[1].split('id="sec-pending"', 1)[0]
+        assert 'id="rfApply" aria-controls="rfResults" disabled' in panel
+        assert 'id="rfResults" hidden' in panel
         assert 'S-TC' in panel and 'S-TM' not in panel and 'Newer semester form' not in panel
         assert 'Semester 5' in panel and '#sec-recent' in panel
         other_page = _page(client, f'/hod/?branch_id={branch}&semester_id={other}')

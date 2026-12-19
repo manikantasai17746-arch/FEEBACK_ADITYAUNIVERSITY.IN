@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## HOD Recent Forms Apply button
+
+This supersedes the earlier automatic visibility behavior. Department and semester still narrow the latest 50 forms. On HOD Overview the table and ticket controls stay hidden until Feedback form and Form name have explicit selections and the user clicks Apply. Either All option is valid. Changing either dropdown hides results and clears checked rows. Search and status cannot reveal results before Apply. This affects display only. Deploy _hod_recent_forms.html and hod_overview.js together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py::test_recent_forms_follow_the_selected_department tests/test_hod_department_selector.py::test_single_department_hod_gets_that_department_only tests/test_hod_department_selector.py::test_recent_filters_mirror_overview_before_limit tests/test_recent_forms_filters.py tests/test_form_tickets.py` passed 14 tests. `node --check feedback_system/static/js/hod_overview.js` passed. Local Chrome with synthetic department and semester selections verified disabled Apply, search and status, explicit All, specific options, reapplying and clearing checked rows. No live deployment check.
+
 ## Recent Forms dropdown prompts
 
 HOD Overview starts Feedback form and Form name with empty prompts. Explicit All choices show matching results. Clearing the last filter hides results. The name list keeps its prompt when feedback type changes. Deploy _hod_recent_forms.html and hod_overview.js together. No migration.

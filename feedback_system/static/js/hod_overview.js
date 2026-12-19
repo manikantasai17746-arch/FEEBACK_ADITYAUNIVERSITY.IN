@@ -105,10 +105,6 @@
              (!term || (r.getAttribute('data-q') || '').indexOf(term) > -1);
     }
     function apply() {                        /* status chip + semester + feedback form + form name + search together; counts follow the filters */
-      if (results) {
-        results.hidden = !(results.hasAttribute('data-filtered') || flt !== 'all' || cat || fname || term ||
-          choseAll(catSel) || choseAll(nameSel));
-      }
       var counts = { all: 0, draft: 0, open: 0, closed: 0 }, shown = 0;
       rows.forEach(function (r) {
         var st = r.getAttribute('data-status'), m = matches(r);
@@ -154,8 +150,32 @@
       if (allNames) nameSel.selectedIndex = 1;
       else nameSel.value = fname;
     }
-    if (catSel) catSel.addEventListener('change', function () { cat = choseAll(catSel) ? '' : catSel.value; syncNames(); apply(); });
-    if (nameSel) nameSel.addEventListener('change', function () { fname = choseAll(nameSel) ? '' : nameSel.value; apply(); });
+    var applyButton = $('#rfApply');
+    function filtersChanged() {
+      if (applyButton) {
+        results.hidden = true;
+        applyButton.disabled = !catSel.value || !nameSel.value;
+      }
+      apply();
+    }
+    if (catSel) catSel.addEventListener('change', function () {
+      cat = choseAll(catSel) ? '' : catSel.value;
+      syncNames();
+      filtersChanged();
+    });
+    if (nameSel) nameSel.addEventListener('change', function () {
+      fname = choseAll(nameSel) ? '' : nameSel.value;
+      filtersChanged();
+    });
+    if (applyButton) {
+      catSel.value = nameSel.value = '';
+      filtersChanged();
+      applyButton.addEventListener('click', function () {
+        if (!catSel.value || !nameSel.value) return;
+        results.hidden = false;
+        apply();
+      });
+    }
     if (qBox) {
       qBox.addEventListener('input', function () { term = qBox.value.trim().toLowerCase(); apply(); });
       qBox.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });

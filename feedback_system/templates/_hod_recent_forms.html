@@ -52,7 +52,7 @@
           {% for k, lbl in cat_labels.items() if k in cats_present %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}
         </select></div>
       {% set names = forms|map(attribute='title')|map('trim')|select|unique|sort(case_sensitive=false)|list %}
-      {% if names %}
+      {% if names or scope_filters %}
       <div class="rf-fld"><label for="rfName">Form name</label>
         <select id="rfName" class="rf-select" aria-label="Filter forms by form name">
           {% if scope_filters %}
@@ -64,9 +64,12 @@
           {% for n in names %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
         </select></div>
       {% endif %}
+      {% if scope_filters %}
+      <button type="button" class="btn btn-primary" id="rfApply" aria-controls="rfResults" disabled>Apply</button>
+      {% endif %}
     </div>
     {% if scope_filters %}
-    <div id="rfResults"{% if scope_selected %} data-filtered{% else %} hidden{% endif %}>
+    <div id="rfResults" hidden>
     <form id="rfTickets" method="get" action="{{ url_for('hod.raise_ticket') }}" class="rf-bar">
       <label><input type="checkbox" id="rfSelectAll"> Select all visible</label>
       <span id="rfSelection" aria-live="polite">Select open or closed forms separately.</span>
