@@ -1322,7 +1322,7 @@ body:is(.role-admin, .role-hod, .role-dean) select:enabled {
 @media (prefers-reduced-motion: reduce) { .site-click-ring { display: none; } }
 
 /* Admin Faculty Performance (/admin/results) */
-.perf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.perf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .perf-grid label,.perf-more-grid label{display:flex;flex-direction:column;gap:5px;font-size:.8rem;font-weight:600}
 .perf-more,.perf-apply{grid-column:1/-1}
 .perf-more summary{cursor:pointer;font-weight:600;margin-bottom:8px}

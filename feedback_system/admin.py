@@ -1069,44 +1069,22 @@ def _admin_hods(dean_id=None):
     return list(hods.values())
 
 
-def _school_options():
-    """Schools (code + name) that have an active Dean."""
-    return db.query("""SELECT school_code, MAX(school_name) AS school_name FROM users
-        WHERE role='dean' AND is_active=1 AND school_code IS NOT NULL AND TRIM(school_code)<>''
-        GROUP BY school_code ORDER BY MAX(school_name), school_code""")
-
-
 def _performance_context(args):
     """Filters, scores and score bands of the admin Faculty Performance page (page and downloads)."""
     from . import scoring
     from .dean import _active_scores, _filter_semester_ids, _hod_owns, _performance_category, _performance_phase
     from .hod import SCORE_BANDS
 
-    # School narrows Dean, HOD and Department; Dean narrows HOD and Department;
-    # HOD narrows Department; all of them narrow Semester.
-    schools = _school_options()
-    school_code = (args.get('school_code') or '').strip()
-    school_pick = next((x for x in schools if x['school_code'] == school_code), None)
-    school_code = school_pick['school_code'] if school_pick else None
+    # Dean narrows HOD and Department; HOD narrows Department; all of them narrow Semester.
     deans = db.query("SELECT id, name, role, school_code, school_name FROM users WHERE role='dean' AND is_active=1 ORDER BY name")
-    if school_pick:
-        deans = [d for d in deans if d['school_code'] == school_code]
     dean_id = args.get('dean_id', type=int)
     dean_pick = next((d for d in deans if d['id'] == dean_id), None)
     dean_id = dean_pick['id'] if dean_pick else None
     if dean_pick:
         departments = scoped_branches(dean_pick, all_departments=True)
-    elif school_pick:
-        # Departments linked to the school, plus those in its Deans' own scope.
-        linked = {b['id'] for d in deans for b in scoped_branches(d, all_departments=True)}
-        departments = [b for b in services.branches()
-                       if b['school_code'] == school_code or b['id'] in linked]
     else:
         departments = services.branches()
     hods = _admin_hods(dean_id)
-    if school_pick and not dean_pick:
-        school_depts = {b['id'] for b in departments}
-        hods = [h for h in hods if h['branch_ids'] & school_depts]
     hod_id = args.get('hod_id', type=int)
     hod_pick = next((h for h in hods if h['id'] == hod_id), None)
     hod_id = hod_pick['id'] if hod_pick else None
@@ -1124,7 +1102,7 @@ def _performance_context(args):
     subject_code = (args.get('subject_code') or '').strip() or None
 
     semesters = services.semesters()
-    if school_pick or dean_pick or hod_pick or branch_id:
+    if dean_pick or hod_pick or branch_id:
         allowed = _filter_semester_ids(scope_ids, hod_pick, academic_year_id)
         semesters = [s for s in semesters if s['id'] in allowed]
     semester_id = args.get('semester_id', type=int)
@@ -1134,18 +1112,18 @@ def _performance_context(args):
     phase = _performance_phase(args)
 
     # An explicit "all" is a choice; a missing or stale value stays unselected.
-    chosen = dict(school_code=school_code, dean_id=dean_id, hod_id=hod_id, branch_id=branch_id,
+    chosen = dict(dean_id=dean_id, hod_id=hod_id, branch_id=branch_id,
                   semester_id=semester_id, category=category, phase=phase)
     choices = {k: 'all' if args.get(k) == 'all' else v for k, v in chosen.items()}
     ready = all(choices.values())
     optional = dict(academic_year_id=academic_year_id, timetable_id=timetable_id,
                     teacher_id=teacher_id, subject_code=subject_code)
     choices.update(optional)
-    view = dict(schools=schools, deans=deans, hods=hods, branches=departments, semesters=semesters,
+    view = dict(deans=deans, hods=hods, branches=departments, semesters=semesters,
                 filters=dict(chosen, **optional), choices=choices, ready=ready,
                 years=services.academic_years(), timetables=services.timetables(),
                 teachers=services.teachers_list(limit=1000), subjects=services.subjects_list(),
-                school_pick=school_pick, dean_pick=dean_pick, hod_pick=hod_pick,
+                dean_pick=dean_pick, hod_pick=hod_pick,
                 rows=[], bands=[], summary=None)
     if not ready:
         return view
@@ -1283,7 +1261,6 @@ def performance_bands_download(fmt):
     f, ch = view['filters'], view['choices']
     pick = lambda rows, k, label: next((x[label] for x in rows if x['id'] == f.get(k)), None)
     filter_lines = [
-        f"School: {view['school_pick']['school_name'] if view['school_pick'] else 'All schools'}",
         f"Dean: {view['dean_pick']['name'] if view['dean_pick'] else 'All Deans'}",
         f"HOD: {view['hod_pick']['name'] if view['hod_pick'] else 'All HODs'}",
         f"Department: {pick(view['branches'], 'branch_id', 'code') or 'All departments'}",

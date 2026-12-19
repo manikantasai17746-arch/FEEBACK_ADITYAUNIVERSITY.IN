@@ -40,7 +40,7 @@ def test_page_shows_all_filters_and_waits_for_apply(app):
         assert label in page, label
     assert 'then click Apply to view performance' in page
     assert 'data-performance-results' not in page
-    assert 'School name' in page and 'Faculty Performance' in page
+    assert 'Faculty Performance' in page
 
 
 def test_dean_filter_narrows_hods_and_departments(app):
@@ -58,7 +58,7 @@ def test_dean_filter_narrows_hods_and_departments(app):
 def test_apply_with_every_choice_renders_results(app):
     uid, a, b = _seed(app)
     client = _admin(app)
-    page = client.get('/admin/results?school_code=all&dean_id=all&hod_id=all&branch_id=all&semester_id=all'
+    page = client.get('/admin/results?dean_id=all&hod_id=all&branch_id=all&semester_id=all'
                       '&category=all&phase=all').get_data(as_text=True)
     assert 'data-performance-results' in page
     assert 'Average score / 100' in page
@@ -67,7 +67,7 @@ def test_apply_with_every_choice_renders_results(app):
 
 def test_optional_filters_open_the_section_and_do_not_break(app):
     client = _admin(app)
-    page = client.get('/admin/results?school_code=all&dean_id=all&hod_id=all&branch_id=all&semester_id=all'
+    page = client.get('/admin/results?dean_id=all&hod_id=all&branch_id=all&semester_id=all'
                       '&category=all&phase=all&subject_code=NOPE&teacher_id=999999').get_data(as_text=True)
     assert '<details class="perf-more" open>' in page
     assert 'No published feedback forms for the selected filters yet' in page
@@ -77,21 +77,8 @@ def test_results_page_is_admin_only(app):
     assert app.test_client().get('/admin/results').status_code in (302, 401, 403)
 
 
-READY = ('school_code=all&dean_id=all&hod_id=all&branch_id=all&semester_id=all'
+READY = ('dean_id=all&hod_id=all&branch_id=all&semester_id=all'
          '&category=all&phase=all')
-
-
-def test_school_filter_narrows_deans(app):
-    uid, a, b = _seed(app)
-    with app.app_context():
-        db.execute("UPDATE users SET school_code='APS', school_name='Perf School' WHERE emp_code='APDEAN'")
-    client = _admin(app)
-    page = client.get('/admin/results').get_data(as_text=True)
-    assert 'Perf School' in page.split('name="school_code"')[1].split('</select>')[0]
-    page = client.get('/admin/results?school_code=APS').get_data(as_text=True)
-    assert 'Perf Dean' in page.split('name="dean_id"')[1].split('</select>')[0]
-    hods = page.split('name="hod_id"')[1].split('</select>')[0]
-    assert 'Perf HodA' in hods and 'Perf HodB' not in hods
 
 
 def test_downloads_follow_the_filters(app):
@@ -99,7 +86,7 @@ def test_downloads_follow_the_filters(app):
     for fmt, kind in (('xlsx', 'spreadsheetml'), ('pdf', 'pdf')):
         r = client.get(f'/admin/results/bands/download.{fmt}?{READY}&band=all')
         assert r.status_code == 200 and kind in r.mimetype
-    assert client.get(f'/admin/results/bands/download.pdf?school_code=all').status_code == 400
+    assert client.get('/admin/results/bands/download.pdf?dean_id=all').status_code == 400
     assert client.get(f'/admin/results/bands/download.csv?{READY}').status_code == 404
 
 

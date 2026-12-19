@@ -8,12 +8,6 @@
 
 <div class="card perf-filters">
   <form method="get" action="{{ url_for('admin.results') }}" class="perf-grid" data-performance-filters>
-    <label>School name
-      <select required name="school_code">
-        <option value="">Select School</option>
-        <option value="all" {{ 'selected' if choices.school_code == 'all' }}>All Schools</option>
-        {% for sc in schools %}<option value="{{ sc.school_code }}" {{ 'selected' if filters.school_code == sc.school_code }}>{{ sc.school_name or sc.school_code }}</option>{% endfor %}
-      </select></label>
     <label>Dean name
       <select required name="dean_id">
         <option value="">Select Dean</option>
@@ -80,7 +74,7 @@
 </div>
 
 {% if not ready %}
-<p class="perf-note">Select a School, Dean, HOD, department, semester, faculty type and phase then click Apply to view performance.</p>
+<p class="perf-note">Select a Dean, HOD, department, semester, faculty type and phase then click Apply to view performance.</p>
 {% else %}
 <div data-performance-results>
   <div class="perf-stats">
