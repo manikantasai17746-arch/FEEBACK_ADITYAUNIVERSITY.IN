@@ -1,5 +1,17 @@
 # Development Status
 
+## HOD Form Management page removal
+
+Removed the standalone HOD list and header entry. The HOD-only GET /hod/forms redirects to /hod/#sec-recent. Existing links and post-save navigation target Recent Forms. The existing form creation, question set, status and ticket routes remain. Recent Forms retains the 50-form limit and has no new draft publishing or Edit sets controls. No database migration or record changes.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_hod_department_selector.py::test_hod_cards_open_category_builders_without_duplicate_navigation tests/test_hod_department_selector.py::test_recent_filters_mirror_overview_before_limit tests/test_hod_archived_overview.py::test_hod_form_management_hides_archived_forms_and_counts tests/test_hod_feedback_lab.py::test_hod_nav_links_resolve tests/test_hod_feedback_wizard_second_lab.py::test_dean_deadline_is_inherited_and_locked tests/test_recent_forms_search_close.py tests/test_deadline_and_pending.py::test_hod_forms_displays_saved_deadline tests/test_close_phase.py::test_hod_actions_forbidden tests/test_logout_button.py` passed 17 tests. `node --check feedback_system/static/js/hod_overview.js` passed. No live deployment check.
+
+## HOD header alignment
+
+HOD desktop navigation keeps Logout beside Security. Below 75rem the header uses the existing menu toggle. Deploy hod-theme.css. No migration.
+
+Local Chrome with synthetic Overview and Form Management pages verified aligned desktop controls from 1200 to 1880 pixels and a visible Logout in the opened menu at smaller widths down to 390 pixels. Checked with node ../../work/header.cjs and node ../../work/forms-header.cjs. No live deployment or sign-out performed.
+
 ## HOD Overview form creation
 
 The HOD header no longer repeats the three category links. Each Overview card links directly to its category's Create Form page and carries the selected department. Form Management remains available. Deploy base.html and hod_dashboard.html together. No migration.

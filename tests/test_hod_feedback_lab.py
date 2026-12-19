@@ -265,7 +265,6 @@ def test_hod_nav_links_resolve(app, client):
         '/hod/feedback/second',
         '/hod/feedback/lab',
         '/hod/pending',
-        '/hod/forms',
         '/hod/results',
         '/hod/performance',
     ]

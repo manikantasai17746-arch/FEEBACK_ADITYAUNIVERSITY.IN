@@ -124,5 +124,5 @@ def test_markup_search_box_and_close_button_states(app, client):
 def test_forms_page_shares_the_same_table(app, client):
     c, fid = _published_form(app, client)
     _no_sweep()
-    page = c.get('/hod/forms').get_data(as_text=True)
+    page = c.get('/hod/forms', follow_redirects=True).get_data(as_text=True)
     assert 'id="rfQ"' in page and 'id="rfForm"' in page

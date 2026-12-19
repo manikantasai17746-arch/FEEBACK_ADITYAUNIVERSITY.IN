@@ -304,7 +304,7 @@ body.role-hod .tas-alert.warn { background: var(--tt-warn-bg); border-color: var
 @media (prefers-reduced-motion: reduce) { body.role-hod * { transition: none !important; animation: none !important; } }
 
 /* ---------- refinements from the first render ---------- */
-body.role-hod .topbar-inner { max-width: 1280px; gap: .6rem; }
+body.role-hod .topbar-inner { max-width: 1360px; gap: .6rem; }
 body.role-hod .brand-text { white-space: nowrap; }
 body.role-hod .brand-text small { display: none; }
 body.role-hod .topnav { flex-wrap: nowrap; }
@@ -376,8 +376,26 @@ body.role-hod .sc-green { --sc: var(--sc-green); --sc-bg: var(--sc-green-bg); --
 body.role-hod .score-pill[class*="sc-"], body.role-hod .perf-label[class*="sc-"] { background: var(--sc-bg); color: var(--sc-fg); }
 
 /* ---------- HOD-only additions ---------- */
-body.role-hod .topnav { flex-wrap: wrap; gap: .15rem; }
+body.role-hod .topnav { flex-wrap: wrap; gap: .15rem; justify-content: flex-end; }
 body.role-hod .topnav > a:not(.nav-user) { padding: .4rem .75rem; font-size: .86rem; white-space: nowrap; }
+/* Keep Security and Logout on the same line as the Overview links. */
+body.role-hod .topbar { container: hod-header / inline-size; }
+@container hod-header (width < 85rem) {
+  body.role-hod .topnav > a:not(.nav-user) { padding-inline: .38rem; }
+  body.role-hod .topnav .logout-form { margin-left: .15rem; padding-left: .45rem; }
+}
+@container hod-header (width < 75rem) {
+  body.role-hod .nav-toggle { display: block; }
+  body.role-hod .topnav {
+    display: none; position: absolute; top: 100%; right: 0; left: auto;
+    width: min(100%, 22rem); max-height: 80vh; overflow-y: auto;
+    background: var(--tt-card); border: 1px solid var(--tt-line); padding: .6rem;
+    flex-flow: column nowrap; justify-content: flex-start; align-items: stretch;
+  }
+  body.role-hod.nav-open .topbar .topnav { display: flex; background: var(--tt-card); }
+  body.role-hod .topnav .logout-form { margin: 0; padding: .4rem 0 0; border-left: 0; }
+}
+
 body.role-hod .brand-text small { display: none; }
 body.role-hod .perf-tiles.perf-tiles-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 600px) { body.role-hod .perf-tiles.perf-tiles-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

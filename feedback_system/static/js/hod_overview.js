@@ -43,7 +43,8 @@
   });
   if (tabs.length) {
     var q = location.search + location.hash, k = 'recent';
-    if (/pending|#progress|[?&]pg_/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands'; else if (/reports/.test(q)) k = 'reports';
+    if (location.hash === '#sec-recent') k = 'recent';
+    else if (/pending|#progress|[?&]pg_/.test(q)) k = 'pending'; else if (/band/.test(q)) k = 'bands'; else if (/reports/.test(q)) k = 'reports';
     else { try { k = sessionStorage.getItem('ov_sec') || k; } catch (e) {} }
     if (!document.getElementById('sec-' + k)) k = 'recent';
     show(k, true);

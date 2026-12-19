@@ -31,7 +31,7 @@ def test_other_department_is_off_limits(app, admin, pending_setup, manager):
 
 def test_hod_actions_forbidden(app, pending_setup):
     hod, fid = pending_setup['hod'], pending_setup['fid']
-    token = token_from(hod, '/hod/forms')
+    token = token_from(hod, '/hod/')
     before = _row(app, fid)
     for path in ('close-phase', 'reopen-phase', 'deadline-phase', f'{fid}/deadline', f'{fid}/status'):
         r = hod.post('/hod/forms/' + path, data={'_csrf': token, 'phase': 'phase1',

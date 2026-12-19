@@ -204,13 +204,13 @@ def test_hod_forms_displays_saved_deadline(app, pending_setup):
     fid = pending_setup['fid']
     _sql(app, "UPDATE feedback_forms SET deadline_at='2030-05-01T04:00:00' WHERE id=?",
          (fid,))
-    html = pending_setup['hod'].get('/hod/forms').get_data(as_text=True)
+    html = pending_setup['hod'].get('/hod/forms', follow_redirects=True).get_data(as_text=True)
     assert 'Pending test' in html
     # Scope to this form's row: other forms on the shared page may legitimately
     # have no deadline.
-    marker = f'/hod/forms/{fid}/deadline'
+    marker = f'data-fid="{fid}"'
     i = html.find(marker)
-    assert i != -1, 'form row with deadline action not found'
+    assert i != -1, 'form row not found'
     row = html[html.rfind('<tr', 0, i):html.find('</tr>', i)]
     assert '01 May 2030' in row
     assert 'No deadline' not in row

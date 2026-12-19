@@ -279,7 +279,9 @@ def test_hod_cards_open_category_builders_without_duplicate_navigation(app, worl
     page = _page(client, f"/hod/?branch_id={world['CSE']}")
     nav = page.split('id="portal-navigation">', 1)[1].split('</nav>', 1)[0]
     assert '/hod/feedback/' not in nav
-    assert 'Form Management' in nav
+    assert 'Form Management' not in nav
+    legacy = client.get('/hod/forms')
+    assert legacy.status_code == 302 and legacy.location.endswith('/hod/#sec-recent')
     for key in ('main', 'second', 'lab'):
         card = page.split(f'class="nb-sheet nb-{key}"', 1)[1].split('class="nb-stamp"', 1)[0]
         path = f"/hod/feedback/{key}/create?branch_id={world['CSE']}"

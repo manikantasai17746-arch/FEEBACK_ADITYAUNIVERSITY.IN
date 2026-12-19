@@ -2773,7 +2773,7 @@ def request_feedback_form():
     student_due = services.format_deadline(cutoff)
     note = (request.form.get('note') or '').strip()[:1000]
     dean_name = dict(user).get('name') or 'Dean'
-    link = url_for('hod.forms', _external=True)
+    link = url_for('hod.dashboard', _external=True, _anchor='sec-recent')
     subject = f'Request: create the {phase} feedback form'
     sent, missed = 0, []
     for h in chosen:
@@ -2789,7 +2789,7 @@ def request_feedback_form():
             note, f'Regards,\n{dean_name}') if part)
         ok, status = False, 'no_email'
         if mailer.is_valid_email(to):
-            html = mailer.notice_html(subject, body, link, 'Open Form Management')
+            html = mailer.notice_html(subject, body, link, 'Open Recent Forms')
             try:
                 ok = mailer.send_email(to, subject, f'{body}\n\n{link}', html)
             except Exception:

@@ -6,7 +6,7 @@
   var apiSessions = A('data-api-sessions'), apiPreview = A('data-api-preview'), apiCreate = A('data-api-create');
   var qBase = A('data-api-qsets');                       // /hod/api/question-sets
   var qList = A('data-api-qsets-list');
-  var overviewUrl = A('data-overview-url') || '/hod/', formsUrl = A('data-forms-url') || '/hod/forms';
+  var overviewUrl = A('data-overview-url') || '/hod/', formsUrl = A('data-forms-url') || '/hod/#sec-recent';
   var preselect = parseInt(A('data-preselect'), 10) || null;
   // Department (one form = one department).  deptId is the shared ?branch_id= value, or null
   // for "All departments"; multiDept is false for a one-department HOD (nothing changes there).

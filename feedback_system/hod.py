@@ -545,94 +545,8 @@ def _category_overview(branch_ids, timetable_ids=None):
 @bp.route('/forms')
 @role_required('hod')
 def forms():
-    user = current_user()
-    branches = _hod_branches(user)
-    branch_ids = [b['id'] for b in branches]
-
-    academic_year_id = request.args.get('academic_year_id', type=int)
-    semester_id = request.args.get('semester_id', type=int)
-    subject_code = (request.args.get('subject_code') or '').strip() or None
-    status = (request.args.get('status') or '').strip() or None
-    q = (request.args.get('q') or '').strip()
-
-    forms_list = []
-    counts = {'total': 0, 'open': 0, 'draft': 0, 'closed': 0}
-    subjects = []
-    years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
-    semesters = _semesters_with_data(branch_ids)
-
-    if branch_ids:
-        ph = ','.join('?' * len(branch_ids))
-        where = [
-            f'branch_id IN ({ph})',
-            'is_deleted=0',
-            'NOT ' + lifecycle.archived_form_clause('feedback_forms'),
-        ]
-        args = list(branch_ids)
-        if academic_year_id:
-            where.append('academic_year_id=?'); args.append(academic_year_id)
-        if semester_id:
-            where.append('semester_id=?'); args.append(semester_id)
-        if subject_code:
-            where.append('(subject_code=? OR snapshot_subject_code=?)')
-            args.extend([subject_code, subject_code])
-        if status in ('draft', 'open', 'closed', 'archived'):
-            where.append('status=?'); args.append(status)
-        if q:
-            where.append('(title LIKE ? OR snapshot_subject_code LIKE ? OR snapshot_subject_name LIKE ?)')
-            like = f'%{q}%'
-            args.extend([like, like, like])
-        sql = f"""SELECT id, title, status, category, snapshot_subject_code,
-                         snapshot_subject_name, snapshot_branch, snapshot_timetable,
-                         published_at, closed_at, created_at, deadline_at, phase, created_by, academic_year_id, semester_id,
-                         COALESCE((SELECT s.number FROM semesters s
-                                    WHERE s.id=feedback_forms.semester_id),
-                                  snapshot_semester) AS semester,
-                         (SELECT COUNT(*) FROM form_sessions fs
-                           WHERE fs.form_id=feedback_forms.id) AS sections,
-                         (SELECT COUNT(*) FROM form_eligible_students fes
-                           WHERE fes.form_id=feedback_forms.id) AS students
-                  FROM feedback_forms WHERE {' AND '.join(where)}
-                  ORDER BY created_at DESC, id DESC"""
-        forms_list = db.query(sql, tuple(args))
-        _tm = services.form_teachers_map([f['id'] for f in forms_list])
-        locked = dean_requests.locked_forms(user['id'], forms_list)
-        forms_list = [dict(f, deadline_locked=f['id'] in locked, teachers=_tm.get(f['id'], []),
-                           deadline_passed=services.deadline_passed(f))
-                      for f in forms_list]
-        # Counts (unfiltered by status/search for tiles) - one query, not four.
-        c = db.query(
-            f"""SELECT COUNT(*) AS total,
-                       COALESCE(SUM(CASE WHEN status='open' THEN 1 ELSE 0 END), 0) AS open_n,
-                       COALESCE(SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END), 0) AS draft_n,
-                       COALESCE(SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END), 0) AS closed_n
-                FROM feedback_forms
-                WHERE branch_id IN ({ph}) AND is_deleted=0
-                  AND NOT {lifecycle.archived_form_clause('feedback_forms')}""",
-            tuple(branch_ids), one=True)
-        counts['total'] = c['total']
-        counts['open'] = c['open_n']
-        counts['draft'] = c['draft_n']
-        counts['closed'] = c['closed_n']
-        subjects = db.query(
-            f"""SELECT DISTINCT COALESCE(subject_code, snapshot_subject_code) AS code,
-                       COALESCE(subject_name, snapshot_subject_name) AS name
-                FROM feedback_forms
-                WHERE branch_id IN ({ph}) AND is_deleted=0
-                  AND NOT {lifecycle.archived_form_clause('feedback_forms')}
-                  AND COALESCE(subject_code, snapshot_subject_code) IS NOT NULL
-                ORDER BY code""", tuple(branch_ids))
-
-    return render_template(
-        'hod_forms.html', forms=forms_list, branches=branches,
-        counts=counts, years=years, semesters=semesters, subjects=subjects,
-        filters={
-            'academic_year_id': academic_year_id,
-            'semester_id': semester_id,
-            'subject_code': subject_code or '',
-            'status': status or '',
-            'q': q,
-        })
+    """Keep old bookmarks and emailed links working."""
+    return redirect(url_for('hod.dashboard', _anchor='sec-recent'))
 
 
 def _int(value):
@@ -1020,7 +934,7 @@ def form_new():
                            category=payload.get('category'),
                            sessions=len(session_ids))
         flash(msg + ' (saved as draft).', 'success')
-        return redirect(url_for('hod.forms'))
+        return redirect(url_for('hod.dashboard', _anchor='sec-recent'))
 
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = db.query('SELECT id, number, label FROM semesters ORDER BY number')
@@ -1102,14 +1016,14 @@ def form_status(fid):
             return jsonify(ok=False, errors=msgs), exc.status
         for e in msgs:
             flash(e, 'error')
-        return redirect(request.form.get('next') or url_for('hod.forms'))
+        return redirect(request.form.get('next') or url_for('hod.dashboard', _anchor='sec-recent'))
     audit('hod.form.status', 'feedback_forms', fid, f'Status -> {status}')
     # Only a FIRST opening (draft -> open) tells students; reopening a closed form does not.
     mail = form_open_mail.notify_opened([fid])
     if ajax:
         return jsonify(ok=True, form_id=fid, status=status, mail=mail)
     flash(f'Form status updated to {status}.', 'success')
-    return redirect(request.form.get('next') or url_for('hod.forms'))
+    return redirect(request.form.get('next') or url_for('hod.dashboard', _anchor='sec-recent'))
 
 
 @bp.post('/forms/close-phase')

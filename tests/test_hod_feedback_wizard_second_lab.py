@@ -278,8 +278,8 @@ def test_dean_deadline_is_inherited_and_locked(app, client, kind):
     fid = res.get_json()['created'][0]['form_id']
     with app.app_context():
         assert services.get_form(fid)['deadline_at'] == cutoff
-    html = c.get('/hod/forms').get_data(as_text=True)
-    assert 'Deadline set by Dean' in html and f'/hod/forms/{fid}/deadline' not in html
+    html = c.get('/hod/forms', follow_redirects=True).get_data(as_text=True)
+    assert f'data-fid="{fid}"' in html and f'/hod/forms/{fid}/deadline' not in html
     for path in (f'{fid}/deadline', 'deadline-phase'):
         response = c.post('/hod/forms/' + path, data={
             '_csrf': csrf, 'deadline_at': '2099-03-01T09:00', 'phase': 'phase1'})

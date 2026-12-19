@@ -165,7 +165,7 @@ def test_hod_form_management_hides_archived_forms_and_counts(app):
     assert login(client, '/hod/login', {
         'emp_code': 'ARCHOD', 'password': 'hodpass123'}).status_code == 302
 
-    response = client.get('/hod/forms')
+    response = client.get('/hod/forms', follow_redirects=True)
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert 'ACTIVE_FORM' in html
@@ -173,8 +173,7 @@ def test_hod_form_management_hides_archived_forms_and_counts(app):
             'ARCHIVED_FORM', 'ARCHIVED_LEGACY_SESSION',
             'ARCHIVED_LEGACY_NO_BRANCH', 'ARCHIVED_LEGACY_COVERED'):
         assert archived_title not in html
-    assert '>1</div><div class="lbl">Total Forms' in html
-    assert '>0</div><div class="lbl">Closed' in html
+    assert 'All (1)' in html and 'Closed (0)' in html
 
 
 def test_archived_teachers_are_hidden_from_active_hod_results_and_score_bands(app, monkeypatch):

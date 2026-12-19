@@ -6,7 +6,7 @@
     <h1>Create feedback form</h1>
     <nav class="subnav">
       <a href="{{ url_for('hod.dashboard') }}">Dashboard</a>
-      <a href="{{ url_for('hod.forms') }}">Forms</a>
+      <a href="{{ url_for('hod.dashboard', _anchor='sec-recent') }}">Recent Forms</a>
       <a href="{{ url_for('hod.form_new') }}" class="active">New form</a>
       <a href="{{ url_for('hod.question_sets') }}">Question sets</a>
       <a href="{{ url_for('hod.results') }}">Results</a>
@@ -41,7 +41,7 @@
        data-api-sessions="{{ url_for('hod.api_sessions') }}"
        data-api-subjects="{{ url_for('hod.api_subjects') }}"
        data-edit-url="{{ url_for('hod.form_new') }}"
-       data-forms-list-url="{{ url_for('hod.forms') }}">
+       data-forms-list-url="{{ url_for('hod.dashboard', _anchor='sec-recent') }}">
 
     <div class="card">
       <div class="step">Step 1 · Form configuration</div>
@@ -180,7 +180,7 @@
       <div class="btn-row">
         <button type="button" class="btn" id="save-draft">Save Draft</button>
         <button type="button" class="btn btn-ok" id="publish-form">Publish Form</button>
-        <a class="btn btn-ghost" href="{{ url_for('hod.forms') }}">Cancel</a>
+        <a class="btn btn-ghost" href="{{ url_for('hod.dashboard', _anchor='sec-recent') }}">Cancel</a>
       </div>
       <p class="sub mt">Saving a draft keeps the form hidden from students. Publishing validates the
         questions and makes the form available to eligible students only.</p>

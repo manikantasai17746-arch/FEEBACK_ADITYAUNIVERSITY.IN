@@ -134,7 +134,7 @@
         if (!d.ok) { alertBox(d.error || ((d.errors && d.errors[0] && d.errors[0].error) || 'Create failed.'), 'error'); return; }
         var n = (d.created || []).length; var errn = (d.errors || []).length;
         alertBox(n + ' form(s) ' + (publish ? 'published' : 'saved as draft') + (errn ? ('; ' + errn + ' failed') : '') + '.', errn ? 'error' : 'ok');
-        if (n && !errn) window.setTimeout(function () { window.location.href = '/hod/forms'; }, 900);
+        if (n && !errn) window.setTimeout(function () { window.location.href = '/hod/#sec-recent'; }, 900);
       }).catch(function () { alertBox('Network error while creating forms.', 'error'); });
   }
   ($('hfReload') || {}).addEventListener('click', loadSessions);

@@ -271,7 +271,7 @@ def _wizard_context(user, **extra):
         api_qsets=url_for('hod.api_question_set_create'),
         api_qsets_list=url_for('hod_feedback.api_question_sets'),
         overview_url=url_for('hod.dashboard'),
-        forms_url=url_for('hod.forms'),
+        forms_url=url_for('hod.dashboard', _anchor='sec-recent'),
     )
     ctx.update(extra)
     return ctx
@@ -377,7 +377,7 @@ def main_create():
         api_qsets=url_for('hod.api_question_set_create'),
         api_qsets_list=url_for('hod_feedback.api_question_sets'),
         overview_url=url_for('hod.dashboard'),
-        forms_url=url_for('hod.forms'),
+        forms_url=url_for('hod.dashboard', _anchor='sec-recent'),
     )
 
 
