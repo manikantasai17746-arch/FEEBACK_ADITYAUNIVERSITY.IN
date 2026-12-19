@@ -3,7 +3,7 @@
 {% set inbox = url_for('dean.form_tickets_review' if dean else 'hod.form_tickets') %}
 <div class="card" style="margin-top:{{ top }}">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">{{ title }}</h2>
-    <a class="btn btn-sm {{ 'btn-accent' if pending else 'btn-primary' }}" href="{{ inbox }}">Form tickets ({{ pending|length }} pending)</a>
+    <a class="btn btn-sm {{ 'btn-accent' if pending else 'btn-primary' }}" href="{{ inbox }}">Form tickets ({{ pending|map(attribute="ticket_id")|unique|list|length }} pending)</a>
     {% if edit_sets_url %}<a class="btn btn-sm btn-edit-sets" href="{{ edit_sets_url }}">&#9998; Edit sets</a>{% endif %}</div>
   {% if forms %}
   <div id="rfForm">
@@ -54,9 +54,16 @@
         </select></div>
       {% endif %}
     </div>
+    {% if scope_filters %}
+    <form id="rfTickets" method="get" action="{{ url_for('hod.raise_ticket') }}" class="rf-bar">
+      <label><input type="checkbox" id="rfSelectAll"> Select all visible</label>
+      <span id="rfSelection" aria-live="polite">Select open or closed forms separately.</span>
+      <button type="submit" class="btn btn-sm btn-primary" disabled>Raise ticket (0)</button>
+    </form>
+    {% endif %}
     <div class="rf-wrap"{% if dean %} style="max-height:32rem;overflow:auto"{% endif %}>
       <table class="rf-tbl">
-        <thead><tr><th>Form</th><th>Type</th><th>Sections</th><th>Status</th>{% if show_actions %}<th class="rf-act">Action</th>{% endif %}</tr></thead>
+        <thead><tr>{% if scope_filters %}<th>Select</th>{% endif %}<th>Form</th><th>Type</th><th>Sections</th><th>Status</th>{% if show_actions %}<th class="rf-act">Action</th>{% endif %}</tr></thead>
         <tbody>
         {% for f in forms %}
         {% set description = ([f.department, f.snapshot_subject_code or '', f.title]|join(' · ')) if dean else f.title %}
@@ -64,6 +71,15 @@
         {% set late = f.status == 'open' and f.deadline_passed %}
         <tr data-status="{{ f.status }}" data-sem="{{ f.semester or '' }}" data-cat="{{ f.category or 'main' }}" data-name="{{ (f.title or '')|trim }}" data-fid="{{ f.id }}" data-deadline="{{ f.deadline_at or '' }}"{% if dean %} data-department="{{ f.department }}"{% endif %}
             data-q="{{ ([f.snapshot_subject_code or '', f.snapshot_subject_name or '', f.teachers|join(' ')]|join(' '))|lower }}">
+          {% if scope_filters %}
+          <td>
+            {% if f.status in ('open', 'closed') and f.id not in pending|map(attribute='form_id') %}
+            <input type="checkbox" name="form_id" value="{{ f.id }}" form="rfTickets"
+                   data-kind="{{ 'closed' if late or f.status == 'closed' else 'open' }}"
+                   aria-label="Select {{ f.title }} (form {{ f.id }})">
+            {% endif %}
+          </td>
+          {% endif %}
           <td><span class="rf-t">{% if dean %}{{ f.department }} · {% endif %}{{ f.title }}</span>
             <span class="rf-s rf-sub">{{ f.snapshot_subject_code or '—' }}{% if f.snapshot_subject_name %} {{ f.snapshot_subject_name }}{% endif %} · {{ f.teachers|join(', ') if f.teachers else '—' }}</span></td>
           <td>{{ (f.category or 'main')|capitalize }}</td>

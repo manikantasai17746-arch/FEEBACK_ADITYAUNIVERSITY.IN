@@ -63,6 +63,37 @@
       var t = el.getAttribute('data-orig'), i = term ? t.toLowerCase().indexOf(term) : -1;
       el.innerHTML = i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + term.length)) + '</mark>' + esc(t.slice(i + term.length));
     }
+    var syncTickets;
+    var ticketForm = $('#rfTickets');
+    if (ticketForm) {
+      var boxes = $$('input[form="rfTickets"]', rf);
+      var allVisible = $('#rfSelectAll'), submitTicket = $('button', ticketForm);
+      syncTickets = function () {
+        boxes.forEach(function (box) {
+          if (box.closest('tr').hidden) box.checked = false;
+        });
+        var selected = boxes.filter(function (box) { return box.checked; });
+        var kind = selected.length ? selected[0].dataset.kind : '';
+        var available = boxes.filter(function (box) {
+          box.disabled = box.closest('tr').hidden || !!(kind && kind !== box.dataset.kind);
+          return !box.disabled;
+        });
+        var mixed = available.some(function (box) { return box.dataset.kind !== available[0].dataset.kind; });
+        allVisible.disabled = mixed || !available.length;
+        allVisible.checked = !!selected.length && selected.length === available.length;
+        allVisible.indeterminate = !!selected.length && !allVisible.checked;
+        submitTicket.disabled = !selected.length;
+        submitTicket.textContent = 'Raise ticket (' + selected.length + ')';
+        $('#rfSelection').textContent = mixed ? 'Pick one form first to select others with the same status.'
+          : kind ? selected.length + ' ' + kind + ' selected' : 'Select forms to request a change.';
+      };
+      allVisible.addEventListener('change', function () {
+        boxes.forEach(function (box) { if (!box.disabled) box.checked = allVisible.checked; });
+        syncTickets();
+      });
+      boxes.forEach(function (box) { box.addEventListener('change', syncTickets); });
+      syncTickets();
+    }
     function matches(r) {
       return (!department || !department.value || r.dataset.department === department.value) &&
              (!sem || r.getAttribute('data-sem') === sem) &&
@@ -85,6 +116,7 @@
         emptyMsg.textContent = term ? 'No forms match \u201c' + qBox.value.trim() + '\u201d. Try an employee ID or a subject code or name.'
           : (sem || cat || fname || (department && department.value)) ? 'No forms match these filters in this status.' : 'No forms in this status.';
       }
+      if (syncTickets) syncTickets();
       if (qClr) qClr.hidden = !term;
     }
     chips.forEach(function (c) {

@@ -1141,4 +1141,8 @@ MIGRATIONS = [
         """CREATE UNIQUE INDEX IF NOT EXISTS ix_form_ticket_pending
            ON form_tickets(form_id, hod_id) WHERE status='pending'""",
     ]),
+    (54, "Group form ticket items for a single Dean decision", [
+        "ALTER TABLE form_tickets ADD COLUMN batch_id INTEGER",
+        "CREATE INDEX IF NOT EXISTS ix_ticket_batch ON form_tickets(batch_id)",
+    ]),
 ]

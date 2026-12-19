@@ -1,5 +1,11 @@
 # Development Status
 
+## Multi-form HOD tickets
+
+HOD Recent Forms offers row checkboxes and Select all visible for compatible open or closed forms. Filtering clears hidden selections. GET /hod/form-tickets/new previews the selected forms. POST checks CSRF, department and timetable permissions, state and pending requests for every item. One shared action and reason create one ticket per department and one admin alert per ticket. The existing Dean review page lists each item. Approval applies all items in the ticket in one transaction before running status hooks. Existing single-form requests remain supported.
+
+Deploy the updated Python, templates and hod_overview.js together and restart for additive migration 54 (nullable batch_id and index). SQLite verification with `python -m pytest -o addopts="" -q --tb=short tests/test_form_tickets.py tests/test_close_phase.py tests/test_form_deadline_change.py tests/test_recent_forms_filters.py tests/test_recent_forms_search_close.py` passed 25 tests including grouped closure, reopening, deadline changes and rollback on stale state. `node --check feedback_system/static/js/hod_overview.js` passed. Local Chrome verified selecting two forms and narrowing via search submitted only the visible ID. Synthetic two-department submission produced two pending tickets with mocked alerts. Live PostgreSQL and mail delivery were not tested.
+
 ## HOD Recent Forms dashboard filters
 
 The HOD dashboard and Recent Forms share Department and Semester choices. Either pair submits the dashboard filters. Changing department clears semester. Recent Forms applies semester within the existing department and timetable scope before the 50-row limit, including snapshot-only semester numbers. The All defaults still show the latest accessible forms. Deploy hod.py, hod_dashboard.html and _hod_recent_forms.html together. No migration.

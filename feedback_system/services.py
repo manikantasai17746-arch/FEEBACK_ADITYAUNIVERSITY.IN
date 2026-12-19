@@ -1011,6 +1011,18 @@ def set_form_deadline(form_id, deadline_iso):
 
 
 def set_form_status(form_id, status, admin_id=None, *, preserve_snapshot=False):
+    conn = db.get_db()
+    try:
+        write_form_status(conn, form_id, status, preserve_snapshot=preserve_snapshot)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    after_form_status(form_id, status, preserve_snapshot=preserve_snapshot)
+
+
+def write_form_status(conn, form_id, status, *, preserve_snapshot=False):
+    """Apply one status change inside the caller's transaction."""
     assert status in ('draft', 'open', 'closed', 'archived')
     if status == 'draft' and form_has_submissions(form_id):
         # Fail closed for every caller: a form students have answered can never
@@ -1027,21 +1039,19 @@ def set_form_status(form_id, status, admin_id=None, *, preserve_snapshot=False):
     elif status == 'archived':
         extra = ', archived_at=?'
         args.append(now)
-    conn = db.get_db()
-    try:
-        if status in ('open', 'draft'):
-            lifecycle.lock_lifecycle(conn)
-            lifecycle.assert_form_not_archived(conn, form_id)
-        if status == 'open' and not preserve_snapshot:
-            _snapshot(form_id, conn)
-        conn.execute(f'UPDATE feedback_forms SET status=?, updated_at=?{extra} WHERE id=?',
-                     (status, now, *args, form_id))
-        if status == 'open':
-            notify_form_published(conn, form_id)
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
+    if status in ('open', 'draft'):
+        lifecycle.lock_lifecycle(conn)
+        lifecycle.assert_form_not_archived(conn, form_id)
+    if status == 'open' and not preserve_snapshot:
+        _snapshot(form_id, conn)
+    conn.execute(f'UPDATE feedback_forms SET status=?, updated_at=?{extra} WHERE id=?',
+                 (status, now, *args, form_id))
+    if status == 'open':
+        notify_form_published(conn, form_id)
+
+
+def after_form_status(form_id, status, *, preserve_snapshot=False):
+    """Run existing status hooks after all changes are committed."""
     audit(f'form.{status}', 'feedback_forms', form_id, f'Status set to {status}')
     if status in ('closed', 'archived'):
         from . import teacher_report

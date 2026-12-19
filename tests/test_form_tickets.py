@@ -113,3 +113,53 @@ def test_mail_failure_keeps_ticket(app, pending_setup, monkeypatch):
     monkeypatch.setattr(mailer, 'send_email', fail)
     tid = _raise(app, pending_setup, 'close')
     assert tid and _row(app, pending_setup['fid'])['status'] == 'open'
+
+
+def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
+    from helpers import make_form, publish_form
+
+    hod, first = pending_setup['hod'], pending_setup['fid']
+    second = make_form(admin, pending_setup['sid'], title='Second selection')
+    publish_form(admin, second)
+    page = hod.get('/hod/').text
+    assert 'id="rfSelectAll"' in page
+    assert f'value="{first}" form="rfTickets"' in page
+    url = '/hod/form-tickets/new'
+    ids = [first, second, first]
+    review = hod.get(url, query_string={'form_id': ids})
+    assert review.status_code == 200 and review.text.count('name="form_id"') == 2
+    data = {'_csrf': token_from(hod, '/hod/'), 'form_id': ids, 'action': 'close', 'reason': 'Finished'}
+    assert hod.post(url, data=dict(data, form_id=[first, 999999999])).status_code == 403
+    assert hod.post(url, data=data).status_code == 302
+    assert len(admin_mail) == 1 and 'Second selection' in admin_mail[0][2]
+    with app.app_context():
+        tid = db.query("SELECT id FROM form_tickets WHERE form_id=?", (first,), one=True)['id']
+    assert 'Approve and apply to 2 forms' in manager.get('/dean/form-tickets').text
+    assert all(_row(app, fid)['status'] == 'open' for fid in ids)
+    assert _decide(manager, tid + 1).status_code == 403
+    old = _row(app, first)['deadline_at']
+    _sql(app, "UPDATE feedback_forms SET deadline_at='2040-01-01T01:00:00' WHERE id=?", (first,))
+    assert _decide(manager, tid).status_code == 302
+    assert _row(app, second)['status'] == 'open'
+    _sql(app, 'UPDATE feedback_forms SET deadline_at=? WHERE id=?', (old, first))
+    assert _decide(manager, tid).status_code == 302
+    assert all(_row(app, fid)['status'] == 'closed' for fid in ids)
+    data.update(action='reopen', deadline_at=future_deadline(16))
+    assert hod.post(url, data=data).status_code == 302
+    with app.app_context():
+        tid = db.query("SELECT id FROM form_tickets WHERE form_id=? AND status='pending'",
+                       (first,), one=True)['id']
+    assert _decide(manager, tid).status_code == 302
+    assert all(_row(app, fid)['status'] == 'open' for fid in ids)
+
+    data.update(action='deadline', deadline_at=future_deadline(22))
+    assert hod.post(url, data=data).status_code == 302
+    with app.app_context():
+        tid = db.query("SELECT id FROM form_tickets WHERE form_id=? AND status='pending'",
+                       (first,), one=True)['id']
+    assert _decide(manager, tid).status_code == 302
+    expected = services.parse_deadline_input(data['deadline_at'])
+    assert all(_row(app, fid)['deadline_at'] == expected for fid in ids)
+    _sql(app, "UPDATE feedback_forms SET status='closed' WHERE id=?", (first,))
+    assert hod.post(url, data=data).status_code == 302
+    assert len(admin_mail) == 3

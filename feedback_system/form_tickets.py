@@ -1,4 +1,4 @@
-"""HOD requests for individual published forms, reviewed in the Dean's scope."""
+"""HOD requests for one or more published forms, reviewed in the Dean's scope."""
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
 
 from . import db, dean, hod, mailer, services, semester_lifecycle as lifecycle
@@ -7,7 +7,7 @@ from .security import current_user, insert_audit, role_required, scoped_branches
 LABELS = {'deadline': 'Change deadline', 'close': 'Close form', 'reopen': 'Reopen form'}
 
 
-def _notify_admin(tid, form, user, action, deadline, reason):
+def _notify_admin(tid, forms, user, action, deadline, reason):
     """Notify the configured admin inboxes after the ticket is durable."""
     from .admin import _delete_otp_recipients
 
@@ -16,9 +16,11 @@ def _notify_admin(tid, form, user, action, deadline, reason):
         current_app.logger.warning('Admin email not configured for form ticket #%s', tid)
         return
     subject = f'Form ticket #{tid} - {LABELS[action]}'
-    lines = [f"{user['name']} (HOD, {form['department']}) requested a form change.",
-             f"Form #{form['id']} - {form['title']}", f"Request: {LABELS[action]}",
-             f"Current deadline: {services.format_deadline(form['deadline_at'])}"]
+    lines = [f"{user['name']} (HOD, {forms[0]['department']}) requested a form change.",
+             f"Request: {LABELS[action]}"]
+    for form in forms:
+        lines.extend([f"Form #{form['id']} - {form['title']}",
+                      f"Current deadline: {services.format_deadline(form['deadline_at'])}"])
     if deadline:
         lines.append(f"Requested deadline: {services.format_deadline(deadline)} (college time)")
     lines.extend([f"Reason: {reason}", "", "Pending Dean approval. No changes have been made."])
@@ -32,16 +34,18 @@ def _notify_admin(tid, form, user, action, deadline, reason):
         current_app.logger.warning('Admin notification failed for form ticket #%s', tid)
 
 
-def _hod_form(user, fid):
+def _hod_forms(user, ids):
     scope, args = timetable_scope_sql(user, 'f.timetable_id')
-    form = db.query(f"""SELECT f.*, b.code AS department FROM feedback_forms f
-                       JOIN branches b ON b.id=f.branch_id WHERE f.id=? AND f.is_deleted=0
+    allowed = {b['id'] for b in scoped_branches(user)}
+    rows = db.query(f"""SELECT f.*, b.code AS department FROM feedback_forms f
+                       JOIN branches b ON b.id=f.branch_id
+                       WHERE f.id IN ({','.join('?' * len(ids))}) AND f.is_deleted=0
                        AND f.status IN ('open','closed')
-                       AND NOT {lifecycle.archived_form_clause('f')}{scope}""",
-                    (fid, *args), one=True)
-    if not form or form['branch_id'] not in {b['id'] for b in scoped_branches(user)}:
+                       AND NOT {lifecycle.archived_form_clause('f')}{scope}
+                       ORDER BY f.id""", (*ids, *args))
+    if len(rows) != len(ids) or any(f['branch_id'] not in allowed for f in rows):
         abort(403)
-    return form
+    return rows
 
 
 def _tickets(user, *, pending=False, tid=None):
@@ -56,13 +60,13 @@ def _tickets(user, *, pending=False, tid=None):
     if pending:
         where.append("t.status='pending'")
     if tid is not None:
-        where.append('t.id=?')
+        where.append('COALESCE(t.batch_id,t.id)=?')
         args.append(tid)
     if not reviewing:
         scope, tt = timetable_scope_sql(user, 'f.timetable_id')
         where.append('t.hod_id=?' + scope)
         args.extend((user['id'], *tt))
-    rows = db.query(f"""SELECT t.*, u.name AS requester, b.code AS department,
+    rows = db.query(f"""SELECT t.*, COALESCE(t.batch_id,t.id) AS ticket_id, u.name AS requester, b.code AS department,
                         f.title, f.snapshot_subject_code, f.status AS form_status, f.deadline_at
                         FROM form_tickets t JOIN feedback_forms f ON f.id=t.form_id
                         JOIN users u ON u.id=t.hod_id JOIN branches b ON b.id=f.branch_id
@@ -70,8 +74,7 @@ def _tickets(user, *, pending=False, tid=None):
                         ORDER BY CASE WHEN t.status='pending' THEN 0 ELSE 1 END, t.id DESC""",
                     tuple(args))
     if reviewing and rows:
-        allowed = {f['id']: f for f in dean._managed_forms(user, branches, tickets_only=True,
-                   fid=rows[0]['form_id'] if tid is not None else None)}
+        allowed = {f['id']: f for f in dean._managed_forms(user, branches, tickets_only=True)}
         rows = [r for r in rows if r['form_id'] in allowed]
         if dean._dean_manages_hods(user):
             active = {h['id'] for h in dean._dean_hods(user, ids)}
@@ -79,6 +82,13 @@ def _tickets(user, *, pending=False, tid=None):
             rows = [r for r in rows if r['hod_id'] in owners and
                     dean._hod_owns(owners[r['hod_id']], allowed[r['form_id']])]
     return rows
+
+
+def _groups(user):
+    groups = {}
+    for item in _tickets(user):
+        groups.setdefault(item['ticket_id'], []).append(item)
+    return groups.values()
 
 
 @hod.bp.context_processor
@@ -90,14 +100,14 @@ def ticket_context():
 @hod.bp.get('/form-tickets')
 @role_required('hod')
 def form_tickets():
-    return render_template('form_tickets.html', tickets=_tickets(current_user()), labels=LABELS,
+    return render_template('form_tickets.html', tickets=_groups(current_user()), labels=LABELS,
                            reviewing=False)
 
 
 @dean.bp.get('/form-tickets')
 @role_required('dean')
 def form_tickets_review():
-    return render_template('form_tickets.html', tickets=_tickets(current_user()), labels=LABELS,
+    return render_template('form_tickets.html', tickets=_groups(current_user()), labels=LABELS,
                            reviewing=True)
 
 
@@ -107,19 +117,33 @@ def _choices(form):
     return ('deadline', 'close')
 
 
+@hod.bp.route('/form-tickets/new', methods=['GET', 'POST'])
 @hod.bp.route('/forms/<int:fid>/ticket', methods=['GET', 'POST'])
 @role_required('hod')
-def raise_ticket(fid):
+def raise_ticket(fid=None):
     user = current_user()
+    if fid is None:
+        raw = (request.args if request.method == 'GET' else request.form).getlist('form_id')
+        if not 1 <= len(raw) <= 50 or any(not v.isdecimal() or len(v) > 18 for v in raw):
+            abort(400)
+        ids = sorted({int(v) for v in raw})
+    else:
+        ids = [fid]
     conn = db.get_db()
     if request.method == 'POST':
         lifecycle.lock_lifecycle(conn)
-    form = _hod_form(user, fid)
-    if db.query("SELECT id FROM form_tickets WHERE form_id=? AND hod_id=? AND status='pending'",
-                (fid, user['id']), one=True):
-        flash('You already have a pending ticket for this form.', 'info')
+    forms = _hod_forms(user, ids)
+    if db.query(f"""SELECT id FROM form_tickets WHERE hod_id=? AND status='pending'
+                     AND form_id IN ({','.join('?' * len(ids))})""", (user['id'], *ids), one=True):
+        flash('A selected form already has a pending ticket. No new ticket was created.', 'info')
         return redirect(url_for('hod.form_tickets'))
-    choices = _choices(form)
+    choices = _choices(forms[0])
+    if any(_choices(f) != choices for f in forms):
+        flash('Select open forms or closed forms separately.', 'error')
+        return redirect(url_for('hod.dashboard', _anchor='sec-recent'))
+    departments = {}
+    for form in forms:
+        departments.setdefault(form['branch_id'], []).append(form)
     if request.method == 'POST':
         action = request.form.get('action')
         reason = request.form.get('reason', '').strip()
@@ -132,22 +156,35 @@ def raise_ticket(fid):
         elif action != 'close':
             deadline = services.parse_deadline_input(request.form.get('deadline_at'))
             error = services.deadline_error(deadline)
-            if not error and action == 'deadline' and deadline == form['deadline_at']:
+            if not error and action == 'deadline' and any(deadline == f['deadline_at'] for f in forms):
                 error = 'Choose a different deadline.'
         if not error:
-            tid = db.insert_id("""INSERT INTO form_tickets
-                (form_id, hod_id, action, original_status, original_deadline, proposed_deadline,
-                 reason, created_at) VALUES(?,?,?,?,?,?,?,?)""",
-                (fid, user['id'], action, form['status'], form['deadline_at'], deadline,
-                 reason, services._utc_now_iso()))
-            insert_audit(conn, 'ticket.created', 'form_tickets', tid, f'{action} form {fid}')
+            created = {}
+            now = services._utc_now_iso()
+            # Deans can work in a single department. Keep each decision in that scope.
+            for group in departments.values():
+                batch_id = None
+                for form in group:
+                    item = db.insert_id("""INSERT INTO form_tickets
+                        (form_id, hod_id, action, original_status, original_deadline,
+                         proposed_deadline, reason, created_at, batch_id)
+                        VALUES(?,?,?,?,?,?,?,?,?)""",
+                        (form['id'], user['id'], action, form['status'], form['deadline_at'],
+                         deadline, reason, now, batch_id))
+                    batch_id = batch_id or item
+                    insert_audit(conn, 'ticket.created', 'form_tickets', item,
+                                 f"{action} form {form['id']} ticket #{batch_id}")
+                created[batch_id] = group
             conn.commit()
-            _notify_admin(tid, form, user, action, deadline, reason)
-            flash(f'Ticket #{tid} submitted for Dean review.', 'success')
+            for tid, group in created.items():
+                _notify_admin(tid, group, user, action, deadline, reason)
+            numbers = ', '.join(f'#{tid}' for tid in created)
+            flash(f'Submitted {numbers} for Dean review.', 'success')
             return redirect(url_for('hod.form_tickets'))
         conn.rollback()
         flash(error, 'error')
-    return render_template('form_ticket_new.html', form=form, choices=choices, labels=LABELS)
+    return render_template('form_ticket_new.html', forms=forms, choices=choices,
+                           departments=len(departments), labels=LABELS)
 
 
 def _approval_error(ticket):
@@ -183,33 +220,47 @@ def decide_ticket(tid):
     conn = db.get_db()
     lifecycle.lock_lifecycle(conn)
     if db.using_postgres():
-        conn.execute("""SELECT id FROM feedback_forms WHERE id=(
-                        SELECT form_id FROM form_tickets WHERE id=?) FOR UPDATE""", (tid,))
+        conn.execute("""SELECT id FROM feedback_forms WHERE id IN (
+                        SELECT form_id FROM form_tickets WHERE COALESCE(batch_id,id)=?)
+                        ORDER BY id FOR UPDATE""", (tid,))
     rows = _tickets(user, tid=tid, pending=True)
     if not rows:
         abort(403)
-    ticket = rows[0]
-    fid, action = ticket['form_id'], ticket['action']
     back = url_for('dean.form_tickets_review')
+    target = None
     if decision == 'approved':
-        error = _approval_error(ticket)
-        if error:
-            conn.rollback()
-            flash(error, 'error')
-            return redirect(back)
+        count = db.query("SELECT COUNT(*) AS n FROM form_tickets WHERE COALESCE(batch_id,id)=?",
+                         (tid,), one=True)['n']
+        if len(rows) != count:
+            abort(403)
+        target = {'reopen': 'open', 'close': 'closed'}.get(rows[0]['action'])
     now = services._utc_now_iso()
-    conn.execute("""UPDATE form_tickets SET status=?, reviewed_by=?, reviewed_at=?, note=?
-                    WHERE id=? AND status='pending'""", (decision, user['id'], now, note, tid))
-    insert_audit(conn, 'ticket.' + decision, 'form_tickets', tid, f'{action} form {fid}')
-    if decision == 'approved' and action != 'close':
-        conn.execute('UPDATE feedback_forms SET deadline_at=?, updated_at=? WHERE id=?',
-                     (ticket['proposed_deadline'], now, fid))
-        insert_audit(conn, 'form.deadline', 'feedback_forms', fid, f'Ticket #{tid}')
-    if decision == 'approved' and action in ('reopen', 'close'):
-        # The status service commits the decision, deadline and status together.
-        services.set_form_status(fid, 'open' if action == 'reopen' else 'closed',
-                                 preserve_snapshot=True)
-    else:
+    try:
+        for ticket in rows:
+            fid = ticket['form_id']
+            if decision == 'approved':
+                error = _approval_error(ticket)
+                if error:
+                    conn.rollback()
+                    flash(f'Form #{fid}: {error} No changes applied.', 'error')
+                    return redirect(back)
+                if ticket['action'] != 'close':
+                    conn.execute('UPDATE feedback_forms SET deadline_at=?, updated_at=? WHERE id=?',
+                                 (ticket['proposed_deadline'], now, fid))
+                    insert_audit(conn, 'form.deadline', 'feedback_forms', fid, f'Ticket #{tid}')
+                if target:
+                    services.write_form_status(conn, fid, target, preserve_snapshot=True)
+            conn.execute("""UPDATE form_tickets SET status=?, reviewed_by=?, reviewed_at=?, note=?
+                            WHERE id=? AND status='pending'""",
+                         (decision, user['id'], now, note, ticket['id']))
+            insert_audit(conn, 'ticket.' + decision, 'form_tickets', ticket['id'],
+                         f"{ticket['action']} form {fid} ticket #{tid}")
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    if target:
+        for ticket in rows:
+            services.after_form_status(ticket['form_id'], target, preserve_snapshot=True)
     flash(f'Ticket #{tid} {decision}.', 'success')
     return redirect(back)

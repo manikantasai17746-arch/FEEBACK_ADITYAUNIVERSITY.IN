@@ -6,10 +6,16 @@
   <h1>Raise a ticket</h1>
   <form class="card" method="post" style="display:grid;gap:1rem">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <div>
+    {% if departments > 1 %}
+    <p>These forms will be sent as {{ departments }} tickets, one per department.</p>
+    {% endif %}
+    <div style="max-height:18rem;overflow:auto">
+    {% for form in forms %}
+      <input type="hidden" name="form_id" value="{{ form.id }}">
       <h2>{{ form.title }}</h2>
       <p>{{ form.department }} · {{ form.snapshot_subject_code or '' }} · Form #{{ form.id }}</p>
       <p>Current deadline &mdash; {{ form.deadline_at|deadline if form.deadline_at else 'None' }}</p>
+    {% endfor %}
     </div>
     <label>Requested change
       <select name="action" id="change" required>
@@ -24,7 +30,7 @@
     <label>Reason for the request
       <textarea name="reason" rows="4" maxlength="1000" required>{{ request.form.get('reason', '') }}</textarea>
     </label>
-    <p>The form stays unchanged until the Dean approves your request.</p>
+    <p>The change applies to all selected forms after Dean approval.</p>
     <div><button class="btn btn-primary">Submit to Dean</button></div>
   </form>
 </div>
