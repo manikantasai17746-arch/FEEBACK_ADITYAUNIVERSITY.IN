@@ -52,11 +52,11 @@
     {% if t.status == 'pending' and reviewing %}
     <form method="post" action="{{ url_for('dean.decide_ticket', tid=t.ticket_id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      {% if t.action == 'reopen' %}
-      <label>New deadline for this reopen (college time)
+      {% if t.action in ('deadline', 'reopen') %}
+      <label>New deadline (college time)
         <input type="datetime-local" name="deadline_at">
       </label>
-      <p class="muted">Required to approve. The Dean sets this deadline; the HOD does not.</p>
+      <p class="muted">Required to approve. Only the Dean sets this deadline.</p>
       {% endif %}
       <label>Note to HOD (optional)<textarea rows="2" name="note" maxlength="1000"></textarea></label>
       <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.75rem">

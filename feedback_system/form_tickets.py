@@ -166,11 +166,6 @@ def raise_ticket(fid=None):
             error = 'Choose an available change for this form.'
         elif not 1 <= len(reason) <= 1000:
             error = 'Enter a reason of up to 1,000 characters.'
-        elif action == 'deadline':
-            deadline = services.parse_deadline_input(request.form.get('deadline_at'))
-            error = services.deadline_error(deadline)
-            if not error and action == 'deadline' and any(deadline == f['deadline_at'] for f in forms):
-                error = 'Choose a different deadline.'
         if not error:
             created = {}
             now = services._utc_now_iso()
@@ -248,8 +243,8 @@ def decide_ticket(tid):
         if len(rows) != count:
             abort(403)
         target = {'reopen': 'open', 'close': 'closed'}.get(rows[0]['action'])
-        if rows[0]['action'] == 'reopen':
-            # Only the Dean sets the new deadline for a reopen request.
+        if rows[0]['action'] in ('deadline', 'reopen'):
+            # Only the Dean sets the new deadline for deadline and reopen requests.
             new_deadline = services.parse_deadline_input(request.form.get('deadline_at'))
             error = services.deadline_error(new_deadline)
             if error:

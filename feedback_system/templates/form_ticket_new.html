@@ -57,12 +57,6 @@
           {% endfor %}
         </select>
       </label>
-      {% set closing = request.form.get('action') in ('close', 'reopen') %}
-      <div id="newDeadline"{% if closing %} hidden{% endif %}>
-        <label for="ticketDeadline">New deadline (college time)</label>
-        <input id="ticketDeadline" type="datetime-local" name="deadline_at"
-               value="{{ request.form.get('deadline_at', '') }}"{% if closing %} disabled{% endif %}>
-      </div>
     </div>
     <label>Reason for the request
       <textarea name="reason" rows="4" maxlength="1000" required>{{ request.form.get('reason', '') }}</textarea>
@@ -71,18 +65,4 @@
     <div><button class="btn btn-primary">Submit to Dean</button></div>
   </form>
 </div>
-<script>
-  const changeSelect = document.getElementById('change');
-  const deadlineField = document.getElementById('newDeadline');
-  const deadlineInput = document.getElementById('ticketDeadline');
-  function updateTicketDeadline() {
-    const closing = changeSelect.value === 'close' || changeSelect.value === 'reopen';
-    deadlineField.hidden = closing;
-    deadlineInput.disabled = closing;
-    deadlineInput.required = !closing;
-  }
-  changeSelect.addEventListener('change', updateTicketDeadline);
-  window.addEventListener('pageshow', updateTicketDeadline);
-  updateTicketDeadline();
-</script>
 {% endblock %}

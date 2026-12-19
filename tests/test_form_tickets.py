@@ -70,7 +70,7 @@ def test_invalid_stale_and_scope(app, pending_setup, manager):
     fid, hod = pending_setup['fid'], pending_setup['hod']
     url = f'/hod/forms/{fid}/ticket'
     assert hod.post(url, data={'action': 'close'}).status_code in (400, 403)
-    for action in ('deadline', 'reopen', 'bogus'):
+    for action in ('reopen', 'bogus'):  # a deadline request is valid; the Dean sets the date
         response = hod.post(url, data={'_csrf': token_from(hod, '/hod/'), 'action': action,
                             'deadline_at': '2000-01-01T00:00', 'reason': 'Test'})
         assert response.status_code == 200
@@ -158,13 +158,14 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     assert _decide(manager, tid, deadline=future_deadline(16)).status_code == 302
     assert all(_row(app, fid)['status'] == 'open' for fid in ids)
 
-    data.update(action='deadline', deadline_at=future_deadline(22))
+    data.update(action='deadline')  # the HOD sends no deadline; the Dean sets it
     assert hod.post(url, data=data).status_code == 302
     with app.app_context():
         tid = db.query("SELECT id FROM form_tickets WHERE form_id=? AND status='pending'",
                        (first,), one=True)['id']
-    assert _decide(manager, tid).status_code == 302
-    expected = services.parse_deadline_input(data['deadline_at'])
+    new_dl = future_deadline(22)
+    assert _decide(manager, tid, deadline=new_dl).status_code == 302
+    expected = services.parse_deadline_input(new_dl)
     assert all(_row(app, fid)['deadline_at'] == expected for fid in ids)
     _sql(app, "UPDATE feedback_forms SET status='closed' WHERE id=?", (first,))
     assert hod.post(url, data=data).status_code == 302
@@ -176,7 +177,7 @@ def test_close_retry_hides_deadline(app, pending_setup, admin_mail):
     url = f'/hod/forms/{fid}/ticket'
     data = {'_csrf': token_from(hod, url), 'action': 'close'}
     retry = hod.post(url, data=data)
-    assert 'id="newDeadline" hidden' in retry.text
-    assert 'name="deadline_at"' in retry.text and 'value="" disabled' in retry.text
+    assert 'newDeadline' not in retry.text  # the HOD form has no deadline field
+    assert 'name="deadline_at"' not in retry.text
     assert hod.post(url, data=dict(data, reason='Completed')).status_code == 302
     assert 'Requested deadline' not in admin_mail[0][2]
