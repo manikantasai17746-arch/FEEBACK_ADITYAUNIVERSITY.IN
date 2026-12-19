@@ -110,7 +110,7 @@ def teachers_list(search=None, limit=None, offset=0, branch_id=None):
     if search:
         where += ' AND (u.name LIKE ? OR u.emp_code LIKE ?)'
         args += [f'%{search}%', f'%{search}%']
-    sql = f"""SELECT u.id, u.name, u.emp_code, u.status, u.is_active, u.email,
+    sql = f"""SELECT u.id, u.name, u.emp_code, u.status, u.is_active, u.email, u.designation,
                      COUNT(DISTINCT cs.session_id) AS sessions,
                      COUNT(DISTINCT cs.subject_code) AS subjects
               FROM users u LEFT JOIN (

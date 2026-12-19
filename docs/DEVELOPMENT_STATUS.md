@@ -1,5 +1,11 @@
 # Development Status
 
+## Missing teacher details template
+
+Admin Teachers offers a filtered Excel download at /admin/teachers/missing.xlsx for any, email, photo and both. It follows the directory search and department filters. The six-column template uses a blue header and compact white rows. Saved designations are prefilled and missing fields are blank. Existing photos are marked Photo saved and are never embedded. Use Update existing teachers to upload the workbook. Existing import eligibility and size rules apply. Deploy admin.py, photos.py, services.py, admin_teachers.html and admin-teachers.css together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_admin_teacher_directory.py tests/test_photo_import_missing_list.py tests/test_teacher_master.py::test_unified_import_modes` passed 6 tests including a filtered workbook round trip. `python -m pytest -o addopts="" -q --tb=short tests/test_photos_phase1.py::test_admin_photo_templates_are_blank_and_excel_round_trips` passed 1 test.
+
 ## Pending tickets in Dean navigation
 
 Recent Forms displays the Dean's scoped pending ticket count on page load. A batch counts once. Zero hides the badge. The navigation and ticket link reuse the pending rows for each render. Deploy the templates, form_tickets.py and Dean CSS together. No migration.

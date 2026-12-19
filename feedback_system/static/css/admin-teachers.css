@@ -90,3 +90,6 @@
 .teacher-gaps { margin-top: .35rem; font-size: .82rem; font-weight: 600; }
 .teacher-gaps > * { color: var(--accent); }
 .teacher-gaps a { text-decoration: underline; text-underline-offset: .15rem; }
+
+.teacher-filters .teacher-template { margin-inline-start: auto; background: #10734b; color: white; }
+.teacher-filters .teacher-template:hover { background: #095b3a; }

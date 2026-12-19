@@ -1,5 +1,9 @@
 """The admin teacher directory uses the authenticated photo route."""
+from io import BytesIO
 from pathlib import Path
+
+from openpyxl import load_workbook
+from openpyxl.drawing.image import Image
 
 from feedback_system import db, photos
 from test_photo_import_no_limit import _admin, _app
@@ -56,3 +60,57 @@ def test_missing_teacher_details_filters():
     assert matches('photo&q=P02') == {'P02'}
     assert matches('any&branch_id=-1') == set()
     assert client.get('/admin/teachers?missing=unknown').status_code == 400
+
+
+def test_filtered_template_round_trip():
+    app = _app()
+    client = _admin(app)
+    url = '/admin/teachers/missing.xlsx'
+    assert app.test_client().get(url + '?missing=any').status_code in (302, 403)
+    assert client.get(url).status_code == 400
+    assert client.get(url + '?missing=bad').status_code == 400
+    with app.app_context():
+        image = (Path(app.static_folder) / 'img/favicon-emblem.png').read_bytes()
+        for code, name, email in [('001', '=One', 'test@example.com'), ('002', 'Two', 'two@college.edu'),
+                                  ('003', 'Three', None), ('004', 'Four', 'four@college.edu')]:
+            db.execute("INSERT INTO users(role, username, emp_code, name, password_hash, email) "
+                       "VALUES('teacher',?,?,?,'x',?)", (code, code, name, email))
+        db.execute("UPDATE users SET designation='Professor' WHERE emp_code='002'")
+        for code in ('001', '004'):
+            assert photos.save_photo(code, image, None)[0]
+
+    def download(query):
+        response = client.get(url + '?missing=' + query)
+        assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
+        return load_workbook(BytesIO(response.data))
+
+    page = client.get('/admin/teachers?missing=photo&q=002').text
+    assert 'missing.xlsx?missing=photo&amp;q=002' in page
+    assert '/admin/teachers/import?mode=update' in page
+    assert 'Download Excel template' not in client.get('/admin/teachers').text
+    for query, expected in [('photo&q=002', {'002'}), ('email', {'001', '003'}),
+                            ('both', {'003'}), ('any&branch_id=-1', set())]:
+        assert {c.value for c in download(query).active['B'][1:]} == expected
+    book = download('any')
+    sheet = book.active
+    assert tuple(sheet.values)[0] == ('S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email')
+    assert all(c.fill.fgColor.rgb.endswith('04529B') and c.font.bold for c in sheet[1])
+    assert sheet.sheet_format.defaultRowHeight == 15
+    assert sheet.row_dimensions[2].height is None
+    codes = {c.value: c.row for c in sheet['B'][1:]}
+    assert set(codes) == {'001', '002', '003'}
+    assert sheet.cell(codes['001'], 3).data_type == 's'
+    assert sheet.cell(codes['001'], 4).value == 'Photo saved'
+    assert sheet.cell(codes['002'], 5).value == 'Professor'
+    assert sheet.cell(codes['002'], 6).value == 'two@college.edu'
+    for code, col in [('001', 6), ('002', 4), ('003', 4), ('003', 6)]:
+        cell = sheet.cell(codes[code], col)
+        assert cell.value is None and cell.fill.patternType is None
+    sheet.cell(codes['001'], 6).value = 'one@college.edu'
+    sheet.add_image(Image(BytesIO(image)), f"D{codes['002']}")
+    output = BytesIO()
+    book.save(output)
+    with app.app_context():
+        result = photos.import_photo_workbook(output.getvalue(), None, overwrite=False)
+        assert not result['problems'] and photos.has_any_photo('002')
+        assert db.query("SELECT email FROM users WHERE emp_code='001'", one=True)['email'] == 'one@college.edu'

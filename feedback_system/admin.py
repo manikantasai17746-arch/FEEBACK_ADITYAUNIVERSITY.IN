@@ -211,9 +211,7 @@ def teacher_master_import():
     return render_template('admin_teacher_master.html', user=user, mode=mode), 422
 
 
-@bp.route('/teachers')
-@admin_only
-def teachers():
+def _teacher_directory():
     from . import photos
     q = (request.args.get('q') or '').strip()
     branch_id = request.args.get('branch_id', type=int)
@@ -233,6 +231,26 @@ def teachers():
                 continue
         rows.append(dict(teacher, initials=photos.initials(teacher['name']),
                          has_photo=has_photo, email_status=email_status))
+    return rows, q, branch_id, missing
+
+
+@bp.get('/teachers/missing.xlsx')
+@admin_only
+def missing_teacher_template():
+    from .photos import teacher_template_xlsx
+    if not request.args.get('missing'):
+        abort(400)
+    rows, _, _, missing = _teacher_directory()
+    return Response(teacher_template_xlsx(rows),
+                    mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="teachers_missing_{missing}.xlsx"',
+                             'Cache-Control': 'private, no-store'})
+
+
+@bp.route('/teachers')
+@admin_only
+def teachers():
+    rows, q, branch_id, missing = _teacher_directory()
     return render_template('admin_teachers.html', user=current_user(), rows=rows, q=q, missing=missing,
                            branch_id=branch_id, branch=_branch_row(branch_id))
 

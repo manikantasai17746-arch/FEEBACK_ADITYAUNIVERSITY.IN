@@ -861,6 +861,39 @@ def employees_without_photo():
     return [dict(r) for r in rows if not _legacy_static_path(r['emp_code'])]
 
 
+def teacher_template_xlsx(teachers=()):
+    """Use the update import columns for both blank and filtered templates."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Teacher photos'
+    sheet.append(EMPLOYEE_COLUMNS)
+    sheet.freeze_panes = 'A2'
+    sheet.row_dimensions[1].height = 26
+    for cell, width in zip(sheet[1], (9, 18, 32, 19, 28, 36)):
+        sheet.column_dimensions[cell.column_letter].width = width
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor='04529B')
+        cell.alignment = Alignment(vertical='center', horizontal='center')
+    sheet.column_dimensions['B'].number_format = '@'  # Keep leading zeros in Emp.Code.
+    for number, teacher in enumerate(teachers, 1):
+        email = teacher['email'] if teacher['email_status'] == 'Email saved' else None
+        sheet.append([number, str(teacher['emp_code'] or ''), teacher['name'],
+                      'Photo saved' if teacher['has_photo'] else None, teacher['designation'], email])
+        row = number + 1
+        sheet.cell(row, 2).number_format = '@'
+        for col in range(1, len(EMPLOYEE_COLUMNS) + 1):
+            cell = sheet.cell(row, col)
+            if isinstance(cell.value, str):
+                cell.data_type = 's'
+            cell.alignment = Alignment(vertical='center', wrap_text=True)
+    output = io.BytesIO()
+    book.save(output)
+    return output.getvalue()
+
+
 @bp.route('/admin/photos/import/template.<ext>')
 @role_required('admin')
 def admin_import_template(ext):
@@ -870,25 +903,7 @@ def admin_import_template(ext):
         data = (','.join(columns) + '\r\n').encode('utf-8-sig')
         mime = 'text/csv'
     elif ext == 'xlsx':
-        from openpyxl import Workbook
-        from openpyxl.styles import Alignment, Font, PatternFill
-
-        book = Workbook()
-        sheet = book.active
-        sheet.title = 'Teacher photos'
-        sheet.append(columns)
-        sheet.freeze_panes = 'A2'
-        sheet.sheet_format.defaultRowHeight = 72
-        sheet.row_dimensions[1].height = 26
-        for cell, width in zip(sheet[1], (9, 18, 32, 19, 28, 36)):
-            sheet.column_dimensions[cell.column_letter].width = width
-            cell.font = Font(bold=True, color='FFFFFF')
-            cell.fill = PatternFill('solid', fgColor='04529B')
-            cell.alignment = Alignment(vertical='center', horizontal='center')
-        sheet.column_dimensions['B'].number_format = '@'  # Keep leading zeros in Emp.Code.
-        output = io.BytesIO()
-        book.save(output)
-        data = output.getvalue()
+        data = teacher_template_xlsx()
         mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     else:
         abort(404)

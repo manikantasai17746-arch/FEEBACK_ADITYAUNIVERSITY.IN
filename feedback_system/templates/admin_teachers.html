@@ -14,7 +14,7 @@
       <a class="btn btn-sm" href="{{ url_for('people.vacancies') }}">Classes without a teacher</a>
       <a class="btn btn-sm" href="{{ url_for(request.endpoint, branch_id=branch_id, q=q or none, missing=none if missing else 'any') }}">{{ 'All teachers' if missing else 'Missing email or photo' }}</a>
       <a class="btn btn-sm" href="{{ url_for('faculty_directory.admin_page') }}">Faculty details (PDF / Excel)</a>
-      <a class="btn btn-sm" href="{{ url_for('admin.teacher_master_import') }}">Import teachers</a>
+      <a class="btn btn-sm" href="{{ url_for('admin.teacher_master_import', mode='update' if missing else none) }}">{{ 'Update existing teachers' if missing else 'Import teachers' }}</a>
     </div>
   </div>
   {% if branch %}<p class="sub">{{ branch.code }} · <a href="{{ url_for(request.endpoint, missing=missing, q=q or none) }}">Show all departments</a></p>{% endif %}
@@ -25,6 +25,12 @@
       <a class="btn btn-sm{{ ' btn-ghost' if missing != key }}" href="{{ url_for(request.endpoint, missing=key, branch_id=branch_id, q=q or none) }}"
          {% if missing == key %}aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
+      {% if rows %}
+      <a class="btn btn-sm teacher-template" href="{{ url_for('admin.missing_teacher_template', missing=missing, branch_id=branch_id, q=q or none) }}" download>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        Download Excel template
+      </a>
+      {% endif %}
     </nav>
     {% endif %}
     <div class="teachers-bar">
