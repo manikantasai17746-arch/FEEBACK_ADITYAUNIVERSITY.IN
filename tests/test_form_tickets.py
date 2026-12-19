@@ -181,3 +181,15 @@ def test_close_retry_hides_deadline(app, pending_setup, admin_mail):
     assert 'name="deadline_at"' not in retry.text
     assert hod.post(url, data=dict(data, reason='Completed')).status_code == 302
     assert 'Requested deadline' not in admin_mail[0][2]
+
+
+def test_ticket_email_is_a_table_without_title(app, pending_setup, monkeypatch):
+    sent = []
+    monkeypatch.setattr(mailer, 'is_configured', lambda: True)
+    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: sent.append((a, k)) is None)
+    _raise(app, pending_setup, 'close')
+    assert sent
+    html = sent[0][1]['html']
+    for header in ('Department', 'Semester', 'Teacher name', 'Subject code', 'Form', 'Current deadline'):
+        assert f'>{header}</th>' in html
+    assert '<table' in html and '<h1' not in html

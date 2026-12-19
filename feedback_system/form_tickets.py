@@ -8,16 +8,28 @@ LABELS = {'deadline': 'Change deadline', 'close': 'Close form', 'reopen': 'Reope
 
 
 def _notify_admin(tid, forms, user, action, deadline, reason):
-    """Notify the configured admin inboxes after the ticket is durable."""
+    """Email the admin inboxes and the Dean(s) linked to this HOD once the ticket is saved."""
+    from html import escape
     from .admin import _delete_otp_recipients
 
     addresses = {mailer.clean_email(a).lower() for a in _delete_otp_recipients()} - {''}
+    deans = db.query("""SELECT DISTINCT u.email FROM dean_hod_assignments a
+                        JOIN users u ON u.id=a.dean_user_id
+                        WHERE a.hod_user_id=? AND u.is_active=1""", (user['id'],))
+    for row in deans:
+        if row['email'] and mailer.is_valid_email(row['email']):
+            addresses.add(mailer.clean_email(row['email']).lower())
+    addresses -= {''}
     if not addresses or not mailer.is_configured():
-        current_app.logger.warning('Admin email not configured for form ticket #%s', tid)
+        current_app.logger.warning('Ticket email not configured for form ticket #%s', tid)
         return
     subject = f'Form ticket #{tid} - {LABELS[action]}'
-    lines = [f"{user['name']} (HOD, {forms[0]['department']}) requested a form change.",
-             f"Request: {LABELS[action]}"]
+    head = f"{user['name']} (HOD, {forms[0]['department']}) requested a form change."
+    request_line = f"Request: {LABELS[action]}"
+    teachers = services.form_teachers_map([f['id'] for f in forms])
+
+    # Plain-text fallback
+    lines = [head, request_line]
     for form in forms:
         lines.extend([f"Form #{form['id']} - {form['title']}",
                       f"Current deadline: {services.format_deadline(form['deadline_at'])}"])
@@ -25,7 +37,34 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
         lines.append(f"Requested deadline: {services.format_deadline(deadline)} (college time)")
     lines.extend([f"Reason: {reason}", "", "Pending Dean approval. No changes have been made."])
     body = '\n'.join(lines)
-    html = mailer.card('', mailer.text_to_inner(body))  # no title heading inside the card
+
+    # HTML: the same table columns as the HOD ticket page
+    def cell(value, extra=''):
+        return (f'<td style="padding:10px 12px;border-bottom:1px solid #E3E9F2;vertical-align:top;{extra}">'
+                f'{value}</td>')
+    head_style = ('padding:10px 12px;border-bottom:2px solid #0A1F3D;text-align:left;'
+                  'font-size:12px;text-transform:uppercase;letter-spacing:.04em;background:#F3F6FB')
+    headers = ['Department', 'Semester', 'Teacher name', 'Subject code', 'Form', 'Current deadline']
+    thead = ''.join(f'<th style="{head_style}">{h}</th>' for h in headers)
+    rows = ''
+    for form in forms:
+        rows += '<tr>' + cell(escape(str(form['department'] or '—'))) + \
+            cell(escape(str(form['semester_number'] or '—'))) + \
+            cell(escape(', '.join(teachers.get(form['id'], [])) or '—')) + \
+            cell(escape(form['snapshot_subject_code'] or '—')) + \
+            cell(f"{escape(form['title'] or '')}<br><span style=\"color:#5b6b84;font-size:12px\">"
+                 f"Form #{form['id']}</span>") + \
+            cell(escape(services.format_deadline(form['deadline_at']))) + '</tr>'
+    table = ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+             'style="border-collapse:collapse;font-size:14px;color:#0A1F3D;margin:6px 0 4px">'
+             f'<thead><tr>{thead}</tr></thead><tbody>{rows}</tbody></table>')
+    inner = (mailer.para(escape(head)) + mailer.para(escape(request_line)) + table
+             + (mailer.para(escape(f"Requested deadline: {services.format_deadline(deadline)} (college time)"))
+                if deadline else '')
+             + mailer.para(escape(f"Reason: {reason}"))
+             + mailer.para(escape("Pending Dean approval. No changes have been made.")))
+    html = mailer.card('', inner)
+
     for address in addresses:
         try:
             if mailer.send_email(address, subject, body, html=html):
@@ -33,8 +72,7 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
         except Exception:
             # A mail failure must not make the HOD resubmit a saved ticket.
             pass
-        current_app.logger.warning('Admin notification failed for form ticket #%s', tid)
-
+        current_app.logger.warning('Ticket notification failed for form ticket #%s', tid)
 
 def _hod_forms(user, ids):
     scope, args = timetable_scope_sql(user, 'f.timetable_id')
