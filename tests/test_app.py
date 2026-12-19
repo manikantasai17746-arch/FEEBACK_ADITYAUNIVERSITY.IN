@@ -628,7 +628,15 @@ def test_bulk_forms_keep_period_separation(admin, app):
 @pytest.mark.parametrize('path', [
     '/admin/', '/admin/academics', '/admin/timetables', '/admin/subjects',
     '/admin/teachers', '/admin/students', '/admin/forms', '/admin/forms/new',
-    '/admin/forms/bulk', '/admin/tracking', '/admin/results', '/admin/reports', '/admin/audit',
+    '/admin/forms/bulk', '/admin/tracking', '/admin/results', '/admin/audit',
 ])
 def test_admin_pages_render(admin, path):
     assert admin.get(path).status_code == 200
+
+
+def test_admin_reports_page_is_removed(admin):
+    assert admin.get('/admin/reports').status_code == 404
+    nav = admin.get('/admin/').get_data(as_text=True)
+    assert 'href="/admin/reports' not in nav and 'Reports &amp; exports' not in nav
+    # The dashboard's own PDF downloads keep working.
+    assert 'action="/admin/reports/submitted-students.pdf"' in nav

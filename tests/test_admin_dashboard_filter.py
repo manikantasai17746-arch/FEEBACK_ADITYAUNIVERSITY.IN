@@ -36,7 +36,7 @@ def test_quick_actions_follow_department_and_reset_clears_it(app):
     login(client, '/admin/login', {'email': 'admin@college.edu', 'password': 'admin123'})
     page = client.get(f'/admin/?branch_id={a}').get_data(as_text=True)
     for path in ('/admin/students', '/admin/forms', '/admin/tracking', '/admin/results',
-                 '/admin/reports', '/admin/subjects', '/admin/teachers',
+                 '/admin/subjects', '/admin/teachers',
                  '/admin/forms/new', '/admin/forms/bulk'):
         assert f'href="{path}?branch_id={a}"' in page, path
     header, actions = page.split('Quick Actions', 1)

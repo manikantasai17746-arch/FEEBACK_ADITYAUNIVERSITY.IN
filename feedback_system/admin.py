@@ -1518,25 +1518,6 @@ def api_subject_preview():
 
 
 # --------------------------------------------------------------------------- #
-# Reports / audit
-# --------------------------------------------------------------------------- #
-@bp.route('/reports')
-@admin_only
-def reports():
-    rows = services.tracking_rows(_tracking_filters())
-    totals = {
-        'eligible': sum(r['eligible'] for r in rows),
-        'submitted': sum(r['submitted'] for r in rows),
-    }
-    return render_template('admin_reports.html', user=current_user(), rows=rows, totals=totals,
-                           stats=services.dashboard_stats(), filters=_tracking_filters(),
-                           years=services.academic_years(), semesters=services.semesters(),
-                           branches=services.branches(),
-                           timetables=services.timetables(),
-                           report_forms=services.list_forms(limit=500))
-
-
-# --------------------------------------------------------------------------- #
 # PDF student reports (submitted / not submitted)
 # --------------------------------------------------------------------------- #
 def _report_filters():

@@ -41,7 +41,6 @@
           ('admin.results', 'Faculty Performance', ep.startswith('admin.result')),
           ('admin.students', 'Students', ep.startswith(('admin.students', 'admin.student_detail', 'people.student'))),
           ('admin.teachers', 'Teachers', ep.startswith(('admin.teacher', 'people.teacher'))),
-          ('admin.reports', 'Reports', ep.startswith('admin.report')),
           ('admin.student_complaints', 'Suggestions to Management', ep.startswith(('admin.student_complaints', 'admin.complaint'))),
           ('admin.import_excel', 'Import', ep.startswith('admin.import'))] %}
         <a{% if active %} class="active" aria-current="page"{% endif %} href="{{ url_for(endpoint) }}">{{ label }}</a>
