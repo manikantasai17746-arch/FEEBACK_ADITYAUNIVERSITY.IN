@@ -181,15 +181,14 @@ def test_department_scope_isolation(app):
 
 
 def test_admin_second_faculty_pages(admin):
-    r = admin.get('/admin/second-faculty')
-    assert r.status_code == 200
+    assert admin.get('/admin/second-faculty').status_code == 404      # the status page was removed
+    assert 'Second faculty' not in admin.get('/admin/').get_data(as_text=True)
     r = admin.get('/admin/accounts/hod-dean')
     assert r.status_code == 200
     r = admin.get('/admin/accounts/hod-dean/template.csv')
     assert r.status_code == 200
     assert b'employee_id' in r.data
-    r = admin.get('/admin/requirements')
-    assert r.status_code == 200
+    assert admin.get('/admin/requirements').status_code == 404       # the requirements page was removed
 
 
 def test_existing_main_faculty_workflow_intact(app, admin):
