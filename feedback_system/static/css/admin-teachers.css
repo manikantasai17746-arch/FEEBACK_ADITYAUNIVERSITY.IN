@@ -47,18 +47,6 @@
 .teacher-state[data-state="Active"]::before { background: #109465; }
 .teacher-state[data-state="On leave"]::before { background: var(--admin-orange); }
 .teacher-actions { justify-content: center; }
-.teacher-actions details { position: relative; }
-.teacher-actions summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: .5rem .25rem; list-style: none; }
-.teacher-actions summary::-webkit-details-marker { display: none; }
-.teacher-actions summary::after { content: ""; display: inline-block; border: solid currentColor; border-width: 0 2px 2px 0; width: .36rem; height: .36rem; margin: 0 .2rem .2rem .55rem; transform: rotate(45deg); }
-.teacher-actions details div {
-  position: absolute; z-index: 4; right: 0; width: 11rem; padding: .35rem;
-  text-align: left; border-radius: .8rem; background: var(--card);
-  border: 1px solid var(--line); box-shadow: 0 8px 24px #071e3d22;
-}
-.teacher-row:nth-last-child(-n+2) details div { bottom: 100%; }
-.teacher-actions details a { display: block; padding: .6rem; border-radius: .5rem; color: var(--ink); }
-.teacher-actions details a:hover { background: var(--navy-soft); }
 .teachers-empty { padding: 2rem; text-align: center; }
 #teacher-viewer { padding: 0; width: min(92vw,36rem); max-height: 94dvh; }
 #teacher-viewer::backdrop { background: #041329bd; }

@@ -3,7 +3,9 @@
 {% block title %}Teachers — Admin{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin-teachers.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/row-actions.css') }}">
 <script defer src="{{ url_for('static', filename='js/admin-teachers.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/row-actions.js') }}"></script>
 {% endblock %}
 {% block body %}
 <section class="teachers" aria-labelledby="teachers-title">
@@ -74,14 +76,14 @@
       <div class="teacher-count">{{ t.sessions }} <span>Sessions</span></div>
       <div class="teacher-count">{{ t.subjects }} <span>Subjects</span></div>
       <span class="teacher-state" data-state="{{ state }}">{{ state }}</span>
-      <div class="teacher-actions">
-        <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.teacher_detail', uid=t.id) }}">Assignments</a>
-        <details name="teacher-tools">
-          <summary aria-label="More actions for {{ t.name }}">More</summary>
-          <div>
-            <a href="{{ url_for('admin.teacher_stats', uid=t.id) }}">Stats</a>
-            <a href="{{ url_for('people.teacher', uid=t.id) }}">Leave / replace</a>
-            <a href="{{ url_for('photos.manage', emp_code=t.emp_code, next=url_for('photos.admin_list')) }}">Manage photo</a>
+      <div class="teacher-actions ra">
+        <a class="ra-btn ra-primary" href="{{ url_for('admin.teacher_detail', uid=t.id) }}">Assignments</a>
+        <details class="ra-more" name="teacher-tools">
+          <summary class="ra-btn ra-ghost" aria-label="More actions for {{ t.name }}">More ▾</summary>
+          <div class="ra-menu">
+            <a class="ra-mi" href="{{ url_for('admin.teacher_stats', uid=t.id) }}">Stats</a>
+            <a class="ra-mi" href="{{ url_for('people.teacher', uid=t.id) }}">Leave / replace</a>
+            <a class="ra-mi" href="{{ url_for('photos.manage', emp_code=t.emp_code, next=url_for('photos.admin_list')) }}">Manage photo</a>
           </div>
         </details>
       </div>

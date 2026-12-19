@@ -30,3 +30,18 @@ def test_dean_hod_list_uses_shared_row_actions(monkeypatch):
     assert 'class="ra-more"' in page and 'More ▾' in page
     menu = page.split('class="ra-menu"')[1].split('</details>')[0]
     assert 'data-hod-removal' in menu and 'Remove' in menu             # Remove lives in More
+
+
+def test_teacher_list_uses_shared_row_actions():
+    app = _app()
+    client = _admin(app)
+    with app.app_context():
+        db.execute_returning_id(
+            "INSERT INTO users(role,username,emp_code,name,password_hash,is_active) "
+            "VALUES('teacher','TR1','TR1','Row Teacher','x',1)")
+    page = client.get('/admin/teachers').text
+    assert 'css/row-actions.css' in page and 'js/row-actions.js' in page
+    assert 'class="ra-btn ra-primary"' in page and '>Assignments</a>' in page
+    assert 'class="ra-btn ra-ghost" aria-label="More actions for Row Teacher"' in page
+    for text in ('Stats', 'Leave / replace', 'Manage photo'):
+        assert text in page
