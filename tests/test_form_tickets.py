@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from feedback_system import db, mailer, services
@@ -45,15 +47,23 @@ def _decide(manager, tid, decision='approved', deadline=None):
     return manager.post(f'/dean/form-tickets/{tid}', data=data)
 
 
+def _badge_count(html):
+    badge = re.search(r'class="ticket-count"[^>]*>([0-9]+)</span>', html)
+    return int(badge.group(1)) if badge else 0
+
+
 def test_ticket_lifecycle(app, pending_setup, manager, admin_mail):
     fid, hod = pending_setup['fid'], pending_setup['hod']
     before = _row(app, fid)
+    initial = _badge_count(manager.get('/dean/').text)
     assert 'Raise ticket' in hod.get('/hod/').text
     new = future_deadline(18)
     tid = _raise(app, pending_setup, 'deadline', new)
     assert _row(app, fid)['deadline_at'] == before['deadline_at']
     assert 'Ticket pending' in hod.get('/hod/').text
-    assert '1 pending' in manager.get('/dean/recent-forms').text
+    recent = manager.get('/dean/recent-forms').text
+    assert f'{initial + 1} pending' in recent
+    assert _badge_count(recent) == initial + 1
     assert 'Extra time for students' in manager.get('/dean/form-tickets').text
     assert _raise(app, pending_setup, 'close') == tid
     assert len(_ticket_mails(admin_mail)) == 1
@@ -64,6 +74,10 @@ def test_ticket_lifecycle(app, pending_setup, manager, admin_mail):
     assert 'Requested deadline' not in body
     assert _decide(manager, tid, deadline=new).status_code == 302
     assert _row(app, fid)['deadline_at'] == services.parse_deadline_input(new)
+    overview = manager.get('/dean/').text
+    assert _badge_count(overview) == initial
+    if not initial:
+        assert 'class="ticket-count"' not in overview
     assert _decide(manager, tid, 'rejected').status_code == 403
     assert 'Reviewed today' in hod.get('/hod/form-tickets').text
     tid = _raise(app, pending_setup, 'close')
@@ -135,6 +149,7 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     assert 'id="rfSelectAll"' in page
     assert f'value="{first}" form="rfTickets"' in page
     url = '/hod/form-tickets/new'
+    initial = _badge_count(manager.get('/dean/form-tickets').text)
     ids = [first, second, first]
     review = hod.get(url, query_string={'form_id': ids})
     assert review.status_code == 200 and review.text.count('name="form_id"') == 2
@@ -153,6 +168,7 @@ def test_multi_form_ticket(app, admin, pending_setup, manager, admin_mail):
     with app.app_context():
         tid = db.query("SELECT id FROM form_tickets WHERE form_id=?", (first,), one=True)['id']
     review_page = manager.get('/dean/form-tickets').text
+    assert _badge_count(review_page) == initial + 1
     assert 'Approve selected' in review_page and review_page.count('name="form_id"') >= 2
     assert all(_row(app, fid)['status'] == 'open' for fid in ids)
     assert _decide(manager, tid + 1).status_code == 403

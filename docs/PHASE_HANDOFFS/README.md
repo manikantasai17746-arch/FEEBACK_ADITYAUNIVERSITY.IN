@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Pending tickets in Dean navigation
+
+Recent Forms displays the Dean's scoped pending ticket count on page load. A batch counts once. Zero hides the badge. The navigation and ticket link reuse the pending rows for each render. Deploy the templates, form_tickets.py and Dean CSS together. No migration.
+
+`python -m pytest -o addopts="" -q --tb=short tests/test_form_tickets.py tests/test_dean_recent_forms_page.py` passed all 10 tests after correcting the multi-form test to account for earlier pending tickets in the shared fixture. Chrome preview used sample counts.
+
 ## Dean suggestion downloads
 
 Download Excel directly exports one A4 portrait sheet per department. Each semester groups suggestions alphabetically by category, then by timetable with serial numbers restarting at 1. Category headings are consistently centered and uppercase. Customize opens the previous picker. Admin downloads are unchanged. Deploy the template, picker script and complaints module together. No migration.

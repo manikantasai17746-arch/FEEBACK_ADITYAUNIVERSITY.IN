@@ -1,4 +1,6 @@
 """HOD requests for one or more published forms, reviewed in the Dean's scope."""
+from functools import lru_cache
+
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
 
 from . import db, dean, hod, mailer, services, semester_lifecycle as lifecycle
@@ -216,10 +218,20 @@ def _ticket_views(user):
     return {'tickets': groups, 'teachers': services.form_teachers_map(ids) if ids else {}}
 
 
-@hod.bp.context_processor
-@dean.bp.context_processor
+@dean.bp.app_context_processor
 def ticket_context():
-    return {'pending_form_tickets': lambda: _tickets(current_user(), pending=True)}
+    # Shared pages (e.g. Profile) also render the Dean navigation.
+    @lru_cache(maxsize=1)
+    def pending():
+        user = current_user()
+        if not user or user['role'] not in ('dean', 'hod'):
+            return []
+        return _tickets(user, pending=True)
+
+    def count():
+        return len({item['ticket_id'] for item in pending()})
+
+    return {'pending_form_tickets': pending, 'pending_ticket_count': count}
 
 
 @hod.bp.get('/form-tickets')

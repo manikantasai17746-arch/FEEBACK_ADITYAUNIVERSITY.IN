@@ -70,7 +70,8 @@
       {% elif current_user and current_user.role == 'dean' %}
         {% set ep = request.endpoint or '' %}
         <a class="{{ 'active' if ep == 'dean.dashboard' }}"{% if ep == 'dean.dashboard' %} aria-current="page"{% endif %} href="{{ url_for('dean.dashboard') }}">Overview</a>
-        <a class="{{ 'active' if ep == 'dean.recent_forms_page' }}"{% if ep == 'dean.recent_forms_page' %} aria-current="page"{% endif %} href="{{ url_for('dean.recent_forms_page') }}">Recent Forms</a>
+        {% set ticket_count = pending_ticket_count() %}
+        <a class="{{ 'active' if ep == 'dean.recent_forms_page' }}"{% if ep == 'dean.recent_forms_page' %} aria-current="page"{% endif %} href="{{ url_for('dean.recent_forms_page') }}">Recent Forms{% if ticket_count %} <span class="ticket-count" title="{{ ticket_count }} pending {{ 'ticket' if ticket_count == 1 else 'tickets' }}">{{ ticket_count }}</span>{% endif %}</a>
         <a class="{{ 'active' if ep.startswith('dean.comparison') }}"{% if ep.startswith('dean.comparison') %} aria-current="page"{% endif %} href="{{ url_for('dean.comparison') }}">Comparison</a>
         <a class="{{ 'active' if ep.startswith('dean.action') }}"{% if ep.startswith('dean.action') %} aria-current="page"{% endif %} href="{{ url_for('dean.actions') }}">Actions</a>
         <a class="{{ 'active' if ep == 'dean.my_hods' }}"{% if ep == 'dean.my_hods' %} aria-current="page"{% endif %} href="{{ url_for('dean.my_hods') }}">My HODs</a>

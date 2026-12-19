@@ -39,7 +39,7 @@
 {% set inbox = url_for('dean.form_tickets_review' if dean else 'hod.form_tickets') %}
 <div class="card" style="margin-top:{{ top }}">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">{{ title }}</h2>
-    <a class="btn btn-sm {{ 'btn-accent' if pending else 'btn-primary' }}" href="{{ inbox }}">Form tickets ({{ pending|map(attribute="ticket_id")|unique|list|length }} pending)</a>
+    <a class="btn btn-sm {{ 'btn-accent' if pending else 'btn-primary' }}" href="{{ inbox }}">Form tickets ({{ pending_ticket_count() }} pending)</a>
     {% if edit_sets_url %}<a class="btn btn-sm btn-edit-sets" href="{{ edit_sets_url }}">&#9998; Edit sets</a>{% endif %}</div>
   {% if forms %}
   <div id="rfForm">

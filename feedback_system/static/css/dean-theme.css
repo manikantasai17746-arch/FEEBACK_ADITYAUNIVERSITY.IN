@@ -69,6 +69,11 @@ body.role-dean .brand-logo { height: 34px; width: auto; }
 body.role-dean .brand-text { font: 700 1.05rem/1 var(--tt-display); letter-spacing: -.01em; color: var(--tt-ink); padding-left: .7rem; border-left: 2px solid var(--tt-line); display: flex; flex-direction: column; gap: 3px; }
 body.role-dean .brand-text small { font: 600 .68rem/1 var(--tt-text); letter-spacing: .08em; text-transform: uppercase; color: var(--tt-orange); }
 body.role-dean .topnav { gap: .25rem; }
+body.role-dean .topnav .ticket-count {
+  display: inline-block; min-width: 1.35rem; padding: 0 .32rem; margin-left: .15rem;
+  text-align: center; vertical-align: middle; font-size: .78rem; font-weight: 700;
+  line-height: 1.35rem; border-radius: 999px; background: #ff832e; color: #071e3d;
+}
 body.role-dean .topnav > a:not(.nav-user) { color: var(--tt-muted); font-weight: 600; font-size: .92rem; padding: .5rem .9rem; border-radius: 999px; }
 body.role-dean .topnav > a:not(.nav-user):hover { background: var(--tt-paper); color: var(--tt-link); text-decoration: none; }
 body.role-dean .topnav > a.active { background: var(--tt-ink); color: var(--tt-bg); }
