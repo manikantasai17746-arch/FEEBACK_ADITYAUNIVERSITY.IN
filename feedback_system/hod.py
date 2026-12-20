@@ -4692,7 +4692,7 @@ def comparison_pdf(kind):
         if not profile:
             abort(404)
         profiles = [profile]
-        title = 'Subject-wise feedback comparison - ' + (profile['teacher_name'] or 'Teacher')
+        title = 'Subject-wise Feedback Comparison'
         fname = f'comparison_teacher_{teacher_id}.pdf'
     elif kind == 'all':
         profiles = analytics.build_teacher_profiles(

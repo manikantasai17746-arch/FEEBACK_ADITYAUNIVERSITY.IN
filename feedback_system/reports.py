@@ -464,82 +464,120 @@ def build_access_code_sheet_pdf(teachers, public_url, hod_name='', generated_at=
 
 
 def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer=''):
-    """Subject-wise multi-round comparison PDF (one table per teacher subject).
+    """Subject-wise multi-round comparison PDF (one block per teacher subject).
 
-    ``profiles`` is the list produced by ``analytics.build_teacher_profiles``.
-    Each subject keeps its own rounds and average; subjects are never combined.
+    Same look as the faculty feedback report: the university logo, a centred title and
+    black-bordered tables in a serif face.  ``profiles`` is the list produced by
+    ``analytics.build_teacher_profiles``.  Each subject keeps its own rounds and average
+    and subjects are never combined; Main faculty come first, then Lab, then Second.
     """
-    from xml.sax.saxutils import escape
+    from html import escape
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image
 
-    styles = _styles()
+    def style(name, bold=False, **kw):
+        kw.setdefault('fontSize', 10)
+        kw.setdefault('leading', kw['fontSize'] * 1.3)
+        return ParagraphStyle(name, fontName='Times-Bold' if bold else 'Times-Roman', **kw)
+
+    cell, bold = style('CCell', fontSize=9.5), style('CBold', bold=True, fontSize=9.5)
+    cellc, boldc = style('CCellC', fontSize=9.5, alignment=1), style('CBoldC', bold=True, fontSize=9.5, alignment=1)
+    head = style('CHead', bold=True, fontSize=9.5, alignment=1)
+    ttl = style('CTitle', bold=True, alignment=1, fontSize=14, leading=18)
+    sub = style('CSub', alignment=1, fontSize=9.5, textColor=colors.HexColor('#444444'))
+    teacher_st = style('CTeacher', bold=True, fontSize=11.5, leading=15)
+    plain = style('CPlain')
+    note = style('CNote', fontSize=8.5, textColor=colors.HexColor('#444444'))
+
     buffer = BytesIO()
     doc = BaseDocTemplate(
-        buffer, pagesize=landscape(A4),
-        leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=15 * mm,
+        buffer, pagesize=A4,
+        leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
         title=title, author='Faculty Feedback System')
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id='main',
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate(id='page', frames=[frame])])
+    width = doc.width
+    grid = [('GRID', (0, 0), (-1, -1), 0.6, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]
+    grey = colors.HexColor('#e9e9e9')
 
-    story = [Paragraph(escape(title), styles['title'])]
+    def p(text, st=cell):
+        return Paragraph(escape(str(text)), st)
+
+    def signed(v):
+        return '\u2014' if v is None else f'{v:+.1f}'
+
+    role_order = {'main': 0, 'lab': 1, 'second': 2}
+
+    def ordered(subjects):
+        return sorted(subjects, key=lambda x: (
+            role_order.get((x.get('role_label') or '').lower().replace(' faculty', ''), 3),
+            x.get('subject_name') or '', str(x.get('subject_code') or ''), x.get('section') or ''))
+
+    logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
+    story = [Image(_PENDING_LOGO, width=62 * mm, height=62 * mm * logo_h / logo_w),
+             Spacer(1, 3 * mm), Paragraph(escape(title), ttl)]
     if subtitle:
-        story.append(Paragraph(escape(subtitle), styles['subtitle']))
-    if generated_at:
-        story.append(Paragraph(f'<b>Generated:</b> {escape(generated_at)}', styles['meta']))
-    story.append(Spacer(1, 6))
+        story.append(Paragraph(escape(subtitle), sub))
+    story.append(Spacer(1, 3 * mm))
 
-    def _signed(v):
-        return '—' if v is None else f'{v:+.1f}'
+    rows = []
+    if len(profiles) == 1:
+        name = profiles[0].get('teacher_name') or 'Teacher'
+        code = profiles[0].get('teacher_emp_code')
+        rows.append(('Faculty Name', f'{name} ({code})' if code else name))
+    else:
+        rows.append(('Teachers', str(len(profiles))))
+    if generated_at:
+        rows.append(('Generated', generated_at))
+    details = Table([[p(k, bold), p(v, bold)] for k, v in rows], colWidths=[width * 0.3, width * 0.7])
+    details.setStyle(TableStyle(grid))
+    story += [details, Spacer(1, 5 * mm)]
 
     if not profiles:
-        story.append(Paragraph('No closed feedback rounds with scores were found.',
-                               styles['empty']))
-    for p in profiles:
-        name = escape(p.get('teacher_name') or 'Teacher')
-        code = escape(p.get('teacher_emp_code') or '')
-        story.append(Paragraph(f'{name} ({code})' if code else name, styles['cellb']))
-        story.append(Spacer(1, 3))
-        for s in p['subjects']:
-            band = (s.get('band') or {}).get('label') or '—'
-            role = ' · ' + escape(s['role_label']) if s.get('role_label') else ''
-            story.append(Paragraph(
-                f"<b>{escape(str(s['subject_code']))} — {escape(s['subject_name'] or '')}{role}</b>"
-                f" &nbsp;|&nbsp; {s['round_count']} round(s)"
-                f" &nbsp;|&nbsp; average {s['average_score']:.1f}%"
-                f" &nbsp;|&nbsp; net {_signed(s['net_change'])} ({escape(s['net_trend'])})"
-                f" &nbsp;|&nbsp; band {escape(band)}", styles['meta']))
-            data = [[_cell(h, styles['head'])
-                     for h in ('#', 'Form', 'Date', 'Responses', 'Score', 'Step change',
-                               'Trend')]]
+        story.append(p('No closed feedback rounds with scores were found.', plain))
+    headers = ['#', 'Form', 'Date', 'Responses', 'Score (%)', 'Step change', 'Trend']
+    weights = [7, 56, 24, 21, 21, 22, 24]
+    col_w = [width * (w / sum(weights)) for w in weights]
+    for prof in profiles:
+        if len(profiles) > 1:
+            name = prof.get('teacher_name') or 'Teacher'
+            code = prof.get('teacher_emp_code')
+            story += [CondPageBreak(60 * mm),
+                      Paragraph(escape(f'{name} ({code})' if code else name), teacher_st),
+                      Spacer(1, 1.5 * mm)]
+        for s in ordered(prof['subjects']):
+            band = (s.get('band') or {}).get('label') or '\u2014'
+            role = s.get('role_label') or '\u2014'
+            trend = (f"{signed(s['net_change'])} pp ({s['net_trend']})"
+                     if s.get('net_change') is not None else 'Single round')
+            subject = ' \u2014 '.join(x for x in (str(s['subject_code'] or ''), s['subject_name'] or '') if x)
+            story.append(CondPageBreak(55 * mm))
+            summary = Table([
+                [p(subject + (f" \u00b7 {s['section']}" if s.get('section') else ''), boldc), '', '', ''],
+                [p('Faculty role', bold), p(role, bold), p('Closed rounds', bold), p(s['round_count'])],
+                [p('Average score', bold), p(f"{s['average_score']:.1f}%", bold), p('Net change', bold), p(trend)],
+                [p('Score band', bold), p(band), p('Latest round', bold), p(s.get('latest_date') or '\u2014')],
+            ], colWidths=[width * 0.2, width * 0.3, width * 0.2, width * 0.3])
+            summary.setStyle(TableStyle(grid + [
+                ('SPAN', (0, 0), (-1, 0)), ('BACKGROUND', (0, 0), (-1, 0), grey),
+                ('BACKGROUND', (0, 1), (0, -1), colors.HexColor('#f4f4f4')),
+                ('BACKGROUND', (2, 1), (2, -1), colors.HexColor('#f4f4f4'))]))
+            data = [[p(h, head) for h in headers]]
             for i, r in enumerate(s['rounds'], 1):
-                data.append([
-                    _cell(i, styles['cell']),
-                    _cell(escape(r['title']), styles['cell']),
-                    _cell(r['round_date'] or '—', styles['cell']),
-                    _cell(r['responses'], styles['cell']),
-                    _cell(f"{r['score']:.1f}%", styles['cellb']),
-                    _cell(_signed(r['step_change']), styles['cell']),
-                    _cell(escape(r['step_trend']), styles['cell']),
-                ])
-            weights = [6, 70, 24, 18, 18, 22, 22]
-            total = sum(weights)
-            table = Table(data, colWidths=[doc.width * (w / total) for w in weights],
-                          repeatRows=1)
-            table.setStyle(TableStyle([
-                ('BACKGROUND', (0, 0), (-1, 0), NAVY),
-                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-                ('GRID', (0, 0), (-1, -1), 0.4, LINE),
-                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, NAVY_SOFT]),
-                ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4),
-                ('TOPPADDING', (0, 0), (-1, -1), 3.5), ('BOTTOMPADDING', (0, 0), (-1, -1), 3.5),
-            ]))
-            story.append(Spacer(1, 2))
-            story.append(table)
-            story.append(Spacer(1, 8))
-        story.append(Spacer(1, 6))
-
+                data.append([p(i, cellc), p(r['title']), p(r['round_date'] or '\u2014', cellc),
+                             p(r['responses'], cellc), p(f"{r['score']:.1f}", boldc),
+                             p(signed(r['step_change']), cellc), p(r['step_trend'], cellc)])
+            rounds = Table(data, colWidths=col_w, repeatRows=1)
+            rounds.setStyle(TableStyle(grid + [('BACKGROUND', (0, 0), (-1, 0), grey)]))
+            story += [summary, rounds, Spacer(1, 5 * mm)]
+    story.append(Paragraph('Change is measured in percentage points (pp). Closed feedback rounds only; '
+                           'no student names or answers are shown.', note))
     doc.build(story, canvasmaker=_numbered_canvas(
-        footer or 'Faculty Feedback System — subject-wise comparison'))
+        footer or 'Faculty Feedback System \u2014 subject-wise comparison'))
     return buffer.getvalue()
 
 
