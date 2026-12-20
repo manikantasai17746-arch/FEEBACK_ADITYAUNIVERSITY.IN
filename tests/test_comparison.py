@@ -434,3 +434,43 @@ def test_hod_comparison_download_is_the_all_teachers_pdf_and_follows_band_and_tr
     assert 'No closed feedback rounds' in nothing
     unknown = pdf('?band=bogus')                      # an unknown band matches nothing
     assert 'A name' not in unknown and 'B name' not in unknown
+
+
+def test_comparison_pdf_shows_the_teachers_photo_and_no_generated_row(
+        app, monkeypatch, fake_scores):
+    import io
+    from PIL import Image as PILImage
+    from pypdf import PdfReader
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': 1, 'code': 'X', 'name': 'X'}])
+    with app.app_context():
+        uid = _user('hod', 'CMP_PHOTO_HOD')
+        teacher_id = _user('teacher', 'CMP_PHOTO_T')
+    for row in ROWS:
+        monkeypatch.setitem(row, 'teacher_user_id', teacher_id)
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess['uid'] = uid
+
+    def fetch(url):
+        r = client.get(url)
+        assert r.status_code == 200
+        reader = PdfReader(io.BytesIO(r.data))
+        text = '\n'.join(page.extract_text() for page in reader.pages)
+        return text, sum(len(page.images) for page in reader.pages)
+
+    url = f'/hod/comparison/pdf/teacher?teacher_id={teacher_id}'
+    for target in (url, '/hod/comparison/pdf/all'):
+        text, images = fetch(target)
+        assert 'Generated' not in text and 'Faculty Name' in text or 'Teachers' in text
+        assert images == 1                                  # the university logo only
+
+    buf = io.BytesIO()
+    PILImage.new('RGB', (60, 80), (30, 90, 160)).save(buf, format='JPEG')
+    with app.app_context():
+        db_module.execute(
+            "INSERT OR REPLACE INTO employee_photos(emp_code, filename, mime, data, size_bytes) "
+            "VALUES('T7','t7.jpg','image/jpeg',?,?)", (buf.getvalue(), len(buf.getvalue())))
+    for target in (url, '/hod/comparison/pdf/all'):
+        text, images = fetch(target)
+        assert images == 2 and 'Generated' not in text      # logo + the teacher's photo
+        assert 'Dr. Rao' in text

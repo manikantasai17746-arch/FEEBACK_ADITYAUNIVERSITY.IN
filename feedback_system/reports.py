@@ -524,17 +524,25 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
         story.append(Paragraph(escape(subtitle), sub))
     story.append(Spacer(1, 3 * mm))
 
-    rows = []
+    # Teacher photos (same source as the faculty report); a teacher without one prints none.
+    from .teacher_report import _PhotoCache
+    photos = _PhotoCache()
     if len(profiles) == 1:
         name = profiles[0].get('teacher_name') or 'Teacher'
         code = profiles[0].get('teacher_emp_code')
-        rows.append(('Faculty Name', f'{name} ({code})' if code else name))
+        photo = photos.get(code)
+        label, value = 'Faculty Name', f'{name} ({code})' if code else name
+        if photo:
+            details = Table([[p(label, bold), p(value, bold), photo]],
+                            colWidths=[width * 0.3, width * 0.5, width * 0.2])
+            details.setStyle(TableStyle(grid + [('ALIGN', (2, 0), (2, 0), 'CENTER')]))
+        else:
+            details = Table([[p(label, bold), p(value, bold)]], colWidths=[width * 0.3, width * 0.7])
+            details.setStyle(TableStyle(grid))
     else:
-        rows.append(('Teachers', str(len(profiles))))
-    if generated_at:
-        rows.append(('Generated', generated_at))
-    details = Table([[p(k, bold), p(v, bold)] for k, v in rows], colWidths=[width * 0.3, width * 0.7])
-    details.setStyle(TableStyle(grid))
+        details = Table([[p('Teachers', bold), p(str(len(profiles)), bold)]],
+                        colWidths=[width * 0.3, width * 0.7])
+        details.setStyle(TableStyle(grid))
     story += [details, Spacer(1, 5 * mm)]
 
     if not profiles:
@@ -546,9 +554,14 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
         if len(profiles) > 1:
             name = prof.get('teacher_name') or 'Teacher'
             code = prof.get('teacher_emp_code')
-            story += [CondPageBreak(60 * mm),
-                      Paragraph(escape(f'{name} ({code})' if code else name), teacher_st),
-                      Spacer(1, 1.5 * mm)]
+            heading = Paragraph(escape(f'{name} ({code})' if code else name), teacher_st)
+            photo = photos.get(code)
+            if photo:
+                photo.drawWidth, photo.drawHeight = photo.drawWidth * 0.6, photo.drawHeight * 0.6
+                heading = Table([[photo, heading]], colWidths=[photo.drawWidth + 3 * mm, None])
+                heading.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                                             ('LEFTPADDING', (0, 0), (-1, -1), 0)]))
+            story += [CondPageBreak(60 * mm), heading, Spacer(1, 1.5 * mm)]
         for s in ordered(prof['subjects']):
             band = (s.get('band') or {}).get('label') or '\u2014'
             role = s.get('role_label') or '\u2014'
