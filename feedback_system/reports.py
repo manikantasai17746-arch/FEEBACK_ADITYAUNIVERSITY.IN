@@ -473,7 +473,7 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
     """
     from html import escape
     from reportlab.lib.utils import ImageReader
-    from reportlab.platypus import Image
+    from reportlab.platypus import Image, PageBreak
 
     def style(name, bold=False, **kw):
         kw.setdefault('fontSize', 10)
@@ -518,50 +518,50 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
             x.get('subject_name') or '', str(x.get('subject_code') or ''), x.get('section') or ''))
 
     logo_w, logo_h = ImageReader(_PENDING_LOGO).getSize()
-    story = [Image(_PENDING_LOGO, width=62 * mm, height=62 * mm * logo_h / logo_w),
-             Spacer(1, 3 * mm), Paragraph(escape(title), ttl)]
-    if subtitle:
-        story.append(Paragraph(escape(subtitle), sub))
-    story.append(Spacer(1, 3 * mm))
+
+    def page_head():
+        """Logo, title and subtitle: every teacher's page starts like the single-teacher PDF."""
+        out = [Image(_PENDING_LOGO, width=62 * mm, height=62 * mm * logo_h / logo_w),
+               Spacer(1, 3 * mm), Paragraph(escape(title), ttl)]
+        if subtitle:
+            out.append(Paragraph(escape(subtitle), sub))
+        out.append(Spacer(1, 3 * mm))
+        return out
 
     # Teacher photos (same source as the faculty report); a teacher without one prints none.
     from .teacher_report import _PhotoCache
     photos = _PhotoCache()
-    if len(profiles) == 1:
-        name = profiles[0].get('teacher_name') or 'Teacher'
-        code = profiles[0].get('teacher_emp_code')
+
+    def teacher_box(prof):
+        """The bordered name box, with the photo inside its border when there is one."""
+        name = prof.get('teacher_name') or 'Teacher'
+        code = prof.get('teacher_emp_code')
         photo = photos.get(code)
         label, value = 'Faculty Name', f'{name} ({code})' if code else name
         if photo:
-            details = Table([[p(label, bold), p(value, bold), photo]],
-                            colWidths=[width * 0.3, width * 0.5, width * 0.2])
-            details.setStyle(TableStyle(grid + [('ALIGN', (2, 0), (2, 0), 'CENTER')]))
+            box = Table([[p(label, bold), p(value, bold), photo]],
+                        colWidths=[width * 0.3, width * 0.5, width * 0.2])
+            box.setStyle(TableStyle(grid + [('ALIGN', (2, 0), (2, 0), 'CENTER')]))
         else:
-            details = Table([[p(label, bold), p(value, bold)]], colWidths=[width * 0.3, width * 0.7])
-            details.setStyle(TableStyle(grid))
-    else:
-        details = Table([[p('Teachers', bold), p(str(len(profiles)), bold)]],
-                        colWidths=[width * 0.3, width * 0.7])
-        details.setStyle(TableStyle(grid))
-    story += [details, Spacer(1, 5 * mm)]
+            box = Table([[p(label, bold), p(value, bold)]], colWidths=[width * 0.3, width * 0.7])
+            box.setStyle(TableStyle(grid))
+        return box
 
-    if not profiles:
-        story.append(p('No closed feedback rounds with scores were found.', plain))
+    def closing_note():
+        return Paragraph('Change is measured in percentage points (pp). Closed feedback rounds only; '
+                         'no student names or answers are shown.', note)
+
     headers = ['#', 'Form', 'Date', 'Responses', 'Score (%)', 'Step change', 'Trend']
     weights = [7, 56, 24, 21, 21, 22, 24]
     col_w = [width * (w / sum(weights)) for w in weights]
-    for prof in profiles:
-        if len(profiles) > 1:
-            name = prof.get('teacher_name') or 'Teacher'
-            code = prof.get('teacher_emp_code')
-            heading = Paragraph(escape(f'{name} ({code})' if code else name), teacher_st)
-            photo = photos.get(code)
-            if photo:
-                photo.drawWidth, photo.drawHeight = photo.drawWidth * 0.6, photo.drawHeight * 0.6
-                heading = Table([[photo, heading]], colWidths=[photo.drawWidth + 3 * mm, None])
-                heading.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-                                             ('LEFTPADDING', (0, 0), (-1, -1), 0)]))
-            story += [CondPageBreak(60 * mm), heading, Spacer(1, 1.5 * mm)]
+    story = []
+    if not profiles:
+        story += page_head() + [p('No closed feedback rounds with scores were found.', plain),
+                                Spacer(1, 5 * mm), closing_note()]
+    for index, prof in enumerate(profiles):
+        if index:
+            story.append(PageBreak())                    # one teacher on each page
+        story += page_head() + [teacher_box(prof), Spacer(1, 5 * mm)]
         for s in ordered(prof['subjects']):
             band = (s.get('band') or {}).get('label') or '\u2014'
             role = s.get('role_label') or '\u2014'
@@ -587,8 +587,7 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
             rounds = Table(data, colWidths=col_w, repeatRows=1)
             rounds.setStyle(TableStyle(grid + [('BACKGROUND', (0, 0), (-1, 0), grey)]))
             story += [summary, rounds, Spacer(1, 5 * mm)]
-    story.append(Paragraph('Change is measured in percentage points (pp). Closed feedback rounds only; '
-                           'no student names or answers are shown.', note))
+        story.append(closing_note())
     doc.build(story, canvasmaker=_numbered_canvas(
         footer or 'Faculty Feedback System \u2014 subject-wise comparison'))
     return buffer.getvalue()

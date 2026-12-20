@@ -474,3 +474,32 @@ def test_comparison_pdf_shows_the_teachers_photo_and_no_generated_row(
         text, images = fetch(target)
         assert images == 2 and 'Generated' not in text      # logo + the teacher's photo
         assert 'Dr. Rao' in text
+
+
+def test_all_teachers_pdf_has_one_teacher_per_page_with_the_photo_in_the_name_box(
+        app, fake_scores):
+    import copy
+    import io
+    from PIL import Image as PILImage
+    from pypdf import PdfReader
+    from feedback_system import reports
+    buf = io.BytesIO()
+    PILImage.new('RGB', (60, 80), (30, 90, 160)).save(buf, format='JPEG')
+    with app.app_context():
+        db_module.execute(
+            "INSERT OR REPLACE INTO employee_photos(emp_code, filename, mime, data, size_bytes) "
+            "VALUES('PG1','pg1.jpg','image/jpeg',?,?)", (buf.getvalue(), len(buf.getvalue())))
+        (base,) = analytics.build_teacher_profiles([1])
+        people = [dict(copy.deepcopy(base), teacher_name=n, teacher_emp_code=c)
+                  for n, c in (('Dr One', 'PG1'), ('Dr Two', 'PG2'), ('Dr Three', 'PG3'))]
+        data = reports.build_comparison_pdf(people, 'Subject-wise Feedback Comparison',
+                                            subtitle='Closed feedback rounds only.')
+    pages = PdfReader(io.BytesIO(data)).pages
+    assert len(pages) == 3                                     # one teacher on each page
+    for page, name in zip(pages, ('Dr One (PG1)', 'Dr Two (PG2)', 'Dr Three (PG3)')):
+        text = page.extract_text()
+        assert name in text and 'Faculty Name' in text
+        assert 'Subject-wise Feedback Comparison' in text      # each page starts like the single PDF
+        assert 'Teachers' not in text                          # no teacher-count box
+    # Logo on every page; the photo only on the page of the teacher who has one.
+    assert [len(page.images) for page in pages] == [2, 1, 1]
