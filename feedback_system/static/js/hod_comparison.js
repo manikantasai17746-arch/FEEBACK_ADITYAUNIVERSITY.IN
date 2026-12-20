@@ -19,6 +19,7 @@
   const empty = document.querySelector('.cmp-empty');
   const clear = document.querySelector('.cmp-clear');
   const bandTabs = [...document.querySelectorAll('.band-tab')];
+  const pdfLink = document.querySelector('.js-comparison-pdf');
   // The table is filtered by two independent things that combine: the trend tile and the score-band card.
   const state = { trend: null, band: null };
 
@@ -57,6 +58,14 @@
       (parts.length ? ' Filtered by ' + parts.join(' + ') + '.' : '');
     if (empty) empty.hidden = count > 0;
     if (clear) clear.hidden = !parts.length;
+    // The PDF holds what the table shows: carry the picked score band and trend tile along.
+    if (pdfLink) {
+      const url = new URL(pdfLink.getAttribute('href'), window.location.href);
+      for (const key of ['band', 'trend']) {
+        if (state[key]) url.searchParams.set(key, state[key]); else url.searchParams.delete(key);
+      }
+      pdfLink.setAttribute('href', url.pathname + url.search);
+    }
   }
 
   for (const button of buttons) {

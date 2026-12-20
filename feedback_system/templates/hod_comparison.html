@@ -49,7 +49,7 @@
   {% if bands %}
     {% call hod_bands(bands, band_default, default_subject, band_messages, mail_ready, 'compare', dict(filters_args, category=category or None),
                       {'branch_id': branch_id, 'academic_year_id': filters.academic_year_id, 'semester_id': filters.semester_id,
-                       'category': category or None, 'timetable': timetable or None, 'overall': 1}) %}
+                       'category': category or None, 'timetable': timetable or None, 'q': filters.q or None}) %}
       <nav class="cmp-cats" aria-label="Faculty category">
         {% for key, label in [('', 'All faculty'), ('main', 'Main Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
         <a href="{{ url_for('hod.comparison', category=key or None, _anchor='subjects', **filters_args) }}"

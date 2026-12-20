@@ -1,5 +1,13 @@
 # Development Status
 
+## HOD Comparison page: download is the all-teachers comparison PDF
+
+On the HOD Comparison page the button beside "Teachers by Score Band" is now "Download comparison PDF". It downloads /hod/comparison/pdf/all in the layout of the per-teacher comparison PDF (logo, bordered tables, one block per subject and class, Main then Lab then Second), with the page's own filters (department, year, semester, timetable, faculty type, search). Clicking a score-band card or a trend tile adds band and trend to the link (hod_comparison.js), and the PDF holds only those subjects; teachers left with none are dropped. The all-teachers PDF is now built like the page table (separate classes, phase-to-phase change), so its Net change can differ from the earlier first-to-latest figure. The score-band Excel/PDF download and its column picker are unchanged on the other pages; they are no longer offered from the Comparison page. The per-teacher PDF is unchanged. No migration. Deploy hod.py, _hod_bands.html, hod_comparison.html and hod_comparison.js together.
+
+- `python -m pytest -q -p no:cacheprovider tests/test_comparison.py` passed 19 tests, including one that reads the PDF text for the band and trend filters.
+- tests/test_band_form_name_filter.py::test_band_data_filters_by_form_name fails identically on unchanged main; cause not investigated.
+- Not run: the full suite and a browser check of the link update on band or tile clicks (JS syntax checked only). The Dean Comparison page is unchanged. SQLite only.
+
 ## Admin shared question sets
 
 Admin Quick Actions opens GET/POST /admin/question-sets. Admins can publish required five-point prompts and optional written prompts for Phase 1, Phase 2, Lab and CRT. CSRF, admin authorization, revision checks and audit logging apply. HODs can select a published set alongside their private copy. Existing forms retain their questions. Reload open builders after publication.

@@ -4667,6 +4667,25 @@ def comparison_teacher(teacher_id):
                                             'branch_id': hod_working_department_id(user), 'category': category or None})
 
 
+def _filter_comparison_profiles(profiles, band='', trend=''):
+    """Keep only the subjects the Comparison page shows for a picked score band / trend tile.
+
+    The page narrows its table in the browser; the PDF asks the same question here.
+    Teachers left with no subject are dropped."""
+    if not band and not trend:
+        return profiles
+    kept = []
+    for profile in profiles:
+        subjects = [
+            s for s in profile['subjects']
+            if (not band or (s.get('band') or {}).get('key') == band)
+            and (not trend or (s['net_trend'] if s.get('net_change') is not None
+                               else 'Single phase') == trend)]
+        if subjects:
+            kept.append(dict(profile, subjects=subjects))
+    return kept
+
+
 @bp.route('/comparison/pdf/<kind>')
 @role_required('hod')
 def comparison_pdf(kind):
@@ -4695,11 +4714,20 @@ def comparison_pdf(kind):
         title = 'Subject-wise Feedback Comparison'
         fname = f'comparison_teacher_{teacher_id}.pdf'
     elif kind == 'all':
+        # Built the way the Comparison page builds its table, so the file holds the same
+        # rows: one block per subject and class, with the phase-to-phase change.
         profiles = analytics.build_teacher_profiles(
             branch_ids, academic_year_id=ay, semester_id=sem, q=q,
             phase_releases=hod_release.released_phase_map(), exclude_archived=True,
-            timetable_code=timetable, comparison_category=category)
-        title = 'Subject-wise feedback comparison - all teachers'
+            timetable_code=timetable, comparison_category=category, separate_classes=True)
+        _attach_phase_scores(profiles)
+        for profile in profiles:
+            for subject in profile['subjects']:
+                subject.setdefault('role_label', category.title() if category else 'Unspecified')
+        profiles = _filter_comparison_profiles(
+            profiles, (request.args.get('band') or '').strip(),
+            (request.args.get('trend') or '').strip())
+        title = 'Subject-wise Feedback Comparison'
         fname = 'comparison_all_teachers.pdf'
     else:
         abort(404)

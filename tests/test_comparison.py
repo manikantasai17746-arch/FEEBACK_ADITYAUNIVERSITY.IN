@@ -136,7 +136,7 @@ def test_pages_and_pdf_render(app, monkeypatch, fake_scores, role, module, scope
         phase1, phase2 = subject_b.split('Phase 2</small>')
         assert '60.0%' not in phase1 and '60.0%' in phase2.split('</td>', 1)[0]
         assert 'data-filter="Declined"' in html and 'data-filter="No change"' in html
-        assert 'Download all bands' in html and 'name="semester_id"' in html
+        assert 'Download comparison PDF' in html and 'name="semester_id"' in html
         empty = client.get('/hod/comparison?q=absent&category=lab').get_data(as_text=True)
         assert 'No teacher has closed' in empty and 'data-trend=' not in empty
         assert 'name="category" value="lab"' in empty
@@ -388,3 +388,49 @@ def test_hod_teacher_page_orders_main_then_lab_then_second_as_chart_cards(app, f
     assert roles == ['main', 'lab', 'second']
     assert 'Feedback by phase' in html and html.count('class="cmpt-chart"') == 3
     assert 'View score history' in html and 'Single phase' in html and 'No score' in html
+
+
+def _pdf_text(data):
+    import io
+    from pypdf import PdfReader
+    return '\n'.join(page.extract_text() for page in PdfReader(io.BytesIO(data)).pages)
+
+
+def test_hod_comparison_download_is_the_all_teachers_pdf_and_follows_band_and_trend(
+        app, monkeypatch, fake_scores):
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': 1, 'code': 'X', 'name': 'X'}])
+    with app.app_context():
+        uid = _user('hod', 'CMP_PDF_HOD')
+        teacher_id = _user('teacher', 'CMP_PDF_T')
+    for row in ROWS:
+        monkeypatch.setitem(row, 'teacher_user_id', teacher_id)
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess['uid'] = uid
+
+    # The page button is now the comparison PDF, carrying the page's own filters.
+    page = client.get('/hod/comparison?q=rao').get_data(as_text=True)
+    assert 'js-comparison-pdf' in page and 'Download comparison PDF' in page
+    assert '/hod/comparison/pdf/all?' in page and 'q=rao' in page
+    assert 'Download all bands' not in page and 'js-band-xlsx' not in page
+
+    def pdf(query=''):
+        r = client.get('/hod/comparison/pdf/all' + query)
+        assert r.status_code == 200 and r.mimetype == 'application/pdf'
+        return _pdf_text(r.data)
+
+    everything = pdf()
+    assert 'Subject-wise Feedback Comparison' in everything
+    assert 'A name' in everything and 'B name' in everything and 'Dr. Rao' in everything
+    low = analytics.band_for(60.0)['key']             # subject B (60%) is the only one in this band
+    only_low = pdf(f'?band={low}')
+    assert 'B name' in only_low and 'A name' not in only_low
+    improved = pdf('?trend=Improved')
+    assert 'A name' in improved and 'B name' not in improved
+    single = pdf('?trend=Single+phase')
+    assert 'B name' in single and 'A name' not in single
+    nothing = pdf(f'?band={low}&trend=Improved')
+    assert 'A name' not in nothing and 'B name' not in nothing
+    assert 'No closed feedback rounds' in nothing
+    unknown = pdf('?band=bogus')                      # an unknown band matches nothing
+    assert 'A name' not in unknown and 'B name' not in unknown
