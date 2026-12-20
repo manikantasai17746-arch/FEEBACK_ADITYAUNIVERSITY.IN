@@ -1,24 +1,69 @@
 (() => {
   const department = document.querySelector('#cmp-department');
-  if (department) {
-    department.addEventListener('change', () => {
-      department.form.elements.semester_id.value = '';
-    });
-  }
   const hod = document.querySelector('#cmp-hod');
-  if (hod && department) {
-    hod.addEventListener('change', () => {
-      department.value = '';
-      department.dispatchEvent(new Event('change'));
+  const timetable = document.querySelector('#cmp-timetable');
+  const prompt = document.querySelector('#cmp-prompt');
+  if (timetable) {
+    const form = timetable.form;
+    const semester = form.elements.semester_id;
+    const apply = form.querySelector('button');
+    const initialPrompt = 'Select at least one filter and click Apply to see results.';
+    function updatePrompt() {
+      if (!prompt) return;
+      prompt.textContent = form.querySelector('select option:checked:not([value=""])') || form.elements.teacher?.value
+        ? 'Click Apply to see results for the selected filters.' : initialPrompt;
+    }
+    let pending;
+    const fill = (select, items, selected) => {
+      select.replaceChildren(select.options[0], ...items);
+      select.value = selected || '';
+    };
+    async function refresh(changed) {
+      if (changed === hod) fill(department, []);
+      if (changed !== semester) fill(semester, []);
+      fill(timetable, []);
+      if (pending) pending.abort();
+      const request = new AbortController();
+      pending = request;
+      const params = new URLSearchParams(new FormData(form));
+      params.set('options_only', '1');
+      const waiting = [timetable];
+      if (changed !== semester) waiting.push(semester);
+      if (changed === hod) waiting.push(department);
+      for (const field of [...waiting, apply]) field.disabled = true;
+      prompt.textContent = 'Loading available filters...';
+      try {
+        const response = await fetch('?' + params, {signal: request.signal, cache: 'no-store'});
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (pending !== request) return;
+        fill(department, data.departments.map(b => new Option(b.code + ' \u2014 ' + b.name, b.id)), data.branch_id);
+        fill(semester, data.semesters.map(s => new Option('Sem ' + s.number, s.id)), data.semester_id);
+        fill(timetable, data.timetables.map(code => new Option(code, code)));
+        updatePrompt();
+        apply.disabled = false;
+      } catch (error) {
+        if (pending !== request) return;
+        prompt.textContent = 'Could not load filters. Change the selection or reset to try again.';
+      } finally {
+        if (pending === request) {
+          for (const field of [department, semester, timetable]) field.disabled = false;
+          pending = null;
+        }
+      }
+    }
+    form.addEventListener('change', event => {
+      const field = event.target;
+      const notice = document.querySelector('#cmp-semester-notice');
+      if (notice) notice.hidden = true;
+      updatePrompt();
+      if (field === department || field === hod) semester.value = '';
+      if (field === department || field === hod || field === semester) {
+        timetable.value = '';
+        if (hod) refresh(field);
+      }
     });
   }
-  const timetable = document.querySelector('#cmp-timetable');
-  if (timetable) {
-    for (const parent of [department, timetable.form.elements.semester_id]) {
-      if (parent) parent.addEventListener('change', () => { timetable.value = ''; });
-    }
-  }
-  const prompt = document.querySelector('#cmp-prompt');
   if (prompt && timetable) {
     timetable.form.addEventListener('change', () => {
       for (const panel of document.querySelectorAll('#score-bands, #subjects')) panel.hidden = true;

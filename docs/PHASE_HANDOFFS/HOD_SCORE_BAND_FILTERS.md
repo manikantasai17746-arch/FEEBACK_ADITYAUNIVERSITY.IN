@@ -90,3 +90,19 @@ Above 850 px the HOD and Dean comparison indexes use a 1600 px outer limit and 1
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py passed 26.
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs passed 70 with no skips.
 - Synthetic Dean Chrome checks measured 1568, 1233 and 343 px result frames at 1920, 1280 and 390 px without page overflow. Live site and full suite untested.
+
+### Dean Compare performance detail
+
+The Dean rounds route now uses dean_round_comparison.html and dean-rounds.css. Cards follow Main, Lab, Second order, with a bar for a single result, a chart for multiple results and expandable score and question history. Recorded phase labels take precedence over round numbers. Rank and peer averages still use publication order. Dean comparison filters and search scope carry into the report and back link. Existing release checks and HOD layout remain. Deploy dean.py, both Dean comparison templates and the new CSS together. No migration.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k dean_round_comparison_page passed 1, deselected 25.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs passed 70, no skips.
+- Chrome previews of synthetic single-score cards at 1440 and 390 px showed no page overflow. git diff --check passed. Live site, PostgreSQL and full suite untested.
+
+### Dean comparison dropdowns
+
+GET /dean/comparison?options_only=1 returns authorized department, active feedback semester and timetable choices without fetching profiles. The Dean form clears dependent selections, cancels stale requests and waits for Apply before showing results. Existing HOD allocation checks narrow results, teacher charts and comparison PDFs. Deploy dean.py, analytics.py, hod.py, comparison templates and hod_comparison.js together. No migration.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_dean_hod_scope.py -k comparison passed 2, deselected 21.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs passed 70, no skips.
+- node --check feedback_system/static/js/hod_comparison.js and git diff --check passed. Local Chrome with synthetic Flask data verified switching between HODs sharing a department and semester, restoring both timetables on All HODs, and no results before Apply. PostgreSQL, full suite and production untested.

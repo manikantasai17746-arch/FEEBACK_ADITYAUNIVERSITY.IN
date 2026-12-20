@@ -485,3 +485,29 @@ def test_overview_prefills_quick_action_filters(app, world, monkeypatch):
             options = re.search(rf'<select[^>]*name="{name}"[^>]*>(.*?)</select>',
                                 response.get_data(as_text=True), re.S)[1]
             assert f'value="{value}" selected' in options, (path, name, options)
+
+
+def test_comparison_hod_options_and_results(app, world, monkeypatch):
+    from feedback_system import analytics, scoring
+    c = _login(app, 'DEAN1')
+    path = '/dean/comparison'
+    for owner, table in [('hodA', 'CSE-A'), ('hodB', 'CSE-B')]:
+        r = c.get(path, query_string={'options_only': 1, 'hod_id': world[owner]})
+        assert r.status_code == 200
+        assert [b['code'] for b in r.json['departments']] == ['CSE']
+        assert r.json['branch_id'] == world['CSE']
+        assert r.json['semester_id'] == world['sem']
+        assert [s['number'] for s in r.json['semesters']] == [3]
+        assert r.json['timetables'] == [table]
+    assert c.get(path, query_string={'options_only': 1, 'hod_id': world['hodM']}).status_code == 403
+    args = {'hod_id': world['hodA'], 'timetable': 'CSE-B'}
+    for suffix in ('', '/pdf/all', '/teacher/' + str(world['teachers']['TB1'])):
+        assert c.get(path + suffix, query_string=args).status_code == 400
+    rows = [dict(form_id=world['forms'][code], branch_id=world['CSE'], timetable_id=world['tt'][table],
+                 teacher_user_id=world['teachers'][code], teacher_name=code, status='closed', category='main',
+                 subject_code='SUB', subject_name='Test subject', overall_score=81, valid_responses=3)
+            for code, table in [('TA1', 'CSE-A'), ('TB1', 'CSE-B')]]
+    monkeypatch.setattr(scoring, 'faculty_scores_for_branches', lambda *args, **kw: rows)
+    monkeypatch.setattr(analytics, '_without_archived_scores', lambda rows: rows)
+    html = c.get(path, query_string={'hod_id': world['hodA']}).get_data(as_text=True)
+    assert 'TA1' in html and 'TB1' not in html

@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}Compare performance &middot; {{ teacher.name }}{% endblock %}
+{% block bodyclass %}dean-rounds{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-rounds.css') }}">{% endblock %}
+{% block body %}
+<div class="dr">
+  <a href="{{ url_for('dean.comparison', **comparison_args) }}">&larr; Back to comparison</a>
+  <div class="dr-header">
+    <div class="dr-avatar">
+      {% if teacher.emp_code %}<img src="{{ url_for('photos.serve', emp_code=teacher.emp_code) }}" alt="" onerror="this.remove()">{% endif %}
+      {{ (teacher.name.split()|map('first')|join('')|upper)[:2] if teacher.name else 'T' }}
+    </div>
+    <div><small>Teacher performance</small><h1>{{ teacher.name }}</h1>
+      Employee ID {{ teacher.emp_code or '&mdash;'|safe }} &middot; {{ cards|length }} assignment{{ 's' if cards|length != 1 }}</div>
+  </div>
+  <div class="dr-grid">
+    {% for c in cards %}
+    {% set s = c.series %}{% set h = c.headline %}{% set last = s.rounds[-1] %}
+    <section class="card" data-role="{{ s.category }}">
+      <div class="dr-meta"><span>{{ s.category_label }}</span>{{ s.subject_code }}</div>
+      <h2>{{ s.subject_name }}</h2>
+      <p>{{ c.timetable }}{% if c.department %} &middot; {{ c.department }}{% endif %}</p>
+      <div class="dr-scores">
+        <div>Latest &middot; {{ last.label }}<strong>{{ '%.2f'|format(h.latest_score) }}%</strong></div>
+        {% if h.change is not none %}
+        <div>Previous<strong>{{ '%.2f'|format(h.previous_score) }}%</strong></div>
+        <div>Change<strong class="{{ h.trend }}">{{ '%+.2f'|format(h.change) }} pp</strong></div>
+        <div>Average<strong>{{ '%.2f'|format(h.average) }}%</strong></div>
+        {% else %}
+        <div>Responses<strong>{{ last.responses }}</strong></div>
+        <div>Published<strong>{{ last.published_at or '-' }}</strong></div>
+        {% endif %}
+      </div>
+      {% if h.change is none %}
+      <div class="dr-track" aria-hidden="true"><div style="width:{{ last.score }}%"></div></div>
+      {% else %}
+      {% set ch = c.chart %}
+      <div class="dr-legend">Teacher score{% if ch.dept_dots %} <span>Department average</span>{% endif %}</div>
+      <svg viewBox="0 -8 {{ ch.width + 12 }} {{ ch.height + 8 }}" role="img" aria-label="Score history in publication order">
+        {% for t in ch.ticks %}
+        <path d="M{{ ch.pad_l }} {{ t.y }} H{{ ch.width-ch.pad_r }}" stroke="var(--tt-line)" stroke-dasharray="4 4"/>
+        <text x="42" y="{{ t.y+4 }}" text-anchor="end">{{ t.value }}%</text>
+        {% endfor %}
+        {% if ch.dept_line %}<polyline points="{{ ch.dept_line }}" stroke="#ea861b" stroke-dasharray="6 4"/>{% endif %}
+        {% for d in ch.dept_dots %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="4" fill="#ea861b"/>{% endfor %}
+        <polyline points="{{ ch.teacher_line }}" stroke="currentColor"/>
+        {% for d in ch.dots %}
+        <circle cx="{{ d.x }}" cy="{{ d.y }}" r="5" fill="currentColor"/>
+        {% if loop.length <= 6 or loop.first or loop.last %}
+        <text x="{{ d.x }}" y="{{ d.y-10 }}" text-anchor="middle">{{ '%.1f'|format(d.score) }}%</text>
+        <text x="{{ d.x }}" y="{{ ch.height-12 }}" text-anchor="middle">{{ s.rounds[loop.index0].label }}</text>
+        {% endif %}
+        {% endfor %}
+      </svg>
+      {% endif %}
+      <div class="dr-footer"><span>{{ 'Single score' if s.rounds|length == 1 else s.rounds|length ~ ' scores' }}</span>
+        <span>{{ 'Rank ' ~ c.rank.rank ~ ' of ' ~ c.rank.of if c.rank.of > 1 else 'No peer scores' }}</span></div>
+      <details>
+        <summary>Score history{% if c.questions.rows %} and question comparison{% endif %}</summary>
+        <div class="dr-scroll">
+          <table><thead><tr><th>Phase / round</th><th>Published</th><th>Score</th><th>Change</th><th>Dept. avg.</th><th>Responses</th></tr></thead>
+          <tbody>{% for r in s.rounds %}
+          <tr><td>{{ r.label }}</td><td>{{ r.published_at }}</td><td>{{ '%.2f'|format(r.score) }}%</td>
+            <td class="{{ r.trend }}">{{ '%+.2f pp'|format(r.change) if r.change is not none else '-' }}</td>
+            <td>{{ '%.2f'|format(s.dept_average[r.round_no]) ~ '%' if r.round_no in s.dept_average else '-' }}</td><td>{{ r.responses }}</td></tr>
+          {% endfor %}</tbody></table>
+        </div>
+        {% if c.questions.rows %}
+        <h3>Question scores out of 5</h3>
+        <div class="dr-scroll"><table><thead><tr><th>Question</th><th>Previous</th><th>Latest</th><th>Change</th></tr></thead>
+        <tbody>{% for q in c.questions.rows %}
+          <tr><td>{{ q.text }}</td><td>{{ '%.2f'|format(q.from) }}</td><td>{{ '%.2f'|format(q.to) }}</td><td class="{{ q.trend }}">{{ '%+.2f'|format(q.change) }}</td></tr>
+        {% endfor %}</tbody></table></div>
+        {% else %}<p>{{ 'Question comparison needs two scores.' if s.rounds|length == 1 else 'No matching questions in the last two rounds.' }}</p>{% endif %}
+      </details>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -24,9 +24,9 @@
 </label>
 {% endblock %}
 {% block semester_notice_block %}
-{% if no_semesters %}<div class="flash flash-warning" role="alert">{{ semester_notice }}</div>{% endif %}
+{% if no_semesters %}<div id="cmp-semester-notice" class="flash flash-warning" role="alert">{{ semester_notice }}</div>{% endif %}
 {% endblock %}
 {% block teacher_actions %}
-<small><a href="{{ url_for('dean.comparison_rounds', teacher_id=p.teacher_user_id, **filters_args) }}">Compare performance</a>
+<small><a href="{{ url_for('dean.comparison_rounds', teacher_id=p.teacher_user_id, category=category or None, **filters_args) }}">Compare performance</a>
   · <a href="{{ url_for('dean.teacher_stats', uid=p.teacher_user_id) }}">Stats</a></small>
 {% endblock %}

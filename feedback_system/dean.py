@@ -3197,9 +3197,32 @@ def _comparison_branches(user):
     return _dean_branches(user, all_departments=True) if _teacher_query() else _dean_branches(user)
 
 
-def _comparison_profiles(ids, branches, hods, **options):
+def _dean_comparison_timetable(ids, semester, owner):
+    from .hod import _comparison_timetable, _timetable_code_options
+    if not owner or owner['whole_dept']:
+        return _comparison_timetable(ids, semester)
+    if not ids:
+        return _comparison_timetable(ids, semester)
+    allowed = owner['timetable_ids']
+    if not allowed:
+        # Legacy allocations can cover a semester without naming a timetable.
+        allowed = {r['id'] for r in db.query(
+            f"SELECT id, branch_id, semester_id, academic_year_id FROM timetables WHERE branch_id IN ({_in_clause(ids)})",
+            tuple(ids)) if _hod_owns(owner, dict(r))}
+    codes = _timetable_code_options(ids, semester, allowed_ids=allowed)
+    code = (request.args.get('timetable') or '').strip()
+    if code and code not in codes:
+        abort(400, 'Choose a timetable assigned to this HOD.')
+    return codes, code
+
+
+def _comparison_profiles(ids, branches, hods, owner, **options):
     from . import analytics
     teacher = _teacher_query()
+    if owner:
+        options['row_filter'] = lambda row: _hod_owns(owner, row)
+        if owner['timetable_ids']:
+            options['allowed_timetable_ids'] = owner['timetable_ids']
     profiles = analytics.build_teacher_profiles(ids, teacher_search=teacher, **options)
     if teacher:
         codes = {b['id']: b['code'] for b in branches}
@@ -3221,8 +3244,8 @@ def _comparison_departments(user, branches):
     hods = _band_hods(user, all_departments=True) if _teacher_query() else _band_hods(user)
     hod_id = request.args.get('hod_id', type=int)
     hod_pick = next((h for h in hods if h['id'] == hod_id), None)
-    if not hod_pick:
-        hod_id = None
+    if request.args.get('hod_id') and not hod_pick:
+        abort(403)
     # HOD comes first: it narrows Department, and both narrow Semester.
     dept_choices = branches
     scope_ids = [branch_id] if branch_id else branch_ids
@@ -3248,18 +3271,23 @@ def comparison():
     branches = _comparison_branches(user)
     ay, sem, q = _comparison_args()
     category = _performance_category(request.args)
-    from .hod import SCORE_BANDS, _comparison_timetable, _attach_phase_scores
+    from .hod import SCORE_BANDS, _attach_phase_scores
     scope_ids, dept_choices, branch_id, hods, hod_pick, hod_id = _comparison_departments(user, branches)
     semester_ids = _filter_semester_ids(scope_ids, hod_pick, ay)
     if hod_pick and len(semester_ids) == 1:
         sem = next(iter(semester_ids))
     elif sem not in semester_ids:
         sem = None
-    codes, timetable = _comparison_timetable(scope_ids, sem)
+    codes, timetable = _dean_comparison_timetable(scope_ids, sem, hod_pick)
+    if request.args.get('options_only') == '1':
+        semesters = db.query('SELECT id, number FROM semesters ORDER BY number')
+        return dict(departments=[dict(id=b['id'], code=b['code'], name=b['name']) for b in dept_choices],
+                    branch_id=branch_id, semester_id=sem, timetables=codes,
+                    semesters=[dict(s) for s in semesters if s['id'] in semester_ids])
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     show_results = bool(_teacher_query() or hod_id or branch_id or sem or timetable or any(y['id'] == ay for y in years))
     profiles = _comparison_profiles(
-        scope_ids, branches, hods, academic_year_id=ay, semester_id=sem, q=q, timetable_code=timetable,
+        scope_ids, branches, hods, hod_pick, academic_year_id=ay, semester_id=sem, q=q, timetable_code=timetable,
         exclude_archived=True, comparison_category=category or '', separate_classes=True) if scope_ids and show_results else []
     phase_columns = _attach_phase_scores(profiles)
     # Count each teacher once per band using the same assignments as the table.
@@ -3288,30 +3316,48 @@ def comparison():
 def comparison_rounds(teacher_id):
     """Round-by-round comparison: one card per teacher + subject + class + category."""
     from . import round_comparison as rc
-    from .hod import _round_rows, _chart_geometry
+    from .hod import _round_rows, _chart_geometry, COMPARISON_ROLE_ORDER
     user = current_user()
-    branch_ids = [b['id'] for b in _dean_branches(user)]
+    branches = _comparison_branches(user)
+    branch_ids, _, branch_id, _, hod_pick, hod_id = _comparison_departments(user, branches)
+    departments = {b['id']: b['code'] for b in branches}
     if not branch_ids:
         abort(403)
     ay, sem, _q = _comparison_args()
-    all_series = rc.build_series(_round_rows(branch_ids, ay, sem))
+    rows = _round_rows(branch_ids, ay, sem)
+    timetable = (request.args.get('timetable') or '').strip()
+    category = _performance_category(request.args)
+    rows = [r for r in rows if (not hod_pick or _hod_owns(hod_pick, r))
+            and (not timetable or r.get('class_code') == timetable)
+            and (not category or r.get('category') == category)]
+    by_form = {r['form_id']: r for r in rows}
+    all_series = rc.build_series(rows)
     mine = [s for s in all_series if s['teacher_user_id'] == teacher_id]
     teacher = db.query('SELECT id, name, emp_code FROM users WHERE id=?', (teacher_id,), one=True)
     if not teacher or not mine:
         abort(404)
     cards = []
+    mine.sort(key=lambda s: COMPARISON_ROLE_ORDER.get(s['category'], 3))
     for s in mine:
+        for result in s['rounds']:
+            form = by_form[result['form_id']]
+            result['label'] = services.PHASE_LABELS.get(form.get('phase')) or f"Round {result['round_no']}"
+        latest = by_form[s['rounds'][-1]['form_id']]
         s['dept_average'] = rc.department_average_by_round(all_series, s)
         cards.append({
             'series': s,
+            'department': departments.get(s['branch_id']) or latest.get('branch_code'),
+            'timetable': latest.get('class_code') or f"Class {s['timetable_id'] or '-'}",
             'headline': rc.headline(s),
             'rank': rc.department_rank(all_series, s),
             'questions': rc.question_comparison(s),
             'chart': _chart_geometry(s),
         })
     return render_template(
-        'hod_round_comparison.html', user=user, teacher=teacher, cards=cards,
-        filters={'academic_year_id': ay, 'semester_id': sem})
+        'dean_round_comparison.html', user=user, teacher=teacher, cards=cards,
+        comparison_args=dict(academic_year_id=ay, semester_id=sem, q=_q or None,
+                             teacher=_teacher_query() or None, branch_id=branch_id,
+                             hod_id=hod_id, timetable=timetable or None, category=category))
 
 
 @bp.route('/comparison/teacher/<int:teacher_id>')
@@ -3320,15 +3366,14 @@ def comparison_teacher(teacher_id):
     from . import analytics
     user = current_user()
     branches = _comparison_branches(user)
-    branch_ids, _, branch_id, hods, _, hod_id = _comparison_departments(user, branches)
+    branch_ids, _, branch_id, hods, hod_pick, hod_id = _comparison_departments(user, branches)
     if not branch_ids:
         abort(403)
     ay, sem, q = _comparison_args()
     category = _performance_category(request.args)
-    from .hod import _comparison_timetable
-    _, timetable = _comparison_timetable(branch_ids, sem)
+    _, timetable = _dean_comparison_timetable(branch_ids, sem, hod_pick)
     profiles = _comparison_profiles(
-        branch_ids, branches, hods, teacher_user_id=teacher_id, academic_year_id=ay, semester_id=sem,
+        branch_ids, branches, hods, hod_pick, teacher_user_id=teacher_id, academic_year_id=ay, semester_id=sem,
         timetable_code=timetable, exclude_archived=True, comparison_category=category or '', separate_classes=True)
     if not profiles:
         abort(404)
@@ -3349,13 +3394,13 @@ def comparison_pdf(kind):
     from flask import Response
     from . import analytics, reports
     user = current_user()
-    from .hod import _comparison_timetable, _filter_comparison_profiles, _attach_phase_scores
+    from .hod import _filter_comparison_profiles, _attach_phase_scores
     branches = _comparison_branches(user)
-    branch_ids, _, _, hods, _, _ = _comparison_departments(user, branches)
+    branch_ids, _, _, hods, hod_pick, _ = _comparison_departments(user, branches)
     if not branch_ids:
         abort(403)
     ay, sem, q = _comparison_args()
-    _, timetable = _comparison_timetable(branch_ids, sem)
+    _, timetable = _dean_comparison_timetable(branch_ids, sem, hod_pick)
     category = _performance_category(request.args) or ''
     options = dict(academic_year_id=ay, semester_id=sem, comparison_category=category,
                    timetable_code=timetable, separate_classes=True, exclude_archived=True)
@@ -3363,14 +3408,14 @@ def comparison_pdf(kind):
         teacher_id = request.args.get('teacher_id', type=int)
         if not teacher_id:
             abort(400)
-        profiles = _comparison_profiles(branch_ids, branches, hods, teacher_user_id=teacher_id, **options)
+        profiles = _comparison_profiles(branch_ids, branches, hods, hod_pick, teacher_user_id=teacher_id, **options)
         if not profiles:
             abort(404)
         profile = profiles[0]
         title = 'Subject-wise feedback comparison - ' + (profile['teacher_name'] or 'Teacher')
         fname = f'comparison_teacher_{teacher_id}.pdf'
     elif kind == 'all':
-        profiles = _comparison_profiles(branch_ids, branches, hods, q=q, **options)
+        profiles = _comparison_profiles(branch_ids, branches, hods, hod_pick, q=q, **options)
         title = 'Subject-wise Feedback Comparison'
         fname = 'comparison_all_teachers.pdf'
     else:

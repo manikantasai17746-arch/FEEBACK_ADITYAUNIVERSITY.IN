@@ -3737,7 +3737,7 @@ def _natural_key(text):
     return [int(p) if p.isdigit() else p.lower() for p in re.split(r'(\d+)', text or '')]
 
 
-def _timetable_code_options(branch_ids, semester_id=None):
+def _timetable_code_options(branch_ids, semester_id=None, *, allowed_ids=None):
     """Distinct timetable names (Time Table-1, Time Table-2 ...) imported from the
     Excel sheet, for the HOD's departments (and the chosen semester, if any)."""
     if not branch_ids:
@@ -3753,6 +3753,11 @@ def _timetable_code_options(branch_ids, semester_id=None):
     if semester_id:
         sql += ' AND semester_id=?'
         args.append(semester_id)
+    if allowed_ids is not None:
+        if not allowed_ids:
+            return []
+        sql += " AND t.id IN (" + ','.join('?' * len(allowed_ids)) + ")"
+        args.extend(allowed_ids)
     return sorted({r['code'] for r in db.query(sql, tuple(args)) if r['code']},
                   key=_natural_key)
 

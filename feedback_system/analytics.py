@@ -113,6 +113,8 @@ def build_teacher_profiles(
     timetable_code: Optional[str] = None,
     separate_classes: bool = False,
     teacher_search: str = '',
+    row_filter=None,
+    allowed_timetable_ids=None,
 ) -> List[Dict[str, Any]]:
     """Comparison profile for every teacher that has closed, scored rounds.
 
@@ -137,8 +139,12 @@ def build_teacher_profiles(
 
     if timetable_code:
         from .hod import _restrict_rows_to_timetable, _timetable_ids_for_code
-        rows = _restrict_rows_to_timetable(
-            rows, _timetable_ids_for_code(branch_ids, semester_id, timetable_code))
+        ids = _timetable_ids_for_code(branch_ids, semester_id, timetable_code)
+        if allowed_timetable_ids is not None:
+            ids = ids.intersection(allowed_timetable_ids)
+        rows = _restrict_rows_to_timetable(rows, ids)
+    if row_filter is not None:
+        rows = [r for r in rows if row_filter(r)]
 
     teacher_key = ' '.join(teacher_search.casefold().split())
     by_teacher: Dict[int, Dict[str, Any]] = {}

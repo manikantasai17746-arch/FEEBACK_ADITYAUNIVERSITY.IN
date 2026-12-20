@@ -227,6 +227,17 @@ def test_dean_round_comparison_page(app, monkeypatch, fake_scores):
     assert 'Back to comparison' in html and '/dean/comparison' in html
     assert '/hod/comparison' not in html
     assert client.get('/dean/comparison/rounds/999999').status_code == 404
+    assert 'dean-rounds.css' in html and 'Score history' in html
+    assert 'Score history in publication order' in html
+    rows = [dict(_row(i, 'CS', 87, '2026-10-01', teacher=teacher_id),
+                 category=role, phase='phase2', timetable_id=i, class_code=f'Time Table-{i}')
+            for i, role in enumerate(('second', 'lab', 'main'), 1)]
+    monkeypatch.setattr(hod, '_round_rows', lambda ids, ay=None, sem=None: rows)
+    html = client.get(f'/dean/comparison/rounds/{teacher_id}?branch_id=1').get_data(as_text=True)
+    assert html.index('data-role="main"') < html.index('data-role="lab"') < html.index('data-role="second"')
+    assert html.count('class="dr-track"') == 3 and 'Score history in publication order' not in html
+    assert 'Phase 2' in html and 'Time Table-3' in html and '/dean/comparison?branch_id=1' in html
+
 
 
 def test_hod_all_faculty_groups_roles_and_preserves_each_score(app, fake_scores, monkeypatch):
