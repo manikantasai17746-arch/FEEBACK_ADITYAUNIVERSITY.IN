@@ -437,14 +437,14 @@ def faculty_scores_for_branches(
                 for entry in phases:
                     if '@' not in entry:
                         continue
-                    phase, number = entry.split('@')
-                    if phase in whole:
+                    released_phase, number = entry.split('@')
+                    if released_phase in whole:
                         continue
                     clauses.append(
                         "(ff.branch_id=? AND ff.phase=? AND COALESCE("
                         "(SELECT sm.number FROM semesters sm WHERE sm.id=ff.semester_id), "
                         "ff.snapshot_semester)=?)")
-                    params.extend([branch, phase, int(number)])
+                    params.extend([branch, released_phase, int(number)])
             sql += ' AND (' + ' OR '.join(clauses) + ')'
     if academic_year_id:
         sql += ' AND ff.academic_year_id = ?'

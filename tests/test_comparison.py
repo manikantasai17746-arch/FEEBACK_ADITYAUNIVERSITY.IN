@@ -118,10 +118,30 @@ def test_pages_and_pdf_render(app, monkeypatch, fake_scores, role, module, scope
     with client.session_transaction() as sess:
         sess['uid'] = uid
 
+    if role == 'hod':
+        for row in ROWS:
+            if row['form_id'] in (1, 2, 4):
+                monkeypatch.setitem(row, 'phase', 'phase1' if row['form_id'] == 1 else 'phase2')
     page = client.get(f'/{role}/comparison')
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert 'Dr. Rao' in html and 'A name' in html and 'B name' in html
+    if role == 'hod':
+        assert 'hod-comparison.css' in html and 'hod_comparison.js' in html
+        assert 'data-trend="Improved"' in html and '+20.0 pp' in html
+        assert 'data-trend="Single phase"' in html
+        assert '<th>Phase 1</th><th>Phase 2</th>' in html
+        assert 'Other forms' in html and 'Round 3' in html
+        subject_b = html.split('<table class="cmp-table">', 1)[1].split('B name', 1)[1].split('</tr>', 1)[0]
+        phase1, phase2 = subject_b.split('Phase 2</small>')
+        assert '60.0%' not in phase1 and '60.0%' in phase2.split('</td>', 1)[0]
+        assert 'data-filter="Declined"' in html and 'data-filter="No change"' in html
+        assert 'Download all bands' in html and 'name="semester_id"' in html
+        empty = client.get('/hod/comparison?q=absent&category=lab').get_data(as_text=True)
+        assert 'No teacher has closed' in empty and 'data-trend=' not in empty
+        assert 'name="category" value="lab"' in empty
+    else:
+        assert 'hod_comparison.js' not in html and 'hod-comparison.css' not in html
 
     detail = client.get(f'/{role}/comparison/teacher/{teacher_id}')
     assert detail.status_code == 200
@@ -201,3 +221,30 @@ def test_dean_round_comparison_page(app, monkeypatch, fake_scores):
     assert 'Back to comparison' in html and '/dean/comparison' in html
     assert '/hod/comparison' not in html
     assert client.get('/dean/comparison/rounds/999999').status_code == 404
+
+
+def test_hod_all_faculty_groups_roles_and_preserves_each_score(app, fake_scores, monkeypatch):
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': 1, 'code': 'X', 'name': 'X'}])
+    with app.app_context():
+        uid = _user('hod', 'GROUP_HOD')
+        tid = _user('teacher', 'GROUP_TEACHER')
+    rows = [dict(_row(i, code, score, '2026-10-01', teacher=tid),
+                 category=role, phase='phase2', timetable_id=1)
+            for i, (code, role, score) in enumerate(
+                [('A', 'main', 81), ('A', 'lab', 83), ('B', 'second', 85)], 1)]
+    monkeypatch.setattr('test_comparison.ROWS', rows)
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = uid
+    html = client.get('/hod/comparison').get_data(as_text=True)
+    table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
+    assert table.count('Dr. Rao') == 1 and table.count('data-trend=') == 3
+    assert html.count('class="band-name"') == 1 and html.count('class="cmp-assignment"') == 3
+    all_table = table
+    for row in rows:
+        role = row['category']
+        assert f'class="cmp-role">{role.title()}</span>' in all_table
+        html = client.get('/hod/comparison?category=' + role).get_data(as_text=True)
+        table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
+        assert table.count('data-trend=') == 1 and 'cmp-role' not in html
+        assert f"{row['overall_score']:.1f}%" in table

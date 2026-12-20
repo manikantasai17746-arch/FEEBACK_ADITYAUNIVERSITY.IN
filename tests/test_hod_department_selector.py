@@ -306,3 +306,29 @@ def test_actions_follow_overview_department(app, world):
         response = client.post(f"/hod/actions/{ids['CSE']}/{operation}",
                                data={'_csrf': get_csrf(page), 'status': 'in_progress'})
         assert response.status_code == 403
+
+
+def test_comparison_department_scope(app, world, monkeypatch):
+    from feedback_system import analytics, hod
+
+    scopes = []
+    monkeypatch.setattr(analytics, 'build_teacher_profiles',
+                        lambda ids, **kw: scopes.append(set(ids)) or [])
+    client = _client(app)
+    cse, mech = world['CSE'], world['MECH']
+    html = _page(client, f'/hod/comparison?branch_id={cse}')
+    assert 'id="cmp-department"' in html and 'EEE Dept' not in html
+    assert 'CSE Dept' in html and 'MECH Dept' in html
+    assert f'branch_id={cse}' in html and scopes[-1] == {cse}
+    _page(client, '/hod/comparison?category=lab')
+    assert scopes[-1] == {cse}
+    _page(client, f'/hod/comparison?branch_id={mech}')
+    assert scopes[-1] == {mech}
+    assert client.get(f'/hod/comparison/pdf/all?branch_id={cse}').status_code == 403
+    assert client.get(f"/hod/comparison?branch_id={world['EEE']}").status_code == 403
+    _page(client, '/hod/comparison?branch_id=')
+    assert scopes[-1] == {cse, mech}
+    monkeypatch.setattr(hod.hod_release, 'released_ids', lambda: {cse})
+    assert client.get(f'/hod/comparison?branch_id={mech}').status_code == 403
+    html = _page(client, '/hod/comparison')
+    assert 'MECH Dept' not in html and scopes[-1] == {cse}

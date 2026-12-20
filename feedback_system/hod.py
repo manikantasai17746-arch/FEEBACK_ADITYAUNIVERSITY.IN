@@ -28,7 +28,17 @@ def _require_dean_release():
     user = current_user()
     if not (user and user['role'] == 'hod' and name.startswith(_GATED)) or name in _GATE_EXEMPT:
         return
-    if name.startswith('teacher_report') and 'branch_id' in request.args:
+    if name == 'comparison':
+        # Save picker options before limit_scope narrows the request cache.
+        released = hod_release.released_ids()
+        g.comparison_departments = [b for b in scoped_branches(user, all_departments=True)
+                                    if b['id'] in released]
+        if 'branch_id' in request.args:
+            raw = request.args.get('branch_id')
+            if raw and pick_department(g.comparison_departments, raw) is None:
+                abort(403)
+            select_hod_department(user, raw)
+    if name.startswith(('teacher_report', 'comparison_')) and 'branch_id' in request.args:
         # A report opened before a department switch must not download the new scope.
         requested = request.args.get('branch_id', type=int)
         if requested is None or requested != hod_working_department_id(user):
@@ -4426,6 +4436,11 @@ def history():
 # --------------------------------------------------------------------------- #
 # Subject-wise multi-round teacher feedback comparison
 # --------------------------------------------------------------------------- #
+def _comparison_category():
+    category = (request.args.get('category') or '').strip().lower()
+    return category if category in ('main', 'second', 'lab') else ''
+
+
 def _comparison_args():
     return (request.args.get('academic_year_id', type=int),
             request.args.get('semester_id', type=int),
@@ -4440,26 +4455,46 @@ def comparison():
     user = current_user()
     branches = _hod_branches(user)
     branch_ids = [b['id'] for b in branches]
+    branch_id = hod_working_department_id(user)
     ay, sem, q = _comparison_args()
+    category = _comparison_category()
     profiles = analytics.build_teacher_profiles(
         branch_ids, academic_year_id=ay, semester_id=sem, q=q,
-        phase_releases=hod_release.released_phase_map(), exclude_archived=True)
+        phase_releases=hod_release.released_phase_map(), exclude_archived=True,
+        comparison_category=category)
+    # Keep every score when several forms share a phase. Legacy titles may lack a phase.
+    phase_columns = dict(services.PHASE_LABELS)
+    for profile in profiles:
+        for subject in profile['subjects']:
+            grouped = {}
+            for row in subject['rounds']:
+                phase = row['phase'] or services.phase_from_title(row['title'])
+                if phase not in services.PHASE_LABELS:
+                    phase = 'other'
+                    phase_columns[phase] = 'Other forms'
+                grouped.setdefault(phase, []).append(row)
+            subject['phase_scores'] = grouped
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = _semesters_with_data(branch_ids)
     from . import mailer
-    category = (request.args.get('category') or '').strip().lower()
-    if category not in ('main', 'second', 'lab'):
-        category = ''
     phase_releases = hod_release.released_phase_map()
     bands = _band_data(branch_ids, None, ay, sem, None, category=category or None,
                        phase_releases=phase_releases, overall=True) if branch_ids else []
+    if not category:
+        for band in bands:
+            # Group display only. Each assignment keeps its own score and mail selection.
+            teachers = {}
+            for row in band['rows']:
+                teachers.setdefault(row.get('teacher_user_id') or ('form', row['form_id']), []).append(row)
+            band['teacher_groups'] = list(teachers.values())
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
-        'hod_comparison.html', user=user, branches=branches, profiles=profiles,
+        'hod_comparison.html', user=user, all_branches=g.comparison_departments,
+        branch_id=branch_id, profiles=profiles, phase_columns=phase_columns,
         years=years, semesters=semesters,
         filters={'academic_year_id': ay, 'semester_id': sem, 'q': q},
-        filters_args={'academic_year_id': ay, 'semester_id': sem, 'q': q},
+        filters_args={'academic_year_id': ay, 'semester_id': sem, 'q': q, 'branch_id': branch_id},
         bands=bands, band_default=band_default, category=category,
         default_subject=DEFAULT_BAND_SUBJECT,
         band_messages={b['key']: _default_message_for(b['key']) for b in bands},
@@ -4533,7 +4568,11 @@ def comparison_rounds(teacher_id):
     if not branch_ids:
         abort(403)
     ay, sem, _q = _comparison_args()
-    all_series = rc.build_series(_round_rows(branch_ids, ay, sem))
+    category = _comparison_category()
+    rows = _round_rows(branch_ids, ay, sem)
+    if category:
+        rows = [row for row in rows if row.get('category') == category]
+    all_series = rc.build_series(rows)
     mine = [s for s in all_series if s['teacher_user_id'] == teacher_id]
     teacher = db.query('SELECT id, name, emp_code FROM users WHERE id=?', (teacher_id,), one=True)
     if not teacher:
@@ -4550,7 +4589,9 @@ def comparison_rounds(teacher_id):
         })
     return render_template(
         'hod_round_comparison.html', user=user, teacher=teacher, cards=cards,
-        filters={'academic_year_id': ay, 'semester_id': sem})
+        filters={'academic_year_id': ay, 'semester_id': sem},
+        comparison_args={'academic_year_id': ay, 'semester_id': sem, 'q': _q,
+                         'branch_id': hod_working_department_id(user), 'category': category or None})
 
 @bp.route('/comparison/teacher/<int:teacher_id>')
 @role_required('hod')
@@ -4561,12 +4602,16 @@ def comparison_teacher(teacher_id):
     if not branch_ids:
         abort(403)
     ay, sem, _q = _comparison_args()
+    category = _comparison_category()
     profile = analytics.profile_for_teacher(
         branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
-        phase_releases=hod_release.released_phase_map(), exclude_archived=True)
+        phase_releases=hod_release.released_phase_map(), exclude_archived=True,
+        comparison_category=category)
     if not profile:
         abort(404)
-    return render_template('hod_comparison_teacher.html', user=user, profile=profile)
+    return render_template('hod_comparison_teacher.html', user=user, profile=profile,
+                           comparison_args={'academic_year_id': ay, 'semester_id': sem, 'q': _q,
+                                            'branch_id': hod_working_department_id(user), 'category': category or None})
 
 
 @bp.route('/comparison/pdf/<kind>')
@@ -4581,13 +4626,15 @@ def comparison_pdf(kind):
     if not branch_ids:
         abort(403)
     ay, sem, q = _comparison_args()
+    category = _comparison_category()
     if kind == 'teacher':
         teacher_id = request.args.get('teacher_id', type=int)
         if not teacher_id:
             abort(400)
         profile = analytics.profile_for_teacher(
             branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
-            phase_releases=hod_release.released_phase_map())
+            phase_releases=hod_release.released_phase_map(), exclude_archived=True,
+            comparison_category=category)
         if not profile:
             abort(404)
         profiles = [profile]
@@ -4596,7 +4643,8 @@ def comparison_pdf(kind):
     elif kind == 'all':
         profiles = analytics.build_teacher_profiles(
             branch_ids, academic_year_id=ay, semester_id=sem, q=q,
-            phase_releases=hod_release.released_phase_map(), exclude_archived=True)
+            phase_releases=hod_release.released_phase_map(), exclude_archived=True,
+            comparison_category=category)
         title = 'Subject-wise feedback comparison - all teachers'
         fname = 'comparison_all_teachers.pdf'
     else:

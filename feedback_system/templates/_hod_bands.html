@@ -1,19 +1,34 @@
 {% macro hod_bands(bands, band_default, default_subject, band_messages, mail_ready, mode='result', fargs=none, dl_args=none) %}
 <div id="score-bands" class="card" style="margin-top:1.25rem">
   <div class="band-heading">
-    <h2 style="margin:0">🎯 Teachers by Score Band</h2>
+    <h2 style="margin:0">{% if mode != 'compare' %}🎯 {% endif %}Teachers by Score Band</h2>
     <a class="btn band-download band-download-all js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band='all', **(dl_args or {})) }}">⬇ Download all bands</a>
   </div>
+  {% if mode == 'compare' %}
+  <p>Select a range to view scores from lowest to highest.</p>
+  {{ caller() }}
+  {% else %}
   <p class="sub" style="margin:.65rem 0 1rem">Click a band to see the teachers whose feedback score falls in that range, lowest first.
-    {% if mode == 'compare' %}Use <strong>Compare performance</strong> to see that teacher's performance across phases.{% else %}Use <strong>View result</strong> to open a teacher's full result.{% endif %}</p>
+    Use <strong>View result</strong> to open a teacher's full result.</p>
+  {% endif %}
   <div class="band-tabs">
     {% for b in bands %}
     <a class="band-tab band-{{ loop.index }}" href="#" aria-expanded="false" data-band="{{ b.key }}">
+      {% if mode == 'compare' %}
+      <strong class="cmp-number">{{ b.count }}</strong>
+      <span class="band-label">{{ ['Lower band', 'Middle band', 'Upper band'][loop.index0] }}
+        <small>{{ b.label.partition('(')[2].rstrip(')') or b.label }}</small></span>
+      <span aria-hidden="true">›</span>
+      {% else %}
       <span class="band-label">{{ b.label }}</span>
       <span class="band-count">{{ b.count }} teacher{{ '' if b.count == 1 else 's' }}</span>
+      {% endif %}
     </a>
     {% endfor %}
   </div>
+  {% if mode == 'compare' %}
+  <p class="cmp-note">Counts show teaching assignments. A teacher can have subjects in different score bands.</p>
+  {% endif %}
 </div>
 
 {% for b in bands %}
@@ -28,7 +43,9 @@
     {% for k in ('branch_id', 'semester_id', 'category', 'timetable', 'form_name', 'overall') %}{% if dl_args and dl_args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ dl_args.get(k) }}">{% endif %}{% endfor %}
     <label class="band-selectall"><input type="checkbox" class="band-all" checked> Select all teachers in this band</label>
     <div class="band-grid">
-      {% for r in b.rows %}
+      {% for entry in b.teacher_groups or b.rows %}
+      {% set group = entry if b.teacher_groups else [entry] %}
+      {% set r = group[0] %}
       {% set tname = r.teacher_name or 'Faculty' %}
       {% set initials = (tname.replace('.', '').split()[1:]|map('first')|join('')|upper)[:2] or (tname.split()|map('first')|join('')|upper)[:2] %}
       <div class="band-card">
@@ -41,9 +58,14 @@
         </div>
         <div class="band-info">
           <div class="band-name">{{ tname }}</div>
-          <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}</div>
+        {% if b.teacher_groups %}</div>{% endif %}
+        {% for item in group %}
+        {% set r = item %}
+        {% if b.teacher_groups %}<div class="cmp-assignment">{% endif %}
+          <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}
+            {% if b.teacher_groups %}<span class="cmp-role">{{ (r.category or 'Unspecified')|title }}</span>{% endif %}</div>
           <div class="band-sub">{{ r.valid_responses or r.response_count or 0 }} response(s){% if r.phase_count %} · Overall of {{ r.phase_count }} phase{{ '' if r.phase_count == 1 else 's' }}{% endif %}</div>
-        </div>
+        {% if not b.teacher_groups %}</div>{% endif %}
         <div class="band-score">{{ '%.2f'|format(r.overall_score) }}%</div>
         <label class="band-pick">
           {% if r.teacher_email %}
@@ -53,6 +75,8 @@
           <input type="checkbox" disabled> <span class="band-noemail">No email on file</span>
           {% endif %}
         </label>
+        {% if b.teacher_groups %}</div>{% endif %}
+        {% endfor %}
         {% if mode == 'compare' %}
         <a class="btn btn-sm btn-accent" href="{{ url_for('hod.comparison_rounds', teacher_id=r.teacher_user_id, **(fargs or {})) }}">📈 Compare performance</a>
         {% else %}

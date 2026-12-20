@@ -71,6 +71,7 @@ def _subject_block(subject_code: str, subject_name: str, forms: List[dict]) -> D
         step = None if previous is None else round(score - previous, 2)
         rounds.append({
             'form_id': f['form_id'],
+            'phase': f.get('phase'),
             'title': f.get('title') or f"Form #{f['form_id']}",
             'round_date': _date_part(f.get('published_at')),
             'score': score,
@@ -108,6 +109,7 @@ def build_teacher_profiles(
     q: str = '',
     phase_releases: Optional[Dict[int, set]] = None,
     exclude_archived: bool = False,
+    comparison_category: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Comparison profile for every teacher that has closed, scored rounds.
 
@@ -136,6 +138,10 @@ def build_teacher_profiles(
             continue
         if r.get('overall_score') is None or not r.get('teacher_user_id'):
             continue
+        # HOD comparisons separate roles. None preserves the other portals' grouping.
+        role = (r.get('category') or '') if comparison_category is not None else ''
+        if comparison_category and role != comparison_category:
+            continue
         t = by_teacher.setdefault(r['teacher_user_id'], {
             'teacher_user_id': r['teacher_user_id'],
             'teacher_name': r.get('teacher_name'),
@@ -144,7 +150,7 @@ def build_teacher_profiles(
         })
         code = (r.get('subject_code') or '').strip() or '—'
         name = r.get('subject_name') or ''
-        subj = t['subjects'].setdefault(code, {'name': name, 'forms': []})
+        subj = t['subjects'].setdefault((code, role), {'name': name, 'forms': []})
         if not subj['name'] and name:
             subj['name'] = name
         subj['forms'].append(r)
@@ -152,8 +158,12 @@ def build_teacher_profiles(
     needle = (q or '').strip().lower()
     profiles = []
     for t in by_teacher.values():
-        subjects = [_subject_block(code, s['name'], s['forms'])
-                    for code, s in sorted(t['subjects'].items())]
+        subjects = []
+        for (code, role), item in sorted(t['subjects'].items()):
+            subject = _subject_block(code, item['name'], item['forms'])
+            if comparison_category == '':
+                subject['role_label'] = role.title() or 'Unspecified'
+            subjects.append(subject)
         profile = {
             'teacher_user_id': t['teacher_user_id'],
             'teacher_name': t['teacher_name'],
@@ -185,6 +195,7 @@ def profile_for_teacher(
     semester_id: Optional[int] = None,
     phase_releases: Optional[Dict[int, set]] = None,
     exclude_archived: bool = False,
+    comparison_category: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """One teacher's profile, or an empty one (no subjects) if there are no closed rounds.
 
@@ -193,7 +204,8 @@ def profile_for_teacher(
     found = build_teacher_profiles(
         branch_ids, teacher_user_id=teacher_user_id,
         academic_year_id=academic_year_id, semester_id=semester_id,
-        phase_releases=phase_releases, exclude_archived=exclude_archived)
+        phase_releases=phase_releases, exclude_archived=exclude_archived,
+        comparison_category=comparison_category)
     if found:
         return found[0]
     user = db.query(

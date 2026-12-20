@@ -212,3 +212,20 @@ def test_old_phase_release_can_be_revoked_but_not_recreated(app, world, dean_cli
     assert dean_client.post(f'/dean/publication/{b}/phase1/unrelease').status_code == 302
     with app.app_context():
         assert b not in hod_release.released_phase_map()
+
+
+def test_both_semester_phases_preserve_explicit_filter(app, world):
+    with app.app_context():
+        branch = world['branch']
+        db_module.execute("UPDATE feedback_forms SET phase='phase2' WHERE id=?",
+                          (world['forms'][3],))
+
+        def visible(releases, phase=None):
+            return {r['form_id'] for r in scoring.faculty_scores_for_branches(
+                [branch], min_responses=0, phase_releases={branch: releases}, phase=phase)}
+
+        both = {'phase1@1', 'phase2@3'}
+        assert visible(both) == set(world['forms'].values())
+        assert visible(both, 'phase1') == {world['forms'][1]}
+        assert visible({'phase2@3'}) == {world['forms'][3]}
+        assert visible({'phase2@3'}, 'phase1') == set()

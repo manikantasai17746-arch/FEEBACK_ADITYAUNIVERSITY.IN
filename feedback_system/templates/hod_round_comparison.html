@@ -39,7 +39,7 @@
 {% endblock %}
 {% block body %}
 <div class="rc-wrap">
-  <p class="rc-back"><a href="{{ url_for(request.blueprint ~ '.comparison') }}">← Back to comparison</a></p>
+  <p class="rc-back"><a href="{{ url_for(request.blueprint ~ '.comparison', **(comparison_args or {})) }}">← Back to comparison</a></p>
   {% set tname = teacher.name or 'Faculty' %}
   {% set initials = (tname.split()|map('first')|join('')|upper)[:2] %}
   <div class="rc-head">

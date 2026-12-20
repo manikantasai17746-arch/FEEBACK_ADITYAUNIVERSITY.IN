@@ -501,8 +501,9 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
         story.append(Spacer(1, 3))
         for s in p['subjects']:
             band = (s.get('band') or {}).get('label') or '—'
+            role = ' · ' + escape(s['role_label']) if s.get('role_label') else ''
             story.append(Paragraph(
-                f"<b>{escape(str(s['subject_code']))} — {escape(s['subject_name'] or '')}</b>"
+                f"<b>{escape(str(s['subject_code']))} — {escape(s['subject_name'] or '')}{role}</b>"
                 f" &nbsp;|&nbsp; {s['round_count']} round(s)"
                 f" &nbsp;|&nbsp; average {s['average_score']:.1f}%"
                 f" &nbsp;|&nbsp; net {_signed(s['net_change'])} ({escape(s['net_trend'])})"

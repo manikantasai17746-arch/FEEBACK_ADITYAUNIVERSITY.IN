@@ -5,15 +5,15 @@
   <div class="page-header">
     <h1>{{ profile.teacher_name or 'Teacher' }} <span class="muted">({{ profile.teacher_emp_code }})</span></h1>
     <nav class="subnav">
-      <a href="{{ url_for('hod.comparison') }}">← Comparison</a>
-      <a href="{{ url_for('hod.comparison_pdf', kind='teacher', teacher_id=profile.teacher_user_id) }}">Download PDF</a>
+      <a href="{{ url_for('hod.comparison', **comparison_args) }}">← Comparison</a>
+      <a href="{{ url_for('hod.comparison_pdf', kind='teacher', teacher_id=profile.teacher_user_id, **comparison_args) }}">Download PDF</a>
     </nav>
   </div>
   <p class="sub">Subject averages are listed separately. Unrelated subjects are never combined into one percentage.</p>
   {% if profile.subjects %}
     {% for s in profile.subjects %}
     <div class="card" style="margin-bottom:1rem">
-      <h2 style="margin-top:0">{{ s.subject_code }} — {{ s.subject_name }}</h2>
+      <h2 style="margin-top:0">{{ s.subject_code }} — {{ s.subject_name }}{% if s.role_label %} · {{ s.role_label }}{% endif %}</h2>
       <p class="sub">{{ s.round_count }} closed round(s) · subject average
         <strong>{{ '%.1f'|format(s.average_score) }}%</strong>
         · net {{ '%+.1f'|format(s.net_change) if s.net_change is not none else '—' }}

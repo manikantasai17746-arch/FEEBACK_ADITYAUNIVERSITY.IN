@@ -1,29 +1,126 @@
-{% extends '_comparison_index.html' %}
+{% extends 'base.html' %}
 {% from '_hod_bands.html' import hod_bands with context %}
+{% block title %}Multi-phase Comparison{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css') }}">
 {% endblock %}
-{% block cmp_top %}
-{% include '_no_active_semester.html' %}
-{% if bands %}
-<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem;align-items:center">
-  <span class="muted" style="font-size:.85rem">Semester:</span>
-  <a class="btn btn-sm {{ 'btn-accent' if not filters.semester_id else 'btn-ghost' }}" href="{{ url_for('hod.comparison', academic_year_id=filters.academic_year_id, q=filters.q or None, category=category or None) }}">All semesters</a>
-  {% for sem in semesters %}
-  <a class="btn btn-sm {{ 'btn-accent' if filters.semester_id == sem.id else 'btn-ghost' }}" href="{{ url_for('hod.comparison', semester_id=sem.id, academic_year_id=filters.academic_year_id, q=filters.q or None, category=category or None) }}">Sem {{ sem.number }}</a>
-  {% endfor %}
+{% block bodyclass %}hod-comparison{% endblock %}
+{% block body %}
+<div class="cmp">
+  {% from '_hod_recent_forms.html' import department_options with context %}
+  <div class="cmp-line">
+    <div>
+      <span class="cmp-kicker">Department overview</span>
+      <h1>Multi-phase Comparison</h1>
+      <p>Review closed feedback phases and track changes by subject.</p>
+    </div>
+    <form class="cmp-tools" method="get">
+      {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+      {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+      {% if all_branches %}
+      <label>Department
+        <select name="branch_id" id="cmp-department">{{ department_options(branch_id) }}</select>
+      </label>
+      {% endif %}
+      <label>Academic year
+        <select name="academic_year_id">
+          <option value="">All years</option>
+          {% for y in years %}<option value="{{ y.id }}" {% if filters.academic_year_id == y.id %}selected{% endif %}>{{ y.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Semester
+        <select name="semester_id">
+          <option value="">All semesters</option>
+          {% for sem in semesters %}<option value="{{ sem.id }}" {% if filters.semester_id == sem.id %}selected{% endif %}>Sem {{ sem.number }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn">Apply</button>
+      <a href="{{ url_for('hod.comparison', branch_id='') }}">Reset</a>
+    </form>
+  </div>
+  {% include '_no_active_semester.html' %}
+  {% if bands %}
+    {% call hod_bands(bands, band_default, default_subject, band_messages, mail_ready, 'compare', dict(filters_args, category=category or None),
+                      {'branch_id': branch_id, 'academic_year_id': filters.academic_year_id, 'semester_id': filters.semester_id,
+                       'category': category or None, 'overall': 1}) %}
+      <nav class="cmp-cats" aria-label="Faculty category">
+        {% for key, label in [('', 'All faculty'), ('main', 'Main Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
+        <a href="{{ url_for('hod.comparison', category=key or None, **filters_args) }}"
+           {% if category == key %}aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    {% endcall %}
+  {% endif %}
+
+  <section class="card cmp-results" id="subjects">
+    <div class="cmp-line">
+      <div>
+        <h2>Performance by subject</h2>
+        <p>Change compares the earliest and latest scores in percentage points (pp).</p>
+      </div>
+      <form class="cmp-tools" method="get" action="#subjects">
+        {% for key in ('academic_year_id', 'semester_id') %}
+          {% if filters[key] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endif %}
+        {% endfor %}
+        {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
+        {% if branch_id %}<input type="hidden" name="branch_id" value="{{ branch_id }}">{% endif %}
+        <input type="search" aria-label="Search teacher, employee code or subject" name="q" value="{{ filters.q }}" placeholder="Teacher, code or subject">
+        <button class="btn">Search</button>
+      </form>
+    </div>
+    {% if profiles %}
+    <div class="cmp-trends" role="group" aria-label="Filter teacher and subject pairs by trend" hidden>
+      {% for trend in ('Improved', 'Declined', 'No change', 'Single phase') %}
+      <button type="button" data-filter="{{ trend }}" aria-pressed="false">{{ trend }} <strong></strong></button>
+      {% endfor %}
+    </div>
+    <p class="cmp-status" role="status"></p>
+    <table class="cmp-table">
+      <thead><tr><th>Teacher / subject</th>{% for label in phase_columns.values() %}<th>{{ label }}</th>{% endfor %}<th>Average</th><th>Trend</th></tr></thead>
+      {% for p in profiles %}
+      <tbody>
+        <tr class="cmp-teacher">
+          <th scope="rowgroup" colspan="{{ phase_columns|length + 3 }}">
+            <a href="{{ url_for('hod.comparison_teacher', teacher_id=p.teacher_user_id, category=category or None, **filters_args) }}">{{ p.teacher_name or 'Teacher' }}</a>
+            <span>{{ p.teacher_emp_code or '' }}</span>
+          </th>
+        </tr>
+        {% for s in p.subjects %}
+        {% set trend = s.net_trend if s.net_change is not none else 'Single phase' %}
+        <tr data-trend="{{ trend }}">
+          <td>{{ s.subject_name }}
+            {% if s.role_label %}<span class="cmp-role">{{ s.role_label }}</span>{% endif %}
+            <small>{{ s.subject_code }}</small>
+          </td>
+          {% for key, label in phase_columns.items() %}
+          {% set scores = s.phase_scores.get(key, []) %}
+          <td class="cmp-phase">
+            <small class="cmp-mobile-label">{{ label }}</small>
+            {% for r in scores %}
+            <div title="{{ r.title }} · {{ r.round_date or '' }}">
+              {% if key == 'other' or scores|length > 1 %}<small>{{ r.title }}{% if r.round_date %} · {{ r.round_date }}{% endif %}</small>{% endif %}
+              {{ '%.1f'|format(r.score) }}%
+            </div>
+            {% else %}—{% endfor %}
+          </td>
+          {% endfor %}
+          <td><b>{{ '%.1f'|format(s.average_score) }}%</b><small>{{ s.band.label if s.band else '' }}</small></td>
+          <td><span class="cmp-badge">{{ trend }}</span>
+            {% if s.net_change is not none %}<small>{{ '%+.1f'|format(s.net_change) }} pp</small>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p>No teacher has closed, scored feedback rounds for the selected filters yet.</p>
+    {% endif %}
+  </section>
 </div>
-<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .8rem">
-  <a class="btn btn-sm {{ 'btn-accent' if not category else 'btn-ghost' }}" href="{{ url_for('hod.comparison', **filters_args) }}">All</a>
-  <a class="btn btn-sm {{ 'btn-accent' if category == 'main' else 'btn-ghost' }}" href="{{ url_for('hod.comparison', category='main', **filters_args) }}">Main Faculty</a>
-  <a class="btn btn-sm {{ 'btn-accent' if category == 'second' else 'btn-ghost' }}" href="{{ url_for('hod.comparison', category='second', **filters_args) }}">Second Faculty</a>
-  <a class="btn btn-sm {{ 'btn-accent' if category == 'lab' else 'btn-ghost' }}" href="{{ url_for('hod.comparison', category='lab', **filters_args) }}">Lab Faculty</a>
-</div>
-{{ hod_bands(bands, band_default, default_subject, band_messages, mail_ready, 'compare', filters_args, {'academic_year_id': filters_args.academic_year_id, 'semester_id': filters_args.semester_id, 'category': category or None, 'overall': 1}) }}
-{% endif %}
-<h2 style="margin:22px 0 8px;font-size:1.1rem">All teachers &mdash; closed phases by subject</h2>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/hod_comparison.js') }}"></script>
 <script src="{{ url_for('static', filename='js/hod_overview.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_scope_picker.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_pdf_notice.js') }}"></script>
