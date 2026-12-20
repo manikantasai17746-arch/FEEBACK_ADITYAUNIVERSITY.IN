@@ -3,7 +3,7 @@
 {% block title %}Multi-phase Comparison{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='teacher-cards4') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='shared-page1') }}">
 {% endblock %}
 {% block bodyclass %}hod-comparison{% endblock %}
 {% block body %}
@@ -18,11 +18,13 @@
     <form class="cmp-tools" method="get">
       {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
       {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+      {% block department_filters scoped %}
       {% if all_branches %}
       <label>Department
         <select name="branch_id" id="cmp-department">{{ department_options(branch_id) }}</select>
       </label>
       {% endif %}
+      {% endblock %}
       <label>Academic year
         <select name="academic_year_id">
           <option value="">All years</option>
@@ -42,17 +44,18 @@
         </select>
       </label>
       <button class="btn">Apply</button>
-      <a href="{{ url_for('hod.comparison', branch_id='') }}">Reset</a>
+      <a href="{{ url_for(request.blueprint ~ '.comparison', branch_id='') }}">Reset</a>
     </form>
   </div>
-  {% include '_no_active_semester.html' %}
+  {% block semester_notice_block %}{% include '_no_active_semester.html' %}{% endblock %}
+  <p id="cmp-prompt" role="status"{% if show_results %} hidden{% endif %}>Select at least one filter and click Apply to see results.</p>
+  {% if show_results %}
   {% if bands %}
     {% call hod_bands(bands, band_default, default_subject, band_messages, mail_ready, 'compare', dict(filters_args, category=category or None),
-                      {'branch_id': branch_id, 'academic_year_id': filters.academic_year_id, 'semester_id': filters.semester_id,
-                       'category': category or None, 'timetable': timetable or None, 'q': filters.q or None}) %}
+                      dict(filters_args, category=category or None, q=filters.q or None)) %}
       <nav class="cmp-cats" aria-label="Faculty category">
         {% for key, label in [('', 'All faculty'), ('main', 'Main Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
-        <a href="{{ url_for('hod.comparison', category=key or None, _anchor='subjects', **filters_args) }}"
+        <a href="{{ url_for(request.blueprint ~ '.comparison', category=key or None, _anchor='subjects', **filters_args) }}"
            {% if category == key %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </nav>
@@ -66,7 +69,7 @@
         <p>Change compares the latest Phase 1 and Phase 2 scores for each class in percentage points (pp).</p>
       </div>
       <form class="cmp-tools" method="get" action="#subjects">
-        {% for key in ('academic_year_id', 'semester_id') %}
+        {% for key in ('academic_year_id', 'semester_id', 'hod_id') %}
           {% if filters[key] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endif %}
         {% endfor %}
         {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
@@ -96,8 +99,9 @@
         <tr data-trend="{{ trend }}" data-band="{{ s.band.key if s.band else '' }}">
           {% if loop.first %}
           <th scope="rowgroup" class="cmp-teacher" rowspan="{{ p.subjects|length }}">
-            <a href="{{ url_for('hod.comparison_teacher', teacher_id=p.teacher_user_id, category=category or None, **filters_args) }}">{{ p.teacher_name or 'Teacher' }}</a>
+            <a href="{{ url_for(request.blueprint ~ '.comparison_teacher', teacher_id=p.teacher_user_id, category=category or None, **filters_args) }}">{{ p.teacher_name or 'Teacher' }}</a>
             <small>{{ p.teacher_emp_code or '' }}</small>
+            {% block teacher_actions scoped %}{% endblock %}
           </th>
           {% endif %}
           <td class="cmp-subject">{{ s.subject_name }}
@@ -132,13 +136,15 @@
     <p>No teacher has closed, scored feedback rounds for the selected filters yet.</p>
     {% endif %}
   </section>
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/hod_comparison.js', v='table-filters') }}"></script>
-<script src="{{ url_for('static', filename='js/hod_overview.js') }}"></script>
+<script src="{{ url_for('static', filename='js/hod_comparison.js', v='filters-first4') }}"></script>
+{% if show_results and request.blueprint == 'hod' %}
 <script src="{{ url_for('static', filename='js/band_scope_picker.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_pdf_notice.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_excel_picker.js') }}"></script>
 {% include '_result_modal_js.html' %}
+{% endif %}
 {% endblock %}

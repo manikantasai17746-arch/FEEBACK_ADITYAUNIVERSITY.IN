@@ -4,7 +4,7 @@
     <h2 style="margin:0">{% if mode != 'compare' %}🎯 {% endif %}Teachers by Score Band</h2>
     {% if mode == 'compare' %}
     {# Comparison page: one PDF of the teachers shown below (same filters; hod_comparison.js adds the picked band / tile). #}
-    <a class="btn band-download band-download-all js-comparison-pdf" href="{{ url_for('hod.comparison_pdf', kind='all', **(dl_args or {})) }}">⬇ Download comparison PDF</a>
+    <a class="btn band-download band-download-all js-comparison-pdf" href="{{ url_for(request.blueprint ~ '.comparison_pdf', kind='all', **(dl_args or {})) }}">⬇ Download comparison PDF</a>
     {% else %}
     <a class="btn band-download band-download-all js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band='all', **(dl_args or {})) }}">⬇ Download all bands</a>
     {% endif %}

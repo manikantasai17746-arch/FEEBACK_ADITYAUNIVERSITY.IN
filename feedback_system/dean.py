@@ -3224,35 +3224,39 @@ def comparison():
     branches = _dean_branches(user)
     ay, sem, q = _comparison_args()
     category = _performance_category(request.args)
-    phase = _performance_phase(request.args)
+    from .hod import SCORE_BANDS, _comparison_timetable, _attach_phase_scores
     scope_ids, dept_choices, branch_id, hods, hod_pick, hod_id = _comparison_departments(user, branches)
     semester_ids = _filter_semester_ids(scope_ids, hod_pick, ay)
     if hod_pick and len(semester_ids) == 1:
         sem = next(iter(semester_ids))
     elif sem not in semester_ids:
         sem = None
-    profiles = analytics.build_teacher_profiles(
-        scope_ids, academic_year_id=ay, semester_id=sem, q=q,
-        exclude_archived=True, comparison_category=category) if scope_ids else []
-    bands, _b, _h = _dean_band_data(user, branch_id, hod_id, ay, sem, category, phase=phase)
-    band_default = next((b['key'] for b in bands if b['count']),
-                        bands[0]['key'] if bands else None)
+    codes, timetable = _comparison_timetable(scope_ids, sem)
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
+    show_results = bool(hod_id or branch_id or sem or timetable or any(y['id'] == ay for y in years))
+    profiles = analytics.build_teacher_profiles(
+        scope_ids, academic_year_id=ay, semester_id=sem, q=q, timetable_code=timetable,
+        exclude_archived=True, comparison_category=category or '', separate_classes=True) if scope_ids and show_results else []
+    phase_columns = _attach_phase_scores(profiles)
+    # Count each teacher once per band using the same assignments as the table.
+    bands = [dict(key=key, label=label, teacher_count=sum(
+        any((s.get('band') or {}).get('key') == key for s in p['subjects']) for p in profiles))
+        for key, label, _, _ in SCORE_BANDS] if show_results else []
     semesters = db.query('SELECT id, number FROM semesters ORDER BY number')
     semesters = [x for x in semesters if x['id'] in semester_ids]
     no_semesters = bool((hod_pick or branch_id) and not semesters)
     semester_notice = _no_semester_message(
         next((b for b in branches if b['id'] == branch_id), None), hod_pick) if no_semesters else ''
     filters = {'academic_year_id': ay, 'semester_id': sem, 'q': q,
-               'branch_id': branch_id, 'hod_id': hod_id, 'phase': phase}
+               'branch_id': branch_id, 'hod_id': hod_id, 'timetable': timetable or None}
     return render_template(
         'dean_comparison.html', user=user, branches=dept_choices, profiles=profiles,
+        phase_columns=phase_columns, branch_id=branch_id, timetable_codes=codes, timetable=timetable,
+        show_results=show_results,
         no_semesters=no_semesters, semester_notice=semester_notice,
         years=years, semesters=semesters, filters=filters,
-        filters_args={k: v for k, v in dict(filters, q=q or None,
-                                            category=category).items() if v},
-        bands=bands, band_default=band_default, category=category or '',
-        hods=hods)
+        filters_args={k: v for k, v in filters.items() if v},
+        bands=bands, category=category or '', hods=hods)
 
 
 @bp.route('/comparison/rounds/<int:teacher_id>')
@@ -3296,8 +3300,10 @@ def comparison_teacher(teacher_id):
         abort(403)
     ay, sem, q = _comparison_args()
     category = _performance_category(request.args)
+    from .hod import _comparison_timetable
+    _, timetable = _comparison_timetable(branch_ids, sem)
     profile = analytics.profile_for_teacher(
-        branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
+        branch_ids, teacher_id, academic_year_id=ay, semester_id=sem, timetable_code=timetable,
         exclude_archived=True, comparison_category=category or '', separate_classes=True)
     if not profile or not profile['subjects']:
         abort(404)
@@ -3306,7 +3312,7 @@ def comparison_teacher(teacher_id):
     return render_template(
         'hod_comparison_teacher.html', user=user, profile=profile,
         comparison_args=dict(academic_year_id=ay, semester_id=sem, q=q, branch_id=branch_id,
-                             hod_id=hod_id, category=category, phase=_performance_phase(request.args)))
+                             hod_id=hod_id, category=category, timetable=timetable or None))
 
 
 @bp.route('/comparison/pdf/<kind>')
@@ -3317,30 +3323,37 @@ def comparison_pdf(kind):
     from flask import Response
     from . import analytics, reports
     user = current_user()
-    branch_ids = [b['id'] for b in _dean_branches(user)]
+    from .hod import _comparison_timetable, _filter_comparison_profiles, _attach_phase_scores
+    branch_ids, *_ = _comparison_departments(user, _dean_branches(user))
     if not branch_ids:
         abort(403)
     ay, sem, q = _comparison_args()
+    _, timetable = _comparison_timetable(branch_ids, sem)
+    category = _performance_category(request.args) or ''
+    options = dict(academic_year_id=ay, semester_id=sem, comparison_category=category,
+                   timetable_code=timetable, separate_classes=True, exclude_archived=True)
     if kind == 'teacher':
         teacher_id = request.args.get('teacher_id', type=int)
         if not teacher_id:
             abort(400)
-        profile = analytics.profile_for_teacher(
-            branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
-            exclude_archived=True)
-        if not profile:
+        profile = analytics.profile_for_teacher(branch_ids, teacher_id, **options)
+        if not profile or not profile['subjects']:
             abort(404)
         profiles = [profile]
         title = 'Subject-wise feedback comparison - ' + (profile['teacher_name'] or 'Teacher')
         fname = f'comparison_teacher_{teacher_id}.pdf'
     elif kind == 'all':
-        profiles = analytics.build_teacher_profiles(
-            branch_ids, academic_year_id=ay, semester_id=sem, q=q,
-            exclude_archived=True)
-        title = 'Subject-wise feedback comparison - all teachers'
+        profiles = analytics.build_teacher_profiles(branch_ids, q=q, **options)
+        title = 'Subject-wise Feedback Comparison'
         fname = 'comparison_all_teachers.pdf'
     else:
         abort(404)
+    _attach_phase_scores(profiles)
+    for profile in profiles:
+        for subject in profile['subjects']:
+            subject.setdefault('role_label', category.title() or 'Unspecified')
+    if kind == 'all':
+        profiles = _filter_comparison_profiles(profiles, request.args.get('band'), request.args.get('trend'))
     pdf = reports.build_comparison_pdf(
         profiles, title,
         generated_at=datetime.now().strftime('%d %b %Y %H:%M'))

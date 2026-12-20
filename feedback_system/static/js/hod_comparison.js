@@ -5,11 +5,25 @@
       department.form.elements.semester_id.value = '';
     });
   }
+  const hod = document.querySelector('#cmp-hod');
+  if (hod && department) {
+    hod.addEventListener('change', () => {
+      department.value = '';
+      department.dispatchEvent(new Event('change'));
+    });
+  }
   const timetable = document.querySelector('#cmp-timetable');
   if (timetable) {
-    for (const parent of [department, timetable.form.elements.semester_id]) {
+    for (const parent of [department, timetable.form.elements.semester_id, timetable.form.elements.academic_year_id]) {
       if (parent) parent.addEventListener('change', () => { timetable.value = ''; });
     }
+  }
+  const prompt = document.querySelector('#cmp-prompt');
+  if (prompt && timetable) {
+    timetable.form.addEventListener('change', () => {
+      for (const panel of document.querySelectorAll('#score-bands, #subjects')) panel.hidden = true;
+      prompt.hidden = false;
+    });
   }
   const group = document.querySelector('.cmp-trends');
   if (!group) return;
@@ -31,6 +45,11 @@
   };
 
   function apply() {
+    for (const tab of bandTabs) {
+      const active = state.band === tab.dataset.band;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-expanded', String(active));
+    }
     let count = 0;
     for (const row of rows) {
       row.hidden = !(inBand(row) && (!state.trend || row.dataset.trend === state.trend));
@@ -74,12 +93,10 @@
       apply();
     });
   }
-  // A score-band card opens its list above; it also narrows this table to that band. Selecting the
-  // open card again closes the list and shows every band again. Read the card's state after the
-  // band script has toggled it.
   for (const tab of bandTabs) {
-    tab.addEventListener('click', () => setTimeout(() => {
-      state.band = tab.getAttribute('aria-expanded') === 'true' ? tab.dataset.band : null;
+    tab.addEventListener('click', event => {
+      event.preventDefault();
+      state.band = state.band === tab.dataset.band ? null : tab.dataset.band;
       apply();
       // Show the filtered table: there is no band list above any more.
       const target = document.querySelector('#subjects');
@@ -87,7 +104,7 @@
         const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         target.scrollIntoView({behavior: calm ? 'auto' : 'smooth', block: 'start'});
       }
-    }, 0));
+    });
   }
   if (clear) clear.addEventListener('click', () => { state.trend = state.band = null; apply(); });
   apply();

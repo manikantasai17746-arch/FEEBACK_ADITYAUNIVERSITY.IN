@@ -328,9 +328,10 @@ def test_comparison_department_scope(app, world, monkeypatch):
     assert scopes[-1] == {mech}
     assert client.get(f'/hod/comparison/pdf/all?branch_id={cse}').status_code == 403
     assert client.get(f"/hod/comparison?branch_id={world['EEE']}").status_code == 403
-    _page(client, '/hod/comparison?branch_id=')
-    assert scopes[-1] == {cse, mech}
+    scopes.clear()
+    html = _page(client, '/hod/comparison?branch_id=')
+    assert not scopes and 'id="subjects"' not in html
     monkeypatch.setattr(hod.hod_release, 'released_ids', lambda: {cse})
     assert client.get(f'/hod/comparison?branch_id={mech}').status_code == 403
     html = _page(client, '/hod/comparison')
-    assert 'MECH Dept' not in html and scopes[-1] == {cse}
+    assert 'MECH Dept' not in html and not scopes

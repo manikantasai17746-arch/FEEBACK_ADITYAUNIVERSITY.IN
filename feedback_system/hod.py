@@ -4509,17 +4509,21 @@ def comparison():
     ay, sem, q = _comparison_args()
     category = _comparison_category()
     codes, timetable = _comparison_timetable(branch_ids, sem)
+    years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
+    semesters = _semesters_with_data(branch_ids)
+    # A department remembered from another page is not a comparison selection.
+    show_results = bool((request.args.get('branch_id') and branch_id) or timetable
+                        or any(y['id'] == ay for y in years)
+                        or any(s['id'] == sem for s in semesters))
     profiles = analytics.build_teacher_profiles(
         branch_ids, academic_year_id=ay, semester_id=sem, q=q,
         phase_releases=hod_release.released_phase_map(), exclude_archived=True,
-        timetable_code=timetable, comparison_category=category, separate_classes=True)
+        timetable_code=timetable, comparison_category=category, separate_classes=True) if show_results else []
     phase_columns = _attach_phase_scores(profiles)
-    years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
-    semesters = _semesters_with_data(branch_ids)
     from . import mailer
-    phase_releases = hod_release.released_phase_map()
+    phase_releases = hod_release.released_phase_map() if show_results else None
     bands = _band_data(branch_ids, None, ay, sem, None, category=category or None,
-                       timetable_code=timetable, phase_releases=phase_releases, overall=True) if branch_ids else []
+                       timetable_code=timetable, phase_releases=phase_releases, overall=True) if branch_ids and show_results else []
     for band in bands:
         # Count people once per band, retaining each assignment for mail and exports.
         teachers = {}
@@ -4531,7 +4535,7 @@ def comparison():
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
-        'hod_comparison.html', user=user, all_branches=g.comparison_departments,
+        'hod_comparison.html', user=user, all_branches=g.comparison_departments, show_results=show_results,
         branch_id=branch_id, profiles=profiles, phase_columns=phase_columns,
         years=years, semesters=semesters, timetable_codes=codes, timetable=timetable,
         filters={'academic_year_id': ay, 'semester_id': sem, 'q': q},

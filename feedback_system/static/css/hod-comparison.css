@@ -1,4 +1,5 @@
-/* Loaded only on the HOD comparison page. */
+/* Shared HOD and Dean comparison pages. */
+.cmp .band-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 body.hod-comparison { background: var(--tt-paper); }
 .cmp { max-width: 1160px; margin: auto; padding-top: 2rem; }
 .cmp h1, .cmp h2 { margin: 0; line-height: 1.2; letter-spacing: -.03em; }

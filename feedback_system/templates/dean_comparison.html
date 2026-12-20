@@ -1,50 +1,22 @@
-{% extends '_comparison_index.html' %}
-{% from '_dean_comparison_bands.html' import dean_comparison_bands with context %}
-{% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
+{% extends 'hod_comparison.html' %}
+{% block department_filters %}
+<label>HOD name
+  <select name="hod_id" id="cmp-hod">
+    <option value="">All HODs</option>
+    {% for h in hods %}<option value="{{ h.id }}" {% if filters.hod_id == h.id %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
+  </select>
+</label>
+<label>Department
+  <select name="branch_id" id="cmp-department">
+    <option value="">All departments</option>
+    {% for b in branches %}<option value="{{ b.id }}" {% if branch_id == b.id %}selected{% endif %}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
+  </select>
+</label>
 {% endblock %}
-{% block cmp_top %}
-<div class="dz-card dz-perf-filters">
-  <nav class="subnav" aria-label="Feedback category">
-    {% for key, label in [(none, 'All'), ('main', 'Main Faculty'), ('lab', 'Lab Faculty'), ('second', 'Second Faculty')] %}
-    <a href="{{ url_for('dean.comparison', **dict(filters_args, category=key)) }}"
-       {% if (category or none) == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </nav>
-  <nav class="subnav" aria-label="Feedback phase">
-    {% for key, label in [(none, 'Both phases'), ('phase1', 'Phase 1'), ('phase2', 'Phase 2')] %}
-    <a href="{{ url_for('dean.comparison', **dict(filters_args, phase=key)) }}"
-       {% if filters.phase == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </nav>
-  <form method="get" class="dz-filters">
-    {% for name in ['category', 'phase', 'academic_year_id', 'q'] %}
-    {% if filters_args.get(name) %}<input type="hidden" name="{{ name }}" value="{{ filters_args.get(name) }}">{% endif %}
-    {% endfor %}
-    <label>HOD name
-      <select name="hod_id" onchange="this.form.branch_id.value=''; this.form.semester_id.value=''; this.form.submit()">
-        <option value="">All HODs</option>
-        {% for h in hods %}<option value="{{ h.id }}" {{ 'selected' if filters.hod_id == h.id }}>{{ h.name }}</option>{% endfor %}
-      </select></label>
-    <label>Department
-      <select name="branch_id" onchange="this.form.semester_id.value=''; this.form.submit()">
-        <option value="">All departments</option>
-        {% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if filters.branch_id == b.id }}>{{ b.code }} — {{ b.name }}</option>{% endfor %}
-      </select></label>
-    <label>Semester
-      <select name="semester_id" onchange="this.form.submit()">
-        <option value="">All semesters</option>
-        {% for x in semesters %}<option value="{{ x.id }}" {{ 'selected' if filters.semester_id == x.id }}>Semester {{ x.number }}</option>{% endfor %}
-      </select></label>
-    <noscript><button class="dz-btn" type="submit">Apply</button></noscript>
-  </form>
-  {% if no_semesters %}<div class="flash flash-warning" role="alert">{{ semester_notice }}</div>{% endif %}
-</div>
-{% if bands %}
-{{ dean_comparison_bands(bands, band_default, filters_args) }}
-{% endif %}
-<h2 style="margin:22px 0 8px;font-size:1.1rem">All teachers &mdash; closed phases by subject</h2>
+{% block semester_notice_block %}
+{% if no_semesters %}<div class="flash flash-warning" role="alert">{{ semester_notice }}</div>{% endif %}
 {% endblock %}
-{% block scripts %}
-<script src="{{ url_for('static', filename='js/dean_comparison.js') }}"></script>
+{% block teacher_actions %}
+<small><a href="{{ url_for('dean.comparison_rounds', teacher_id=p.teacher_user_id, **filters_args) }}">Compare performance</a>
+  · <a href="{{ url_for('dean.teacher_stats', uid=p.teacher_user_id) }}">Stats</a></small>
 {% endblock %}

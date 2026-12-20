@@ -83,12 +83,15 @@ def test_search_and_empty_scope(fake_scores):
 @pytest.fixture(scope='module')
 def app():
     tmpdir = tempfile.mkdtemp(prefix='ffs-comparison-')
-    return create_app({
+    application = create_app({
         'TESTING': True, 'DATABASE': os.path.join(tmpdir, 'test.db'),
         'DATABASE_URL': None, 'SECRET_KEY': 'test-secret-comparison',
         'AUTO_IMPORT': False, 'ADMIN_EMAIL': 'admin@college.edu',
         'ADMIN_PASSWORD': 'admin123', 'REQUIRE_ACCOUNT_SETUP': False,
     })
+    with application.app_context():
+        db_module.execute("INSERT INTO academic_years(id, name) VALUES(901, '2030-31')")
+    return application
 
 
 def _user(role, code):
@@ -122,7 +125,7 @@ def test_pages_and_pdf_render(app, monkeypatch, fake_scores, role, module, scope
         for row in ROWS:
             if row['form_id'] in (1, 2, 4):
                 monkeypatch.setitem(row, 'phase', 'phase1' if row['form_id'] == 1 else 'phase2')
-    page = client.get(f'/{role}/comparison')
+    page = client.get(f'/{role}/comparison?academic_year_id=901')
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert 'Dr. Rao' in html and 'A name' in html and 'B name' in html
@@ -137,11 +140,14 @@ def test_pages_and_pdf_render(app, monkeypatch, fake_scores, role, module, scope
         assert '60.0%' not in phase1 and '60.0%' in phase2.split('</td>', 1)[0]
         assert 'data-filter="Declined"' in html and 'data-filter="No change"' in html
         assert 'Download comparison PDF' in html and 'name="semester_id"' in html
-        empty = client.get('/hod/comparison?q=absent&category=lab').get_data(as_text=True)
+        empty = client.get('/hod/comparison?academic_year_id=901&q=absent&category=lab').get_data(as_text=True)
         assert 'No teacher has closed' in empty and 'data-trend=' not in empty
         assert 'name="category" value="lab"' in empty
     else:
-        assert 'hod_comparison.js' not in html and 'hod-comparison.css' not in html
+        assert 'hod_comparison.js' in html and 'hod-comparison.css' in html
+        assert '<th>Phase 1</th><th>Phase 2</th>' in html and 'data-band-panel' not in html
+        assert 'name="timetable"' in html and 'name="hod_id"' in html
+        assert '/dean/comparison/pdf/all' in html and '/hod/comparison' not in html
 
     detail = client.get(f'/{role}/comparison/teacher/{teacher_id}')
     assert detail.status_code == 200
@@ -163,7 +169,7 @@ def test_pages_and_pdf_render(app, monkeypatch, fake_scores, role, module, scope
 
 def test_other_roles_cannot_open_the_pages(app):
     client = app.test_client()
-    assert client.get('/hod/comparison').status_code in (302, 401, 403)
+    assert client.get('/hod/comparison?academic_year_id=901').status_code in (302, 401, 403)
     assert client.get('/dean/comparison').status_code in (302, 401, 403)
 
 
@@ -187,12 +193,12 @@ def _dean_client(app, monkeypatch, code):
 
 def test_dean_comparison_shows_bands_and_filters(app, monkeypatch, fake_scores):
     client, teacher_id = _dean_client(app, monkeypatch, 'CMP_DEAN_B')
-    html = client.get('/dean/comparison').get_data(as_text=True)
+    html = client.get('/dean/comparison?branch_id=1').get_data(as_text=True)
     assert 'Teachers by Score Band' in html
     assert 'Compare performance' in html
     assert f'/dean/comparison/rounds/{teacher_id}' in html
-    # Each card also links to the teacher's Stats page.
-    assert f'/dean/teachers/{teacher_id}/stats' in html and '📊 Stats' in html
+    # The grouped teacher cell retains links to both reports.
+    assert f'/dean/teachers/{teacher_id}/stats' in html and '>Stats</a>' in html
     # Semester, category and department filters are present.
     assert 'All semesters' in html and 'Main Faculty' in html and 'Lab Faculty' in html
     assert 'All departments' in html and '>CSE — ' in html and '>ECE — ' in html
@@ -205,7 +211,7 @@ def test_dean_comparison_ignores_out_of_scope_department(app, monkeypatch, fake_
     # branch 99 is not one of the Dean's departments: treated as "all departments".
     page = client.get('/dean/comparison?branch_id=99')
     assert page.status_code == 200
-    assert 'Teachers by Score Band' in page.get_data(as_text=True)
+    assert 'Teachers by Score Band' not in page.get_data(as_text=True)
     # A real department filter and an unknown category both render safely.
     assert client.get('/dean/comparison?branch_id=1&category=lab').status_code == 200
     assert client.get('/dean/comparison?category=bogus').status_code == 200
@@ -236,7 +242,7 @@ def test_hod_all_faculty_groups_roles_and_preserves_each_score(app, fake_scores,
     client = app.test_client()
     with client.session_transaction() as session:
         session['uid'] = uid
-    html = client.get('/hod/comparison').get_data(as_text=True)
+    html = client.get('/hod/comparison?academic_year_id=901').get_data(as_text=True)
     table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
     assert table.count('Dr. Rao') == 1 and table.count('data-trend=') == 3
     # No band list is drawn on this page: the band buttons filter the table instead.
@@ -248,7 +254,7 @@ def test_hod_all_faculty_groups_roles_and_preserves_each_score(app, fake_scores,
     for row in rows:
         role = row['category']
         assert f'class="cmp-role">{role.title()}</span>' in all_table
-        html = client.get('/hod/comparison?category=' + role).get_data(as_text=True)
+        html = client.get('/hod/comparison?academic_year_id=901&category=' + role).get_data(as_text=True)
         table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
         assert table.count('data-trend=') == 1 and 'cmp-role' not in html
         assert f"{row['overall_score']:.1f}%" in table
@@ -266,7 +272,7 @@ def test_comparison_keeps_phase_two_sections_separate(app, fake_scores, monkeypa
     client = app.test_client()
     with client.session_transaction() as session:
         session['uid'] = uid
-    html = client.get('/hod/comparison?category=lab').get_data(as_text=True)
+    html = client.get('/hod/comparison?academic_year_id=901&category=lab').get_data(as_text=True)
     table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
     assert '<th>Subject</th><th>Timetable</th>' in table and '<th>Type</th>' not in table
     assert table.count('class="cmp-timetable"') == 2
@@ -311,6 +317,19 @@ def test_comparison_timetable_recomputes_shared_form_scores(app, fake_scores, mo
     assert '96.0%' in detail and 'timetable=SEC-B' in detail
     assert client.get('/hod/comparison?timetable=unassigned').status_code == 400
 
+    monkeypatch.setattr(dean, '_dean_branches', lambda user: [{'id': 1, 'code': 'X', 'name': 'X'}])
+    with app.app_context():
+        dean_id = _user('dean', 'FILTER_DEAN')
+    with client.session_transaction() as session:
+        session['uid'] = dean_id
+    html = client.get('/dean/comparison?timetable=SEC-B').get_data(as_text=True)
+    assert '96.0%' in html and 'class="band-count">1 teacher<' in html
+    assert '96.0%' in client.get(f'/dean/comparison/teacher/{tid}?timetable=SEC-B').get_data(as_text=True)
+    assert client.get('/dean/comparison?timetable=unassigned').status_code == 400
+    assert client.get('/dean/comparison/pdf/all?timetable=unassigned').status_code == 400
+    pdf = client.get('/dean/comparison/pdf/all?timetable=SEC-B&trend=Improved')
+    assert 'No closed feedback rounds' in _pdf_text(pdf.data)
+
 
 def test_subject_table_carries_what_the_filter_buttons_need(app, fake_scores, monkeypatch):
     """Rows know their trend and score band, the tiles can be empty-but-clickable, and the faculty
@@ -327,7 +346,7 @@ def test_subject_table_carries_what_the_filter_buttons_need(app, fake_scores, mo
     client = app.test_client()
     with client.session_transaction() as session:
         session['uid'] = uid
-    html = client.get('/hod/comparison').get_data(as_text=True)
+    html = client.get('/hod/comparison?academic_year_id=901').get_data(as_text=True)
     table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
     # A averages 81 -> mid band, improved by 22 pp; B 80 -> mid; C 60 -> low (both single phase)
     assert 'data-trend="Improved" data-band="mid"' in table
@@ -362,7 +381,7 @@ def test_comparison_band_buttons_filter_the_subject_table_without_a_band_panel(a
     client = app.test_client()
     with client.session_transaction() as session:
         session['uid'] = uid
-    html = client.get('/hod/comparison').get_data(as_text=True)
+    html = client.get('/hod/comparison?academic_year_id=901').get_data(as_text=True)
     assert 'data-band-panel' not in html and 'No teachers in this score band yet' not in html
     assert 'class="band-tab' in html and 'id="subjects"' in html
     js = client.get('/static/js/hod_comparison.js').get_data(as_text=True)
@@ -409,7 +428,7 @@ def test_hod_comparison_download_is_the_all_teachers_pdf_and_follows_band_and_tr
         sess['uid'] = uid
 
     # The page button is now the comparison PDF, carrying the page's own filters.
-    page = client.get('/hod/comparison?q=rao').get_data(as_text=True)
+    page = client.get('/hod/comparison?academic_year_id=901&q=rao').get_data(as_text=True)
     assert 'js-comparison-pdf' in page and 'Download comparison PDF' in page
     assert '/hod/comparison/pdf/all?' in page and 'q=rao' in page
     assert 'Download all bands' not in page and 'js-band-xlsx' not in page
@@ -521,3 +540,28 @@ def test_dean_teacher_chart_order_and_filter(app, fake_scores, monkeypatch):
     assert 'branch_id=1' in link and 'category=lab' in link
     lab = client.get(url + query).get_data(as_text=True)
     assert lab.count('class="cmpt-chart"') == 1 and 'data-role="lab"' in lab
+
+
+@pytest.mark.parametrize('role', ['hod', 'dean'])
+def test_comparison_waits_for_selection(app, monkeypatch, role):
+    with app.app_context():
+        uid = _user(role, 'EMPTY_' + role)
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess['uid'] = uid
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('Comparison must not fetch scores before a filter is selected')
+
+    monkeypatch.setattr(analytics, 'build_teacher_profiles', unexpected)
+    monkeypatch.setattr(hod, '_band_data', unexpected)
+    monkeypatch.setattr(dean, '_dean_branches', lambda user: [{'id': 1, 'name': 'Dept', 'code': 'X'}])
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': 1, 'name': 'Dept', 'code': 'X'}])
+    for query in ('', '?branch_id=', '?academic_year_id=&semester_id=&timetable=',
+                  '?academic_year_id=999999', '?q=rao&category=main'):
+        response = client.get(f'/{role}/comparison' + query)
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert 'Select at least one filter' in html and 'id="cmp-timetable"' in html
+        assert 'id="subjects"' not in html and 'Teachers by Score Band' not in html
+        assert 'Download comparison PDF' not in html and 'Dr. Rao' not in html
