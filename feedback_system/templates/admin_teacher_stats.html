@@ -4,7 +4,9 @@
 {% block head %}
 {% if not is_admin %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-stats.css', v='annual1') }}">{% endif %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-stats.css', v='annual-line1') }}">
+<script defer src="{{ url_for('static', filename='js/dean_stats.js') }}"></script>
+{% endif %}
 {% endblock %}
 {% block body %}
 {{ m.back(back_url, back_label) }}
@@ -20,9 +22,7 @@
 </div>
 {% if not is_admin %}
 {% include '_dean_stats_graphs.html' %}
-<details class="stats-details"{% if not groups %} open{% endif %}>
-  <summary>Details &middot; Score tables</summary>
-{% endif %}
+{% else %}
 {% for c in cards %}
 <div class="card">
   <h2 style="margin-top:0">{{ c.subject }}</h2>
@@ -134,7 +134,7 @@
     {% if is_admin %}<a href="{{ url_for('admin.old_scores') }}">Import old teacher data</a>{% endif %}</p>
   {% endif %}
 </div>
-{% if not is_admin %}</details>{% endif %}
+{% endif %}
 <div id="report-modal" hidden style="position:fixed;inset:0;background:rgba(11,47,107,.35);align-items:center;justify-content:center;z-index:1100;padding:16px">
   <div style="background:#fff;border-radius:14px;max-width:820px;width:100%;max-height:90vh;overflow:auto;padding:22px 24px;box-shadow:0 4px 18px rgba(0,0,0,.15)">
     <button type="button" onclick="closeReport()" aria-label="Close" style="float:right;border:0;background:none;font-size:22px;color:#5b6474;cursor:pointer">&times;</button>

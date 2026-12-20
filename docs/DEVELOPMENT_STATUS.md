@@ -1779,3 +1779,11 @@ The shared subject and faculty type cards now plot academic years chronologicall
 
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k "dean_stats_year_graphs or dean_type_matching or annual_scores" passed 3, deselected 26.
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py passed 93 with no skips. Chrome previews of synthetic data verified three years at 1440 and 390 px without horizontal overflow. Longer series can scroll within the chart. No production or PostgreSQL run.
+
+### Dean Stats single-subject annual line
+
+The Dean Stats selector shows one subject and faculty type at a time. A green line plots the overall score by academic year. The expandable history retains the phase scores and current feedback form links. The vertical scale adapts to available scores. No scoring, permission or database changes. Deploy admin.py, both Stats templates, dean-stats.css and dean_stats.js together.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k "dean_stats_year_graphs or dean_type_matching or annual_scores" passed 3, deselected 26.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py passed 93. No skips or errors.
+- node --check feedback_system/static/js/dean_stats.js and git diff --check passed. After adjusting axis labels, Chrome verified the selector, history and five synthetic years at 390 and 1440 px. Long histories can scroll horizontally. Live site and full suite untested.

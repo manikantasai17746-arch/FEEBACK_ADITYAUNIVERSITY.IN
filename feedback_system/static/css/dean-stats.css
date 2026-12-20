@@ -1,20 +1,35 @@
 .cmp.dean-stats { padding-top: .25rem; }
-.dean-stats .cmpt-grid { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; margin-bottom: 1.6rem; }
+.dean-stats .cmpt-grid { grid-template-columns: minmax(0,1fr); margin: 1rem 0; }
+.dean-stats [hidden] { display:none; }
+.ds-picker { display:grid; gap:.3rem; width:min(100%,32rem); margin-top:1rem; font-weight:600; }
+.ds-picker select { width:100%; min-width:0; }
 .dean-stats .cmpt-card { overflow-wrap: anywhere; }
 .dean-stats .cmpt-top { flex-wrap: wrap; }
 .dean-stats .cmpt-table { table-layout: fixed; }
 .dean-stats th:first-child { width: 40%; }
 .dean-stats td small { display: block; color: var(--tt-muted); }
 .dean-stats td button { background: transparent; border: none; padding: 0; color: var(--tt-link); text-decoration: underline; font: inherit; cursor: pointer; }
-.ds-legend { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--tt-muted); font-size: .84rem; margin: .9rem 0 .4rem; }
-.ds-scroll { overflow-x: auto; }
-.ds-scroll .cmpt-chart { display: block; margin-top: 0; }
-.ds-value { font-size: 12px; font-weight: 700; stroke: var(--tt-card); stroke-width: 3px; paint-order: stroke; }
-.ds-key { display: inline-block; height: .7rem; width: .7rem; border-radius: 50%; margin-right: .4rem; }
-.stats-details { margin: 1.2rem 0; }
-.stats-details summary { cursor: pointer; color: var(--tt-link); font-weight: 700; }
+.ds-scroll { overflow-x:auto; }
+.ds-scroll .cmpt-chart { padding:2rem 2.1rem 2.6rem 3.85rem; margin-top:.6rem; box-sizing:border-box; }
+.ds-plot { position:relative; height:clamp(200px,22vw,290px); color:var(--tt-muted); font-size:.82rem;
+  border:solid #176ab0; border-width:0 0 2px 2px; --trend:#169a48; }
+.ds-tick, .ds-year { position:absolute; }
+.ds-tick { width:100%; border-top:1px solid #5696cd55; }
+.ds-tick span { position:absolute; white-space:nowrap;right:calc(100% + 1.55rem); transform:translateY(-50%); }
+.ds-year { height:100%; border-right:1px solid #5696cd55; }
+.ds-year span { position:absolute; top:calc(100% + .55rem); transform:translateX(-50%); white-space:nowrap; }
+.ds-plot svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.ds-trend { stroke:var(--trend); stroke-width:4px; stroke-linecap:round; }
+.ds-point { position:absolute; transform:translate(-50%,-50%); }
+.ds-point:not(.ds-missing) { background:var(--trend); width:12px; height:12px; border:2px solid var(--tt-card); border-radius:50%; }
+.ds-point b { position:absolute; left:50%; bottom:calc(100% + .25rem); transform:translateX(-50%); white-space:nowrap;
+  background:var(--tt-card); color:var(--tt-ok); padding:0 .2rem; border-radius:4px; font-size:.92rem; }
+.ds-missing b { color:var(--tt-muted); font-size:.78rem; }
 @media(max-width: 850px) {
-  .dean-stats .cmpt-grid { grid-template-columns: minmax(0,1fr); }
+  .ds-scroll .cmpt-chart { padding-inline:3.6rem 1.7rem; }
+  .ds-plot { font-size:.7rem; }
+  .ds-point b { font-size:.74rem; }
+  .ds-tick span { right:calc(100% + 1.35rem); }
   .dean-stats .cmpt-card { padding: .9rem; }
   .dean-stats .cmpt-table { font-size: .78rem; }
   .dean-stats .cmpt-table :is(th,td) { padding-inline: .1rem; }

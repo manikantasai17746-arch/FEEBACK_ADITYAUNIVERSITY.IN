@@ -1,14 +1,21 @@
 {% macro pct(value) %}{{ '%.1f%%'|format(value) if value is not none else 'No score' }}{% endmacro %}
-{% macro y(chart, value) %}{{ (20 + (chart.high - value) * 148 / (chart.high - chart.low))|round(2) }}{% endmacro %}
-{% set series = [('phase1','Phase 1','#245bbd'),('phase2','Phase 2','#087c67'),('overall','Overall','#b05d0c')] %}
 <div class="cmp dean-stats">
   <h2>Feedback by subject and faculty type</h2>
-  <p>Each year shows the average for each phase. Overall gives equal weight to available phases. Select a current percentage to open its feedback forms.</p>
-  <div class="cmpt-grid">
+  <p>The green line shows the overall score each academic year. Open score history for Phase 1 and Phase 2.</p>
+  {% if groups %}
+  <label class="ds-picker">Subject and faculty type
+    <select id="ds-subject">
+      {% for group in groups %}
+      <option value="ds-card-{{ loop.index }}">{{ group.subject }} &middot; {{ group.role|title or 'Unspecified' }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <div class="cmpt-grid" aria-live="polite">
   {% for group in groups %}
     {% set entries = group.entries %}
     {% set first = group.annual.points[-1] %}
-    <article class="cmpt-card" data-role="{{ group.role }}">
+    <article class="cmpt-card" data-role="{{ group.role }}" id="ds-card-{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
       <h3>{{ group.subject }}</h3>
       <p class="cmpt-meta">
         <span class="cmpt-role">{{ group.role|title ~ ' faculty' if group.role else 'Unspecified' }}</span>
@@ -23,42 +30,32 @@
         {% else %}<span class="cmpt-badge">{{ 'Single phase' if first.overall is not none else 'No score' }}</span>{% endif %}
       </div>
       {% set chart = group.annual %}
-      <div class="ds-legend">
-        {% for key, label, color in series %}
-        <span><i class="ds-key" style="background:{{ color }}"></i>{{ label }}</span>
-        {% endfor %}
+      <div class="ds-scroll" tabindex="0" aria-label="Annual scores for {{ group.subject }}">
+        <div class="cmpt-chart" style="min-width:{{ 86 + (chart.points|length - 1) * 55 }}px">
+          <div class="ds-plot">
+            {% for tick in chart.ticks %}
+            <div class="ds-tick" style="top:{{ 100 * loop.index0 / (loop.length - 1) }}%"><span>{{ tick }}%</span></div>
+            {% endfor %}
+            {% for point in chart.points %}
+            <div class="ds-year" style="left:{{ point.x }}%"><span>{{ point.year }}</span></div>
+            {% endfor %}
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              {% for point in chart.points %}
+              {% if not loop.first and point.overall is not none and loop.previtem.overall is not none %}
+              <line class="ds-trend" x1="{{ loop.previtem.x }}" y1="{{ loop.previtem.y }}" x2="{{ point.x }}" y2="{{ point.y }}" vector-effect="non-scaling-stroke"/>
+              {% endif %}
+              {% endfor %}
+            </svg>
+            {% for point in chart.points %}
+            <div class="ds-point{% if point.overall is none %} ds-missing{% endif %}" style="left:{{ point.x }}%;top:{{ point.y|default(50) }}%">
+              <b>{{ pct(point.overall) }}</b>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
       </div>
-      <div class="ds-scroll">
-      <svg class="cmpt-chart" style="min-width:{{ chart.width - 88 }}px" viewBox="0 0 {{ chart.width }} 198" role="img" aria-label="{{ group.subject }} scores by academic year">
-        {% for tick in chart.ticks %}
-        <line x1="45" x2="{{ chart.width - 12 }}" y1="{{ y(chart,tick) }}" y2="{{ y(chart,tick) }}" class="cmpt-grid-line"/>
-        <text x="39" y="{{ y(chart,tick)|float + 4 }}" text-anchor="end" class="cmpt-axis">{{ tick }}%</text>
-        {% endfor %}
-        {% for key, label, color in series %}
-        {% set offset = (loop.index0 - 1) * 5 %}
-        <g data-series="{{ key }}" fill="{{ color }}">
-          {% for point in chart.points %}
-          {% set score = point[key] %}
-          {% if score is not none %}
-          {% if not loop.first and loop.previtem[key] is not none %}
-          <line x1="{{ loop.previtem.x + offset }}" y1="{{ y(chart,loop.previtem[key]) }}" x2="{{ point.x + offset }}" y2="{{ y(chart,score) }}"
-                stroke="{{ color }}" stroke-width="2" {% if key == 'overall' %}stroke-dasharray="5 3"{% endif %}/>
-          {% endif %}
-          <circle cx="{{ point.x + offset }}" cy="{{ y(chart,score) }}" r="3.5" stroke="var(--tt-card)">
-            <title>{{ point.year }} · {{ label }} · {{ pct(score) }}</title>
-          </circle>
-          {% endif %}
-          {% endfor %}
-        </g>
-        {% endfor %}
-        {% for point in chart.points %}
-        {% if point.overall is not none %}
-        <text class="ds-value" x="{{ point.x + 5 }}" y="{{ y(chart, [point.phase1, point.phase2]|reject('none')|max)|float - 10 }}" fill="#b05d0c" text-anchor="middle">{{ pct(point.overall) }}</text>
-        {% endif %}
-        <text class="cmpt-axis" x="{{ point.x }}" y="190" text-anchor="middle">{{ point.year }}</text>
-        {% endfor %}
-      </svg>
-      </div>
+      <details class="cmpt-history">
+      <summary>View score history</summary>
       <table class="cmpt-table">
         <thead><tr><th>Academic year</th><th>Phase 1</th><th>Phase 2</th><th>Average</th></tr></thead>
         <tbody>{% for r in entries %}
@@ -72,6 +69,7 @@
           <td><strong>{{ pct(r.overall) }}</strong></td></tr>
         {% endfor %}</tbody>
       </table>
+      </details>
     </article>
   {% else %}<p>No scores available for this teacher.</p>{% endfor %}
   </div>

@@ -678,7 +678,10 @@ def test_dean_stats_year_graphs(app, monkeypatch):
     client, tid = sample_stats(app, monkeypatch)
     page = client.get(f'/dean/teachers/{tid}/stats')
     assert page.status_code == 200
-    graphs = page.get_data(as_text=True).split('<details class="stats-details">')[0]
+    graphs = page.get_data(as_text=True)
+    assert 'id="ds-subject"' in graphs and 'dean_stats.js' in graphs
+    assert 'id="ds-card-1">' in graphs and 'id="ds-card-2" hidden>' in graphs
+    assert graphs.count('class="ds-trend"') == 4 and 'View score history' in graphs
     assert graphs.count('class="cmpt-chart"') == 2
     assert graphs.count('Type inferred') == 4
     assert '88.5%' in graphs and 'Single phase' in graphs and 'No score' in graphs
@@ -686,9 +689,9 @@ def test_dean_stats_year_graphs(app, monkeypatch):
     for card in graphs.split('<article class="cmpt-card"')[1:]:
         assert '2025-26' in card and '2024-25' in card and '2023-24' in card
         assert 'Imported' in card and 'Current' in card
-        graph = card.split('<svg class="cmpt-chart"', 1)[1].split('</svg>', 1)[0]
+        graph = card.split('<div class="cmpt-chart"', 1)[1].split('<details', 1)[0]
         assert graph.index('2023-24') < graph.index('2024-25') < graph.index('2025-26')
-        assert all(f'data-series="{key}"' in graph for key in ('phase1', 'phase2', 'overall'))
+        assert graph.count('class="ds-point"') == 3 and 'ds-bar' not in graph
 
 
 def test_annual_scores_keep_missing_phases_and_zero():

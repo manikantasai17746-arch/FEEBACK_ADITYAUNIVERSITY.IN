@@ -355,7 +355,6 @@ def _overall_by_year(rows, current):
 
 def _annual_scores(entries):
     """Average available scores within each phase, then weight phases equally."""
-    import math
     buckets = {}
     for entry in entries:
         year = entry['year'] or 'Unknown'
@@ -364,23 +363,25 @@ def _annual_scores(entries):
             if entry.get(phase) is not None:
                 phases[phase].append(entry[phase])
     points = []
-    values = []
     for year, phases in sorted(buckets.items()):
         point = {'year': year}
         for phase, scores in phases.items():
             point[phase] = round(sum(scores) / len(scores), 1) if scores else None
-            values.extend(scores)
         point['overall'] = _simple_overall(point['phase1'], point['phase2'])
         points.append(point)
-    low = max(0, math.floor(min(values, default=0) / 5) * 5 - 5)
-    high = min(100, math.ceil(max(values, default=100) / 5) * 5 + 5)
+    # Keep the scale legible for both narrow and wide score ranges.
+    import math
+    scores = [p['overall'] for p in points if p['overall'] is not None]
+    low = max(0, math.floor(min(scores, default=0) / 5) * 5 - 5)
+    high = min(100, math.ceil(max(scores, default=100) / 5) * 5 + 5)
     step = 5 if high - low <= 30 else 10 if high - low <= 60 else 20
     low = low // step * step
     high = min(100, math.ceil(high / step) * step)
-    width = max(380, 78 * len(points) + 48)
     for i, point in enumerate(points):
-        point['x'] = 72 + i * (width - 112) / (len(points) - 1) if len(points) > 1 else width / 2 + 15
-    return dict(points=points, width=width, low=low, high=high, ticks=range(low, high + 1, step))
+        point['x'] = 100 * i / (len(points) - 1) if len(points) > 1 else 50
+        if point['overall'] is not None:
+            point['y'] = 100 * (high - point['overall']) / (high - low)
+    return dict(points=points, ticks=range(high, low - 1, -step))
 
 
 def _subject_role_groups(entries):
