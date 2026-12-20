@@ -47,7 +47,26 @@ def test_check_import_reimport_and_reject(app, admin):
     assert _count(app) == 2
 
 
+def test_blank_template_download_and_check(app, admin):
+    before = _count(app)
+    url = URL + '/template.xlsx'
+    assert url in admin.get(URL).get_data(as_text=True)
+    response = admin.get(url)
+    assert response.status_code == 200
+    assert response.mimetype == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    assert 'attachment; filename="old_teacher_scores_template.xlsx"' in response.headers['Content-Disposition']
+    wb = openpyxl.load_workbook(BytesIO(response.data))
+    assert len(wb.worksheets) == 1
+    assert list(wb.active.values) == [tuple(HEAD)]
+    wb.active.append(['BCA', '0012', 'Test Teacher', 1, 'Maths', '2026-27', 88.5, 91])
+    filled = BytesIO()
+    wb.save(filled)
+    assert _post(admin, filled.getvalue(), 'check').status_code == 200
+    assert _count(app) == before
+
+
 def test_admin_only(client):
+    assert client.get(URL + '/template.xlsx').status_code in (302, 401, 403)
     assert client.get(URL).status_code in (302, 401, 403)
 
 

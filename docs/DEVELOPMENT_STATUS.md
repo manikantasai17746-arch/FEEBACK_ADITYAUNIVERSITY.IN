@@ -1737,3 +1737,11 @@ GET /dean/comparison?options_only=1 returns authorized department, active feedba
 - python -m pytest -o addopts= -q --tb=short tests/test_dean_hod_scope.py -k comparison passed 2, deselected 21.
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs passed 70, no skips.
 - node --check feedback_system/static/js/hod_comparison.js and git diff --check passed. Local Chrome with synthetic Flask data verified switching between HODs sharing a department and semester, restoring both timetables on All HODs, and no results before Apply. PostgreSQL, full suite and production untested.
+
+## Admin historical score import template
+
+GET /admin/old-scores/template.xlsx requires admin access and downloads one blank sheet with the eight canonical history_import.COLUMNS headers. Employee code and batch use text formatting. Deploy admin.py, history_import.py and admin_old_scores.html together. No migration or new dependency.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py -k 'blank_template or admin_only' passed 2, deselected 15.
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py tests/test_admin_teacher_directory.py tests/test_admin_teacher_assignments.py tests/test_dean_teacher_reports.py -rs initially passed 35, skipped 12 (missing pdfplumber), failed 1 because the new test assumed an empty session database. Changed the assertion to compare the before and after counts.
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py -rs passed all 17 after the test correction. Verified the attachment, headers, anonymous rejection and filled template check with no database changes. The broader run was not repeated. Production and PostgreSQL untested.

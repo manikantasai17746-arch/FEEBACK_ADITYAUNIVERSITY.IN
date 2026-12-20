@@ -1761,6 +1761,15 @@ def semester_request_reject(request_id):
     return _decide_request(request_id, False)
 
 
+@bp.get('/old-scores/template.xlsx')
+@admin_only
+def old_scores_template():
+    from .history_import import blank_template_xlsx
+    return Response(blank_template_xlsx(),
+                    mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': 'attachment; filename="old_teacher_scores_template.xlsx"'})
+
+
 @bp.route('/old-scores', methods=['GET', 'POST'])
 @admin_only
 def old_scores():

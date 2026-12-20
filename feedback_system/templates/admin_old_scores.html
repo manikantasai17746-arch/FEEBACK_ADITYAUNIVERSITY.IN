@@ -25,6 +25,8 @@
 {% endif %}
 
 <div class="card">
+  <p><a class="btn btn-ghost btn-sm" href="{{ url_for('admin.old_scores_template') }}">
+    &#8595; Download blank Excel template</a></p>
   <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <label>Excel file (.xlsx)

@@ -495,3 +495,11 @@ Deploy student_dashboard.html, base.html and student-theme.css together. Submitt
 - python -m pytest -o addopts= -q --tb=short tests/test_student_dashboard_archived_term.py tests/test_student_portal_theme.py recorded 23 passes and 2 failures before the final desktop CSS adjustment.
 - python -m pytest -o addopts= -q --tb=short tests/test_student_portal_theme.py -k 'current_menu_item or feedback_categories_on_forms' reproduced both failures on clean a0ce882 (17 deselected). Security menu highlighting and a phase redirect remain unresolved.
 - Headless Chrome with synthetic rows confirmed no horizontal overflow and visible View links at 320, 390, 768, 820 and 1100px after the final change. Full suite and live site not tested.
+
+## Admin historical score import template
+
+GET /admin/old-scores/template.xlsx requires admin access and downloads one blank sheet with the eight canonical history_import.COLUMNS headers. Employee code and batch use text formatting. Deploy admin.py, history_import.py and admin_old_scores.html together. No migration or new dependency.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py -k 'blank_template or admin_only' passed 2, deselected 15.
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py tests/test_admin_teacher_directory.py tests/test_admin_teacher_assignments.py tests/test_dean_teacher_reports.py -rs initially passed 35, skipped 12 (missing pdfplumber), failed 1 because the new test assumed an empty session database. Changed the assertion to compare the before and after counts.
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py -rs passed all 17 after the test correction. Verified the attachment, headers, anonymous rejection and filled template check with no database changes. The broader run was not repeated. Production and PostgreSQL untested.

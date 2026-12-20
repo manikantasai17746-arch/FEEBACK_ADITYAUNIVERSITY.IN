@@ -29,6 +29,23 @@ ALIASES = {
 CARRY = ('program', 'semester', 'subject')
 
 
+def blank_template_xlsx():
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = 'Teacher scores'
+    sheet.append([label.title() for label in COLUMNS.values()])
+    sheet.freeze_panes = 'A2'
+    for field, cell in zip(COLUMNS, sheet[1]):
+        column = sheet.column_dimensions[cell.column_letter]
+        column.width = 32 if field in ('teacher_name', 'subject') else 18
+        if field in ('emp_code', 'batch'):
+            column.number_format = '@'
+        cell.font = openpyxl.styles.Font(bold=True)
+    output = BytesIO()
+    book.save(output)
+    return output.getvalue()
+
+
 class HistoryError(Exception):
     def __init__(self, problems):
         super().__init__('; '.join(problems))
