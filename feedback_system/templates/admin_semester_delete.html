@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Delete semester — Admin{% endblock %}
+{% block body %}
+<main class="container page" style="max-width:760px">
+  <a href="{{ url_for('admin.semesters') }}">← Back to semesters</a>
+  <h1>Delete semester</h1>
+  <section class="card" style="padding:1.3rem;border-top:4px solid #b42318">
+    <h2>{{ state.term.label }}</h2>
+    <p>{{ state.term.branch_name }} · {{ state.term.status|title }}</p>
+    <p><strong>This permanently deletes the entire department term, including all its timetables.</strong>
+       It cannot be restored. Download any reports you need first.</p>
+    <dl style="display:grid;grid-template-columns:1fr auto;gap:.35rem">
+      {% for label, count in state.counts.items() %}
+      <dt>{{ label }}</dt><dd><strong>{{ count }}</strong></dd>
+      {% endfor %}
+    </dl>
+    <p>All answers, comments, faculty assignments, archive records and suggestions for this term will be removed, including resolved suggestions. User accounts, other terms and existing historical scores are kept.</p>
+    <h3>Teacher percentages</h3>
+    <p>Available phase scores: <strong>{{ state.percentages }}</strong>. Each teacher’s Phase 1 and Phase 2 percentages are saved separately by subject and faculty type. Multiple classes for the same subject and type are averaged.</p>
+    {% if state.missing %}<p>Forms without a usable score or teacher details: {{ state.missing }}. These cannot be saved.</p>{% endif %}
+    {% if not configured %}
+      <p role="alert">Deletion is disabled. Configure DELETE_OTP_EMAIL and outgoing mail.</p>
+    {% else %}
+      {% if mode %}
+      <form method="post">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="delete">
+        <p><strong>{{ 'Save percentages to teacher history' if mode == 'keep' else 'Delete without saving percentages' }}</strong></p>
+        <label for="delete-code">Approval OTP sent to {{ masked }}</label>
+        <input id="delete-code" type="text" inputmode="numeric" pattern="[0-9]{6}" name="code" autocomplete="one-time-code" required maxlength="6">
+        <p><button class="btn" style="background:#b42318;color:white" type="submit">Verify OTP and permanently delete</button></p>
+      </form>
+      <details><summary>Resend OTP or change the score choice</summary>
+      {% endif %}
+      <form method="post">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="send">
+        <input type="hidden" name="digest" value="{{ state.digest }}">
+        <fieldset style="padding:1rem;border:1px solid #bccada;border-radius:10px">
+          <legend>Save teacher percentages before deleting?</legend>
+          <label><input type="radio" name="mode" value="keep" required> Yes, save percentages to teacher history</label><br>
+          <label><input type="radio" name="mode" value="discard" required> No, delete without saving percentages</label>
+        </fieldset>
+        <p style="margin:.8rem 0">Approval mailbox: {{ masked }}</p>
+        <button class="btn btn-primary" type="submit">Send approval OTP</button>
+      </form>
+      {% if mode %}</details>{% endif %}
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

@@ -1756,6 +1756,102 @@ def semesters():
                            years=services.academic_years(), sel_year=ay, sel_status=status)
 
 
+@bp.route('/semesters/<token>/delete', methods=['GET', 'POST'])
+@admin_only
+def semester_delete(token):
+    """Review one term, request approval, then verify an OTP before any deletion."""
+    from . import semester_delete as purge
+    from html import escape
+    admin = current_user()
+    conn = db.get_db()
+    back = url_for('admin.semesters')
+    here = url_for('admin.semester_delete', token=token)
+    recipients = _delete_otp_recipients()
+    configured = (recipients and all(mailer.clean_email(r) for r in recipients)
+                  and (current_app.testing or mailer.is_configured()))
+    uid = admin['id']
+    try:
+        key = lifecycle.parse_term(token)
+        if token != lifecycle.term_token(*key):
+            abort(404)
+        action = request.form.get('action') if request.method == 'POST' else None
+        if request.method == 'POST' and action not in ('send', 'delete'):
+            abort(400)
+        if action and not configured:
+            raise lifecycle.LifecycleError('Deletion requires DELETE_OTP_EMAIL and configured mail delivery.')
+        pending = session.get('semester_delete') or {}
+        if action == 'delete':
+            if (pending.get('token') != token or pending.get('uid') != uid
+                    or pending.get('mode') not in ('keep', 'discard')):
+                raise lifecycle.LifecycleError('Request a deletion code for this semester first.')
+            mode = pending['mode']
+            purpose = pending['purpose']
+            approved = verification.check(uid, purpose, request.form.get('code'))
+            if not approved or approved != ', '.join(recipients):
+                audit('admin.semester_delete_failed', 'semester_lifecycle', None, token)
+                flash('Invalid or expired OTP. No records were deleted.', 'error')
+                return redirect(here)
+            session.pop('semester_delete', None)
+            state = purge.review(conn, key, lock=True)
+            if state['digest'] != pending['digest']:
+                raise lifecycle.LifecycleError('The semester changed. Review it and request a fresh OTP.')
+            purge.remove(conn, state, mode == 'keep', admin)
+            conn.commit()
+            message = (f"Saved {state['percentages']} teacher phase percentages."
+                       if mode == 'keep' else 'No new percentages were saved.')
+            flash(f"Deleted {state['term']['label']}. {message}", 'success')
+            return redirect(back)
+
+        state = purge.review(conn, key)
+        if action == 'send':
+            mode = request.form.get('mode')
+            if mode not in ('keep', 'discard') or request.form.get('digest') != state['digest']:
+                raise lifecycle.LifecycleError('Review the current semester and choose whether to save percentages.')
+            purpose = f"delete_term:{state['digest']}:{mode}"
+            try:
+                code = verification.issue(uid, purpose, ', '.join(recipients))
+            except verification.Cooldown as exc:
+                flash(f'Wait {exc.seconds} seconds before requesting another OTP.', 'error')
+                return redirect(here)
+            label = state['term']['label']
+            summary = (f"Save {state['percentages']} teacher phase percentages first."
+                       if mode == 'keep' else 'Discard teacher scores for this semester.')
+            text = (f"Administrator {admin['username']} requested permanent deletion of {label}. "
+                    f"This includes {len(state['ids'])} feedback forms, "
+                    f"{state['counts']['Submissions']} submissions and "
+                    f"{state['counts']['Management suggestions']} suggestions. {summary}")
+            minutes = verification.CODE_TTL_SECONDS // 60
+            subject = 'Approve permanent semester deletion'
+            warning = f'Expires in {minutes} minutes. Only approve if the semester and score choice are correct.'
+            html = mailer.card(subject, mailer.para(escape(text)) + mailer.code_box(code, danger=True, minutes=minutes)
+                               + mailer.para(warning), danger=True)
+            if not all(mailer.send_email(r, subject, f'{text}\n\n{code}\n\n{warning}', html) for r in recipients):
+                verification.discard(uid, purpose)
+                raise lifecycle.LifecycleError('OTP delivery failed. Nothing was deleted.')
+            session['semester_delete'] = dict(uid=uid, token=token, digest=state['digest'],
+                                               mode=mode, purpose=purpose)
+            audit('admin.semester_delete_requested', 'semester_lifecycle', None, f'{token} {mode}')
+            flash('OTP sent to the deletion approval mailbox.', 'success')
+            return redirect(here)
+
+        mode = None
+        if (pending.get('token') == token and pending.get('uid') == uid
+                and pending.get('digest') == state['digest']
+                and verification.pending(uid, pending['purpose'])):
+            mode = pending['mode']
+        return render_template('admin_semester_delete.html', user=admin, state=state, mode=mode,
+                               configured=configured, masked=', '.join(_mask_email(r) for r in recipients))
+    except lifecycle.LifecycleError as exc:
+        conn.rollback()
+        flash(str(exc), 'error')
+    except Exception:
+        conn.rollback()
+        current_app.logger.error('Semester deletion failed for %s', token)
+        flash('Semester deletion failed. No semester records were removed.', 'error')
+    return redirect(back)
+
+
+
 @bp.route('/semesters/archive', methods=['POST'])
 @admin_only
 def semester_archive():
