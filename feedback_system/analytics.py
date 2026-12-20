@@ -112,6 +112,7 @@ def build_teacher_profiles(
     comparison_category: Optional[str] = None,
     timetable_code: Optional[str] = None,
     separate_classes: bool = False,
+    teacher_search: str = '',
 ) -> List[Dict[str, Any]]:
     """Comparison profile for every teacher that has closed, scored rounds.
 
@@ -139,12 +140,18 @@ def build_teacher_profiles(
         rows = _restrict_rows_to_timetable(
             rows, _timetable_ids_for_code(branch_ids, semester_id, timetable_code))
 
+    teacher_key = ' '.join(teacher_search.casefold().split())
     by_teacher: Dict[int, Dict[str, Any]] = {}
     for r in rows:
         if r.get('status') not in CLOSED_STATUSES:
             continue
         if r.get('overall_score') is None or not r.get('teacher_user_id'):
             continue
+        if teacher_key:
+            emp = (r.get('teacher_emp_code') or '').strip().casefold()
+            name = ' '.join((r.get('teacher_name') or '').casefold().split())
+            if teacher_key != emp and teacher_key not in name:
+                continue
         # HOD comparisons separate roles. None preserves the other portals' grouping.
         role = (r.get('category') or '') if comparison_category is not None else ''
         if comparison_category and role != comparison_category:
@@ -158,6 +165,9 @@ def build_teacher_profiles(
         code = (r.get('subject_code') or '').strip() or '—'
         name = r.get('subject_name') or ''
         section = (r.get('timetable_id') or 0, r.get('class_code') or '') if separate_classes else None
+        if teacher_key and section:
+            # A class code can recur across departments, especially in imported forms.
+            section += (r.get('branch_id') or 0, r.get('academic_year_id') or 0, r.get('semester_id') or 0)
         subj = t['subjects'].setdefault((code, role, section), {'name': name, 'forms': []})
         if not subj['name'] and name:
             subj['name'] = name
@@ -171,6 +181,9 @@ def build_teacher_profiles(
             subject = _subject_block(code, item['name'], item['forms'])
             if section:
                 subject['section'] = section[1]
+                if teacher_key:
+                    subject['assignment'] = {key: item['forms'][0].get(key) for key in
+                                             ('branch_id', 'branch_code', 'timetable_id', 'academic_year_id', 'semester_id')}
             if comparison_category == '':
                 subject['role_label'] = role.title() or 'Unspecified'
             subjects.append(subject)

@@ -1,4 +1,14 @@
 {% extends 'hod_comparison.html' %}
+{% block teacher_lookup %}
+<form class="cmp-tools" method="get" action="{{ url_for('dean.comparison') }}" role="search" aria-label="Find teacher assignments">
+  <label>Employee ID or teacher name
+    <input type="search" name="teacher" value="{{ filters.teacher }}" required
+           placeholder="Enter employee ID or name" style="width:100%;min-width:0">
+  </label>
+  <button class="btn">Find teacher</button>
+  <p>Search across all your departments and HODs.</p>
+</form>
+{% endblock %}
 {% block department_filters %}
 <label>HOD name
   <select name="hod_id" id="cmp-hod">

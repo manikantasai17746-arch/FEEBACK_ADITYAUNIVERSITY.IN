@@ -15,7 +15,9 @@
       <h1>Multi-phase Comparison</h1>
       <p>Review closed feedback phases and track changes by subject.</p>
     </div>
+    {% block teacher_lookup %}{% endblock %}
     <form class="cmp-tools" method="get">
+      {% if filters.teacher %}<input type="hidden" name="teacher" value="{{ filters.teacher }}">{% endif %}
       {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}
       {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
       {% block department_filters scoped %}
@@ -69,7 +71,7 @@
         <p>Change compares the latest Phase 1 and Phase 2 scores for each class in percentage points (pp).</p>
       </div>
       <form class="cmp-tools" method="get" action="#subjects">
-        {% for key in ('academic_year_id', 'semester_id', 'hod_id') %}
+        {% for key in ('academic_year_id', 'semester_id', 'hod_id', 'teacher') %}
           {% if filters[key] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endif %}
         {% endfor %}
         {% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}

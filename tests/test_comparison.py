@@ -562,6 +562,41 @@ def test_comparison_waits_for_selection(app, monkeypatch, role):
         response = client.get(f'/{role}/comparison' + query)
         assert response.status_code == 200
         html = response.get_data(as_text=True)
+        assert ('name="teacher"' in html) == (role == 'dean')
         assert 'Select at least one filter' in html and 'id="cmp-timetable"' in html
         assert 'id="subjects"' not in html and 'Teachers by Score Band' not in html
         assert 'Download comparison PDF' not in html and 'Dr. Rao' not in html
+
+
+def test_dean_teacher_lookup_across_departments(app, fake_scores, monkeypatch):
+    client, tid = _dean_client(app, monkeypatch, 'LOOKUP_DEAN')
+    branches = [dict(id=i, code=code, name=code) for i, code in [(1, 'CSE'), (2, 'ECE')]]
+    monkeypatch.setattr(dean, '_dean_branches', lambda user, all_departments=False:
+                        branches if all_departments else branches[:1])
+    owners = [dict(id=i, name=f'Owner{i}', branch_ids={i}, whole_dept=True,
+                   triples=set(), timetable_ids=set()) for i in (1, 2)]
+    monkeypatch.setattr(dean, '_band_hods', lambda user, all_departments=False:
+                        owners if all_departments else owners[:1])
+    rows = [dict(_row(i, 'CS', 70 + i, '2026-09-01', teacher=tid),
+                 branch_id=i, class_code='A', category='main', phase='phase1') for i in (1, 2, 3)]
+    rows.append(dict(rows[0], teacher_user_id=tid + 1, teacher_name='Other', teacher_emp_code='T70',
+                     subject_name='Rao', form_id=4))
+
+    def scores(ids, teacher_user_id=None, **kw):
+        assert set(ids) == {1, 2}
+        return [r for r in rows if r['branch_id'] in ids and
+                (not teacher_user_id or teacher_user_id == r['teacher_user_id'])]
+
+    monkeypatch.setattr(scoring, 'faculty_scores_for_branches', scores)
+    for term in ('t7', 'RAO'):
+        html = client.get('/dean/comparison?teacher=' + term).get_data(as_text=True)
+        assert html.count('data-trend=') == 2 and 'rowspan="2"' in html
+        assert 'HOD Owner1' in html and 'HOD Owner2' in html and 'T70' not in html
+        assert '71.0%' in html and '72.0%' in html and '73.0%' not in html
+        assert f'/dean/comparison/teacher/{tid}?teacher={term}' in html
+    chart = client.get(f'/dean/comparison/teacher/{tid}?teacher=t7').get_data(as_text=True)
+    assert chart.count('class="cmpt-chart"') == 2 and 'Owner2' in chart
+    assert 'id="subjects"' not in client.get('/dean/comparison?teacher=%20').get_data(as_text=True)
+    assert 'data-trend=' not in client.get('/dean/comparison?teacher=CS').get_data(as_text=True)
+    pdf = _pdf_text(client.get('/dean/comparison/pdf/all?teacher=t7').data)
+    assert 'Dr. Rao' in pdf and 'T70' not in pdf
