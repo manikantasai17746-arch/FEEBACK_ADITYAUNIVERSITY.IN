@@ -57,7 +57,12 @@ def test_blank_template_download_and_check(app, admin):
     assert 'attachment; filename="old_teacher_scores_template.xlsx"' in response.headers['Content-Disposition']
     wb = openpyxl.load_workbook(BytesIO(response.data))
     assert len(wb.worksheets) == 1
-    assert list(wb.active.values) == [tuple(HEAD)]
+    expected = HEAD.copy()  # Existing workbooks use the legacy Teacher header.
+    expected[2] = 'Teacher Name'
+    expected.append('Faculty Type')
+    assert wb.active.data_validations.dataValidation[0].formula1 == '"Main,Lab,Second"'
+    assert list(wb.active.values) == [tuple(expected)]
+    assert 'Emp Code, Teacher Name, Semester' in admin.get(URL).get_data(as_text=True)
     wb.active.append(['BCA', '0012', 'Test Teacher', 1, 'Maths', '2026-27', 88.5, 91])
     filled = BytesIO()
     wb.save(filled)
@@ -265,3 +270,59 @@ def test_blank_cells_still_rejected_for_a_new_teacher(admin):
     assert _post(admin, bad, 'import').status_code == 400
     bad = _layout_book([1, 'TEST TEACHER', 7001, None, 1, 'Maths', '2026-27', 70, 80])
     assert _post(admin, bad, 'import').status_code == 400
+
+
+def test_optional_faculty_types_round_trip(app, admin):
+    from feedback_system import history_import as hi
+    def typed(rows):
+        book = openpyxl.load_workbook(BytesIO(hi.blank_template_xlsx()))
+        for role, score in rows:
+            book.active.append(['BCA', 'TYPE01', 'Test', 3, 'Maths', '2025-26', score, 85, role])
+        data = BytesIO()
+        book.save(data)
+        return data.getvalue()
+
+    data = typed([('Main', 72), ('LAB', 73), ('Second Faculty', 74), (None, 75)])
+    assert _post(admin, data, 'import').status_code == 200
+    assert _post(admin, typed([('Lab', 98)]), 'import').status_code == 200
+    assert _post(admin, typed([('Bad', 92)]), 'check').status_code == 400
+    assert _post(admin, typed([('Lab', 92), ('lab', 93)]), 'check').status_code == 400
+    with app.app_context():
+        rows = db.query(hi.SCORE_ROWS + " WHERE emp_code='TYPE01'")
+        assert {r['faculty_type']: r['phase1'] for r in rows} == {
+            'main': 72, 'lab': 98, 'second': 74, '': 75}
+    assert _delete(admin, ','.join(r['id'] for r in rows)).status_code == 200
+    with app.app_context():
+        assert not db.query(hi.SCORE_ROWS + " WHERE emp_code='TYPE01'")
+
+
+def test_upgrade_preserves_existing_history(tmp_path, monkeypatch):
+    import sqlite3
+    from feedback_system import history_import as hi
+    path = str(tmp_path / 'scores.db')
+    with monkeypatch.context() as patch:
+        patch.setattr(db, 'MIGRATIONS', [m for m in db.MIGRATIONS if m[0] <= 55])
+        db.run_migrations(path)
+    with sqlite3.connect(path) as conn:
+        conn.execute("""INSERT INTO historical_scores(program, emp_code, teacher_name, semester,
+                     subject, batch, phase1) VALUES('A','001','Test',1,'Maths','2025 batch',0)""")
+    db.run_migrations(path)
+    db.run_migrations(path)
+    with sqlite3.connect(path) as conn:
+        assert conn.execute(hi.SCORE_ROWS + " WHERE emp_code='001'").fetchone()[-3:] == (0, None, '')
+        assert conn.execute('SELECT COUNT(*) FROM historical_faculty_scores').fetchone()[0] == 0
+
+
+def test_live_faculty_types_are_separate(app, monkeypatch):
+    from feedback_system import admin, scoring
+    forms = [dict(form_id=i, category=role, subject_name='Maths', overall_score=score)
+             for i, (role, score) in enumerate([('main', 75), ('lab', 82), ('second', 90)], 1)]
+    monkeypatch.setattr(scoring, 'faculty_scores_for_branches', lambda *a, **k: forms)
+    real = db.query
+    monkeypatch.setattr(db, 'query', lambda sql, *a, **kw:
+                        [dict(id=f['form_id'], phase='phase1') for f in forms]
+                        if 'SELECT id, phase' in sql else real(sql, *a, **kw))
+    with app.app_context():
+        rows = admin._current_phase_scores(1, branch_ids=[1], by_role=True)
+    assert {r['faculty_type']: r['phase1'] for r in rows} == {
+        'main': '75.0', 'lab': '82.0', 'second': '90.0'}

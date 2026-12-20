@@ -653,3 +653,61 @@ def test_teacher_download_icon(app, fake_scores, monkeypatch, role):
             assert 'Dr Alpha' in pdf and 'CS101' in pdf and 'CS102' in pdf
         else:
             assert 'Dr Beta' in pdf and 'CS103' in pdf
+
+
+def sample_stats(app, monkeypatch):
+    from feedback_system import admin
+    client, tid = _dean_client(app, monkeypatch, 'GRAPH_DEAN')
+    monkeypatch.setattr(dean, '_active_scores', lambda *args, **kw: [dict(teacher_user_id=tid)])
+    with app.app_context():
+        for subject, first, second in [('Data Structures', 73, 78), ('Database Systems', 86, 82)]:
+            for i in range(2):
+                db_module.execute(
+                    """INSERT INTO historical_scores(program, emp_code, teacher_name, semester, subject, batch, phase1, phase2)
+                       VALUES('CSE', 'GRAPH_DEAN_T', 'Dr. Rao', 3, ?, ?, ?, ?)""",
+                    (subject, f'{2023+i} batch', first+i*4, second+i*3))
+    monkeypatch.setattr(admin, '_current_phase_scores', lambda *args, **kwargs: [
+        dict(year='2025-26', subject=subject, semester=3, department='CSE', phase1=first, phase2=second,
+             faculty_type='main' if subject == 'Data Structures' else 'lab',
+             forms={'phase1': [dict(title='Teaching feedback', score=first, counted=24)]})
+        for subject, first, second in [('Data Structures', 85, 92), ('Database Systems', 91, 'No data')]])
+    return client, tid
+
+
+def test_dean_stats_year_graphs(app, monkeypatch):
+    client, tid = sample_stats(app, monkeypatch)
+    page = client.get(f'/dean/teachers/{tid}/stats')
+    assert page.status_code == 200
+    graphs = page.get_data(as_text=True).split('<details class="stats-details">')[0]
+    assert graphs.count('class="cmpt-chart"') == 2
+    assert graphs.count('Type inferred') == 4
+    assert '88.5%' in graphs and 'Single phase' in graphs and 'No score' in graphs
+    assert graphs.index('data-role="main"') < graphs.index('data-role="lab"')
+    for card in graphs.split('<article class="cmpt-card"')[1:]:
+        assert '2025-26' in card and '2024-25' in card and '2023-24' in card
+        assert 'Imported' in card and 'Current' in card
+        graph = card.split('<svg class="cmpt-chart"', 1)[1].split('</svg>', 1)[0]
+        assert graph.index('2023-24') < graph.index('2024-25') < graph.index('2025-26')
+        assert all(f'data-series="{key}"' in graph for key in ('phase1', 'phase2', 'overall'))
+
+
+def test_annual_scores_keep_missing_phases_and_zero():
+    from feedback_system.admin import _annual_scores
+    points = _annual_scores([
+        dict(year='2025-26', phase1=None, phase2=83.9),
+        dict(year='2024-25', phase1=0, phase2=100),
+        dict(year='2024-25', phase1=60, phase2=None),
+    ])['points']
+    assert points[0]['phase1'] == 30 and points[0]['overall'] == 65
+    assert points[1]['phase1'] is None and points[1]['overall'] == 83.9
+
+
+def test_dean_type_matching():
+    from feedback_system.admin import _subject_role_groups
+    def row(subject, role, source):
+        return dict(subject=subject, role=role, source=source, year='2025-26')
+    entries = [row('Network   Design', role, 'Current') for role in ('second', 'main', 'lab')]
+    entries += [row('NETWORK design', 'lab', 'Old data'), row('network design', '', 'Old data')]
+    groups = _subject_role_groups(entries)
+    assert [(g['role'], len(g['entries'])) for g in groups] == [
+        ('main', 1), ('lab', 2), ('second', 1), ('', 1)]

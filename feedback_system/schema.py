@@ -1151,4 +1151,22 @@ MIGRATIONS = [
             revision INTEGER NOT NULL,
             prompts_json TEXT NOT NULL)""",
     ]),
+    # The legacy key excludes faculty type. Keep that table intact for untyped imports.
+    (56, "Historical scores by faculty type", [
+        """CREATE TABLE IF NOT EXISTS historical_faculty_scores(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            program TEXT NOT NULL,
+            emp_code TEXT NOT NULL,
+            teacher_name TEXT NOT NULL,
+            semester INTEGER NOT NULL,
+            subject TEXT NOT NULL,
+            batch TEXT NOT NULL,
+            faculty_type TEXT NOT NULL CHECK(faculty_type IN ('main','lab','second')),
+            phase1 REAL,
+            phase2 REAL,
+            imported_by INTEGER REFERENCES users(id),
+            imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(program, emp_code, semester, subject, batch, faculty_type))""",
+        "CREATE INDEX IF NOT EXISTS ix_history_faculty_emp ON historical_faculty_scores(emp_code)",
+    ]),
 ]

@@ -1,17 +1,27 @@
 """Import old teacher Phase 1 / Phase 2 percentages from an Excel workbook.
 
-Rows go into ``historical_scores`` only.  Re-importing is safe: a row with the
-same program, emp code, semester, subject and batch is updated, not duplicated.
+Typed and legacy rows have separate storage.  Re-importing is safe: a row with the
+same program, emp code, semester, subject, batch and faculty type is updated, not duplicated.
 """
 import re
 from io import BytesIO
 
 import openpyxl
+from openpyxl.worksheet.datavalidation import DataValidation
+
+# Prefix typed row IDs so the admin can select records from both tables safely.
+SCORE_ROWS = """SELECT * FROM (
+    SELECT CAST(id AS TEXT) AS id, program, emp_code, teacher_name, semester, subject,
+           batch, phase1, phase2, '' AS faculty_type FROM historical_scores
+    UNION ALL
+    SELECT 't' || CAST(id AS TEXT), program, emp_code, teacher_name, semester, subject,
+           batch, phase1, phase2, faculty_type FROM historical_faculty_scores
+) AS imported_scores"""
 
 COLUMNS = {
-    'program': 'program', 'emp_code': 'emp code', 'teacher_name': 'teacher',
+    'program': 'program', 'emp_code': 'emp code', 'teacher_name': 'teacher name',
     'semester': 'semester', 'subject': 'subject', 'batch': 'batch',
-    'phase1': 'phase 1 %', 'phase2': 'phase 2 %',
+    'phase1': 'phase 1 %', 'phase2': 'phase 2 %', 'faculty_type': 'faculty type',
 }
 KEY = ('program', 'emp_code', 'semester', 'subject', 'batch')
 # Other header names that are accepted for each column (the first row of every sheet).
@@ -24,6 +34,7 @@ ALIASES = {
     'batch': ('batch', 'academic year'),
     'phase1': ('phase 1 %', 'phase 1'),
     'phase2': ('phase 2 %', 'phase 2'),
+    'faculty_type': ('faculty type', 'type', 'faculty type (optional)'),
 }
 # On these columns a blank cell under a teacher's first row (merged cells) repeats the cell above.
 CARRY = ('program', 'semester', 'subject')
@@ -35,6 +46,12 @@ def blank_template_xlsx():
     sheet.title = 'Teacher scores'
     sheet.append([label.title() for label in COLUMNS.values()])
     sheet.freeze_panes = 'A2'
+    choices = DataValidation(type='list', formula1='"Main,Lab,Second"', allow_blank=True,
+                             showErrorMessage=True, showInputMessage=True)
+    choices.prompt = 'Optional. Choose Main, Lab or Second, or leave blank.'
+    choices.error = choices.prompt
+    sheet.add_data_validation(choices)
+    choices.add('I2:I1048576')
     for field, cell in zip(COLUMNS, sheet[1]):
         column = sheet.column_dimensions[cell.column_letter]
         column.width = 32 if field in ('teacher_name', 'subject') else 18
@@ -97,7 +114,7 @@ def read_scores(data):
         header = [_text(h).lower() for h in values[0]]
         index = {field: next((header.index(n) for n in names if n in header), None)
                  for field, names in ALIASES.items()}
-        missing = [COLUMNS[f] for f, i in index.items() if i is None]
+        missing = [COLUMNS[f] for f, i in index.items() if i is None and f != 'faculty_type']
         if missing:
             problems.append(f'Sheet "{title}": missing column(s): {", ".join(missing)}.')
             continue
@@ -106,7 +123,7 @@ def read_scores(data):
             if all(v is None or _text(v) == '' for v in raw):
                 continue
             where = f'Sheet "{title}" row {number}'
-            cell = {f: raw[i] if i < len(raw) else None for f, i in index.items()}
+            cell = {f: raw[i] if i is not None and i < len(raw) else None for f, i in index.items()}
             # Teacher-wise layout: teacher and code are written once; the rows under them
             # (merged cells) leave them blank and repeat the program, semester and subject.
             if last and not _text(cell['teacher_name']) and not _text(cell['emp_code']):
@@ -140,7 +157,12 @@ def read_scores(data):
                 row[field] = score
             if bad:
                 continue
-            key = tuple(row[f] for f in KEY)
+            role = _text(cell['faculty_type']).casefold().removesuffix(' faculty')
+            if role not in ('', 'main', 'lab', 'second'):
+                problems.append(f'{where}: Faculty Type must be Main, Lab, Second or blank.')
+                continue
+            row['faculty_type'] = role
+            key = tuple(row[f] for f in KEY) + (role,)
             if key in seen:
                 problems.append(f'{where}: repeats an earlier row.')
                 continue
@@ -166,21 +188,27 @@ def save_scores(conn, rows, user_id):
     try:
         for r in rows:
             key = tuple(r[f] for f in KEY)
+            role = r.get('faculty_type')
+            table = 'historical_faculty_scores' if role else 'historical_scores'
+            role_args = (role,) if role else ()
             found = conn.execute(
-                'SELECT id FROM historical_scores WHERE program=? AND emp_code=? '
-                'AND semester=? AND subject=? AND batch IN (?, ?)',
-                key[:4] + _batch_spellings(r['batch'])).fetchone()
+                f'SELECT id FROM {table} WHERE program=? AND emp_code=? '
+                'AND semester=? AND subject=? AND batch IN (?, ?)' +
+                (' AND faculty_type=?' if role else ''),
+                key[:4] + _batch_spellings(r['batch']) + role_args).fetchone()
             values = (r['teacher_name'], r['phase1'], r['phase2'], user_id)
             if found:
                 conn.execute(
-                    'UPDATE historical_scores SET teacher_name=?, phase1=?, phase2=?, '
+                    f'UPDATE {table} SET teacher_name=?, phase1=?, phase2=?, '
                     'imported_by=? WHERE id=?', values + (found[0],))
                 updated += 1
             else:
-                conn.execute(
-                    'INSERT INTO historical_scores(program, emp_code, semester, subject, batch, '
-                    'teacher_name, phase1, phase2, imported_by) VALUES(?,?,?,?,?,?,?,?,?)',
-                    key + values)
+                fields = KEY + ('teacher_name', 'phase1', 'phase2', 'imported_by')
+                if role:
+                    fields += ('faculty_type',)
+                marks = ','.join('?' * len(fields))
+                conn.execute(f"INSERT INTO {table}({','.join(fields)}) VALUES({marks})",
+                             key + values + role_args)
                 added += 1
         conn.commit()
     except Exception:
@@ -199,9 +227,9 @@ def parse_ids(raw):
         part = part.strip()
         if not part:
             continue
-        if not re.fullmatch(r'[0-9]{1,12}', part) or int(part) < 1:
+        if not re.fullmatch(r't?[0-9]{1,12}', part) or int(part.lstrip('t')) < 1:
             raise HistoryError(['The selected rows were not understood. Reload the page and try again.'])
-        ids.append(int(part))
+        ids.append(part if part.startswith('t') else int(part))
     ids = list(dict.fromkeys(ids))
     if len(ids) > MAX_DELETE:
         raise HistoryError([f'Too many rows selected at once (limit {MAX_DELETE}).'])
@@ -211,18 +239,21 @@ def parse_ids(raw):
 def delete_scores(conn, ids):
     """Delete the chosen old-score rows in one transaction; returns how many existed.
 
-    Only ``historical_scores`` is touched: current feedback and results are not.
+    Only historical score tables are touched: current feedback and results are not.
     """
     ids = list(dict.fromkeys(ids))
     deleted = 0
     try:
-        for start in range(0, len(ids), 500):
-            chunk = tuple(ids[start:start + 500])
-            marks = ','.join('?' * len(chunk))
-            found = conn.execute(
-                f'SELECT COUNT(*) FROM historical_scores WHERE id IN ({marks})', chunk).fetchone()
-            conn.execute(f'DELETE FROM historical_scores WHERE id IN ({marks})', chunk)
-            deleted += found[0]
+        for typed, table in ((False, 'historical_scores'), (True, 'historical_faculty_scores')):
+            selected = {int(str(i).lstrip('t')) for i in ids if str(i).startswith('t') == typed}
+            selected = list(selected)
+            for start in range(0, len(selected), 500):
+                chunk = tuple(selected[start:start + 500])
+                marks = ','.join('?' * len(chunk))
+                found = conn.execute(
+                    f'SELECT COUNT(*) FROM {table} WHERE id IN ({marks})', chunk).fetchone()
+                conn.execute(f'DELETE FROM {table} WHERE id IN ({marks})', chunk)
+                deleted += found[0]
         conn.commit()
     except Exception:
         conn.rollback()

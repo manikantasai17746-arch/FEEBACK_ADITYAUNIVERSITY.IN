@@ -31,8 +31,8 @@
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <label>Excel file (.xlsx)
       <input type="file" name="workbook" accept=".xlsx" required></label>
-    <p class="sub">Required columns: <em>Program, Emp Code, Teacher, Semester, Subject, Batch,
-      Phase 1 %, Phase 2 %</em>. These names also work: Department, Employee ID, Staff Name,
+    <p class="sub">Required columns: <em>Program, Emp Code, Teacher Name, Semester, Subject, Batch,
+      Phase 1 %, Phase 2 %</em>. <strong>Faculty Type</strong> is optional. Choose Main, Lab or Second, or leave it blank. These names also work: Department, Employee ID, Staff Name,
       Subject Name, Academic Year (like 2026-27). Under a teacher's first row the teacher, code,
       department, semester and subject may be left blank (merged cells).</p>
     <p>
@@ -57,12 +57,12 @@
     <div class="table-wrap"><table class="data">
       <thead><tr><th><input type="checkbox" id="os-all" aria-label="Select all rows"></th>
         <th>Program</th><th>Emp Code</th><th>Teacher</th><th>Semester</th>
-        <th>Subject</th><th>Academic year</th><th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
+        <th>Subject</th><th>Faculty Type</th><th>Academic year</th><th>Phase 1 %</th><th>Phase 2 %</th></tr></thead>
       <tbody>{% for s in scores %}
         <tr><td><input type="checkbox" class="os-row" value="{{ s.id }}"
               aria-label="Select {{ s.teacher_name }}, {{ s.subject }}, {{ s.year }}"></td>
           <td>{{ s.program }}</td><td>{{ s.emp_code }}</td><td>{{ s.teacher_name }}</td>
-          <td>{{ s.semester }}</td><td>{{ s.subject }}</td><td>{{ s.year }}</td>
+          <td>{{ s.semester }}</td><td>{{ s.subject }}</td><td>{{ s.faculty_type|title or "Unspecified" }}</td><td>{{ s.year }}</td>
           <td>{{ s.phase1 if s.phase1 is not none else '—' }}</td>
           <td>{{ s.phase2 if s.phase2 is not none else '—' }}</td></tr>
       {% endfor %}</tbody>

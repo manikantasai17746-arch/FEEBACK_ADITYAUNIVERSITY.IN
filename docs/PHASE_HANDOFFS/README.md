@@ -503,3 +503,37 @@ GET /admin/old-scores/template.xlsx requires admin access and downloads one blan
 - python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py -k 'blank_template or admin_only' passed 2, deselected 15.
 - python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py tests/test_admin_teacher_directory.py tests/test_admin_teacher_assignments.py tests/test_dean_teacher_reports.py -rs initially passed 35, skipped 12 (missing pdfplumber), failed 1 because the new test assumed an empty session database. Changed the assertion to compare the before and after counts.
 - python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py -rs passed all 17 after the test correction. Verified the attachment, headers, anonymous rejection and filled template check with no database changes. The broader run was not repeated. Production and PostgreSQL untested.
+
+### Historical score template header
+
+Column C and the admin upload instructions now use Teacher Name. Older Teacher headers remain valid. Deploy history_import.py and admin_old_scores.html together. No migration.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py -k 'blank_template or check_import_reimport' passed 2, deselected 15.
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py tests/test_admin_teacher_directory.py tests/test_admin_teacher_assignments.py -rs passed 21. Verified the generated header row locally. Live deployment untested.
+
+### Dean Stats historical phase graphs
+
+The Dean teacher stats view displays imported scores first, by subject, program, semester and academic year. Current feedback follows separately. Both use the comparison SVG macro, preserving missing phases and numeric zero. Score history expands per subject, source, program and semester. Existing yearly charts, forms and tables remain under Details. Existing access requires current teacher records in scope. Historical rows still match by employee code. No schema changes. Deploy admin.py, stats templates, hod_comparison_teacher.html, _phase_graph.html and dean-stats.css together.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k dean_stats_year_graphs passed 1, deselected 26.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py passed 88, no skips.
+- Chrome with synthetic data at 1440 and 390 px showed two and one columns respectively. Score history opened and the page fit both widths. git diff --check passed. Full suite, PostgreSQL and production untested.
+
+### Combined Dean graphs and optional Faculty Type
+
+Supersedes the separate imported and current card layout. Deploy migration 56 through normal startup before serving the updated admin import and Stats routes. It adds historical_faculty_scores for typed records without changing historical_scores. Deploy schema, import_data, history_import, admin, stats and template changes together. The import reference guard also includes two missing form_tickets references.
+
+Faculty Type is optional in column I. Accept Main, Lab or Second. Blank values use the original import key. Reimporting a different type adds a distinct record. An older untyped row remains until explicitly removed. Dean Stats groups by normalized subject and role and labels inferred roles when only one role exists. Otherwise untyped data stays unspecified. Phase scores remain separate by year, source, department and semester. Current forms of the same type within those groups are averaged. Existing Dean access rules remain.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py passed 18 before adding upgrade coverage.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k 'dean_stats_year_graphs or dean_type_matching' passed 2, deselected 26.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py tests/test_hod_dean_delete_references.py passed 108, failed the user reference registry test for two missing form ticket fields. python -m pytest -o addopts= -q --tb=short tests/test_hod_dean_delete_references.py -k user_references_lists_every_foreign_key_to_users reproduced the failure then passed after the registry correction, 18 deselected.
+- python -m pytest -o addopts= -q --tb=short tests/test_old_scores_import.py -k 'upgrade_preserves or live_faculty' passed 2, deselected 18.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py passed 92, no skips. Chrome checked synthetic combined graphs and current form drilldown at 1440 and 390 px. SQLite upgrade from 55 tested. PostgreSQL, production and full suite untested.
+
+### Dean year-by-year graph
+
+The shared subject and faculty type cards now plot academic years chronologically with Phase 1, Phase 2 and Overall series. For each year, average available results within a phase, then average available phases equally. Missing phases remain gaps and zero is retained. The headline shows the latest annual average. Individual entries remain in the table. Migration 56 and the optional Excel column described above still apply.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k "dean_stats_year_graphs or dean_type_matching or annual_scores" passed 3, deselected 26.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py passed 93 with no skips. Chrome previews of synthetic data verified three years at 1440 and 390 px without horizontal overflow. Longer series can scroll within the chart. No production or PostgreSQL run.

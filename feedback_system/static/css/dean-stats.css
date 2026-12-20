@@ -1,0 +1,21 @@
+.cmp.dean-stats { padding-top: .25rem; }
+.dean-stats .cmpt-grid { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; margin-bottom: 1.6rem; }
+.dean-stats .cmpt-card { overflow-wrap: anywhere; }
+.dean-stats .cmpt-top { flex-wrap: wrap; }
+.dean-stats .cmpt-table { table-layout: fixed; }
+.dean-stats th:first-child { width: 40%; }
+.dean-stats td small { display: block; color: var(--tt-muted); }
+.dean-stats td button { background: transparent; border: none; padding: 0; color: var(--tt-link); text-decoration: underline; font: inherit; cursor: pointer; }
+.ds-legend { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--tt-muted); font-size: .84rem; margin: .9rem 0 .4rem; }
+.ds-scroll { overflow-x: auto; }
+.ds-scroll .cmpt-chart { display: block; margin-top: 0; }
+.ds-value { font-size: 12px; font-weight: 700; stroke: var(--tt-card); stroke-width: 3px; paint-order: stroke; }
+.ds-key { display: inline-block; height: .7rem; width: .7rem; border-radius: 50%; margin-right: .4rem; }
+.stats-details { margin: 1.2rem 0; }
+.stats-details summary { cursor: pointer; color: var(--tt-link); font-weight: 700; }
+@media(max-width: 850px) {
+  .dean-stats .cmpt-grid { grid-template-columns: minmax(0,1fr); }
+  .dean-stats .cmpt-card { padding: .9rem; }
+  .dean-stats .cmpt-table { font-size: .78rem; }
+  .dean-stats .cmpt-table :is(th,td) { padding-inline: .1rem; }
+}

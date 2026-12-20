@@ -294,7 +294,8 @@ def _teacher_stats_page(teacher, *, is_admin, back_url, back_label, branch_ids=N
                         exclude_archived=False):
     """The teacher stats page, shared by Admin and Dean. branch_ids limits live scores."""
     uid = teacher['id']
-    rows = db.query('SELECT * FROM historical_scores WHERE emp_code=? '
+    from .history_import import SCORE_ROWS
+    rows = db.query(SCORE_ROWS + ' WHERE emp_code=? '
                     'ORDER BY program, semester, subject, batch', (teacher['emp_code'],))
     from .history_import import academic_year
     rows = [dict(r, year=academic_year(r['batch'])) for r in rows]
@@ -303,11 +304,15 @@ def _teacher_stats_page(teacher, *, is_admin, back_url, back_label, branch_ids=N
         values = [r[phase] for r in rows if r[phase] is not None]
         averages[phase] = round(sum(values) / len(values), 1) if values else None
     current = _current_phase_scores(
-        uid, branch_ids=branch_ids, exclude_archived=exclude_archived)
+        uid, branch_ids=branch_ids, exclude_archived=exclude_archived,
+        by_role=not is_admin or any(r['faculty_type'] for r in rows))
+    overall = _overall_by_year(rows, current)
+    groups = _subject_role_groups(overall) if not is_admin else []
+    cards = _phase_cards(current, rows) if is_admin else []
     return render_template('admin_teacher_stats.html', user=current_user(),
                            teacher=teacher, rows=rows, averages=averages,
-                           current=current, cards=_phase_cards(current, rows),
-                           overall=_overall_by_year(rows, current),
+                           current=current, cards=cards, groups=groups,
+                           overall=overall,
                            is_admin=is_admin, back_url=back_url, back_label=back_label)
 
 
@@ -340,9 +345,67 @@ def _overall_by_year(rows, current):
         for r in items:
             p1, p2 = number(r.get('phase1')), number(r.get('phase2'))
             out.append({'source': source, 'semester': r.get('semester'), 'subject': r.get('subject'),
+                        'department': r.get('program') or r.get('department'),
+                        'role': r.get('faculty_type') or '',
+                        'forms': r.get('forms') or {},
                         'year': r.get('year'), 'phase1': p1, 'phase2': p2,
                         'overall': _simple_overall(p1, p2)})
     return sorted(out, key=lambda o: (str(o['year']), str(o['subject'])), reverse=True)
+
+
+def _annual_scores(entries):
+    """Average available scores within each phase, then weight phases equally."""
+    import math
+    buckets = {}
+    for entry in entries:
+        year = entry['year'] or 'Unknown'
+        phases = buckets.setdefault(year, {'phase1': [], 'phase2': []})
+        for phase in phases:
+            if entry.get(phase) is not None:
+                phases[phase].append(entry[phase])
+    points = []
+    values = []
+    for year, phases in sorted(buckets.items()):
+        point = {'year': year}
+        for phase, scores in phases.items():
+            point[phase] = round(sum(scores) / len(scores), 1) if scores else None
+            values.extend(scores)
+        point['overall'] = _simple_overall(point['phase1'], point['phase2'])
+        points.append(point)
+    low = max(0, math.floor(min(values, default=0) / 5) * 5 - 5)
+    high = min(100, math.ceil(max(values, default=100) / 5) * 5 + 5)
+    step = 5 if high - low <= 30 else 10 if high - low <= 60 else 20
+    low = low // step * step
+    high = min(100, math.ceil(high / step) * step)
+    width = max(380, 78 * len(points) + 48)
+    for i, point in enumerate(points):
+        point['x'] = 72 + i * (width - 112) / (len(points) - 1) if len(points) > 1 else width / 2 + 15
+    return dict(points=points, width=width, low=low, high=high, ticks=range(low, high + 1, step))
+
+
+def _subject_role_groups(entries):
+    """Group Dean charts without assigning an ambiguous historical row to a role."""
+    from .hod import COMPARISON_ROLE_ORDER
+    roles = {}
+    grouped = {}
+    for entry in entries:
+        key = ' '.join(entry['subject'].casefold().split())
+        if entry['role']:
+            roles.setdefault(key, set()).add(entry['role'])
+    for entry in entries:
+        key = ' '.join(entry['subject'].casefold().split())
+        role = entry['role']
+        candidates = roles.get(key, set())
+        if not role and entry['source'] == 'Old data' and len(candidates) == 1:
+            role = next(iter(candidates))
+        group = grouped.setdefault((key, role), {
+            'subject': entry['subject'], 'role': role, 'entries': []})
+        group['entries'].append(entry)
+    for group in grouped.values():
+        group['annual'] = _annual_scores(group['entries'])
+        group['entries'].sort(key=lambda e: (e['source'] == 'Current', str(e['year'])), reverse=True)
+    return sorted(grouped.values(), key=lambda g: (
+        COMPARISON_ROLE_ORDER.get(g['role'], 3), g['subject'].casefold()))
 
 
 def _overall_points(points):
@@ -396,10 +459,10 @@ def _phase_cards(current, previous):
 
     old = {}
     for r in previous:
-        old.setdefault((r['program'], match_key(r)), []).append(r)
+        old.setdefault((r['program'], match_key(r), r.get('faculty_type') or ''), []).append(r)
     joined, alone = {}, {}
     for r in current:
-        matches = [k for k in old if k[1] == match_key(r)]
+        matches = [k for k in old if k[1] == match_key(r) and k[2] == (r.get('faculty_type') or '')]
         if len(matches) == 1:
             joined.setdefault(matches[0], []).append(r)
         else:
@@ -408,7 +471,7 @@ def _phase_cards(current, previous):
 
     groups = []
     for key, rows in old.items():
-        groups.append((rows[0], [key[0], f"Semester {rows[0]['semester']}"],
+        groups.append((rows[0], [key[0], f"Semester {rows[0]['semester']}", key[2].title()],
                        points_of(rows, False) + points_of(joined.get(key, []), True)))
     for rows in alone.values():
         r = rows[0]
@@ -449,10 +512,11 @@ def _phase_cards(current, previous):
     return cards
 
 
-def _current_phase_scores(uid, branch_ids=None, exclude_archived=False):
+def _current_phase_scores(uid, branch_ids=None, exclude_archived=False, by_role=False):
     """Live scores, one row per academic year and subject for this teacher.
 
-    All classes, timetables, Main / Second Faculty / Lab forms of the same subject
+    Dean results separate faculty types, departments and semesters. Admin results
+    pool all classes, timetables, Main / Second Faculty / Lab forms of the same subject
     and year are pooled: each phase is the simple average of the scores of every
     form in that phase that has enough responses. A phase with no usable score
     shows 'No data' or 'Not enough responses'.
@@ -480,8 +544,11 @@ def _current_phase_scores(uid, branch_ids=None, exclude_archived=False):
         if phase not in ('phase1', 'phase2'):
             continue
         key = (years.get(f.get('academic_year_id'), ''), (f.get('subject_name') or '').strip().lower())
+        role = (f.get('category') or '') if by_role else ''
+        if by_role:
+            key = (key[0], ' '.join(key[1].split()), role, f.get('branch_id') or 0, f.get('semester_id') or 0)
         row = rows.setdefault(key, {
-            'class': '', 'department': '', 'year': key[0], 'semester': semesters.get(f.get('semester_id'), 0),
+            'faculty_type': role, 'class': '', 'department': '', 'year': key[0], 'semester': semesters.get(f.get('semester_id'), 0),
             'subject': f.get('subject_name') or '', 'kind': '',
             'scores': {'phase1': [], 'phase2': []}, 'missing': {'phase1': False, 'phase2': False},
             'departments': set(), 'forms': {'phase1': [], 'phase2': []}})
@@ -508,7 +575,7 @@ def _current_phase_scores(uid, branch_ids=None, exclude_archived=False):
         row = rows[key]
         result = {'class': '', 'department': ', '.join(sorted(d for d in row['departments'] if d)),
                   'year': row['year'], 'semester': row['semester'], 'subject': row['subject'],
-                  'kind': '', 'forms': row['forms']}
+                  'kind': row['faculty_type'].title(), 'faculty_type': row['faculty_type'], 'forms': row['forms']}
         for phase in ('phase1', 'phase2'):
             values = row['scores'][phase]
             if values:
@@ -1799,7 +1866,7 @@ def old_scores():
             ctx['problems'] = exc.problems
             status = 400
     ctx['scores'] = [dict(r, year=hi.academic_year(r['batch'])) for r in db.query(
-        'SELECT * FROM historical_scores ORDER BY program, teacher_name, semester, subject, batch')]
+        hi.SCORE_ROWS + ' ORDER BY program, teacher_name, semester, subject, batch, faculty_type')]
     return render_template('admin_old_scores.html', **ctx), status
 
 
