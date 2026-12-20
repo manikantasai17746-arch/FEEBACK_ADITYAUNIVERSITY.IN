@@ -172,3 +172,9 @@ Verification used the local synthetic fixture runner with the following commands
 The regression suite passed 96 tests on each engine. Delivery used a mock inbox. Live mail delivery requires the existing SMTP configuration.
 
 The email code entry form now uses the same success animation as the authenticator. Both methods generate a separate random display ID for the animation. A local headless Chrome test with simulated server responses verified retry after an invalid email code, six animation tiles after acceptance, and navigation to the form. The SQLite run of tests/test_student_email_code_login.py with -k feedback_email passed both selected tests.
+
+### Copy symbols in HTML email
+
+Shared code boxes and HOD/Dean onboarding credentials now show a decorative copy symbol outside each selectable value. Use the mail app's Copy action. No scripts, extra links, plain text changes, migrations or authentication changes. Deploy mailer.py for new messages.
+- python -m pytest -o addopts= -q --tb=short tests/test_mailer.py tests/test_student_email_code_login.py tests/test_hod_dean_mail_delete.py tests/test_admin_change_email.py tests/test_form_open_mail.py tests/test_form_open_mail_wizard.py -rs passed 64 with no skips or errors before final spacing adjustment.
+- python -m pytest -o addopts= -q --tb=short tests/test_mailer.py passed 4 after spacing adjustment. Checked sample HTML at 390px in Chrome. No live inbox or full suite verification.

@@ -1795,3 +1795,9 @@ On /dean/teachers/<id>/stats, green marks the latest scored year, orange the pre
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k "dean_stats_year_graphs or annual_scores" passed 2, deselected 27.
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py passed 93 with no skips or errors.
 - Headless Chrome verified five synthetic years at 390 and 1440 px, selector and history. Full suite, dark mode and production unverified.
+
+### Copy symbols in HTML email
+
+Shared code boxes and HOD/Dean onboarding credentials now show a decorative copy symbol outside each selectable value. Use the mail app's Copy action. No scripts, extra links, plain text changes, migrations or authentication changes. Deploy mailer.py for new messages.
+- python -m pytest -o addopts= -q --tb=short tests/test_mailer.py tests/test_student_email_code_login.py tests/test_hod_dean_mail_delete.py tests/test_admin_change_email.py tests/test_form_open_mail.py tests/test_form_open_mail_wizard.py -rs passed 64 with no skips or errors before final spacing adjustment.
+- python -m pytest -o addopts= -q --tb=short tests/test_mailer.py passed 4 after spacing adjustment. Checked sample HTML at 390px in Chrome. No live inbox or full suite verification.

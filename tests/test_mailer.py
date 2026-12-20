@@ -104,10 +104,15 @@ def test_codes_and_passwords_select_in_one_tap_but_other_boxes_do_not():
     _, _, code_html = mailer.code_email('482913', 'student_login', 10)
     _, _, cred_html = mailer.credentials_email('hod', '1234', 'Dr. Sample', 'Temp#8841', 'https://x.test')
     _, _, del_html = mailer.delete_code_email('731502', 'hod', '1234', 'Dr. Sample', 'a@x.test', 10)
-    assert code_html.count('-webkit-user-select:all') == 1 and 'select it, then copy' in code_html
-    assert cred_html.count('-webkit-user-select:all') == 2 and 'select it, then copy' in cred_html
+    assert code_html.count('-webkit-user-select:all') == 1 and 'then choose Copy' in code_html
+    assert cred_html.count('-webkit-user-select:all') == 2 and 'then choose Copy' in cred_html
     assert del_html.count('-webkit-user-select:all') == 1
     plain = mailer.card('Other', mailer.details_box([('Title', 'Improve labs'), ('Priority', 'High')]))
-    assert 'user-select' not in plain
+    assert 'user-select' not in plain and '&#x29C9;' not in plain
     for html in (code_html, cred_html, del_html):
-        assert 'copy-icon' not in html      # no picture that looks like a button but does nothing
+        assert html.count('&#x29C9;') == html.count('-webkit-user-select:all')
+        assert '<script' not in html and 'onclick=' not in html
+    for value in ('1234', 'Temp#8841'):
+        assert f'>{value}</span><span aria-hidden="true"' in cred_html
+    assert '>482913</span><span aria-hidden="true"' in code_html
+    assert '&lt;&amp;&gt;</span>' in mailer.details_box([('ID', '<&>')], copy=True)

@@ -155,6 +155,15 @@ def sun_image():
 _SELECT = 'user-select:all;-webkit-user-select:all;'
 
 
+def _copy_value(value):
+    """Keep the decorative copy cue outside the selectable text."""
+    from html import escape
+    return (f'<span style="{_SELECT}">{escape(str(value))}</span>'
+            '<span aria-hidden="true" style="user-select:none;-webkit-user-select:none;'
+            'padding-left:6px;font:20px Arial,sans-serif;letter-spacing:normal;'
+            'vertical-align:middle;color:#04529C">&#x29C9;</span>')
+
+
 def para(html_text):
     """One body paragraph. ``html_text`` must already be HTML-escaped."""
     return f'<p style="{_P_STYLE}">{html_text}</p>'
@@ -173,13 +182,12 @@ def button(link, label):
 def code_box(code, danger=False):
     """The big code box. The number selects in one tap or double-click, so the phone or
     computer offers Copy straight away (mail apps cannot run a real copy button)."""
-    from html import escape
     bg, fg = ('#FDECEA', '#B3261E') if danger else ('#EEF3FB', '#1558C0')
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
             f'style="margin:6px 0 18px"><tr><td align="center" bgcolor="{bg}" '
             f'style="background:{bg};border-radius:12px;padding:16px 18px;font-size:32px;'
             f'font-weight:700;letter-spacing:8px;color:{fg}">'
-            f'<span style="{_SELECT}">{escape(str(code))}</span></td></tr></table>')
+            f'{_copy_value(code)}</td></tr></table>')
 
 
 def details_box(rows, copy=False):
@@ -190,15 +198,18 @@ def details_box(rows, copy=False):
     a person has to copy, such as an ID or a temporary password).
     """
     from html import escape
+    label_style = 'padding-right:6px' if copy else 'white-space:nowrap'
     out = []
     for row in rows:
         label, value = row[0], row[1]
         mono = len(row) > 2 and row[2]
         face = 'font-family:Consolas,Menlo,monospace;' if mono else ''
+        if copy:
+            face += 'white-space:nowrap;font-size:14px;'
         out.append(f'<tr><td style="padding:3px 18px 3px 0;font-size:15px;color:#4A5A72;'
-                   f'white-space:nowrap">{escape(str(label))}</td>'
+                   f'{label_style}">{escape(str(label))}</td>'
                    f'<td style="padding:3px 0;font-size:15px;font-weight:700;color:#0A1F3D;{face}">'
-                   f'<span style="{_SELECT if copy else ""}">{escape(str(value))}</span></td></tr>')
+                   f'{_copy_value(value) if copy else escape(str(value))}</td></tr>')
     return ('<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px">'
             '<tr><td bgcolor="#EEF3FB" style="background:#EEF3FB;border-radius:12px;padding:12px 18px">'
             '<table role="presentation" cellpadding="0" cellspacing="0">' + ''.join(out)
@@ -389,7 +400,7 @@ def code_email(code, purpose, minutes):
             '— Aditya University · Faculty Feedback System')
     from html import escape
     html = card(subject, para(escape(lead)) + code_box(code)
-                + para(f'Tap or double-click the code to select it, then copy. Expires in {minutes} minutes. '
+                + para(f'Press and hold or double-click the code, then choose Copy. Expires in {minutes} minutes. '
                      'If you did not ask for this, ignore this email.')
                 .replace('font-size:15px', 'font-size:13px').replace('#4A5A72', '#6B7A90'))
     return subject, text, html
@@ -412,7 +423,7 @@ def credentials_email(role, emp_id, name, temp_password, login_url):
                 + para(f'Your <b style="color:#0A1F3D">{label}</b> account on the Faculty Feedback Portal is ready.')
                 + details_box([('Employee ID', emp_id), ('Temporary password', temp_password, True)],
                             copy=True)
-                + para('Tap or double-click the Employee ID or the password to select it, then copy.')
+                + para('Press and hold or double-click the Employee ID or temporary password, then choose Copy.')
                 .replace('font-size:15px', 'font-size:13px').replace('#4A5A72', '#6B7A90')
                 + button(login_url, 'Sign in here')
                 + para('You must change this password at your first sign in. '
