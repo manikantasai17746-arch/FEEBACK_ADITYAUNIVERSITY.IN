@@ -2,9 +2,9 @@
 {% block title %}Teacher comparison — HOD{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='teacher-cards') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='teacher-cards3') }}">
 {% endblock %}
-{% block bodyclass %}hod-comparison{% endblock %}
+{% block bodyclass %}hod-comparison hod-comparison-teacher{% endblock %}
 {% block body %}
 {# Score -> y position on the 0-100% chart (0% at y=160, 100% at y=20). #}
 {% macro ypos(v) %}{{ '%.1f'|format(20 + (100 - v) * 1.4) }}{% endmacro %}
