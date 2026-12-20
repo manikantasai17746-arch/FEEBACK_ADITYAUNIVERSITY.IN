@@ -319,6 +319,8 @@ def test_comparison_department_scope(app, world, monkeypatch):
     html = _page(client, f'/hod/comparison?branch_id={cse}')
     assert 'id="cmp-department"' in html and 'EEE Dept' not in html
     assert 'CSE Dept' in html and 'MECH Dept' in html
+    assert 'value="CSE-A"' in html and 'value="MECH-A"' not in html
+    assert client.get('/hod/comparison?timetable=EEE-A').status_code == 400
     assert f'branch_id={cse}' in html and scopes[-1] == {cse}
     _page(client, '/hod/comparison?category=lab')
     assert scopes[-1] == {cse}

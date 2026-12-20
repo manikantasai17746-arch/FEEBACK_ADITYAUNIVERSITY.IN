@@ -402,6 +402,8 @@ def faculty_scores_for_branches(
                ff.category,
                ff.phase,
                ff.academic_year_id, ff.semester_id, ff.branch_id, ff.timetable_id,
+               COALESCE(NULLIF(ff.snapshot_timetable, ''),
+                        (SELECT tt.code FROM timetables tt WHERE tt.id=ff.timetable_id)) AS class_code,
                u.id AS teacher_user_id,
                u.name AS teacher_name, u.emp_code AS teacher_emp_code,
                (SELECT COUNT(*) FROM submissions s WHERE s.form_id = ff.id) AS response_count

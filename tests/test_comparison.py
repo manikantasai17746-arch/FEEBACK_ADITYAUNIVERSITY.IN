@@ -128,7 +128,7 @@ def test_pages_and_pdf_render(app, monkeypatch, fake_scores, role, module, scope
     assert 'Dr. Rao' in html and 'A name' in html and 'B name' in html
     if role == 'hod':
         assert 'hod-comparison.css' in html and 'hod_comparison.js' in html
-        assert 'data-trend="Improved"' in html and '+20.0 pp' in html
+        assert 'data-trend="Improved"' in html and '+10.0 pp' in html
         assert 'data-trend="Single phase"' in html
         assert '<th>Phase 1</th><th>Phase 2</th>' in html
         assert 'Other forms' in html and 'Round 3' in html
@@ -240,6 +240,9 @@ def test_hod_all_faculty_groups_roles_and_preserves_each_score(app, fake_scores,
     table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
     assert table.count('Dr. Rao') == 1 and table.count('data-trend=') == 3
     assert html.count('class="band-name"') == 1 and html.count('class="cmp-assignment"') == 3
+    assert 'rowspan="3"' in table and '<th>Type</th>' in table
+    assert 'Below 90% (74.6' in html and 'class="band-count">1 teacher<' in html
+    assert 'Middle band' not in html
     all_table = table
     for row in rows:
         role = row['category']
@@ -248,3 +251,61 @@ def test_hod_all_faculty_groups_roles_and_preserves_each_score(app, fake_scores,
         table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
         assert table.count('data-trend=') == 1 and 'cmp-role' not in html
         assert f"{row['overall_score']:.1f}%" in table
+
+
+def test_comparison_keeps_phase_two_sections_separate(app, fake_scores, monkeypatch):
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': 1, 'code': 'X', 'name': 'X'}])
+    with app.app_context():
+        uid = _user('hod', 'MATRIX_HOD')
+        tid = _user('teacher', 'MATRIX_TEACHER')
+    rows = [dict(_row(i, 'CS', score, '2026-10-01', teacher=tid), category='lab',
+                 phase='phase2', timetable_id=i, class_code=f'CS-{i}')
+            for i, score in enumerate((92.1, 90.4), 1)]
+    monkeypatch.setattr('test_comparison.ROWS', rows)
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = uid
+    html = client.get('/hod/comparison?category=lab').get_data(as_text=True)
+    table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
+    assert '<th>Subject</th><th>Timetable</th>' in table and '<th>Type</th>' not in table
+    assert table.count('class="cmp-timetable"') == 2
+    for code in ('CS-1', 'CS-2'):
+        assert f'Timetable</small>{code}' in table
+    assert table.count('data-trend="Single phase"') == 2 and 'Declined' not in table
+    assert 'rowspan="2"' in table and 'class="band-count">1 teacher<' in html
+
+
+def test_comparison_timetable_recomputes_shared_form_scores(app, fake_scores, monkeypatch):
+    from feedback_system import services
+
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': 1, 'code': 'X', 'name': 'X'}])
+    with app.app_context():
+        uid = _user('hod', 'FILTER_HOD')
+        tid = _user('teacher', 'FILTER_TEACHER')
+    rows = [dict(_row(1, 'CS', 65, '2026-10-01', teacher=tid), category='main',
+                 phase='phase1', timetable_id=1, class_code='SEC-A')]
+    monkeypatch.setattr('test_comparison.ROWS', rows)
+    monkeypatch.setattr(hod, '_timetable_code_options', lambda ids, sem: ['SEC-A', 'SEC-B'])
+    monkeypatch.setattr(hod, '_timetable_ids_for_code', lambda ids, sem, code: {2} if code == 'SEC-B' else {1})
+    monkeypatch.setattr(services, 'teacher_form_session_ids', lambda teacher, fid: [11, 22])
+    monkeypatch.setattr(services, 'sessions_by_section', lambda ids: [
+        dict(timetable_id=1, timetable='SEC-A', session_ids=[11]),
+        dict(timetable_id=2, timetable='SEC-B', session_ids=[22])])
+
+    def scores(fid, min_responses, session_ids):
+        assert session_ids == [22]
+        return dict(overall_score=96, valid_responses=10, criteria=[])
+
+    monkeypatch.setattr(scoring, 'compute_form_scores', scores)
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = uid
+    html = client.get('/hod/comparison?timetable=SEC-B').get_data(as_text=True)
+    assert '<option value="SEC-B" selected>' in html
+    assert 'name="timetable" value="SEC-B"' in html and 'timetable=SEC-B' in html
+    table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
+    assert 'SEC-B' in table and 'SEC-A' not in table and '96.0%' in table
+    assert '96.00%' in html and '65.00%' not in html
+    detail = client.get(f'/hod/comparison/teacher/{tid}?timetable=SEC-B').get_data(as_text=True)
+    assert '96.0%' in detail and 'timetable=SEC-B' in detail
+    assert client.get('/hod/comparison?timetable=unassigned').status_code == 400

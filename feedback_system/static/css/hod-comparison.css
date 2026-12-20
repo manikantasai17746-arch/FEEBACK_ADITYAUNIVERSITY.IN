@@ -10,7 +10,10 @@ body.hod-comparison { background: var(--tt-paper); }
 .cmp-line { justify-content: space-between; }
 .cmp-tools { align-items: end; }
 .cmp-tools label { display: grid; gap: .25rem; font-size: .82rem; color: var(--tt-muted); }
-.cmp-tools #cmp-department { max-width: 14rem; }
+.cmp > .cmp-line > .cmp-tools { width: 100%; }
+.cmp > .cmp-line label { flex: 1 1 9rem; min-width: 0; }
+.cmp > .cmp-line .cmp-tools select { width: 100%; min-width: 0; }
+.cmp > .cmp-line .cmp-tools :is(#cmp-department, #cmp-timetable) { max-width: 100%; }
 .cmp-tools a { line-height: 44px; font-size: .9rem; }
 .cmp .cmp-tools :is(input, select, button), body.hod-comparison .cmp .band-heading a.band-download-all {
   margin: 0; border-radius: 10px; min-height: 44px; font-size: .9rem; width: auto;
@@ -27,16 +30,16 @@ body.hod-comparison .cmp .band-heading a.band-download-all:hover { background: v
 .cmp .band-2, .cmp [data-filter="No change"] { --tone: var(--tt-warn); --wash: var(--tt-warn-bg); }
 .cmp .band-3, .cmp [data-trend="Improved"], .cmp [data-filter="Improved"] { --tone: var(--tt-ok); --wash: var(--tt-ok-bg); }
 .cmp .band-tab {
-  flex-direction: row; align-items: center; gap: .85rem; padding: 1.1rem; color: var(--tone);
-  border: 1px solid color-mix(in srgb, var(--tone) 24%, var(--tt-card));
-  background: color-mix(in srgb, var(--wash) 55%, var(--tt-card));
+  border: 2px solid var(--tt-line);
+  border-left: 6px solid var(--bc);
+  background: var(--tt-card);
+  padding: .75rem 1rem;
 }
-.cmp .band-tab:is(.active,:hover) { box-shadow: inset 0 0 0 1px currentColor; border-color: currentColor; }
-.cmp .band-label { color: inherit; }
-.cmp .band-label small { display: block; font-weight: 500; }
-.cmp-number { font: 700 2.4rem/1 var(--tt-display); }
-.cmp .band-tab > :last-child { margin-left: auto; font-size: 1.65rem; }
-.cmp p.cmp-note, .cmp p.cmp-status { font-size: .82rem; margin-top: .85rem; }
+.cmp .band-tab:is(.active,:hover) { border-color: var(--bc); box-shadow: none; }
+.cmp .band-tab .band-label { color: var(--bc); font-size: 1.05rem; }
+.cmp .band-tab .band-count { color: var(--tt-muted); font-size: .92rem; }
+.dark-mode .cmp .band-tab { --bc: var(--tone); }
+.cmp p.cmp-status { font-size: .82rem; margin-top: .85rem; }
 .cmp-results { margin-top: 1.4rem; scroll-margin-top: 6rem; }
 .cmp-trends:not([hidden]) { display: grid; grid-template-columns: repeat(4,1fr); gap: .65rem; margin-top: 1rem; }
 .cmp-trends button {
@@ -52,9 +55,12 @@ body.hod-comparison .cmp .band-heading a.band-download-all:hover { background: v
 .cmp-table { margin-top: .7rem; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .92rem; font-variant-numeric: tabular-nums; }
 .cmp-table th, .cmp-table td { padding: .9rem .65rem; text-align: left; overflow-wrap: anywhere; border-top: 1px solid var(--tt-line); }
 .cmp-table th { font-size: .83rem; color: var(--tt-muted); background: var(--tt-paper); }
-.cmp-table thead th:first-child { width: 31%; }
-.cmp-table .cmp-teacher th { font-size: 1rem; padding-block: .6rem; background: var(--tt-card); }
-.cmp-teacher span { margin-left: .5rem; color: var(--tt-muted); font-size: .82rem; font-weight: 500; }
+.cmp-table thead th:first-child { width: 18%; }
+.cmp-table thead th:nth-child(2) { width: 20%; }
+.cmp-table th.cmp-teacher { background: var(--tt-card); vertical-align: middle; font-size: .92rem; }
+.cmp-table tbody tr:first-child > * { border-top-color: var(--tt-field); }
+.cmp-table tbody td, .cmp-table th { padding: .62rem .5rem; }
+.cmp-table tbody tr:hover td { background: var(--tt-paper); }
 .cmp-table tbody[hidden] { display: none; }
 .cmp-role { display: inline-block; border-radius: 6px; background: var(--tt-blue-bg); color: var(--tt-link);
   font-size: .78rem; font-weight: 600; padding: .1rem .45rem; margin-left: .3rem; }
@@ -69,25 +75,28 @@ body.hod-comparison .cmp .band-heading a.band-download-all:hover { background: v
   .cmp .card { padding: 1rem; }
   .cmp .band-tabs { grid-template-columns: 1fr; gap: .5rem; }
   .cmp .band-tab { padding: .65rem 1rem; }
-  .cmp-number { min-width: 2rem; font-size: 1.8rem; }
-  .cmp .band-label small { display: inline-block; margin-left: .3rem; }
   .cmp-trends:not([hidden]) { grid-template-columns: repeat(2,1fr); }
   .cmp-trends button { padding: .55rem; gap: .25rem; }
   .cmp-table, .cmp-table tbody:not([hidden]) { display: block; }
   .cmp-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-  .cmp-table tr[data-trend]:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; border-top: 1px solid var(--tt-line); padding: 1rem 0; }
-  .cmp-table .cmp-teacher, .cmp-table .cmp-teacher th { display: block; background: var(--tt-paper); }
-  .cmp-table td { padding: 0; border: 0; }
-  .cmp-table td:first-child { grid-column: 1 / -1; }
+  .cmp-table tr[data-trend]:not([hidden]) {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem;
+    border-top: 1px solid var(--tt-line); padding: .8rem 0;
+  }
+  .cmp-table th.cmp-teacher { grid-column: 1 / -1; padding: .5rem; background: var(--tt-paper); border: 0; }
+  .cmp-table tbody td { padding: 0; border: 0; }
+  .cmp-subject { grid-column: 1 / -1; }
+  .cmp-timetable { grid-column: 1 / -1; }
+  .cmp-timetable:has(+ .cmp-type) { grid-column: span 2; }
+  .cmp-table .cmp-timetable .cmp-mobile-label { display: inline; margin-right: .4rem; }
+  .cmp-type { justify-self: end; }
   .cmp-table .cmp-mobile-label { display: block; }
-  .cmp-table td:nth-last-child(2) { grid-column: 1; }
-  .cmp-table td:nth-last-child(2)::before { content: "Average "; }
-  .cmp-table td:last-child { text-align: right; }
+  .cmp-change { grid-column: 1 / -1; }
+  .cmp-phase:has(+ .cmp-phase + .cmp-phase) { grid-column: 1; }
 }
 @media (max-width: 560px) {
   .cmp-tools { width: 100%; gap: .5rem; }
-  .cmp-tools label:has(#cmp-department) { flex-basis: 100%; }
-  .cmp-tools #cmp-department { max-width: 100%; }
+  .cmp > .cmp-line label { flex-basis: 45%; }
   .cmp-tools label, .cmp-tools input[type=search] { flex: 1 1 40%; min-width: 0; }
   .cmp .cmp-tools select { width: 100%; min-width: 0; padding-inline: .4rem; }
   body.hod-comparison .cmp .band-heading a.band-download-all { width: 100%; }

@@ -3747,6 +3747,9 @@ def _timetable_code_options(branch_ids, semester_id=None):
            f"AND t.branch_id IN ({ph}) "
            f"AND NOT {lifecycle.archived_term_clause('t')}")
     args = list(branch_ids)
+    scope_sql, scope_args = timetable_scope_sql(g.get('user'))
+    sql += scope_sql
+    args.extend(scope_args)
     if semester_id:
         sql += ' AND semester_id=?'
         args.append(semester_id)
@@ -3783,6 +3786,9 @@ def _timetable_ids_for_code(branch_ids, semester_id, code):
            f"AND t.branch_id IN ({ph}) "
            f"AND NOT {lifecycle.archived_term_clause('t')}")
     args = [code] + list(branch_ids)
+    scope_sql, scope_args = timetable_scope_sql(g.get('user'))
+    sql += scope_sql
+    args.extend(scope_args)
     if semester_id:
         sql += ' AND semester_id=?'
         args.append(semester_id)
@@ -3801,14 +3807,16 @@ def _restrict_rows_to_timetable(rows, timetable_ids):
     for r in rows:
         tid = r.get('teacher_user_id')
         sids = services.teacher_form_session_ids(tid, r['form_id']) if tid else []
-        keep = [i for sec in services.sessions_by_section(sids)
-                if sec['timetable_id'] in timetable_ids for i in sec['session_ids']]
+        sections = [sec for sec in services.sessions_by_section(sids)
+                    if sec['timetable_id'] in timetable_ids]
+        keep = [i for sec in sections for i in sec['session_ids']]
         if not keep:
             continue
         sc = scoring.compute_form_scores(r['form_id'], min_responses=1, session_ids=keep)
         if sc.get('overall_score') is None:
             continue
-        out.append(dict(r, overall_score=sc['overall_score'],
+        out.append(dict(r, timetable_id=sections[0]['timetable_id'], class_code=sections[0]['timetable'],
+                        overall_score=sc['overall_score'],
                         valid_responses=sc['valid_responses'],
                         response_count=sc['valid_responses'],
                         criteria=sc['criteria'], hidden=False))
@@ -4015,7 +4023,9 @@ def performance_bands_download(fmt):
     if subject_code and subject_code not in {x['subject_code'] for x in subjects}:
         subject_code = None
     timetable = (request.args.get('timetable') or '').strip()
-    if timetable not in _timetable_code_options(branch_ids, semester_id):
+    if timetable and timetable not in _timetable_code_options(branch_ids, semester_id):
+        if request.args.get('overall') == '1':
+            abort(400)
         timetable = ''
     form_name = (request.args.get('form_name') or '').strip()
     if form_name not in _form_name_options(branch_ids, semester_id, category or None):
@@ -4164,7 +4174,9 @@ def performance_bands_send():
     subject_code = (f.get('subject_code') or '').strip()[:40] or None
     # Dashboard filters: Time Table code (e.g. 'Time Table-1') and category.
     timetable = (f.get('timetable') or '').strip()
-    if timetable not in _timetable_code_options(branch_ids, semester_id):
+    if timetable and timetable not in _timetable_code_options(branch_ids, semester_id):
+        if f.get('overall') == '1':
+            abort(400)
         timetable = ''
     category = (f.get('category') or '').strip().lower()
     if category not in ('main', 'second', 'lab'):
@@ -4436,6 +4448,14 @@ def history():
 # --------------------------------------------------------------------------- #
 # Subject-wise multi-round teacher feedback comparison
 # --------------------------------------------------------------------------- #
+def _comparison_timetable(branch_ids, semester_id):
+    codes = _timetable_code_options(branch_ids, semester_id)
+    code = (request.args.get('timetable') or '').strip()
+    if code and code not in codes:
+        abort(400, 'Choose a timetable in the selected department and semester.')
+    return codes, code
+
+
 def _comparison_category():
     category = (request.args.get('category') or '').strip().lower()
     return category if category in ('main', 'second', 'lab') else ''
@@ -4458,10 +4478,11 @@ def comparison():
     branch_id = hod_working_department_id(user)
     ay, sem, q = _comparison_args()
     category = _comparison_category()
+    codes, timetable = _comparison_timetable(branch_ids, sem)
     profiles = analytics.build_teacher_profiles(
         branch_ids, academic_year_id=ay, semester_id=sem, q=q,
         phase_releases=hod_release.released_phase_map(), exclude_archived=True,
-        comparison_category=category)
+        timetable_code=timetable, comparison_category=category, separate_classes=True)
     # Keep every score when several forms share a phase. Legacy titles may lack a phase.
     phase_columns = dict(services.PHASE_LABELS)
     for profile in profiles:
@@ -4474,27 +4495,36 @@ def comparison():
                     phase_columns[phase] = 'Other forms'
                 grouped.setdefault(phase, []).append(row)
             subject['phase_scores'] = grouped
+            # Multiple scores from the same phase do not measure a change across phases.
+            if 'phase1' in grouped and 'phase2' in grouped:
+                change = round(grouped['phase2'][-1]['score'] - grouped['phase1'][-1]['score'], 2)
+                subject['net_change'] = change
+                subject['net_trend'] = analytics.trend_label(change)
+            elif 'phase1' in grouped or 'phase2' in grouped:
+                subject['net_change'] = None
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = _semesters_with_data(branch_ids)
     from . import mailer
     phase_releases = hod_release.released_phase_map()
     bands = _band_data(branch_ids, None, ay, sem, None, category=category or None,
-                       phase_releases=phase_releases, overall=True) if branch_ids else []
-    if not category:
-        for band in bands:
-            # Group display only. Each assignment keeps its own score and mail selection.
-            teachers = {}
-            for row in band['rows']:
-                teachers.setdefault(row.get('teacher_user_id') or ('form', row['form_id']), []).append(row)
+                       timetable_code=timetable, phase_releases=phase_releases, overall=True) if branch_ids else []
+    for band in bands:
+        # Count people once per band, retaining each assignment for mail and exports.
+        teachers = {}
+        for row in band['rows']:
+            teachers.setdefault(row.get('teacher_user_id') or ('form', row['form_id']), []).append(row)
+        band['teacher_count'] = len(teachers)
+        if not category:
             band['teacher_groups'] = list(teachers.values())
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
         'hod_comparison.html', user=user, all_branches=g.comparison_departments,
         branch_id=branch_id, profiles=profiles, phase_columns=phase_columns,
-        years=years, semesters=semesters,
+        years=years, semesters=semesters, timetable_codes=codes, timetable=timetable,
         filters={'academic_year_id': ay, 'semester_id': sem, 'q': q},
-        filters_args={'academic_year_id': ay, 'semester_id': sem, 'q': q, 'branch_id': branch_id},
+        filters_args={'academic_year_id': ay, 'semester_id': sem, 'q': q, 'branch_id': branch_id,
+                      'timetable': timetable or None},
         bands=bands, band_default=band_default, category=category,
         default_subject=DEFAULT_BAND_SUBJECT,
         band_messages={b['key']: _default_message_for(b['key']) for b in bands},
@@ -4569,7 +4599,10 @@ def comparison_rounds(teacher_id):
         abort(403)
     ay, sem, _q = _comparison_args()
     category = _comparison_category()
+    _, timetable = _comparison_timetable(branch_ids, sem)
     rows = _round_rows(branch_ids, ay, sem)
+    if timetable:
+        rows = _restrict_rows_to_timetable(rows, _timetable_ids_for_code(branch_ids, sem, timetable))
     if category:
         rows = [row for row in rows if row.get('category') == category]
     all_series = rc.build_series(rows)
@@ -4590,7 +4623,7 @@ def comparison_rounds(teacher_id):
     return render_template(
         'hod_round_comparison.html', user=user, teacher=teacher, cards=cards,
         filters={'academic_year_id': ay, 'semester_id': sem},
-        comparison_args={'academic_year_id': ay, 'semester_id': sem, 'q': _q,
+        comparison_args={'academic_year_id': ay, 'semester_id': sem, 'q': _q, 'timetable': timetable or None,
                          'branch_id': hod_working_department_id(user), 'category': category or None})
 
 @bp.route('/comparison/teacher/<int:teacher_id>')
@@ -4603,14 +4636,15 @@ def comparison_teacher(teacher_id):
         abort(403)
     ay, sem, _q = _comparison_args()
     category = _comparison_category()
+    _, timetable = _comparison_timetable(branch_ids, sem)
     profile = analytics.profile_for_teacher(
         branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
         phase_releases=hod_release.released_phase_map(), exclude_archived=True,
-        comparison_category=category)
+        timetable_code=timetable, comparison_category=category)
     if not profile:
         abort(404)
     return render_template('hod_comparison_teacher.html', user=user, profile=profile,
-                           comparison_args={'academic_year_id': ay, 'semester_id': sem, 'q': _q,
+                           comparison_args={'academic_year_id': ay, 'semester_id': sem, 'q': _q, 'timetable': timetable or None,
                                             'branch_id': hod_working_department_id(user), 'category': category or None})
 
 
@@ -4627,6 +4661,7 @@ def comparison_pdf(kind):
         abort(403)
     ay, sem, q = _comparison_args()
     category = _comparison_category()
+    _, timetable = _comparison_timetable(branch_ids, sem)
     if kind == 'teacher':
         teacher_id = request.args.get('teacher_id', type=int)
         if not teacher_id:
@@ -4634,7 +4669,7 @@ def comparison_pdf(kind):
         profile = analytics.profile_for_teacher(
             branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
             phase_releases=hod_release.released_phase_map(), exclude_archived=True,
-            comparison_category=category)
+            timetable_code=timetable, comparison_category=category)
         if not profile:
             abort(404)
         profiles = [profile]
@@ -4644,7 +4679,7 @@ def comparison_pdf(kind):
         profiles = analytics.build_teacher_profiles(
             branch_ids, academic_year_id=ay, semester_id=sem, q=q,
             phase_releases=hod_release.released_phase_map(), exclude_archived=True,
-            comparison_category=category)
+            timetable_code=timetable, comparison_category=category)
         title = 'Subject-wise feedback comparison - all teachers'
         fname = 'comparison_all_teachers.pdf'
     else:

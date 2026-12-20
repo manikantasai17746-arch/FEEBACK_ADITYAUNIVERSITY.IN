@@ -14,26 +14,17 @@
   <div class="band-tabs">
     {% for b in bands %}
     <a class="band-tab band-{{ loop.index }}" href="#" aria-expanded="false" data-band="{{ b.key }}">
-      {% if mode == 'compare' %}
-      <strong class="cmp-number">{{ b.count }}</strong>
-      <span class="band-label">{{ ['Lower band', 'Middle band', 'Upper band'][loop.index0] }}
-        <small>{{ b.label.partition('(')[2].rstrip(')') or b.label }}</small></span>
-      <span aria-hidden="true">›</span>
-      {% else %}
+      {% set count = b.teacher_count if mode == 'compare' else b.count %}
       <span class="band-label">{{ b.label }}</span>
-      <span class="band-count">{{ b.count }} teacher{{ '' if b.count == 1 else 's' }}</span>
-      {% endif %}
+      <span class="band-count">{{ count }} teacher{{ '' if count == 1 else 's' }}</span>
     </a>
     {% endfor %}
   </div>
-  {% if mode == 'compare' %}
-  <p class="cmp-note">Counts show teaching assignments. A teacher can have subjects in different score bands.</p>
-  {% endif %}
 </div>
 
 {% for b in bands %}
 <div class="card band-panel band-{{ loop.index }}" data-band-panel="{{ b.key }}" style="margin-top:1rem" hidden>
-  <h2 style="margin:0">{{ b.label }} <span class="muted">· {{ b.count }}</span></h2>
+  <h2 style="margin:0">{{ b.label }} <span class="muted">· {{ b.teacher_count if mode=='compare' else b.count }}</span></h2>
   <div style="height:.6rem"></div>
   {% if b.rows %}
   <form class="band-form" method="post" action="{{ url_for('hod.performance_bands_send') }}"

@@ -110,6 +110,8 @@ def build_teacher_profiles(
     phase_releases: Optional[Dict[int, set]] = None,
     exclude_archived: bool = False,
     comparison_category: Optional[str] = None,
+    timetable_code: Optional[str] = None,
+    separate_classes: bool = False,
 ) -> List[Dict[str, Any]]:
     """Comparison profile for every teacher that has closed, scored rounds.
 
@@ -132,6 +134,11 @@ def build_teacher_profiles(
     if exclude_archived:
         rows = _without_archived_scores(rows)
 
+    if timetable_code:
+        from .hod import _restrict_rows_to_timetable, _timetable_ids_for_code
+        rows = _restrict_rows_to_timetable(
+            rows, _timetable_ids_for_code(branch_ids, semester_id, timetable_code))
+
     by_teacher: Dict[int, Dict[str, Any]] = {}
     for r in rows:
         if r.get('status') not in CLOSED_STATUSES:
@@ -150,7 +157,8 @@ def build_teacher_profiles(
         })
         code = (r.get('subject_code') or '').strip() or '—'
         name = r.get('subject_name') or ''
-        subj = t['subjects'].setdefault((code, role), {'name': name, 'forms': []})
+        section = (r.get('timetable_id') or 0, r.get('class_code') or '') if separate_classes else None
+        subj = t['subjects'].setdefault((code, role, section), {'name': name, 'forms': []})
         if not subj['name'] and name:
             subj['name'] = name
         subj['forms'].append(r)
@@ -159,8 +167,10 @@ def build_teacher_profiles(
     profiles = []
     for t in by_teacher.values():
         subjects = []
-        for (code, role), item in sorted(t['subjects'].items()):
+        for (code, role, section), item in sorted(t['subjects'].items()):
             subject = _subject_block(code, item['name'], item['forms'])
+            if section:
+                subject['section'] = section[1]
             if comparison_category == '':
                 subject['role_label'] = role.title() or 'Unspecified'
             subjects.append(subject)
@@ -196,6 +206,7 @@ def profile_for_teacher(
     phase_releases: Optional[Dict[int, set]] = None,
     exclude_archived: bool = False,
     comparison_category: Optional[str] = None,
+    timetable_code: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """One teacher's profile, or an empty one (no subjects) if there are no closed rounds.
 
@@ -205,7 +216,7 @@ def profile_for_teacher(
         branch_ids, teacher_user_id=teacher_user_id,
         academic_year_id=academic_year_id, semester_id=semester_id,
         phase_releases=phase_releases, exclude_archived=exclude_archived,
-        comparison_category=comparison_category)
+        comparison_category=comparison_category, timetable_code=timetable_code)
     if found:
         return found[0]
     user = db.query(

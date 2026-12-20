@@ -5,6 +5,12 @@
       department.form.elements.semester_id.value = '';
     });
   }
+  const timetable = document.querySelector('#cmp-timetable');
+  if (timetable) {
+    for (const parent of [department, timetable.form.elements.semester_id]) {
+      if (parent) parent.addEventListener('change', () => { timetable.value = ''; });
+    }
+  }
   const group = document.querySelector('.cmp-trends');
   if (!group) return;
   const rows = [...document.querySelectorAll('.cmp-table tr[data-trend]')];
@@ -18,7 +24,13 @@
       if (!row.hidden) count++;
     }
     for (const body of document.querySelectorAll('.cmp-table tbody')) {
-      body.hidden = !body.querySelector('tr[data-trend]:not([hidden])');
+      const visible = body.querySelectorAll('tr[data-trend]:not([hidden])');
+      body.hidden = !visible.length;
+      if (visible.length) {
+        const teacher = body.querySelector('.cmp-teacher');
+        teacher.rowSpan = visible.length;
+        if (teacher.parentElement !== visible[0]) visible[0].prepend(teacher);
+      }
     }
     for (const button of buttons) {
       button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
