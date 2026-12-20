@@ -553,3 +553,10 @@ On /dean/teachers/<id>/stats, green marks the latest scored year, orange the pre
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k "dean_stats_year_graphs or annual_scores" passed 2, deselected 27.
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py passed 93 with no skips or errors.
 - Headless Chrome verified five synthetic years at 390 and 1440 px, selector and history. Full suite, dark mode and production unverified.
+
+### CRT question set restricted to Main Faculty
+
+Supersedes the earlier HOD question sets by faculty category mapping. Main offers Phase 1, Phase 2 and CRT. Lab offers Lab only. Second offers Phase 1 and Phase 2. The HOD creation wizards, refreshed lists and submission checks use the same mapping, including customized shared sets with a base key. Independent sets, existing forms, permissions and responses are unchanged. Deploy feedback_system/hod_feedback.py and reload open builders. No migration.
+- python -m pytest -o addopts= -q --tb=short tests/test_hod_feedback_department.py -k "question_sets or saves_selected_questions" passed 7, deselected 34.
+- python -m pytest -o addopts= -q --tb=short tests/test_hod_feedback_department.py tests/test_hod_feedback_wizard_second_lab.py tests/test_hod_feedback_main.py tests/test_hod_feedback_lab.py tests/test_hod_timetable_scope.py tests/test_question_sets.py tests/test_admin_shared_questions.py -rs passed 90 with no skips or errors.
+- git diff --check passed. Live site and full suite untested.

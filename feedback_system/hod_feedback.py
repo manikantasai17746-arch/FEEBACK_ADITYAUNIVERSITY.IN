@@ -200,8 +200,11 @@ def _group_by_subject(rows):
 
 
 _TEACHING_SETS = ('shared-phase1', 'shared-phase2')
-_CATEGORY_SETS = {MAIN: _TEACHING_SETS, SECOND: _TEACHING_SETS,
-                  LAB: ('shared-lab', 'shared-crt')}
+_CATEGORY_SETS = {
+    MAIN: _TEACHING_SETS + ('shared-crt',),
+    SECOND: _TEACHING_SETS,
+    LAB: ('shared-lab',),
+}
 
 
 def _question_sets_payload(user_id, category=None):

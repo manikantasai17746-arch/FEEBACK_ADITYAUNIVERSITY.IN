@@ -380,16 +380,22 @@ def test_overview_limits_wizard_and_write_without_query(app, world, kind):
     assert _post(c, submit, _create_body(world, kind, ['CSE'])).status_code in (400, 403)
 
 
-@pytest.mark.parametrize('kind', list(KINDS))
-def test_question_sets_match_category_on_load_refresh_and_save(app, world, kind):
+@pytest.mark.parametrize('kind,wrong', [
+    ('main', 'shared-lab'), ('lab', 'shared-phase1'), ('second', 'shared-lab'),
+    ('lab', 'shared-crt'), ('second', 'shared-crt'),
+])
+def test_question_sets_match_category_on_load_refresh_and_save(app, world, kind, wrong):
     import json
     from html import unescape
     from feedback_system import services
 
     client = _client(app)
     _, create, _, _, submit, _, _ = KINDS[kind]
-    expected = ['shared-lab', 'shared-crt'] if kind == 'lab' else ['shared-phase1', 'shared-phase2']
-    wrong = 'shared-phase1' if kind == 'lab' else 'shared-lab'
+    expected = {
+        'main': ['shared-phase1', 'shared-phase2', 'shared-crt'],
+        'lab': ['shared-lab'],
+        'second': ['shared-phase1', 'shared-phase2'],
+    }[kind]
     page = _page(client, create)
     embedded = json.loads(unescape(re.search(r'data-question-sets="([^"]+)"', page)[1]))
     url = unescape(re.search(r'data-api-qsets-list="([^"]+)"', page)[1])
@@ -411,13 +417,14 @@ def test_question_sets_match_category_on_load_refresh_and_save(app, world, kind)
             services.reset_shared_set(world['hod'], wrong)
 
 
-def test_lab_saves_selected_questions(app, world):
+@pytest.mark.parametrize('kind,key', [('lab', 'shared-lab'), ('main', 'shared-crt')])
+def test_category_saves_selected_questions(app, world, kind, key):
     from feedback_system import services
 
     client = _client(app)
-    for key, phase in [('shared-lab', 'phase1'), ('shared-crt', 'phase2')]:
-        body = _create_body(world, 'lab', ['CSE'], question_set_id=key, phase=phase)
-        response = _post(client, KINDS['lab'][4], body)
+    for phase in ('phase1', 'phase2'):
+        body = _create_body(world, kind, ['CSE'], question_set_id=key, phase=phase)
+        response = _post(client, KINDS[kind][4], body)
         assert response.status_code == 200, response.get_data(as_text=True)
         fid = response.get_json()['created'][0]['form_id']
         with app.app_context():

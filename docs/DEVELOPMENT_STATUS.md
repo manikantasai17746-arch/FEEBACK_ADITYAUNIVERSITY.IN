@@ -1820,3 +1820,10 @@ Treat the link as confidential. Anyone with the full fragment can redeem it befo
 - python -m pytest -o addopts= -q --tb=short tests/test_email_copy.py tests/test_mailer.py -rs tests/test_edit_hod_details.py tests/test_hod_dean_mail_delete.py tests/test_student_email_code_login.py tests/test_admin_change_email.py tests/test_admin_init_login.py tests/test_email_lock_stepa.py passed 64, skipped 1 retired email-lock race at test_email_lock_stepa.py:90.
 - python -m pytest -o addopts= -q --tb=short tests/test_email_copy.py tests/test_mailer.py -rs passed 9 including subsequent isolated SQLite v56 upgrade, repeated migration and Vercel fallback tests.
 - node --check feedback_system/static/js/email_copy.js and git diff --check passed. Local Chrome at 390px with simulated clipboard verified exact synthetic values, denied access and clearing. Actual Gmail, production SMTP, PostgreSQL and full suite unverified.
+
+### CRT question set restricted to Main Faculty
+
+Supersedes the earlier HOD question sets by faculty category mapping. Main offers Phase 1, Phase 2 and CRT. Lab offers Lab only. Second offers Phase 1 and Phase 2. The HOD creation wizards, refreshed lists and submission checks use the same mapping, including customized shared sets with a base key. Independent sets, existing forms, permissions and responses are unchanged. Deploy feedback_system/hod_feedback.py and reload open builders. No migration.
+- python -m pytest -o addopts= -q --tb=short tests/test_hod_feedback_department.py -k "question_sets or saves_selected_questions" passed 7, deselected 34.
+- python -m pytest -o addopts= -q --tb=short tests/test_hod_feedback_department.py tests/test_hod_feedback_wizard_second_lab.py tests/test_hod_feedback_main.py tests/test_hod_feedback_lab.py tests/test_hod_timetable_scope.py tests/test_question_sets.py tests/test_admin_shared_questions.py -rs passed 90 with no skips or errors.
+- git diff --check passed. Live site and full suite untested.
