@@ -39,7 +39,7 @@
       {% for p in profiles %}{% for s in p.subjects %}
         <tr>
           <td class="wrap">{% if loop.first %}
-            <a href="{{ url_for(bpn ~ '.comparison_teacher', teacher_id=p.teacher_user_id, **fargs) }}"><strong>{{ p.teacher_name or 'Teacher' }}</strong></a>
+            <a href="{{ url_for(bpn ~ '.comparison_teacher', teacher_id=p.teacher_user_id, **(filters_args|default(fargs))) }}"><strong>{{ p.teacher_name or 'Teacher' }}</strong></a>
             <span class="muted">({{ p.teacher_emp_code }})</span>{% endif %}</td>
           <td class="wrap">{{ s.subject_code }} — {{ s.subject_name }}</td>
           <td>{{ s.round_count }}</td>

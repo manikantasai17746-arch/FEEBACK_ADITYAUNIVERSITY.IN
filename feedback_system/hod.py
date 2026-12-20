@@ -4638,6 +4638,16 @@ def comparison_rounds(teacher_id):
         comparison_args={'academic_year_id': ay, 'semester_id': sem, 'q': _q, 'timetable': timetable or None,
                          'branch_id': hod_working_department_id(user), 'category': category or None})
 
+def _prepare_teacher_charts(profile, category):
+    _attach_phase_scores([profile])
+    for subject in profile['subjects']:
+        subject.setdefault('role_label', category.title() if category else 'Unspecified')
+    # Main faculty first, then Lab, then Second; then by subject and class.
+    profile['subjects'].sort(key=lambda x: (
+        COMPARISON_ROLE_ORDER.get((x.get('role_label') or '').lower(), 3),
+        x.get('subject_name') or '', x.get('subject_code') or '', x.get('section') or ''))
+
+
 @bp.route('/comparison/teacher/<int:teacher_id>')
 @role_required('hod')
 def comparison_teacher(teacher_id):
@@ -4655,13 +4665,7 @@ def comparison_teacher(teacher_id):
         timetable_code=timetable, comparison_category=category, separate_classes=True)
     if not profile:
         abort(404)
-    _attach_phase_scores([profile])
-    for subject in profile['subjects']:
-        subject.setdefault('role_label', category.title() if category else 'Unspecified')
-    # Main faculty first, then Lab, then Second; then by subject and class.
-    profile['subjects'].sort(key=lambda x: (
-        COMPARISON_ROLE_ORDER.get((x.get('role_label') or '').lower(), 3),
-        x.get('subject_name') or '', x.get('subject_code') or '', x.get('section') or ''))
+    _prepare_teacher_charts(profile, category)
     return render_template('hod_comparison_teacher.html', user=user, profile=profile,
                            comparison_args={'academic_year_id': ay, 'semester_id': sem, 'q': _q, 'timetable': timetable or None,
                                             'branch_id': hod_working_department_id(user), 'category': category or None})

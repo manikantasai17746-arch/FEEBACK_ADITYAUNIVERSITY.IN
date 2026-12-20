@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Teacher comparison — HOD{% endblock %}
+{% block title %}Teacher comparison — {{ "Dean" if request.blueprint == "dean" else "HOD" }}{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='teacher-cards4') }}">
@@ -10,8 +10,8 @@
 {% macro ypos(v) %}{{ '%.1f'|format(20 + (100 - v) * 1.4) }}{% endmacro %}
 <div class="cmp cmpt">
   <div class="cmp-line">
-    <a href="{{ url_for('hod.comparison', **comparison_args) }}">← Comparison</a>
-    <a class="btn cmpt-pdf" href="{{ url_for('hod.comparison_pdf', kind='teacher', teacher_id=profile.teacher_user_id, **comparison_args) }}">Download PDF</a>
+    <a href="{{ url_for(request.blueprint ~ '.comparison', **comparison_args) }}">← Comparison</a>
+    <a class="btn cmpt-pdf" href="{{ url_for(request.blueprint ~ '.comparison_pdf', kind='teacher', teacher_id=profile.teacher_user_id, **comparison_args) }}">Download PDF</a>
   </div>
   <h1 class="cmpt-name">{{ profile.teacher_name or 'Teacher' }} <small>{{ profile.teacher_emp_code }}</small></h1>
   <h2 class="cmpt-heading">Feedback by phase</h2>

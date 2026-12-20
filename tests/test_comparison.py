@@ -503,3 +503,21 @@ def test_all_teachers_pdf_has_one_teacher_per_page_with_the_photo_in_the_name_bo
         assert 'Teachers' not in text                          # no teacher-count box
     # Logo on every page; the photo only on the page of the teacher who has one.
     assert [len(page.images) for page in pages] == [2, 1, 1]
+
+def test_dean_teacher_chart_order_and_filter(app, fake_scores, monkeypatch):
+    client, tid = _dean_client(app, monkeypatch, 'DEAN_CHARTS')
+    rows = [dict(_row(i, code, 80 + i, '2026-10-01', teacher=tid),
+                 category=role, phase='phase2', timetable_id=1)
+            for i, (code, role) in enumerate([('A', 'second'), ('Z', 'lab'), ('Z', 'main')], 1)]
+    monkeypatch.setattr('test_comparison.ROWS', rows)
+    url = f'/dean/comparison/teacher/{tid}'
+    html = client.get(url).get_data(as_text=True)
+    assert html.count('class="cmpt-chart"') == 3
+    assert html.index('data-role="main"') < html.index('data-role="lab"') < html.index('data-role="second"')
+    assert '/dean/comparison/pdf/teacher' in html and '/hod/comparison' not in html
+    query = '?branch_id=1&category=lab'
+    listing = client.get('/dean/comparison' + query).get_data(as_text=True)
+    link = listing.split(f'href="{url}?', 1)[1].split('"', 1)[0]
+    assert 'branch_id=1' in link and 'category=lab' in link
+    lab = client.get(url + query).get_data(as_text=True)
+    assert lab.count('class="cmpt-chart"') == 1 and 'data-role="lab"' in lab

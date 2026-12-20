@@ -3189,6 +3189,27 @@ def teacher_stats(uid):
                                back_url=url_for('dean.performance'), back_label='Performance')
 
 
+def _comparison_departments(user, branches):
+    branch_ids = [b['id'] for b in branches]
+    branch_id = request.args.get('branch_id', type=int)
+    if branch_id not in branch_ids:
+        branch_id = None
+    hods = _band_hods(user)
+    hod_id = request.args.get('hod_id', type=int)
+    hod_pick = next((h for h in hods if h['id'] == hod_id), None)
+    if not hod_pick:
+        hod_id = None
+    # HOD comes first: it narrows Department, and both narrow Semester.
+    dept_choices = branches
+    scope_ids = [branch_id] if branch_id else branch_ids
+    if hod_pick:
+        dept_choices = [b for b in branches if b['id'] in hod_pick['branch_ids']]
+        if branch_id not in [b['id'] for b in dept_choices]:
+            branch_id = dept_choices[0]['id'] if len(dept_choices) == 1 else None
+        scope_ids = [branch_id] if branch_id else [b['id'] for b in dept_choices]
+    return scope_ids, dept_choices, branch_id, hods, hod_pick, hod_id
+
+
 @bp.route('/comparison')
 @role_required('dean')
 def comparison():
@@ -3201,26 +3222,10 @@ def comparison():
     from . import analytics
     user = current_user()
     branches = _dean_branches(user)
-    branch_ids = [b['id'] for b in branches]
     ay, sem, q = _comparison_args()
     category = _performance_category(request.args)
-    branch_id = request.args.get('branch_id', type=int)
-    if branch_id not in branch_ids:
-        branch_id = None
-    hods = _band_hods(user)
-    hod_id = request.args.get('hod_id', type=int)
-    hod_pick = next((h for h in hods if h['id'] == hod_id), None)
-    if not hod_pick:
-        hod_id = None
     phase = _performance_phase(request.args)
-    # HOD comes first: it narrows Department, and both narrow Semester.
-    dept_choices = branches
-    scope_ids = [branch_id] if branch_id else branch_ids
-    if hod_pick:
-        dept_choices = [b for b in branches if b['id'] in hod_pick['branch_ids']]
-        if branch_id not in [b['id'] for b in dept_choices]:
-            branch_id = dept_choices[0]['id'] if len(dept_choices) == 1 else None
-        scope_ids = [branch_id] if branch_id else [b['id'] for b in dept_choices]
+    scope_ids, dept_choices, branch_id, hods, hod_pick, hod_id = _comparison_departments(user, branches)
     semester_ids = _filter_semester_ids(scope_ids, hod_pick, ay)
     if hod_pick and len(semester_ids) == 1:
         sem = next(iter(semester_ids))
@@ -3228,7 +3233,7 @@ def comparison():
         sem = None
     profiles = analytics.build_teacher_profiles(
         scope_ids, academic_year_id=ay, semester_id=sem, q=q,
-        exclude_archived=True) if scope_ids else []
+        exclude_archived=True, comparison_category=category) if scope_ids else []
     bands, _b, _h = _dean_band_data(user, branch_id, hod_id, ay, sem, category, phase=phase)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
@@ -3286,16 +3291,22 @@ def comparison_rounds(teacher_id):
 def comparison_teacher(teacher_id):
     from . import analytics
     user = current_user()
-    branch_ids = [b['id'] for b in _dean_branches(user)]
+    branch_ids, _, branch_id, _, _, hod_id = _comparison_departments(user, _dean_branches(user))
     if not branch_ids:
         abort(403)
-    ay, sem, _q = _comparison_args()
+    ay, sem, q = _comparison_args()
+    category = _performance_category(request.args)
     profile = analytics.profile_for_teacher(
         branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
-        exclude_archived=True)
-    if not profile:
+        exclude_archived=True, comparison_category=category or '', separate_classes=True)
+    if not profile or not profile['subjects']:
         abort(404)
-    return render_template('dean_comparison_teacher.html', user=user, profile=profile)
+    from .hod import _prepare_teacher_charts
+    _prepare_teacher_charts(profile, category)
+    return render_template(
+        'hod_comparison_teacher.html', user=user, profile=profile,
+        comparison_args=dict(academic_year_id=ay, semester_id=sem, q=q, branch_id=branch_id,
+                             hod_id=hod_id, category=category, phase=_performance_phase(request.args)))
 
 
 @bp.route('/comparison/pdf/<kind>')

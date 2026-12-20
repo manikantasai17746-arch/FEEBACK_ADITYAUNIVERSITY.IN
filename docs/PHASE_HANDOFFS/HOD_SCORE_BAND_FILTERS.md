@@ -41,3 +41,11 @@ The HOD Comparison page lists active timetable codes for the selected department
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py -k 'comparison' passed 14, deselected 14.
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_round_comparison.py tests/test_score_bands.py tests/test_overall_band_rows.py tests/test_hod_band_downloads.py tests/test_dean_no_active_semester_notice.py tests/test_band_form_name_filter.py tests/test_hod_department_selector.py tests/test_semester_release.py tests/test_release_new_phase.py tests/test_hod_release_notice.py -rs tests/test_hod_timetable_scope.py passed 96, failed 2 (previously reproduced form-name filter and audit_log migration fixture failures), skipped 1 (missing pdfplumber). No setup errors.
 - node --check feedback_system/static/js/hod_comparison.js passed. Synthetic Chrome checks verified the submitted filter value, semester reset and layout at 320, 390 and 1280 px. Full suite, PostgreSQL and live site untested.
+
+### Dean teacher comparison graphs
+
+Dean teacher names now open the existing HOD phase charts in Main, Lab, Second order. Both views use their own navigation and PDF endpoints. Dean department and HOD choices stay within assigned branches. Faculty category narrows the list and charts. PDF generation and rounds reports are unchanged. Deploy both route modules and comparison templates together. No migration.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -rs passed 21.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_round_comparison.py tests/test_score_bands.py tests/test_overall_band_rows.py tests/test_hod_band_downloads.py tests/test_dean_no_active_semester_notice.py tests/test_band_form_name_filter.py tests/test_hod_department_selector.py tests/test_semester_release.py tests/test_release_new_phase.py tests/test_hod_release_notice.py -rs tests/test_hod_timetable_scope.py passed 104, failed 2 (existing form-name filter and missing audit_log migration fixture), skipped 1 (missing pdfplumber).
+- Verified rendered HTML with Flask tests. Live deployment, PostgreSQL and the full suite were not checked.
