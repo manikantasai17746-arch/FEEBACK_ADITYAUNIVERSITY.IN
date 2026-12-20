@@ -3332,7 +3332,6 @@ def comparison_pdf(kind):
         abort(404)
     pdf = reports.build_comparison_pdf(
         profiles, title,
-        subtitle='Closed feedback rounds only. Each subject is shown separately.',
         generated_at=datetime.now().strftime('%d %b %Y %H:%M'))
     return Response(pdf, mimetype='application/pdf', headers={
         'Content-Disposition': f'inline; filename={fname}'})
