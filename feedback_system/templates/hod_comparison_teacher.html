@@ -2,7 +2,7 @@
 {% block title %}Teacher comparison — HOD{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='teacher-cards3') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='teacher-cards4') }}">
 {% endblock %}
 {% block bodyclass %}hod-comparison hod-comparison-teacher{% endblock %}
 {% block body %}
@@ -26,7 +26,8 @@
     {% set tone = 'up' if trend == 'Improved' else 'down' if trend == 'Declined' else 'flat' if trend == 'No change' else 'single' %}
     <article class="cmpt-card cmpt-{{ tone }}" data-role="{{ (s.role_label or '')|lower }}">
       <h3>{{ s.subject_name }}</h3>
-      <p class="cmpt-meta">{{ s.subject_code }}{% if s.section %} · {{ s.section }}{% endif %}{% if s.role_label %} · {{ s.role_label }}{% endif %}</p>
+      <p class="cmpt-meta">{{ s.subject_code }}{% if s.section %} · {{ s.section }}{% endif %}
+        {% if s.role_label %}<span class="cmpt-role cmpt-role-{{ s.role_label|lower }}">{{ s.role_label }} faculty</span>{% endif %}</p>
       <div class="cmpt-top">
         <div><small>Average</small><strong>{{ '%.1f'|format(s.average_score) }}%</strong></div>
         <span class="cmpt-badge">{% if s.net_change is not none %}{{ trend }} · {{ '%+.1f'|format(s.net_change) }} pp{% else %}Single phase{% endif %}</span>
