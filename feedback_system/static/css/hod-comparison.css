@@ -109,4 +109,14 @@ body.hod-comparison .cmp .band-heading a.band-download-all:hover { background: v
   .cmp-cats a { padding: .55rem .1rem; font-size: .8rem; }
 }
 .cmp-assignment { padding: .65rem 0; border-top: 1px solid var(--tt-line); width: 100%; overflow-wrap: anywhere; }
+/* All faculty: a teacher card is photo + name, then one block per subject across the full card width
+   (the card is a 3-column grid, so an unplaced block fell into the 72px photo column and overlapped). */
+.cmp .band-card .band-info { grid-column: 2 / -1; }
+.cmp .band-card .cmp-assignment {
+  grid-column: 1 / -1; min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .75rem; align-items: center;
+}
+.cmp .band-card .cmp-assignment .band-sub { grid-column: 1; }
+.cmp .band-card .cmp-assignment .band-score { grid-column: 2; grid-row: 1 / span 2; }
+.cmp .band-card .cmp-assignment .band-pick { grid-column: 1 / -1; }
 .cmp .band-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }

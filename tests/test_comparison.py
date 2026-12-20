@@ -343,3 +343,11 @@ def test_subject_table_carries_what_the_filter_buttons_need(app, fake_scores, mo
     assert nav.count('#subjects"') == 4
     js = client.get('/static/js/hod_comparison.js').get_data(as_text=True)
     assert "document.querySelectorAll('.band-tab')" in js and 'button.disabled' not in js
+
+
+def test_all_faculty_band_cards_place_each_subject_block_across_the_card(app):
+    """Regression: an unplaced .cmp-assignment fell into the 72px photo column and overlapped the name."""
+    css = app.test_client().get('/static/css/hod-comparison.css').get_data(as_text=True)
+    assert '.cmp .band-card .cmp-assignment {' in css and 'grid-column: 1 / -1; min-width: 0;' in css
+    assert '.cmp .band-card .band-info { grid-column: 2 / -1; }' in css
+    assert '.cmp .band-card .cmp-assignment .band-score { grid-column: 2; grid-row: 1 / span 2; }' in css
