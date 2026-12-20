@@ -1827,3 +1827,11 @@ Supersedes the earlier HOD question sets by faculty category mapping. Main offer
 - python -m pytest -o addopts= -q --tb=short tests/test_hod_feedback_department.py -k "question_sets or saves_selected_questions" passed 7, deselected 34.
 - python -m pytest -o addopts= -q --tb=short tests/test_hod_feedback_department.py tests/test_hod_feedback_wizard_second_lab.py tests/test_hod_feedback_main.py tests/test_hod_feedback_lab.py tests/test_hod_timetable_scope.py tests/test_question_sets.py tests/test_admin_shared_questions.py -rs passed 90 with no skips or errors.
 - git diff --check passed. Live site and full suite untested.
+
+### Suggestions stay active across semester archives
+
+Supersedes the earlier automatic archive policy. Semester archiving leaves management suggestions untouched and reports zero suggestions moved. Admin and Dean lists, counts and Excel exports use resolution status. Pending and in-progress suggestions from older archives are active again without modifying old timestamps. Resolved suggestions remain archived. No change to access scope, student identity exposure or permissions. Deploy complaints.py and semester_lifecycle.py together. No migration.
+- python -m pytest -o addopts= -q --tb=short tests/test_archive_complaints.py -rs passed 6.
+- python -m pytest -o addopts= -q --tb=short (Get-ChildItem tests/test_*complaint*.py).FullName tests/test_semester_lifecycle.py tests/test_hod_hides_archived_terms.py tests/test_hod_semester_import.py -rs passed 110, skipped 5 requiring isolated PostgreSQL and failed 2. The obsolete semester suggestion assertion was updated. The other failure, test_student_fresh_phase_after_promotion, expects contiguous Academic year text that the dashboard renders in separate dt and dd elements.
+- python -m pytest -o addopts= -q --tb=short tests/test_semester_lifecycle.py -k suggestions -rs passed 1, deselected 44. python -m pytest -o addopts= -q --tb=short tests/test_semester_lifecycle.py -k suggestion -rs passed both including the updated assertion, deselected 43.
+- python -m pytest -o addopts= -q --tb=short tests/test_hod_semester_import.py::test_student_fresh_phase_after_promotion reproduced the same failure in a temporary git archive of unchanged 71eb18f. Dashboard unaffected by this patch. git diff --check passed. Full suite and live data untested.

@@ -256,9 +256,9 @@ def _dean_rows(actor):
     if 'status' in filters:
         conditions.append('c.status=?')
         params.append(filters['status'])
-    # Resolved complaints are archived; the default view shows only active ones.
-    conditions.append('c.archived_at IS NOT NULL' if filters.get('view') == 'archived'
-                      else 'c.archived_at IS NULL')
+    # Older semester archives also stamped unresolved rows. Keep those actionable.
+    conditions.append("c.status='resolved'" if filters.get('view') == 'archived'
+                      else "c.status<>'resolved'")
     where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
     # An exact timetable allocation takes precedence over a legacy department scope.
     hod_name = """, COALESCE(
@@ -316,8 +316,8 @@ def staff_list(actor):
         scope_sql = ' WHERE branch_id IN (%s)' % (','.join('?' * len(allowed)) or 'NULL')
         scope_args = tuple(sorted(allowed))
     counts = db.query("""
-        SELECT SUM(CASE WHEN archived_at IS NULL THEN 1 ELSE 0 END) AS active,
-               SUM(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END) AS archived
+        SELECT SUM(CASE WHEN status<>'resolved' THEN 1 ELSE 0 END) AS active,
+               SUM(CASE WHEN status='resolved' THEN 1 ELSE 0 END) AS archived
         FROM student_complaints""" + scope_sql, scope_args, one=True)
     base = {key: value for key, value in filters.items() if key != 'view'}
     view_tabs = [

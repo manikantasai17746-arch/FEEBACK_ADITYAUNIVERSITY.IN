@@ -226,7 +226,7 @@ def _suggestions(app):
             'SELECT description, archived_at FROM student_complaints').fetchall()}
 
 
-def test_archiving_a_term_archives_its_suggestions_only(app):
+def test_archiving_a_term_preserves_suggestion_archive_dates(app):
     load(app, 3, '2025-26', SEM3)
     load(app, 1, '2025-26', [('TT9', 'CS101', 'T3', 'N1')])          # a different cohort
     _add_suggestion(app, 3, '2025-26', 'Sem 3 pending')
@@ -240,9 +240,9 @@ def test_archiving_a_term_archives_its_suggestions_only(app):
     with app.app_context():
         done = lc.archive_terms(db.get_db(), [term(app, 3, '2025-26')], admin_user(app),
                                 acknowledge_warnings=True)
-        assert done[0]['suggestions_archived'] == 1
+        assert done[0]['suggestions_archived'] == 0
     after = _suggestions(app)
-    assert after['Sem 3 pending'] is not None                        # moved to Archived
+    assert after['Sem 3 pending'] is None                            # still active
     assert after['Sem 3 resolved earlier'] == '2026-01-01T00:00:00'  # keeps its own date
     assert after['Sem 1 pending'] is None                            # other term untouched
     assert len(after) == 3                                           # nothing deleted

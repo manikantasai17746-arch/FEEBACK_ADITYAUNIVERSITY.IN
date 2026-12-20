@@ -105,8 +105,8 @@ def test_migration_adds_archive_column(complaint_app):
     assert 'archived_at' in columns
 
 
-def test_archiving_the_semester_moves_suggestions_to_archived_for_dean_and_admin(complaint_app):
-    """Dean and Admin read the same Archived tab, so both follow the semester archive."""
+def test_semester_archive_keeps_suggestions_active_for_dean_and_admin(complaint_app):
+    """Semester archives leave suggestions unchanged across departments and semesters."""
     from feedback_system import semester_lifecycle as lc
     from test_bulk_complaint_status import _as, _insert
     app = complaint_app
@@ -120,8 +120,28 @@ def test_archiving_the_semester_moves_suggestions_to_archived_for_dean_and_admin
         client = _as(app, who)
         active = client.get(url).get_data(as_text=True)
         archived = client.get(url, query_string={'view': 'archived'}).get_data(as_text=True)
-        assert 'Fan in the archived semester' not in active, who
-        assert 'Fan in the archived semester' in archived, who
+        assert _archived(app, in_term) == (False, 'pending')
+        assert 'Fan in the archived semester' in active, who
+        assert 'Fan in the archived semester' not in archived, who
         assert 'Different semester stays active' in active, who
     with app.app_context():
         assert db.query('SELECT COUNT(*) AS n FROM student_complaints', one=True)['n'] == 2
+
+
+def test_previous_semester_archive_timestamps_do_not_hide_open_suggestions(complaint_app):
+    from test_bulk_complaint_status import _insert
+    app = complaint_app
+    pending = _insert(app, 10, 'pending', 'Pending fan repair')
+    ongoing = _insert(app, 11, 'in_progress', 'Ongoing lamp repair')
+    with app.app_context():
+        db.execute("UPDATE student_complaints SET archived_at='2025-01-01' WHERE id IN (?,?)",
+                   (pending, ongoing))
+    for who, url in (('DEAN-A', '/dean/student-complaints'), ('ADMIN-A', '/admin/student-complaints')):
+        client = _as(app, who)
+        active = client.get(url).get_data(as_text=True)
+        archived = client.get(url, query_string={'view': 'archived'}).get_data(as_text=True)
+        assert 'Active (2)' in active and 'Archived (0)' in active
+        export = _excel_text(client.get(url + '/export.xlsx'))
+        for text in ('Pending fan repair', 'Ongoing lamp repair'):
+            assert text in active and text not in archived and text in export, who
+    assert _archived(app, ongoing) == (True, 'in_progress')
