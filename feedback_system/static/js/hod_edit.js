@@ -9,6 +9,8 @@
   document.addEventListener('click', function (event) {
     var btn = event.target.closest('[data-hod-edit]');
     if (btn) {
+      document.getElementById('hedPending').hidden = btn.dataset.pending !== '1';
+      form.elements.resend_login.checked = false;
       form.action = btn.getAttribute('data-action');
       form.elements.employee_id.value = btn.getAttribute('data-emp') || '';
       form.elements.full_name.value = btn.getAttribute('data-name') || '';

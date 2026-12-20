@@ -6,7 +6,7 @@
 {% macro actions(u, kind, nm) -%}
 <div class="p-actions">
   {% if kind == 'hod' %}
-  <button type="button" class="ab ab-primary" data-hod-edit
+  <button type="button" class="ab ab-primary" data-hod-edit data-pending="{{ 1 if u.is_active and u.must_change_password and not u.onboarding_complete else 0 }}"
           data-action="{{ url_for('admin.hod_dean_edit_hod', uid=u.id) }}"
           data-emp="{{ u.emp_code or u.username or '' }}" data-name="{{ u.name or '' }}"
           data-email="{{ u.email or '' }}" data-des="{{ u.designation or '' }}"

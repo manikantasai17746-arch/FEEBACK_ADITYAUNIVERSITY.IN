@@ -1138,7 +1138,7 @@ def _hod_departments(hod_id):
 
 def _assigned_hods(user):
     rows = db.query(
-        """SELECT u.id, u.name, u.emp_code, u.email, u.onboarding_complete, u.designation
+        """SELECT u.id, u.name, u.emp_code, u.email, u.onboarding_complete, u.must_change_password, u.designation
            FROM dean_hod_assignments dha
            JOIN users u ON u.id = dha.hod_user_id
            WHERE dha.dean_user_id=? AND u.role='hod' AND u.is_active=1

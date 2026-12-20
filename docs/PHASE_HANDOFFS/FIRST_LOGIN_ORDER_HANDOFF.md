@@ -39,3 +39,11 @@ The authenticator step is **not** part of first login for Teacher/HOD/Dean unles
 
 ## Tests
 `tests/test_first_login_phase2.py` (rewritten for the new order; new HOD/Dean, authenticator-order and no-skipping-ahead tests) and `tests/test_account_setup.py` (two teacher tests updated).
+
+### HOD invitation after email correction
+
+Admin HOD edit, Dean assigned HOD edit and admin photo email edits rotate the temporary password for active HODs with incomplete onboarding and must_change_password=1 on a changed address. Save the hash and clear stale reset codes before sending only to the new address. Personal passwords are preserved. Existing role, scope and CSRF checks apply. Admin or Dean can choose Edit → Resend login details → Save changes for an already corrected address or failed delivery. A failed send leaves the old password invalid. No automatic backfill. SMTP acceptance does not confirm delivery.
+Deploy admin.py, photos.py, dean.py, both HOD list templates, the shared dialog and hod_edit.js together. Existing mail settings apply. No migration (schema 56).
+- python -m pytest -o addopts= -q --tb=short tests/test_edit_hod_details.py tests/test_admin_change_email.py passed 11 before transaction cleanup.
+- python -m pytest -o addopts= -q --tb=short tests/test_edit_hod_details.py tests/test_admin_change_email.py tests/test_dean_add_one_hod.py tests/test_dean_school_import.py tests/test_admin_hod_dean_page_layout.py tests/test_hod_dean_mail_delete.py tests/test_mailer.py tests/test_admin_teacher_emails.py -rs passed 48 after cleanup with no skips or errors.
+- node --check feedback_system/static/js/hod_edit.js and git diff --check passed. Tests used SQLite and mocked mail. Live SMTP, PostgreSQL, browser UI and full suite unverified.

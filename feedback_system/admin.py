@@ -2093,14 +2093,14 @@ def _hod_dean_page(preview=None):
     agg = _agg_branches_sql()
     hods = db.query(
         f"""SELECT u.id, u.username, u.emp_code, u.name, u.email, u.is_active,
-                  u.email_verified, u.onboarding_complete, u.designation,
+                  u.email_verified, u.onboarding_complete, u.must_change_password, u.designation,
                   {agg} AS branches
            FROM users u
            LEFT JOIN user_department_scopes uds ON uds.user_id=u.id
            LEFT JOIN branches b ON b.id=uds.branch_id
            WHERE u.role='hod'
            GROUP BY u.id, u.username, u.emp_code, u.name, u.email, u.is_active,
-                    u.email_verified, u.onboarding_complete, u.designation
+                    u.email_verified, u.onboarding_complete, u.must_change_password, u.designation
            ORDER BY u.name""")
     deans = db.query(
         f"""SELECT u.id, u.username, u.emp_code, u.name, u.email, u.is_active,
@@ -2542,13 +2542,47 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
     return redirect(back)
 
 
+def prepare_hod_invitation(conn, uid):
+    """Rotate only a pending HOD's temporary password inside the edit transaction."""
+    import secrets
+    row = conn.execute("SELECT id FROM users WHERE id=? AND role='hod' AND is_active=1 "
+                       "AND onboarding_complete=0 AND must_change_password=1", (uid,)).fetchone()
+    if not row:
+        return None
+    password = secrets.token_urlsafe(12)
+    changed = conn.execute(
+        "UPDATE users SET password_hash=? WHERE id=? AND role='hod' AND is_active=1 "
+        "AND onboarding_complete=0 AND must_change_password=1",
+        (hash_password(password), uid))
+    if changed.rowcount != 1:
+        return None
+    conn.execute("DELETE FROM email_codes WHERE user_id=? AND purpose='reset_password'", (uid,))
+    return password
+
+
+def send_hod_invitation(uid, email, emp, name, password):
+    """Send after commit. Never put credentials into a flash, log or session."""
+    sent = False
+    if current_app.testing or mailer.is_configured():
+        base = (os.environ.get('APP_BASE_URL') or '').rstrip('/')
+        link = base + url_for('auth.hod_login') if base else url_for('auth.hod_login', _external=True)
+        sent = mailer.send_email(email, *mailer.credentials_email('hod', emp, name, password, link))
+    audit('hod.invitation_reissued', 'users', uid, 'Mail accepted' if sent else 'Mail failed')
+    if sent:
+        flash('The mail server accepted the new temporary password for the HOD. '
+              'The old temporary password no longer works.', 'success')
+    else:
+        flash('HOD saved, but the new temporary password could not be sent. '
+              'The old password is invalid. Check mail settings, then use Edit → Resend login details.', 'error')
+
+
 def update_hod_details(uid, form, allowed, back):
     """Save the edited details of one HOD (used by the Dean and the Admin pop-up).
 
     `allowed` is {DEPT_CODE: branch_id}: the departments the person editing may
     give or take away.  Departments outside it are never touched.
     """
-    import re
+    from .photos import change_email_in_transaction
     hod = db.query("SELECT id, name, emp_code, username, email FROM users "
                    "WHERE id=? AND role='hod'", (uid,), one=True)
     if not hod:
@@ -2566,7 +2600,7 @@ def update_hod_details(uid, form, allowed, back):
 
     if not emp or not name:
         return fail('Employee ID and name are required. Nothing was changed.')
-    if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', email):
+    if not mailer.clean_email(email):
         return fail('Enter a valid official email. Nothing was changed.')
     matches = db.query("""SELECT id, role, emp_code FROM users WHERE id<>?
                           AND (UPPER(TRIM(emp_code))=UPPER(?) OR UPPER(TRIM(username))=UPPER(?))""",
@@ -2600,12 +2634,13 @@ def update_hod_details(uid, form, allowed, back):
     conn = db.get_db()
     try:
         username = emp if (hod['username'] or '') == (hod['emp_code'] or '') else hod['username']
-        conn.execute('UPDATE users SET emp_code=?, username=?, name=?, email=?, designation=? '
-                     'WHERE id=?', (emp, username, name, email, designation, uid))
+        conn.execute('UPDATE users SET emp_code=?, username=?, name=?, designation=? '
+                     'WHERE id=?', (emp, username, name, designation, uid))
+        password = None
+        if email_changed or form.get('resend_login') == '1':
+            password = prepare_hod_invitation(conn, uid)
         if email_changed:
-            # Same effect as "Reset onboarding": the HOD verifies the new address again.
-            conn.execute('UPDATE users SET email_verified=0, onboarding_complete=0 WHERE id=?',
-                         (uid,))
+            change_email_in_transaction(conn, uid, email)
         for bid in to_remove:
             conn.execute('DELETE FROM user_department_scopes WHERE user_id=? AND branch_id=?',
                          (uid, bid))
@@ -2617,8 +2652,13 @@ def update_hod_details(uid, form, allowed, back):
         conn.rollback()
         raise
     audit('hod.details_edited', 'users', uid, 'Edited HOD details')
-    flash('HOD details saved.' + (' The new email must be verified by the HOD at next login.'
-                                  if email_changed else ''), 'success')
+    if password:
+        send_hod_invitation(uid, email, emp, name, password)
+    elif form.get('resend_login') == '1' and not email_changed:
+        flash('HOD saved. Only active HODs still using their initial password can receive a new one.', 'error')
+    else:
+        flash('HOD details saved.' + (' The new email must be verified by the HOD at next login.'
+                                      if email_changed else ''), 'success')
     return redirect(back)
 
 

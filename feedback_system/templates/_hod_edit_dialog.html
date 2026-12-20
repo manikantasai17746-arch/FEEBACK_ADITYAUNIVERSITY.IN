@@ -26,6 +26,10 @@
     <label for="hedEmail">Official email</label>
     <input type="email" id="hedEmail" name="official_email" required>
     <div class="hed-hint">If the email changes, the HOD will be asked to verify the new one at next login.</div>
+    <div id="hedPending" hidden>
+      <div class="hed-hint">Changing this email automatically sends a new temporary password and invalidates the old one.</div>
+      <label><input type="checkbox" name="resend_login" value="1"> Resend login details with a new password even if the email stays the same</label>
+    </div>
     <label for="hedDes">Designation</label>
     <input type="text" id="hedDes" name="designation">
     <label>Departments (tick all that apply)</label>
@@ -38,4 +42,4 @@
     </div>
   </form>
 </div>
-<script src="{{ url_for('static', filename='js/hod_edit.js') }}"></script>
+<script src="{{ url_for('static', filename='js/hod_edit.js', v='invite1') }}"></script>

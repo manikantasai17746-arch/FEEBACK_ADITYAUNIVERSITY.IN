@@ -85,7 +85,7 @@
         <td>{{ h.emp_code }}</td><td>{{ h.name }}</td><td>{{ h.email or '—' }}</td>
         <td>{{ h.departments or '—' }}</td><td>{{ 'Yes' if h.onboarding_complete else 'No' }}</td>
         <td><div class="ra">
-          <button type="button" class="ra-btn ra-primary" data-hod-edit
+          <button type="button" class="ra-btn ra-primary" data-hod-edit data-pending="{{ 1 if h.must_change_password and not h.onboarding_complete else 0 }}"
                   data-action="{{ url_for('dean.edit_hod', hod_id=h.id) }}"
                   data-emp="{{ h.emp_code or '' }}" data-name="{{ h.name or '' }}"
                   data-email="{{ h.email or '' }}" data-des="{{ h.designation or '' }}"

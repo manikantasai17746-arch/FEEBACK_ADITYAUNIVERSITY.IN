@@ -809,7 +809,15 @@ def _save_admin_email(emp, back):
         if (old['email'] or '').strip().lower() == email:
             flash('That is already the current email.', 'success')
         else:
-            _change_email(emp['id'], email)
+            if dict(emp).get('role') == 'hod':
+                from .admin import prepare_hod_invitation, send_hod_invitation
+                password = prepare_hod_invitation(db.get_db(), emp['id'])
+                _change_email(emp['id'], email)
+                if password:
+                    send_hod_invitation(emp['id'], email, emp['emp_code'], emp['name'], password)
+                    return redirect(back)
+            else:
+                _change_email(emp['id'], email)
             flash(f'Email for {emp["name"]} changed to {email}.', 'success')
     return redirect(back)
 
