@@ -4467,23 +4467,15 @@ def _comparison_args():
             (request.args.get('q') or '').strip())
 
 
-@bp.route('/comparison')
-@role_required('hod')
-def comparison():
-    """Every teacher with closed rounds, with subject-wise round-to-round change."""
+COMPARISON_ROLE_ORDER = {'main': 0, 'lab': 1, 'second': 2}
+
+
+def _attach_phase_scores(profiles):
+    """Group each subject's rounds by phase and set the phase-to-phase change.
+
+    Keeps every score when several forms share a phase. Legacy titles may lack a phase.
+    Returns the phase columns (phase key -> label)."""
     from . import analytics
-    user = current_user()
-    branches = _hod_branches(user)
-    branch_ids = [b['id'] for b in branches]
-    branch_id = hod_working_department_id(user)
-    ay, sem, q = _comparison_args()
-    category = _comparison_category()
-    codes, timetable = _comparison_timetable(branch_ids, sem)
-    profiles = analytics.build_teacher_profiles(
-        branch_ids, academic_year_id=ay, semester_id=sem, q=q,
-        phase_releases=hod_release.released_phase_map(), exclude_archived=True,
-        timetable_code=timetable, comparison_category=category, separate_classes=True)
-    # Keep every score when several forms share a phase. Legacy titles may lack a phase.
     phase_columns = dict(services.PHASE_LABELS)
     for profile in profiles:
         for subject in profile['subjects']:
@@ -4502,6 +4494,26 @@ def comparison():
                 subject['net_trend'] = analytics.trend_label(change)
             elif 'phase1' in grouped or 'phase2' in grouped:
                 subject['net_change'] = None
+    return phase_columns
+
+
+@bp.route('/comparison')
+@role_required('hod')
+def comparison():
+    """Every teacher with closed rounds, with subject-wise round-to-round change."""
+    from . import analytics
+    user = current_user()
+    branches = _hod_branches(user)
+    branch_ids = [b['id'] for b in branches]
+    branch_id = hod_working_department_id(user)
+    ay, sem, q = _comparison_args()
+    category = _comparison_category()
+    codes, timetable = _comparison_timetable(branch_ids, sem)
+    profiles = analytics.build_teacher_profiles(
+        branch_ids, academic_year_id=ay, semester_id=sem, q=q,
+        phase_releases=hod_release.released_phase_map(), exclude_archived=True,
+        timetable_code=timetable, comparison_category=category, separate_classes=True)
+    phase_columns = _attach_phase_scores(profiles)
     years = db.query('SELECT id, name FROM academic_years ORDER BY name DESC')
     semesters = _semesters_with_data(branch_ids)
     from . import mailer
@@ -4640,9 +4652,16 @@ def comparison_teacher(teacher_id):
     profile = analytics.profile_for_teacher(
         branch_ids, teacher_id, academic_year_id=ay, semester_id=sem,
         phase_releases=hod_release.released_phase_map(), exclude_archived=True,
-        timetable_code=timetable, comparison_category=category)
+        timetable_code=timetable, comparison_category=category, separate_classes=True)
     if not profile:
         abort(404)
+    _attach_phase_scores([profile])
+    for subject in profile['subjects']:
+        subject.setdefault('role_label', category.title() if category else 'Unspecified')
+    # Main faculty first, then Lab, then Second; then by subject and class.
+    profile['subjects'].sort(key=lambda x: (
+        COMPARISON_ROLE_ORDER.get((x.get('role_label') or '').lower(), 3),
+        x.get('subject_name') or '', x.get('subject_code') or '', x.get('section') or ''))
     return render_template('hod_comparison_teacher.html', user=user, profile=profile,
                            comparison_args={'academic_year_id': ay, 'semester_id': sem, 'q': _q, 'timetable': timetable or None,
                                             'branch_id': hod_working_department_id(user), 'category': category or None})

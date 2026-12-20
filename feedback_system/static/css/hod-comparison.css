@@ -120,3 +120,33 @@ body.hod-comparison .cmp .band-heading a.band-download-all:hover { background: v
 .cmp .band-card .cmp-assignment .band-score { grid-column: 2; grid-row: 1 / span 2; }
 .cmp .band-card .cmp-assignment .band-pick { grid-column: 1 / -1; }
 .cmp .band-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
+
+/* Teacher comparison page: one chart card per subject, timetable and faculty role. */
+.cmpt { padding-bottom: 3rem; }
+.cmpt .cmp-line a:not(.btn) { color: var(--tt-link); font-weight: 600; }
+.cmpt-pdf { border-radius: 999px; background: var(--tt-blue); color: #fff; padding: .5rem 1.1rem; font-weight: 700; }
+.cmpt-name { margin-top: 1.1rem; font-size: clamp(1.9rem, 4vw, 2.6rem); }
+.cmpt-name small { font-size: .9rem; color: var(--tt-muted); font-weight: 600; letter-spacing: 0; }
+.cmpt-heading { margin-top: 1rem; font-size: clamp(1.5rem, 3vw, 2rem); }
+.cmpt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 1rem; margin-top: 1.2rem; }
+.cmpt-card { border: 1px solid var(--tt-line); border-radius: 18px; background: var(--tt-card); padding: 1.1rem 1.2rem .6rem; --tone: var(--tt-blue); --wash: var(--tt-blue-bg); }
+.cmpt-up { --tone: var(--tt-ok); --wash: var(--tt-ok-bg); }
+.cmpt-down { --tone: var(--tt-bad); --wash: var(--tt-bad-bg); }
+.cmpt-flat { --tone: var(--tt-warn); --wash: var(--tt-warn-bg); }
+.cmpt-card h3 { margin: 0; font-size: 1.15rem; line-height: 1.25; }
+.cmpt-meta { margin: .3rem 0 1rem !important; }
+.cmpt-top { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.cmpt-top small { display: block; color: var(--tt-muted); }
+.cmpt-top strong { font-size: 1.9rem; letter-spacing: -.02em; }
+.cmpt-badge { background: var(--wash); color: var(--tone); font-weight: 700; font-size: .82rem; padding: .35rem .8rem; border-radius: 999px; white-space: nowrap; }
+.cmpt-chart { width: 100%; height: auto; margin-top: .6rem; }
+.cmpt-grid-line { stroke: var(--tt-line); stroke-dasharray: 4 4; }
+.cmpt-axis { fill: var(--tt-muted); font-size: 12px; }
+.cmpt-line { stroke: var(--tone); stroke-width: 2.5; }
+.cmpt-dot { fill: var(--tone); }
+.cmpt-value { fill: var(--tone); font-weight: 700; font-size: 13px; }
+.cmpt-history { border-top: 1px solid var(--tt-line); margin-top: .4rem; padding: .7rem 0; }
+.cmpt-history summary { cursor: pointer; color: var(--tt-link); font-weight: 700; font-size: .92rem; }
+.cmpt-table { width: 100%; border-collapse: collapse; margin-top: .6rem; font-size: .88rem; }
+.cmpt-table th, .cmpt-table td { text-align: left; padding: .4rem .3rem; border-bottom: 1px solid var(--tt-line); }
+.cmpt-note { margin-top: 1.2rem; }

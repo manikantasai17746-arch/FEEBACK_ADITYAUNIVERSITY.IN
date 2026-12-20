@@ -207,6 +207,7 @@ def profile_for_teacher(
     exclude_archived: bool = False,
     comparison_category: Optional[str] = None,
     timetable_code: Optional[str] = None,
+    separate_classes: bool = False,
 ) -> Optional[Dict[str, Any]]:
     """One teacher's profile, or an empty one (no subjects) if there are no closed rounds.
 
@@ -216,7 +217,8 @@ def profile_for_teacher(
         branch_ids, teacher_user_id=teacher_user_id,
         academic_year_id=academic_year_id, semester_id=semester_id,
         phase_releases=phase_releases, exclude_archived=exclude_archived,
-        comparison_category=comparison_category, timetable_code=timetable_code)
+        comparison_category=comparison_category, timetable_code=timetable_code,
+        separate_classes=separate_classes)
     if found:
         return found[0]
     user = db.query(

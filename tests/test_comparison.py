@@ -367,3 +367,24 @@ def test_comparison_band_buttons_filter_the_subject_table_without_a_band_panel(a
     assert 'class="band-tab' in html and 'id="subjects"' in html
     js = client.get('/static/js/hod_comparison.js').get_data(as_text=True)
     assert "scrollIntoView" in js and "'#subjects'" in js
+
+
+def test_hod_teacher_page_orders_main_then_lab_then_second_as_chart_cards(app, fake_scores, monkeypatch):
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': 1, 'code': 'X', 'name': 'X'}])
+    with app.app_context():
+        uid = _user('hod', 'ORDER_HOD')
+        tid = _user('teacher', 'ORDER_TEACHER')
+    # Deliberately listed second, lab, main: the page must still show main, lab, second.
+    rows = [dict(_row(i, code, score, '2026-10-01', teacher=tid),
+                 category=role, phase='phase2', timetable_id=1)
+            for i, (code, role, score) in enumerate(
+                [('B', 'second', 85), ('A', 'lab', 83), ('A', 'main', 81)], 1)]
+    monkeypatch.setattr('test_comparison.ROWS', rows)
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = uid
+    html = client.get(f'/hod/comparison/teacher/{tid}').get_data(as_text=True)
+    roles = [part.split('"', 1)[0] for part in html.split('data-role="')[1:]]
+    assert roles == ['main', 'lab', 'second']
+    assert 'Feedback by phase' in html and html.count('class="cmpt-chart"') == 3
+    assert 'View score history' in html and 'Single phase' in html and 'No score' in html

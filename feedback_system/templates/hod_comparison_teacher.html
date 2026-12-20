@@ -1,43 +1,73 @@
 {% extends 'base.html' %}
-{% block title %}Teacher subject comparison — HOD{% endblock %}
+{% block title %}Teacher comparison — HOD{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='matrix-filter') }}">
+{% endblock %}
+{% block bodyclass %}hod-comparison{% endblock %}
 {% block body %}
-<div class="container page">
-  <div class="page-header">
-    <h1>{{ profile.teacher_name or 'Teacher' }} <span class="muted">({{ profile.teacher_emp_code }})</span></h1>
-    <nav class="subnav">
-      <a href="{{ url_for('hod.comparison', **comparison_args) }}">← Comparison</a>
-      <a href="{{ url_for('hod.comparison_pdf', kind='teacher', teacher_id=profile.teacher_user_id, **comparison_args) }}">Download PDF</a>
-    </nav>
+{# Score -> y position on the 0-100% chart (0% at y=160, 100% at y=20). #}
+{% macro ypos(v) %}{{ '%.1f'|format(20 + (100 - v) * 1.4) }}{% endmacro %}
+<div class="cmp cmpt">
+  <div class="cmp-line">
+    <a href="{{ url_for('hod.comparison', **comparison_args) }}">← Comparison</a>
+    <a class="btn cmpt-pdf" href="{{ url_for('hod.comparison_pdf', kind='teacher', teacher_id=profile.teacher_user_id, **comparison_args) }}">Download PDF</a>
   </div>
-  <p class="sub">Subject averages are listed separately. Unrelated subjects are never combined into one percentage.</p>
+  <h1 class="cmpt-name">{{ profile.teacher_name or 'Teacher' }} <small>{{ profile.teacher_emp_code }}</small></h1>
+  <h2 class="cmpt-heading">Feedback by phase</h2>
+  <p>Each chart shows the latest score per phase for one subject, timetable and faculty role.</p>
+
   {% if profile.subjects %}
+  <div class="cmpt-grid">
     {% for s in profile.subjects %}
-    <div class="card" style="margin-bottom:1rem">
-      <h2 style="margin-top:0">{{ s.subject_code }} — {{ s.subject_name }}{% if s.role_label %} · {{ s.role_label }}{% endif %}</h2>
-      <p class="sub">{{ s.round_count }} closed round(s) · subject average
-        <strong>{{ '%.1f'|format(s.average_score) }}%</strong>
-        · net {{ '%+.1f'|format(s.net_change) if s.net_change is not none else '—' }}
-        ({{ s.net_trend }}) · latest {{ s.latest_date or '—' }}
-        · band {{ s.band.label if s.band else '—' }}</p>
-      <table class="data data-table">
-        <thead><tr><th>#</th><th>Form</th><th>Date</th><th>Score</th><th>Step Δ</th><th>Trend</th></tr></thead>
-        <tbody>
-        {% for r in s.rounds %}
-          <tr>
-            <td>{{ loop.index }}</td>
-            <td class="wrap">{{ r.title }}</td>
-            <td>{{ r.round_date }}</td>
-            <td><strong>{{ '%.1f'|format(r.score) }}%</strong></td>
-            <td>{% if r.step_change is not none %}{{ '%+.1f'|format(r.step_change) }}{% else %}—{% endif %}</td>
-            <td>{{ r.step_trend }}</td>
-          </tr>
+    {% set p1 = s.phase_scores.get('phase1') %}
+    {% set p2 = s.phase_scores.get('phase2') %}
+    {% set trend = s.net_trend if s.net_change is not none else 'Single phase' %}
+    {% set tone = 'up' if trend == 'Improved' else 'down' if trend == 'Declined' else 'flat' if trend == 'No change' else 'single' %}
+    <article class="cmpt-card cmpt-{{ tone }}" data-role="{{ (s.role_label or '')|lower }}">
+      <h3>{{ s.subject_name }}</h3>
+      <p class="cmpt-meta">{{ s.subject_code }}{% if s.section %} · {{ s.section }}{% endif %}{% if s.role_label %} · {{ s.role_label }}{% endif %}</p>
+      <div class="cmpt-top">
+        <div><small>Average</small><strong>{{ '%.1f'|format(s.average_score) }}%</strong></div>
+        <span class="cmpt-badge">{% if s.net_change is not none %}{{ trend }} · {{ '%+.1f'|format(s.net_change) }} pp{% else %}Single phase{% endif %}</span>
+      </div>
+      <svg class="cmpt-chart" viewBox="0 0 360 190" role="img"
+           aria-label="{{ s.subject_name }}: Phase 1 {{ '%.1f'|format(p1[-1].score) ~ '%' if p1 else 'no score' }}, Phase 2 {{ '%.1f'|format(p2[-1].score) ~ '%' if p2 else 'no score' }}">
+        {% for tick in (100, 75, 50, 25, 0) %}
+        <line x1="62" x2="340" y1="{{ ypos(tick) }}" y2="{{ ypos(tick) }}" class="cmpt-grid-line"/>
+        <text x="54" y="{{ (ypos(tick)|float) + 4 }}" text-anchor="end" class="cmpt-axis">{{ tick }}%</text>
         {% endfor %}
-        </tbody>
-      </table>
-    </div>
+        {% if p1 and p2 %}
+        <line x1="100" y1="{{ ypos(p1[-1].score) }}" x2="300" y2="{{ ypos(p2[-1].score) }}" class="cmpt-line"/>
+        {% endif %}
+        {% if p1 %}
+        <circle cx="100" cy="{{ ypos(p1[-1].score) }}" r="4" class="cmpt-dot"/>
+        <text x="100" y="{{ (ypos(p1[-1].score)|float) - 10 }}" text-anchor="middle" class="cmpt-value">{{ '%.1f'|format(p1[-1].score) }}%</text>
+        {% else %}<text x="100" y="95" text-anchor="middle" class="cmpt-axis">No score</text>{% endif %}
+        {% if p2 %}
+        <circle cx="300" cy="{{ ypos(p2[-1].score) }}" r="4" class="cmpt-dot"/>
+        <text x="300" y="{{ (ypos(p2[-1].score)|float) - 10 }}" text-anchor="middle" class="cmpt-value">{{ '%.1f'|format(p2[-1].score) }}%</text>
+        {% else %}<text x="300" y="95" text-anchor="middle" class="cmpt-axis">No score</text>{% endif %}
+        <text x="100" y="184" text-anchor="middle" class="cmpt-axis">Phase 1</text>
+        <text x="300" y="184" text-anchor="middle" class="cmpt-axis">Phase 2</text>
+      </svg>
+      <details class="cmpt-history">
+        <summary>View score history</summary>
+        <table class="cmpt-table">
+          <thead><tr><th>Form</th><th>Date</th><th>Score</th></tr></thead>
+          <tbody>
+          {% for r in s.rounds %}
+            <tr><td>{{ r.title }}</td><td>{{ r.round_date or '—' }}</td><td><strong>{{ '%.1f'|format(r.score) }}%</strong></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </details>
+    </article>
     {% endfor %}
+  </div>
+  <p class="cmpt-note">Change is measured in percentage points (pp). Forms without phase numbers appear in score history.</p>
   {% else %}
-  <p class="sub">No closed subject rounds for this teacher in your scope.</p>
+  <p>No closed subject rounds for this teacher in your scope.</p>
   {% endif %}
 </div>
 {% endblock %}
