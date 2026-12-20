@@ -72,6 +72,12 @@
     tab.addEventListener('click', () => setTimeout(() => {
       state.band = tab.getAttribute('aria-expanded') === 'true' ? tab.dataset.band : null;
       apply();
+      // Show the filtered table: there is no band list above any more.
+      const target = document.querySelector('#subjects');
+      if (state.band && target) {
+        const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        target.scrollIntoView({behavior: calm ? 'auto' : 'smooth', block: 'start'});
+      }
     }, 0));
   }
   if (clear) clear.addEventListener('click', () => { state.trend = state.band = null; apply(); });

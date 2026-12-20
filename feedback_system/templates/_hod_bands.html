@@ -5,7 +5,7 @@
     <a class="btn band-download band-download-all js-band-xlsx" href="{{ url_for('hod.performance_bands_download', fmt='xlsx', band='all', **(dl_args or {})) }}">⬇ Download all bands</a>
   </div>
   {% if mode == 'compare' %}
-  <p>Select a range to view scores from lowest to highest.</p>
+  <p>Select a range to show only those teachers in Performance by subject, lowest score first.</p>
   {{ caller() }}
   {% else %}
   <p class="sub" style="margin:.65rem 0 1rem">Click a band to see the teachers whose feedback score falls in that range, lowest first.
@@ -22,7 +22,8 @@
   </div>
 </div>
 
-{% for b in bands %}
+{# Comparison page: the band buttons only filter "Performance by subject", so no band panel is drawn. #}
+{% for b in bands if mode != 'compare' %}
 <div class="card band-panel band-{{ loop.index }}" data-band-panel="{{ b.key }}" style="margin-top:1rem" hidden>
   <h2 style="margin:0">{{ b.label }} <span class="muted">· {{ b.teacher_count if mode=='compare' else b.count }}</span></h2>
   <div style="height:.6rem"></div>

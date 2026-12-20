@@ -239,7 +239,8 @@ def test_hod_all_faculty_groups_roles_and_preserves_each_score(app, fake_scores,
     html = client.get('/hod/comparison').get_data(as_text=True)
     table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
     assert table.count('Dr. Rao') == 1 and table.count('data-trend=') == 3
-    assert html.count('class="band-name"') == 1 and html.count('class="cmp-assignment"') == 3
+    # No band list is drawn on this page: the band buttons filter the table instead.
+    assert 'data-band-panel' not in html and 'class="band-name"' not in html
     assert 'rowspan="3"' in table and '<th>Type</th>' in table
     assert 'Below 90% (74.6' in html and 'class="band-count">1 teacher<' in html
     assert 'Middle band' not in html
@@ -305,7 +306,7 @@ def test_comparison_timetable_recomputes_shared_form_scores(app, fake_scores, mo
     assert 'name="timetable" value="SEC-B"' in html and 'timetable=SEC-B' in html
     table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
     assert 'SEC-B' in table and 'SEC-A' not in table and '96.0%' in table
-    assert '96.00%' in html and '65.00%' not in html
+    assert '65.0%' not in table and 'data-band-panel' not in html
     detail = client.get(f'/hod/comparison/teacher/{tid}?timetable=SEC-B').get_data(as_text=True)
     assert '96.0%' in detail and 'timetable=SEC-B' in detail
     assert client.get('/hod/comparison?timetable=unassigned').status_code == 400
@@ -351,3 +352,18 @@ def test_all_faculty_band_cards_place_each_subject_block_across_the_card(app):
     assert '.cmp .band-card .cmp-assignment {' in css and 'grid-column: 1 / -1; min-width: 0;' in css
     assert '.cmp .band-card .band-info { grid-column: 2 / -1; }' in css
     assert '.cmp .band-card .cmp-assignment .band-score { grid-column: 2; grid-row: 1 / span 2; }' in css
+
+
+def test_comparison_band_buttons_filter_the_subject_table_without_a_band_panel(app, fake_scores, monkeypatch):
+    """Clicking a score band narrows Performance by subject; no separate band list opens above it."""
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': 1, 'code': 'X', 'name': 'X'}])
+    with app.app_context():
+        uid = _user('hod', 'NOPANEL_HOD')
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = uid
+    html = client.get('/hod/comparison').get_data(as_text=True)
+    assert 'data-band-panel' not in html and 'No teachers in this score band yet' not in html
+    assert 'class="band-tab' in html and 'id="subjects"' in html
+    js = client.get('/static/js/hod_comparison.js').get_data(as_text=True)
+    assert "scrollIntoView" in js and "'#subjects'" in js
