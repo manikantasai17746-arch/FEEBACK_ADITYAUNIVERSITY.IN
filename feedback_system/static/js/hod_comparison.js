@@ -14,13 +14,25 @@
   const group = document.querySelector('.cmp-trends');
   if (!group) return;
   const rows = [...document.querySelectorAll('.cmp-table tr[data-trend]')];
-  const buttons = group.querySelectorAll('[data-filter]');
+  const buttons = [...group.querySelectorAll('[data-filter]')];
   const status = document.querySelector('.cmp-status');
+  const empty = document.querySelector('.cmp-empty');
+  const clear = document.querySelector('.cmp-clear');
+  const bandTabs = [...document.querySelectorAll('.band-tab')];
+  // The table is filtered by two independent things that combine: the trend tile and the score-band card.
+  const state = { trend: null, band: null };
 
-  function show(filter) {
+  const inBand = row => !state.band || row.dataset.band === state.band;
+  const bandName = key => {
+    const tab = bandTabs.find(t => t.dataset.band === key);
+    const label = tab && tab.querySelector('.band-label');
+    return label ? label.textContent.trim() : key;
+  };
+
+  function apply() {
     let count = 0;
     for (const row of rows) {
-      row.hidden = !!filter && row.dataset.trend !== filter;
+      row.hidden = !(inBand(row) && (!state.trend || row.dataset.trend === state.trend));
       if (!row.hidden) count++;
     }
     for (const body of document.querySelectorAll('.cmp-table tbody')) {
@@ -33,20 +45,36 @@
       }
     }
     for (const button of buttons) {
-      button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+      const n = rows.filter(row => inBand(row) && row.dataset.trend === button.dataset.filter).length;
+      button.querySelector('strong').textContent = n;
+      button.classList.toggle('is-empty', !n);
+      button.setAttribute('aria-pressed', String(button.dataset.filter === state.trend));
     }
+    const parts = [];
+    if (state.band) parts.push(bandName(state.band));
+    if (state.trend) parts.push(state.trend);
     status.textContent = 'Showing ' + count + ' of ' + rows.length + ' subject results.' +
-      (filter ? ' Select the active trend again to show all.' : '');
+      (parts.length ? ' Filtered by ' + parts.join(' + ') + '.' : '');
+    if (empty) empty.hidden = count > 0;
+    if (clear) clear.hidden = !parts.length;
   }
 
   for (const button of buttons) {
-    const count = rows.filter(row => row.dataset.trend === button.dataset.filter).length;
-    button.querySelector('strong').textContent = count;
-    button.disabled = !count;
     button.addEventListener('click', () => {
-      show(button.getAttribute('aria-pressed') === 'true' ? null : button.dataset.filter);
+      state.trend = button.getAttribute('aria-pressed') === 'true' ? null : button.dataset.filter;
+      apply();
     });
   }
-  show(null);
+  // A score-band card opens its list above; it also narrows this table to that band. Selecting the
+  // open card again closes the list and shows every band again. Read the card's state after the
+  // band script has toggled it.
+  for (const tab of bandTabs) {
+    tab.addEventListener('click', () => setTimeout(() => {
+      state.band = tab.getAttribute('aria-expanded') === 'true' ? tab.dataset.band : null;
+      apply();
+    }, 0));
+  }
+  if (clear) clear.addEventListener('click', () => { state.trend = state.band = null; apply(); });
+  apply();
   group.hidden = false;
 })();

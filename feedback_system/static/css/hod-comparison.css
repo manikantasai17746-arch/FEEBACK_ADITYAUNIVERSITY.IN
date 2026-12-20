@@ -48,7 +48,12 @@ body.hod-comparison .cmp .band-heading a.band-download-all:hover { background: v
   border-radius: 10px; border: 1px solid var(--tt-line); cursor: pointer;
 }
 .cmp-trends strong { color: var(--tone,var(--tt-link)); font: 700 1.25rem var(--tt-display); }
-.cmp-trends button:disabled { opacity: .6; cursor: default; }
+.cmp-trends button.is-empty { opacity: .6; }   /* still clickable: shows the empty message */
+.cmp-statusline { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin: .5rem 0 0; }
+.cmp-statusline .cmp-status { margin: 0; }
+.cmp-clear { padding: .25rem .7rem; border: 1px solid var(--tt-line); border-radius: 999px; background: var(--tt-card); color: var(--tt-link); font: 600 .82rem var(--tt-text); cursor: pointer; }
+.cmp-clear:hover { border-color: var(--tt-link); background: var(--tt-blue-bg); }
+.cmp-empty { margin: .9rem 0; padding: .9rem 1rem; border: 1px dashed var(--tt-line); border-radius: 10px; color: var(--tt-muted); }
 .cmp-trends button:is([aria-pressed=true],:enabled:hover) {
   border-color: var(--tone,var(--tt-link)); background: var(--wash,var(--tt-blue-bg));
 }

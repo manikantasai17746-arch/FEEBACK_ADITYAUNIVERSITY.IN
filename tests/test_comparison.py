@@ -309,3 +309,37 @@ def test_comparison_timetable_recomputes_shared_form_scores(app, fake_scores, mo
     detail = client.get(f'/hod/comparison/teacher/{tid}?timetable=SEC-B').get_data(as_text=True)
     assert '96.0%' in detail and 'timetable=SEC-B' in detail
     assert client.get('/hod/comparison?timetable=unassigned').status_code == 400
+
+
+def test_subject_table_carries_what_the_filter_buttons_need(app, fake_scores, monkeypatch):
+    """Rows know their trend and score band, the tiles can be empty-but-clickable, and the faculty
+    buttons return to the table after their reload."""
+    monkeypatch.setattr(hod, '_hod_branches', lambda user: [{'id': 1, 'code': 'X', 'name': 'X'}])
+    with app.app_context():
+        uid = _user('hod', 'BTN_HOD')
+        tid = _user('teacher', 'BTN_TEACHER')
+    rows = [dict(_row(i, code, score, '2026-10-01', teacher=tid),
+                 category='main', phase=phase, timetable_id=1)
+            for i, (code, phase, score) in enumerate(
+                [('A', 'phase1', 70.0), ('A', 'phase2', 92.0), ('B', 'phase1', 80.0), ('C', 'phase1', 60.0)], 1)]
+    monkeypatch.setattr('test_comparison.ROWS', rows)
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = uid
+    html = client.get('/hod/comparison').get_data(as_text=True)
+    table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
+    # A averages 81 -> mid band, improved by 22 pp; B 80 -> mid; C 60 -> low (both single phase)
+    assert 'data-trend="Improved" data-band="mid"' in table
+    assert table.count('data-trend="Single phase" data-band="mid"') == 1
+    assert table.count('data-trend="Single phase" data-band="low"') == 1
+    # band cards the rows can be matched with
+    for key in ('low', 'mid', 'high'):
+        assert f'data-band="{key}"' in html.split('class="band-tabs"')[1]
+    # tiles: none disabled in the markup, clear button and empty message exist
+    assert 'data-filter="Declined" aria-pressed="false"' in html and ' disabled' not in html.split('cmp-trends', 1)[1].split('</div>', 1)[0]
+    assert 'class="cmp-clear"' in html and 'class="cmp-empty"' in html
+    # the faculty buttons come back to the table
+    nav = html.split('class="cmp-cats"')[1].split('</nav>')[0]
+    assert nav.count('#subjects"') == 4
+    js = client.get('/static/js/hod_comparison.js').get_data(as_text=True)
+    assert "document.querySelectorAll('.band-tab')" in js and 'button.disabled' not in js

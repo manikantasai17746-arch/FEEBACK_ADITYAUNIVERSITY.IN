@@ -52,7 +52,7 @@
                        'category': category or None, 'timetable': timetable or None, 'overall': 1}) %}
       <nav class="cmp-cats" aria-label="Faculty category">
         {% for key, label in [('', 'All faculty'), ('main', 'Main Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
-        <a href="{{ url_for('hod.comparison', category=key or None, **filters_args) }}"
+        <a href="{{ url_for('hod.comparison', category=key or None, _anchor='subjects', **filters_args) }}"
            {% if category == key %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </nav>
@@ -82,14 +82,18 @@
       <button type="button" data-filter="{{ trend }}" aria-pressed="false">{{ trend }} <strong></strong></button>
       {% endfor %}
     </div>
-    <p class="cmp-status" role="status"></p>
+    <div class="cmp-statusline">
+      <p class="cmp-status" role="status"></p>
+      <button type="button" class="cmp-clear" hidden>Clear filters</button>
+    </div>
+    <p class="cmp-empty" hidden>No subject results match these filters. Pick another card or tile, or clear the filters.</p>
     <table class="cmp-table">
       <thead><tr><th>Teacher</th><th>Subject</th><th>Timetable</th>{% if not category %}<th>Type</th>{% endif %}{% for label in phase_columns.values() %}<th>{{ label }}</th>{% endfor %}<th>Average</th><th>Change</th></tr></thead>
       {% for p in profiles %}
       <tbody>
         {% for s in p.subjects %}
         {% set trend = s.net_trend if s.net_change is not none else 'Single phase' %}
-        <tr data-trend="{{ trend }}">
+        <tr data-trend="{{ trend }}" data-band="{{ s.band.key if s.band else '' }}">
           {% if loop.first %}
           <th scope="rowgroup" class="cmp-teacher" rowspan="{{ p.subjects|length }}">
             <a href="{{ url_for('hod.comparison_teacher', teacher_id=p.teacher_user_id, category=category or None, **filters_args) }}">{{ p.teacher_name or 'Teacher' }}</a>
@@ -131,7 +135,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/hod_comparison.js', v='matrix-filter') }}"></script>
+<script src="{{ url_for('static', filename='js/hod_comparison.js', v='table-filters') }}"></script>
 <script src="{{ url_for('static', filename='js/hod_overview.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_scope_picker.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_pdf_notice.js') }}"></script>
