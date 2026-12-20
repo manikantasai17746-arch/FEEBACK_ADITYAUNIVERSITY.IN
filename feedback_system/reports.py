@@ -50,7 +50,7 @@ def _styles():
     }
 
 
-def _numbered_canvas(footer_text):
+def _numbered_canvas(footer_text, show_total=True):
     """Return a canvas class that stamps the footer and 'Page X of Y'."""
     class NumberedCanvas(pdfcanvas.Canvas):
         def __init__(self, *args, **kwargs):
@@ -74,7 +74,8 @@ def _numbered_canvas(footer_text):
             self.setFont('Helvetica', 7.5)
             self.setFillColor(MUTED)
             self.drawRightString(self._pagesize[0] - 12 * mm, 8 * mm,
-                                 f'Page {self._pageNumber} of {total}')
+                                 f'Page {self._pageNumber} of {total}' if show_total
+                                 else f'Page {self._pageNumber}')
     return NumberedCanvas
 
 
@@ -583,7 +584,7 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
             rounds.setStyle(TableStyle(grid + [('BACKGROUND', (0, 0), (-1, 0), grey)]))
             story += [summary, rounds, Spacer(1, 5 * mm)]
     doc.build(story, canvasmaker=_numbered_canvas(
-        footer or 'Faculty Feedback System \u2014 subject-wise comparison'))
+        footer or 'Faculty Feedback System \u2014 subject-wise comparison', show_total=False))
     return buffer.getvalue()
 
 
