@@ -1809,3 +1809,14 @@ Deploy admin.py, photos.py, dean.py, both HOD list templates, the shared dialog 
 - python -m pytest -o addopts= -q --tb=short tests/test_edit_hod_details.py tests/test_admin_change_email.py passed 11 before transaction cleanup.
 - python -m pytest -o addopts= -q --tb=short tests/test_edit_hod_details.py tests/test_admin_change_email.py tests/test_dean_add_one_hod.py tests/test_dean_school_import.py tests/test_admin_hod_dean_page_layout.py tests/test_hod_dean_mail_delete.py tests/test_mailer.py tests/test_admin_teacher_emails.py -rs passed 48 after cleanup with no skips or errors.
 - node --check feedback_system/static/js/hod_edit.js and git diff --check passed. Tests used SQLite and mocked mail. Live SMTP, PostgreSQL, browser UI and full suite unverified.
+
+### Copy buttons for email credentials and OTPs
+
+Gmail cannot run a clipboard action inside standard HTML mail. New HTML messages link to GET /email-copy. Pressing a button redeems the link once via CSRF-protected POST. The same page can copy both login fields. Clipboard denial selects the text for manual copy. The plain message and standard authentication checks remain unchanged.
+
+Deploy auth.py, mailer.py, email_copy.py, schema.py, email_copy.html, email-copy.css and email_copy.js together. Startup migration 57 adds email_copy_links and an expiry index. Configure APP_BASE_URL to the trusted HTTPS portal origin. Vercel falls back to VERCEL_PROJECT_PRODUCTION_URL or VERCEL_URL. Without a trusted HTTPS base, mail still contains selectable text. Existing emails are unaffected.
+
+Treat the link as confidential. Anyone with the full fragment can redeem it before first use or expiry. Only encrypted values and a key digest are stored. Lifetime is 10 minutes for account details and the stated lifetime for OTPs. Redemption deletes the row. Unused expired rows are purged on later issuance. Link expiry is independent of the underlying code/password, and copying never validates a code. No real messages sent.
+- python -m pytest -o addopts= -q --tb=short tests/test_email_copy.py tests/test_mailer.py -rs tests/test_edit_hod_details.py tests/test_hod_dean_mail_delete.py tests/test_student_email_code_login.py tests/test_admin_change_email.py tests/test_admin_init_login.py tests/test_email_lock_stepa.py passed 64, skipped 1 retired email-lock race at test_email_lock_stepa.py:90.
+- python -m pytest -o addopts= -q --tb=short tests/test_email_copy.py tests/test_mailer.py -rs passed 9 including subsequent isolated SQLite v56 upgrade, repeated migration and Vercel fallback tests.
+- node --check feedback_system/static/js/email_copy.js and git diff --check passed. Local Chrome at 390px with simulated clipboard verified exact synthetic values, denied access and clearing. Actual Gmail, production SMTP, PostgreSQL and full suite unverified.

@@ -155,13 +155,14 @@ def sun_image():
 _SELECT = 'user-select:all;-webkit-user-select:all;'
 
 
-def _copy_value(value):
-    """Keep the decorative copy cue outside the selectable text."""
-    from html import escape
-    return (f'<span style="{_SELECT}">{escape(str(value))}</span>'
-            '<span aria-hidden="true" style="user-select:none;-webkit-user-select:none;'
-            'padding-left:6px;font:20px Arial,sans-serif;letter-spacing:normal;'
-            'vertical-align:middle;color:#04529C">&#x29C9;</span>')
+def _copy_link(values, minutes):
+    from .email_copy import issue
+    link = issue(values, minutes)
+    if not link:
+        return ''
+    label = 'Copy OTP' if 'otp' in values else 'Copy employee ID or password'
+    return (button(link, label) + para(f'Opens a one-time copy page for {minutes} minutes. '
+                                       'Keep this link private.'))
 
 
 def para(html_text):
@@ -179,15 +180,17 @@ def button(link, label):
             '</td></tr></table>')
 
 
-def code_box(code, danger=False):
+def code_box(code, danger=False, minutes=10):
     """The big code box. The number selects in one tap or double-click, so the phone or
     computer offers Copy straight away (mail apps cannot run a real copy button)."""
+    from html import escape
     bg, fg = ('#FDECEA', '#B3261E') if danger else ('#EEF3FB', '#1558C0')
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
             f'style="margin:6px 0 18px"><tr><td align="center" bgcolor="{bg}" '
             f'style="background:{bg};border-radius:12px;padding:16px 18px;font-size:32px;'
             f'font-weight:700;letter-spacing:8px;color:{fg}">'
-            f'{_copy_value(code)}</td></tr></table>')
+            f'<span style="{_SELECT}">{escape(str(code))}</span></td></tr></table>'
+            + _copy_link({'otp': str(code)}, minutes))
 
 
 def details_box(rows, copy=False):
@@ -209,7 +212,7 @@ def details_box(rows, copy=False):
         out.append(f'<tr><td style="padding:3px 18px 3px 0;font-size:15px;color:#4A5A72;'
                    f'{label_style}">{escape(str(label))}</td>'
                    f'<td style="padding:3px 0;font-size:15px;font-weight:700;color:#0A1F3D;{face}">'
-                   f'{_copy_value(value) if copy else escape(str(value))}</td></tr>')
+                   f'<span style="{_SELECT if copy else ""}">{escape(str(value))}</span></td></tr>')
     return ('<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px">'
             '<tr><td bgcolor="#EEF3FB" style="background:#EEF3FB;border-radius:12px;padding:12px 18px">'
             '<table role="presentation" cellpadding="0" cellspacing="0">' + ''.join(out)
@@ -399,7 +402,7 @@ def code_email(code, purpose, minutes):
             'If you did not ask for it, you can ignore this email.\n\n'
             '— Aditya University · Faculty Feedback System')
     from html import escape
-    html = card(subject, para(escape(lead)) + code_box(code)
+    html = card(subject, para(escape(lead)) + code_box(code, minutes=minutes)
                 + para(f'Press and hold or double-click the code, then choose Copy. Expires in {minutes} minutes. '
                      'If you did not ask for this, ignore this email.')
                 .replace('font-size:15px', 'font-size:13px').replace('#4A5A72', '#6B7A90'))
@@ -423,6 +426,7 @@ def credentials_email(role, emp_id, name, temp_password, login_url):
                 + para(f'Your <b style="color:#0A1F3D">{label}</b> account on the Faculty Feedback Portal is ready.')
                 + details_box([('Employee ID', emp_id), ('Temporary password', temp_password, True)],
                             copy=True)
+                + _copy_link({'employee': str(emp_id), 'password': temp_password}, 10)
                 + para('Press and hold or double-click the Employee ID or temporary password, then choose Copy.')
                 .replace('font-size:15px', 'font-size:13px').replace('#4A5A72', '#6B7A90')
                 + button(login_url, 'Sign in here')
@@ -446,7 +450,7 @@ def delete_code_email(code, role, emp_id, name, requested_by, minutes):
                 para(f'An administrator (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
                      f'<b style="color:#0A1F3D">permanently delete</b> this account:')
                 + para(f'<b style="color:#0A1F3D">{label}: {escape(name)} ({escape(emp_id)})</b>')
-                + code_box(code, danger=True)
+                + code_box(code, danger=True, minutes=minutes)
                 + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
                 danger=True)
     return subject, text, html
@@ -464,7 +468,7 @@ def delete_forms_code_email(code, count, requested_by, minutes):
     html = card('Confirm feedback-form deletion',
                 para(f'An administrator (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
                      f'<b style="color:#0A1F3D">soft-delete {count} feedback form(s)</b>.')
-                + code_box(code, danger=True)
+                + code_box(code, danger=True, minutes=minutes)
                 + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
                 danger=True)
     return subject, text, html
@@ -488,7 +492,7 @@ def delete_import_code_email(code, semester, academic_year, filenames, requested
                      f'<b style="color:#0A1F3D">permanently delete</b> the imported timetable data for '
                      f'<b style="color:#0A1F3D">Semester {semester}, {escape(academic_year)}</b>.')
                 + para(f'Files: {escape(files)}')
-                + code_box(code, danger=True)
+                + code_box(code, danger=True, minutes=minutes)
                 + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
                 danger=True)
     return subject, text, html

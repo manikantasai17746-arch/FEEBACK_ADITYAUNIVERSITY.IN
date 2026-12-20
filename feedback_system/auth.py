@@ -92,7 +92,7 @@ def _login_attempt(role, username, password, redirect_endpoint):
 # First-login account setup (email, then default-password change for teachers)
 # --------------------------------------------------------------------------- #
 _EMAIL_RE = re.compile(r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$')
-_SETUP_ENDPOINTS = {'auth.logout', 'auth.setup_email', 'auth.verify_email',
+_SETUP_ENDPOINTS = {'auth.email_copy', 'auth.logout', 'auth.setup_email', 'auth.verify_email',
                     'auth.sso_start', 'auth.sso_callback',
                     # Student Microsoft sign-in (also used to re-confirm identity mid-setup)
                     'auth.student_sso_start', 'auth.student_sso_callback',
@@ -211,6 +211,24 @@ def _authenticator_gate(user):
         flash(f'Please set up an authenticator app. It becomes mandatory on {until:%d %b %Y} '
               f'({days} day{"s" if days != 1 else ""} left). Open Security in the menu.', 'warning')
     return None
+
+
+@bp.route('/email-copy', methods=['GET', 'POST'])
+def email_copy():
+    """A link grants access only to the values already in that one email."""
+    from .email_copy import redeem
+    if request.method == 'POST':
+        data = redeem(request.form.get('key', ''))
+        response = make_response(jsonify(data or {}), 200 if data else 410)
+    else:
+        response = make_response(render_template('email_copy.html'))
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; "
+        "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+    return response
 
 
 @bp.before_app_request

@@ -110,9 +110,9 @@ def test_codes_and_passwords_select_in_one_tap_but_other_boxes_do_not():
     plain = mailer.card('Other', mailer.details_box([('Title', 'Improve labs'), ('Priority', 'High')]))
     assert 'user-select' not in plain and '&#x29C9;' not in plain
     for html in (code_html, cred_html, del_html):
-        assert html.count('&#x29C9;') == html.count('-webkit-user-select:all')
+        assert '&#x29C9;' not in html
         assert '<script' not in html and 'onclick=' not in html
     for value in ('1234', 'Temp#8841'):
-        assert f'>{value}</span><span aria-hidden="true"' in cred_html
-    assert '>482913</span><span aria-hidden="true"' in code_html
+        assert f'>{value}</span>' in cred_html
+    assert '>482913</span>' in code_html
     assert '&lt;&amp;&gt;</span>' in mailer.details_box([('ID', '<&>')], copy=True)

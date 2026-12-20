@@ -1169,4 +1169,11 @@ MIGRATIONS = [
             UNIQUE(program, emp_code, semester, subject, batch, faculty_type))""",
         "CREATE INDEX IF NOT EXISTS ix_history_faculty_emp ON historical_faculty_scores(emp_code)",
     ]),
+    (57, "Short-lived single-use email copy links", [
+        """CREATE TABLE IF NOT EXISTS email_copy_links (
+            key_hash TEXT PRIMARY KEY,
+            ciphertext TEXT NOT NULL,
+            expires_ts INTEGER NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS ix_email_copy_expiry ON email_copy_links(expires_ts)",
+    ]),
 ]

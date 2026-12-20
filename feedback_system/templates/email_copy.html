@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Copy details · Faculty Feedback</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/email-copy.css') }}">
+  <script defer src="{{ url_for('static', filename='js/email_copy.js') }}"></script>
+</head>
+<body>
+<main>
+  <header>Aditya University · Faculty Feedback</header>
+  <h1>Copy sign-in details</h1>
+  <p id="hint">Choose a value to copy. Keep this page private.</p>
+  {% for field, label in [('employee', 'employee ID'), ('password', 'temporary password'), ('otp', 'OTP')] %}
+  <section hidden>
+    <button type="button" data-field="{{ field }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="8" y="8" width="13" height="13" rx="2"/>
+        <path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/>
+      </svg>Copy {{ label }}
+    </button>
+    <input type="text" readonly hidden autocomplete="off" aria-label="{{ label }}">
+  </section>
+  {% endfor %}
+  <p role="status" aria-live="polite"></p>
+  <button id="clear" hidden>Clear and finish</button>
+  <noscript>Enable JavaScript or select the text in your email and choose Copy.</noscript>
+</main>
+</body>
+</html>
