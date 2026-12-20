@@ -2,6 +2,12 @@
 .cmp .band-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 body.hod-comparison { background: var(--tt-paper); }
 .cmp { max-width: 1160px; margin: auto; padding-top: 2rem; }
+@media (min-width: 851px) {
+  body.hod-comparison:not(.hod-comparison-teacher) main.container { max-width: 1600px; }
+  .cmp:not(.cmpt) { max-width: none; }
+  .cmp-table thead th:nth-child(3) { width: 18%; }
+  .cmp-table thead th:last-child { width: 11%; }
+}
 .cmp h1, .cmp h2 { margin: 0; line-height: 1.2; letter-spacing: -.03em; }
 .cmp h1 { font-size: clamp(1.7rem, 3vw, 2.3rem); }
 .cmp h2 { font-size: 1.45rem; }

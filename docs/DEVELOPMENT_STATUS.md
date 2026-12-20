@@ -1713,3 +1713,11 @@ HOD and Dean comparison tables now have one accessible PDF download icon beside 
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k teacher_download_icon passed 2, deselected 24. Inspected PDF text for two synthetic teachers per role.
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs initially passed 69 with one assertion counting the tooltip and accessible name as visible text. After checking the visible link and single icon separately, 70 passed. After removing the dropdown, 70 passed again with no skips.
 - node --check feedback_system/static/js/hod_comparison.js and git diff --check passed. Browser download, production, PostgreSQL and full suite untested.
+
+### Wider comparison frame
+
+Above 850 px the HOD and Dean comparison indexes use a 1600 px outer limit and 18% timetable column. Teacher chart layout and mobile rules stay unchanged. Deploy hod-comparison.css and hod_comparison.html together. No route, schema or permission changes.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py passed 26.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs passed 70 with no skips.
+- Synthetic Dean Chrome checks measured 1568, 1233 and 343 px result frames at 1920, 1280 and 390 px without page overflow. Live site and full suite untested.
