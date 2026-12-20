@@ -547,17 +547,12 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
             box.setStyle(TableStyle(grid))
         return box
 
-    def closing_note():
-        return Paragraph('Change is measured in percentage points (pp). Closed feedback rounds only; '
-                         'no student names or answers are shown.', note)
-
     headers = ['#', 'Form', 'Date', 'Responses', 'Score (%)', 'Step change', 'Trend']
     weights = [7, 56, 24, 21, 21, 22, 24]
     col_w = [width * (w / sum(weights)) for w in weights]
     story = []
     if not profiles:
-        story += page_head() + [p('No closed feedback rounds with scores were found.', plain),
-                                Spacer(1, 5 * mm), closing_note()]
+        story += page_head() + [p('No closed feedback rounds with scores were found.', plain)]
     for index, prof in enumerate(profiles):
         if index:
             story.append(PageBreak())                    # one teacher on each page
@@ -587,7 +582,6 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
             rounds = Table(data, colWidths=col_w, repeatRows=1)
             rounds.setStyle(TableStyle(grid + [('BACKGROUND', (0, 0), (-1, 0), grey)]))
             story += [summary, rounds, Spacer(1, 5 * mm)]
-        story.append(closing_note())
     doc.build(story, canvasmaker=_numbered_canvas(
         footer or 'Faculty Feedback System \u2014 subject-wise comparison'))
     return buffer.getvalue()
