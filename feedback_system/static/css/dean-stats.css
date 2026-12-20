@@ -9,10 +9,18 @@
 .dean-stats th:first-child { width: 40%; }
 .dean-stats td small { display: block; color: var(--tt-muted); }
 .dean-stats td button { background: transparent; border: none; padding: 0; color: var(--tt-link); text-decoration: underline; font: inherit; cursor: pointer; }
+.dean-stats [data-recency="current"] { --trend:#087c3c; }
+.dean-stats [data-recency="previous"] { --trend:#bf5000; }
+.dean-stats [data-recency="older"] { --trend:#000; }
+.ds-key { display:flex; flex-wrap:wrap; gap:.35rem 1rem; font-size:.85rem; margin-top:.5rem; }
+.ds-key span::before { content:""; display:inline-block; background:var(--trend); width:.7rem; height:.7rem; border-radius:50%; margin-right:.4rem; }
+.dean-stats td[data-recency], .dean-stats td[data-recency] button { color:var(--trend); font-weight:600; }
+.dark-mode .dean-stats :is(.cmpt-chart,td[data-recency]) { --tt-card:white; --tt-muted:#45576b; background-color:white; }
+.dark-mode .dean-stats .ds-key span::before { outline:1px solid white; }
 .ds-scroll { overflow-x:auto; }
 .ds-scroll .cmpt-chart { padding:2rem 2.1rem 2.6rem 3.85rem; margin-top:.6rem; box-sizing:border-box; }
 .ds-plot { position:relative; height:clamp(200px,22vw,290px); color:var(--tt-muted); font-size:.82rem;
-  border:solid #176ab0; border-width:0 0 2px 2px; --trend:#169a48; }
+  border:solid #176ab0; border-width:0 0 2px 2px; }
 .ds-tick, .ds-year { position:absolute; }
 .ds-tick { width:100%; border-top:1px solid #5696cd55; }
 .ds-tick span { position:absolute; white-space:nowrap;right:calc(100% + 1.55rem); transform:translateY(-50%); }
@@ -23,7 +31,7 @@
 .ds-point { position:absolute; transform:translate(-50%,-50%); }
 .ds-point:not(.ds-missing) { background:var(--trend); width:12px; height:12px; border:2px solid var(--tt-card); border-radius:50%; }
 .ds-point b { position:absolute; left:50%; bottom:calc(100% + .25rem); transform:translateX(-50%); white-space:nowrap;
-  background:var(--tt-card); color:var(--tt-ok); padding:0 .2rem; border-radius:4px; font-size:.92rem; }
+  background:var(--tt-card); color:var(--trend); padding:0 .2rem; border-radius:4px; font-size:.92rem; }
 .ds-missing b { color:var(--tt-muted); font-size:.78rem; }
 @media(max-width: 850px) {
   .ds-scroll .cmpt-chart { padding-inline:3.6rem 1.7rem; }

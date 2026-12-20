@@ -369,6 +369,19 @@ def _annual_scores(entries):
             point[phase] = round(sum(scores) / len(scores), 1) if scores else None
         point['overall'] = _simple_overall(point['phase1'], point['phase2'])
         points.append(point)
+    # Rank scored years on the chart and individual phases in the history.
+    years = [p['year'] for p in points if p['overall'] is not None and p['year'] != 'Unknown']
+    phases = [(p['year'], key) for p in points for key in ('phase1', 'phase2')
+              if p[key] is not None and p['year'] != 'Unknown']
+    def recency(keys):
+        return dict(zip(reversed(keys), ('current', 'previous')))
+    year_colors = recency(years)
+    phase_colors = recency(phases)
+    for point in points:
+        point['recency'] = year_colors.get(point['year'], 'older')
+    for entry in entries:
+        entry['phase_colors'] = {key: phase_colors.get((entry['year'], key), 'older')
+                                 for key in ('phase1', 'phase2') if entry.get(key) is not None}
     # Keep the scale legible for both narrow and wide score ranges.
     import math
     scores = [p['overall'] for p in points if p['overall'] is not None]

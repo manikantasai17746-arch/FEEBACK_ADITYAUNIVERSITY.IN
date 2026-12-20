@@ -1,7 +1,12 @@
 {% macro pct(value) %}{{ '%.1f%%'|format(value) if value is not none else 'No score' }}{% endmacro %}
 <div class="cmp dean-stats">
   <h2>Feedback by subject and faculty type</h2>
-  <p>The green line shows the overall score each academic year. Open score history for Phase 1 and Phase 2.</p>
+  <p>The graph shows yearly averages. Open score history for individual phases.</p>
+  <div class="ds-key">
+    <span data-recency="current">Latest</span>
+    <span data-recency="previous">Previous</span>
+    <span data-recency="older">Older</span>
+  </div>
   {% if groups %}
   <label class="ds-picker">Subject and faculty type
     <select id="ds-subject">
@@ -42,12 +47,12 @@
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
               {% for point in chart.points %}
               {% if not loop.first and point.overall is not none and loop.previtem.overall is not none %}
-              <line class="ds-trend" x1="{{ loop.previtem.x }}" y1="{{ loop.previtem.y }}" x2="{{ point.x }}" y2="{{ point.y }}" vector-effect="non-scaling-stroke"/>
+              <line class="ds-trend" data-recency="{{ point.recency }}" x1="{{ loop.previtem.x }}" y1="{{ loop.previtem.y }}" x2="{{ point.x }}" y2="{{ point.y }}" vector-effect="non-scaling-stroke"/>
               {% endif %}
               {% endfor %}
             </svg>
             {% for point in chart.points %}
-            <div class="ds-point{% if point.overall is none %} ds-missing{% endif %}" style="left:{{ point.x }}%;top:{{ point.y|default(50) }}%">
+            <div class="ds-point{% if point.overall is none %} ds-missing{% endif %}"{% if point.overall is not none %} data-recency="{{ point.recency }}"{% endif %} style="left:{{ point.x }}%;top:{{ point.y|default(50) }}%">
               <b>{{ pct(point.overall) }}</b>
             </div>
             {% endfor %}
@@ -64,7 +69,7 @@
             {% if not r.role and group.role %}<small>Type inferred</small>{% endif %}
           </td>
           {% for phase in ('phase1','phase2') %}
-          <td>{% if r.forms.get(phase) %}<button type="button" data-title="{{ group.subject }} · {{ r.year }} · Phase {{ loop.index }}" data-forms='{{ r.forms[phase]|tojson }}' onclick="openForms(this)">{{ pct(r[phase]) }}</button>{% else %}{{ pct(r[phase]) }}{% endif %}</td>
+          <td{% if phase in r.phase_colors %} data-recency="{{ r.phase_colors[phase] }}"{% endif %}>{% if r.forms.get(phase) %}<button type="button" data-title="{{ group.subject }} · {{ r.year }} · Phase {{ loop.index }}" data-forms='{{ r.forms[phase]|tojson }}' onclick="openForms(this)">{{ pct(r[phase]) }}</button>{% else %}{{ pct(r[phase]) }}{% endif %}</td>
           {% endfor %}
           <td><strong>{{ pct(r.overall) }}</strong></td></tr>
         {% endfor %}</tbody>

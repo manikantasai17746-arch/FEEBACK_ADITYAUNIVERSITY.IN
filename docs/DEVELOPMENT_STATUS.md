@@ -1787,3 +1787,11 @@ The Dean Stats selector shows one subject and faculty type at a time. A green li
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k "dean_stats_year_graphs or dean_type_matching or annual_scores" passed 3, deselected 26.
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py passed 93. No skips or errors.
 - node --check feedback_system/static/js/dean_stats.js and git diff --check passed. After adjusting axis labels, Chrome verified the selector, history and five synthetic years at 390 and 1440 px. Long histories can scroll horizontally. Live site and full suite untested.
+
+### Dean Stats score colors
+
+On /dean/teachers/<id>/stats, green marks the latest scored year, orange the previous scored year and black older scores. Each segment uses its destination year's color. History ranks scored phases separately within each subject and role. Undated data stays black. Deploy admin.py, both Stats templates and dean-stats.css together. No schema, permission, scoring or Compare performance route changes.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k "dean_stats_year_graphs or annual_scores" passed 2, deselected 27.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs tests/test_old_scores_import.py passed 93 with no skips or errors.
+- Headless Chrome verified five synthetic years at 390 and 1440 px, selector and history. Full suite, dark mode and production unverified.

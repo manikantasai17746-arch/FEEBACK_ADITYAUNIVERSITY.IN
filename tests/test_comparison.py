@@ -692,6 +692,11 @@ def test_dean_stats_year_graphs(app, monkeypatch):
         graph = card.split('<div class="cmpt-chart"', 1)[1].split('<details', 1)[0]
         assert graph.index('2023-24') < graph.index('2024-25') < graph.index('2025-26')
         assert graph.count('class="ds-point"') == 3 and 'ds-bar' not in graph
+        for kind, expected in [('point', ['older', 'previous', 'current']), ('trend', ['previous', 'current'])]:
+            colors = [part.split('"', 1)[0] for part in graph.split(f'class="ds-{kind}" data-recency="')[1:]]
+            assert colors == expected
+        assert '<td data-recency="current">' in card and '<td data-recency="previous">' in card
+        assert '<td data-recency="older">' in card
 
 
 def test_annual_scores_keep_missing_phases_and_zero():
