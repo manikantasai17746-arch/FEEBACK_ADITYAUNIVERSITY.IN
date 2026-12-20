@@ -74,3 +74,11 @@ The Dean comparison page accepts an exact employee ID or partial name, case-inse
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k 'teacher_lookup or waits_for_selection' passed 3, deselected 21.
 - python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_dean_hides_archived_performance.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hod_scope.py tests/test_hod_department_selector.py tests/test_round_comparison.py tests/test_score_bands.py -rs passed 87, failed 3 (previously reproduced Dean dashboard links, department and semester labels, and quick-action defaults). No skips or setup errors.
 - git diff --check passed. Flask test data covered repeated class names, out-of-scope rows, chart and PDF links. Browser, live deployment, full suite and PostgreSQL untested.
+
+### Individual teacher downloads and comparison filters
+
+HOD and Dean comparison tables now have one accessible PDF download icon beside each grouped teacher. It links to the existing role-specific single-teacher report with the page filters. Band and trend tiles still apply to the overall export. The Academic year dropdown is removed on both comparison pages. Existing year-specific URLs remain supported. Deploy the shared comparison template, stylesheet and script together. No migration or access changes.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py -k teacher_download_icon passed 2, deselected 24. Inspected PDF text for two synthetic teachers per role.
+- python -m pytest -o addopts= -q --tb=short tests/test_comparison.py tests/test_hod_department_selector.py tests/test_dean_no_active_semester_notice.py tests/test_dean_hides_archived_performance.py tests/test_round_comparison.py tests/test_score_bands.py -rs initially passed 69 with one assertion counting the tooltip and accessible name as visible text. After checking the visible link and single icon separately, 70 passed. After removing the dropdown, 70 passed again with no skips.
+- node --check feedback_system/static/js/hod_comparison.js and git diff --check passed. Browser download, production, PostgreSQL and full suite untested.

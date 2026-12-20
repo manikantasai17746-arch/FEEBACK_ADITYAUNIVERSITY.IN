@@ -14,7 +14,7 @@
   }
   const timetable = document.querySelector('#cmp-timetable');
   if (timetable) {
-    for (const parent of [department, timetable.form.elements.semester_id, timetable.form.elements.academic_year_id]) {
+    for (const parent of [department, timetable.form.elements.semester_id]) {
       if (parent) parent.addEventListener('change', () => { timetable.value = ''; });
     }
   }

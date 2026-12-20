@@ -244,7 +244,9 @@ def test_hod_all_faculty_groups_roles_and_preserves_each_score(app, fake_scores,
         session['uid'] = uid
     html = client.get('/hod/comparison?academic_year_id=901').get_data(as_text=True)
     table = html.split('<table class="cmp-table">')[1].split('</table>')[0]
-    assert table.count('Dr. Rao') == 1 and table.count('data-trend=') == 3
+    # Count the visible teacher link separately from its download tooltip and accessible label.
+    assert table.count('>Dr. Rao</a>') == 1 and table.count('data-trend=') == 3
+    assert table.count('class="cmp-teacher-download"') == 1
     # No band list is drawn on this page: the band buttons filter the table instead.
     assert 'data-band-panel' not in html and 'class="band-name"' not in html
     assert 'rowspan="3"' in table and '<th>Type</th>' in table
@@ -563,6 +565,8 @@ def test_comparison_waits_for_selection(app, monkeypatch, role):
         assert response.status_code == 200
         html = response.get_data(as_text=True)
         assert ('name="teacher"' in html) == (role == 'dean')
+        assert '<select name="academic_year_id"' not in html
+        assert 'name="semester_id"' in html
         assert 'Select at least one filter' in html and 'id="cmp-timetable"' in html
         assert 'id="subjects"' not in html and 'Teachers by Score Band' not in html
         assert 'Download comparison PDF' not in html and 'Dr. Rao' not in html
@@ -600,3 +604,41 @@ def test_dean_teacher_lookup_across_departments(app, fake_scores, monkeypatch):
     assert 'data-trend=' not in client.get('/dean/comparison?teacher=CS').get_data(as_text=True)
     pdf = _pdf_text(client.get('/dean/comparison/pdf/all?teacher=t7').data)
     assert 'Dr. Rao' in pdf and 'T70' not in pdf
+
+
+@pytest.mark.parametrize('role', ['hod', 'dean'])
+def test_teacher_download_icon(app, fake_scores, monkeypatch, role):
+    import re
+    from html import unescape
+    from urllib.parse import parse_qs, urlsplit
+
+    module = hod if role == 'hod' else dean
+    monkeypatch.setattr(module, f'_{role}_branches', lambda user: [dict(id=1, code='X', name='X')])
+    with app.app_context():
+        uid = _user(role, 'DOWNLOAD_' + role)
+        tid = _user('teacher', 'ONE_' + role)
+        other = _user('teacher', 'TWO_' + role)
+    rows = [dict(_row(i, code, 81, '2026-09-01', teacher=teacher),
+                 teacher_name=name, category='main', phase='phase1')
+            for i, (teacher, name, code) in enumerate([
+                (tid, 'Dr Alpha', 'CS101'), (tid, 'Dr Alpha', 'CS102'),
+                (other, 'Dr Beta', 'CS103')], 1)]
+    monkeypatch.setattr('test_comparison.ROWS', rows)
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['uid'] = uid
+    page = client.get(f'/{role}/comparison?academic_year_id=901&category=main').get_data(as_text=True)
+    links = re.findall(r'class="cmp-teacher-download" download\s+href="([^"]+)"', page)
+    assert len(links) == 2 and 'aria-label="Download PDF for Dr Alpha' in page
+    for link, expected, excluded in [(links[0], tid, 'Dr Beta'), (links[1], other, 'Dr Alpha')]:
+        url = unescape(link)
+        assert urlsplit(url).path == f'/{role}/comparison/pdf/teacher'
+        args = parse_qs(urlsplit(url).query)
+        assert args['teacher_id'] == [str(expected)]
+        assert args['academic_year_id'] == ['901'] and args['category'] == ['main']
+        pdf = _pdf_text(client.get(url).data)
+        assert excluded not in pdf
+        if expected == tid:
+            assert 'Dr Alpha' in pdf and 'CS101' in pdf and 'CS102' in pdf
+        else:
+            assert 'Dr Beta' in pdf and 'CS103' in pdf

@@ -70,6 +70,11 @@ body.hod-comparison .cmp .band-heading a.band-download-all:hover { background: v
 .cmp-table tbody[hidden] { display: none; }
 .cmp-role { display: inline-block; border-radius: 6px; background: var(--tt-blue-bg); color: var(--tt-link);
   font-size: .78rem; font-weight: 600; padding: .1rem .45rem; margin-left: .3rem; }
+.cmp-teacher-line { display: flex; gap: .35rem; align-items: center; justify-content: space-between; }
+.cmp-teacher-line > div { min-width: 0; }
+.cmp-teacher-download { display: inline-grid; place-items: center; flex: 0 0 2.125rem; height: 2.125rem;
+  border-radius: .5rem; background: var(--tt-blue-bg); }
+.cmp-teacher-download:is(:hover, :focus-visible) { outline: 2px solid currentColor; }
 .cmp-table a { color: var(--tt-link); font-weight: 700; }
 .cmp-table small { display: block; color: var(--tt-muted); font-size: .78rem; }
 .cmp-phase div + div { margin-top: .4rem; }

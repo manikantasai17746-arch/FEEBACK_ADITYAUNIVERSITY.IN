@@ -3,7 +3,7 @@
 {% block title %}Multi-phase Comparison{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='shared-page1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='teacher-download1') }}">
 {% endblock %}
 {% block bodyclass %}hod-comparison{% endblock %}
 {% block body %}
@@ -27,12 +27,6 @@
       </label>
       {% endif %}
       {% endblock %}
-      <label>Academic year
-        <select name="academic_year_id">
-          <option value="">All years</option>
-          {% for y in years %}<option value="{{ y.id }}" {% if filters.academic_year_id == y.id %}selected{% endif %}>{{ y.name }}</option>{% endfor %}
-        </select>
-      </label>
       <label>Semester
         <select name="semester_id">
           <option value="">All semesters</option>
@@ -101,8 +95,20 @@
         <tr data-trend="{{ trend }}" data-band="{{ s.band.key if s.band else '' }}">
           {% if loop.first %}
           <th scope="rowgroup" class="cmp-teacher" rowspan="{{ p.subjects|length }}">
-            <a href="{{ url_for(request.blueprint ~ '.comparison_teacher', teacher_id=p.teacher_user_id, category=category or None, **filters_args) }}">{{ p.teacher_name or 'Teacher' }}</a>
-            <small>{{ p.teacher_emp_code or '' }}</small>
+            <div class="cmp-teacher-line">
+              <div>
+                <a href="{{ url_for(request.blueprint ~ '.comparison_teacher', teacher_id=p.teacher_user_id, category=category or None, **filters_args) }}">{{ p.teacher_name or 'Teacher' }}</a>
+                <small>{{ p.teacher_emp_code or '' }}</small>
+              </div>
+              {% set label = 'Download PDF for ' ~ (p.teacher_name or 'Teacher') ~ ' ' ~ (p.teacher_emp_code or '') %}
+              <a class="cmp-teacher-download" download
+                 href="{{ url_for(request.blueprint ~ '.comparison_pdf', kind='teacher', teacher_id=p.teacher_user_id, category=category or None, **filters_args) }}"
+                 title="{{ label }}" aria-label="{{ label }}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12m-5-5 5 5 5-5M3 15v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-5"/>
+                </svg>
+              </a>
+            </div>
             {% block teacher_actions scoped %}{% endblock %}
           </th>
           {% endif %}
@@ -142,7 +148,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/hod_comparison.js', v='filters-first4') }}"></script>
+<script src="{{ url_for('static', filename='js/hod_comparison.js', v='filters-first5') }}"></script>
 {% if show_results and request.blueprint == 'hod' %}
 <script src="{{ url_for('static', filename='js/band_scope_picker.js') }}"></script>
 <script src="{{ url_for('static', filename='js/band_pdf_notice.js') }}"></script>
