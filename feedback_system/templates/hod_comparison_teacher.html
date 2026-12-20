@@ -2,7 +2,7 @@
 {% block title %}Teacher comparison — HOD{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='matrix-filter') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod-comparison.css', v='teacher-cards') }}">
 {% endblock %}
 {% block bodyclass %}hod-comparison{% endblock %}
 {% block body %}
@@ -31,7 +31,7 @@
         <div><small>Average</small><strong>{{ '%.1f'|format(s.average_score) }}%</strong></div>
         <span class="cmpt-badge">{% if s.net_change is not none %}{{ trend }} · {{ '%+.1f'|format(s.net_change) }} pp{% else %}Single phase{% endif %}</span>
       </div>
-      <svg class="cmpt-chart" viewBox="0 0 360 190" role="img"
+      <svg class="cmpt-chart" viewBox="0 0 360 190" style="width:100%;height:auto;display:block" role="img"
            aria-label="{{ s.subject_name }}: Phase 1 {{ '%.1f'|format(p1[-1].score) ~ '%' if p1 else 'no score' }}, Phase 2 {{ '%.1f'|format(p2[-1].score) ~ '%' if p2 else 'no score' }}">
         {% for tick in (100, 75, 50, 25, 0) %}
         <line x1="62" x2="340" y1="{{ ypos(tick) }}" y2="{{ ypos(tick) }}" class="cmpt-grid-line"/>
