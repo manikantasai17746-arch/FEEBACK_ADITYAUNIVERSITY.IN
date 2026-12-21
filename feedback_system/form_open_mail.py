@@ -1,6 +1,6 @@
 """E-mail students when their Head of Department opens feedback forms.
 
-One message per student per semester, however many forms were opened in the same action
+One opening email per student, academic year, semester and phase across publish actions
 (a semester has a form per subject and category, so a mail per form would flood the inbox).
 The message greets the student by ROLL NUMBER, never by name (see
 ``mailer.forms_opened_email``).
@@ -43,13 +43,21 @@ def _recipients(form_ids):
         ph = ','.join('?' * len(part))
         rows += db.query(f"""
             SELECT DISTINCT u.id AS student_id, u.roll, u.email, f.id AS form_id, f.deadline_at,
-                   COALESCE(sm.number, f.snapshot_semester) AS semester_number
+                   COALESCE(sm.number, f.snapshot_semester, 0) AS semester_number,
+                   COALESCE(f.academic_year_id, t.academic_year_id, 0) AS year_id,
+                   COALESCE(NULLIF(f.phase, ''), 'custom') AS mail_phase
             FROM feedback_forms f
             JOIN form_sessions fs ON fs.form_id=f.id
             JOIN session_students ss ON ss.session_id=fs.session_id
             JOIN users u ON u.id=ss.student_user_id
-            LEFT JOIN semesters sm ON sm.id=f.semester_id
-            WHERE f.id IN ({ph}) AND f.is_deleted=0 AND f.status='open'
+            JOIN class_sessions cs ON cs.id=fs.session_id
+            JOIN timetables t ON t.id=cs.timetable_id
+            LEFT JOIN semesters sm ON sm.id=COALESCE(f.semester_id, t.semester_id)
+            LEFT JOIN form_open_mail_claims m ON m.student_id=u.id
+              AND m.year_id=COALESCE(f.academic_year_id, t.academic_year_id, 0)
+              AND m.semester_number=COALESCE(sm.number, f.snapshot_semester, 0)
+              AND m.phase=COALESCE(NULLIF(f.phase, ''), 'custom')
+            WHERE m.student_id IS NULL AND f.id IN ({ph}) AND f.is_deleted=0 AND f.status='open'
               AND u.role='student' AND u.is_active=1
               AND (NOT EXISTS (SELECT 1 FROM form_eligible_students e WHERE e.form_id=f.id)
                    OR EXISTS (SELECT 1 FROM form_eligible_students e WHERE e.form_id=f.id
@@ -58,17 +66,51 @@ def _recipients(form_ids):
                               AND s.student_user_id=u.id)""", tuple(part))
     people = {}
     for r in rows:
-        key = (r['student_id'], r['semester_number'])
+        key = (r['student_id'], r['year_id'], r['semester_number'])
         person = people.setdefault(key, {
             'student_id': r['student_id'], 'roll': r['roll'], 'email': r['email'],
             'semester': (f"Semester {r['semester_number']}"
-                         if r['semester_number'] is not None else ''),
-            'deadline': None})
+                         if r['semester_number'] else ''),
+            'deadline': None, 'claims': {}})
+        person['claims'].setdefault((*key, r['mail_phase']), r['form_id'])
         deadline = r['deadline_at']
         # Several forms can differ in deadline: promise the earliest one, never a later date.
         if deadline and (person['deadline'] is None or deadline < person['deadline']):
             person['deadline'] = deadline
     return sorted(people.values(), key=lambda p: (p['student_id'], p['semester']))
+
+
+def _deliver_once(person, send, to, link):
+    """Reserve phases atomically before SMTP, even across different workers."""
+    message = mailer.forms_opened_email(
+        person['roll'], person['semester'], services.format_deadline_date(person['deadline']), link)
+    conn = db.get_db()
+    claimed = []
+    try:
+        # A bulk publish can include both phases. Keep one message for that action.
+        for key, fid in sorted(person['claims'].items()):
+            args = (*key, fid)
+            cur = conn.execute("""
+                INSERT INTO form_open_mail_claims
+                    (student_id, year_id, semester_number, phase, form_id)
+                VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING""", args)
+            if cur.rowcount == 1:
+                claimed.append(args)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    if not claimed:
+        return None
+    accepted = False
+    try:
+        accepted = bool(send(to, *message))
+        return accepted
+    finally:
+        if not accepted:
+            db.executemany("""DELETE FROM form_open_mail_claims
+                WHERE student_id=? AND year_id=? AND semester_number=? AND phase=? AND form_id=?""",
+                           claimed)
 
 
 def _send(form_ids):
@@ -77,7 +119,7 @@ def _send(form_ids):
                 'no_email': 0, 'left': 0}
     people = _recipients(form_ids)
     link = url_for('auth.landing', _external=True)
-    sent = failed = no_email = done = streak = 0
+    sent = failed = no_email = done = streak = duplicates = 0
     started = time.monotonic()
     with mailer.import_sender() as send:
         for person in people:
@@ -90,19 +132,22 @@ def _send(form_ids):
                   or mailer.clean_email(person['email']))
             if not to:
                 no_email += 1
-            elif send(to, *mailer.forms_opened_email(
-                    person['roll'], person['semester'],
-                    services.format_deadline_date(person['deadline']), link)):
+                continue
+            accepted = _deliver_once(person, send, to, link)
+            if accepted is None:
+                duplicates += 1
+            elif accepted:
                 sent += 1
                 streak = 0
             else:
                 failed += 1
                 streak += 1
     left = len(people) - done
+    recipients = len(people) - duplicates
     audit('hod.forms.open_mail', 'feedback_forms', None,
-          f'Opened-forms e-mail: students {len(people)}, sent {sent}, failed {failed}, '
+          f'Opened-forms e-mail: students {recipients}, sent {sent}, failed {failed}, '
           f'no email {no_email}, left {left}')
-    return {'status': 'ok', 'recipients': len(people), 'sent': sent, 'failed': failed,
+    return {'status': 'ok', 'recipients': recipients, 'sent': sent, 'failed': failed,
             'no_email': no_email, 'left': left}
 
 

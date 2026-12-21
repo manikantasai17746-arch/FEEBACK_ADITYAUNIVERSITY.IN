@@ -26,7 +26,14 @@ def _create(app, client, publish):  # noqa: F811
     seed = _seed_hod(app)
     sess = _a_cse_session(app)
     if not sess:
-        pytest.skip('No session')
+        # Fresh checkouts do not include a student workbook.
+        from feedback_system.import_data import import_timetable
+        rows = [('CSE', 'TT1', 'CS301', 'Test subject', 'T1', 'Test teacher', 'R1')]
+        with app.app_context():
+            import_timetable(app, 3, '2026-27', progress=lambda _: None,
+                             raw_data=(rows, {'CSE': 'CSE Dept'}, {}))
+        sess = _a_cse_session(app)
+        assert sess
     with app.app_context():
         db.execute('DELETE FROM user_department_scopes WHERE user_id=?', (seed['hod_id'],))
         db.execute(

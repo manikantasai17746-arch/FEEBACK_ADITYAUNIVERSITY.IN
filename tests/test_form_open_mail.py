@@ -11,6 +11,13 @@ from helpers import login
 from test_hod_department_progress import app, world  # noqa: F401  (fixtures)
 
 
+@pytest.fixture(autouse=True)
+def clear_open_mail_claims(app):
+    # The synthetic department database is module-scoped.
+    with app.app_context():
+        db_module.execute('DELETE FROM form_open_mail_claims')
+
+
 @pytest.fixture
 def outbox(monkeypatch):
     """Every message the app tries to send: (to, subject, text, html)."""
@@ -281,3 +288,41 @@ def test_bulk_publish_mails_the_published_forms_once(app, world, hod_client, mon
     assert r.status_code == 207, r.data
     assert r.get_json()['mail'] == {'status': 'ok'}
     assert calls == [ids[:2]]                # only what really got published
+
+
+def test_separate_categories_and_next_phase(app, world, outbox):
+    first, other = world['cse_f1'], world['cse_f2']
+    try:
+        assert _notify(app, [first])['sent'] == 1
+        for category, expected in [('lab', 1), ('second', 0)]:
+            with app.app_context():
+                db_module.execute("UPDATE feedback_forms SET category=?, phase='phase2' WHERE id=?",
+                                  (category, other))
+            # Only CS1, who already submitted the first form, is new on Lab.
+            assert _notify(app, [other])['sent'] == expected
+        assert len(outbox) == len({m[0] for m in outbox}) == 2
+        assert _notify(app, [first, other])['recipients'] == 0
+    finally:
+        with app.app_context():
+            db_module.execute("UPDATE feedback_forms SET category='main', phase='phase1' WHERE id=?",
+                              (other,))
+    assert _notify(app, [other])['sent'] == 2
+
+
+def test_failed_delivery_can_retry(app, world, outbox, monkeypatch):
+    ids = [world['cse_f1']]
+    with monkeypatch.context() as patch:
+        patch.setattr(mailer, 'send_email', lambda *a, **kw: False)
+        assert _notify(app, ids)['failed'] == 1
+    assert _notify(app, ids)['sent'] == 1
+    assert _notify(app, ids)['sent'] == 0
+
+
+def test_stale_recipient_list_cannot_send_twice(app, world, outbox, monkeypatch):
+    ids = [world['cse_f2']]
+    with app.app_context():
+        people = form_open_mail._recipients(ids)
+    monkeypatch.setattr(form_open_mail, '_recipients', lambda ids: people)
+    assert _notify(app, ids)['sent'] == 2
+    assert _notify(app, ids)['recipients'] == 0
+    assert len(outbox) == 2

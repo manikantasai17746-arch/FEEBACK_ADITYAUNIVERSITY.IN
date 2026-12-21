@@ -1176,4 +1176,14 @@ MIGRATIONS = [
             expires_ts INTEGER NOT NULL)""",
         "CREATE INDEX IF NOT EXISTS ix_email_copy_expiry ON email_copy_links(expires_ts)",
     ]),
+    (58, "Deduplicate HOD opening emails across faculty categories", [
+        """CREATE TABLE IF NOT EXISTS form_open_mail_claims (
+            student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            year_id INTEGER NOT NULL,
+            semester_number INTEGER NOT NULL,
+            phase TEXT NOT NULL,
+            form_id INTEGER NOT NULL REFERENCES feedback_forms(id) ON DELETE CASCADE,
+            PRIMARY KEY(student_id, year_id, semester_number, phase))""",
+        "CREATE INDEX IF NOT EXISTS ix_open_mail_form ON form_open_mail_claims(form_id)",
+    ]),
 ]

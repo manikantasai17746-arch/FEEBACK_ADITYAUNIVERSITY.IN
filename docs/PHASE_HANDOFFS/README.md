@@ -343,7 +343,7 @@ Verification on the local checkout based on fa9b2fd
 
 ## E-mail to students when the HOD opens forms
 
-Students get one e-mail per semester, addressed by roll number, when a HOD first opens forms (wizards, bulk publish, draft to open). Sending is time-capped and never blocks publishing. No migration. See [FORM_OPEN_EMAIL_HANDOFF.md](FORM_OPEN_EMAIL_HANDOFF.md) for where it fires, what is deliberately not mailed, limits and verification.
+Students get one opening email per academic year, semester and phase, addressed by roll number, when a HOD first opens forms (wizards, bulk publish, draft to open). Sending is time-capped and never blocks publishing. Requires migration 58. See [FORM_OPEN_EMAIL_HANDOFF.md](FORM_OPEN_EMAIL_HANDOFF.md) for where it fires, what is deliberately not mailed, limits and verification.
 
 ## Teacher photo upload size
 
