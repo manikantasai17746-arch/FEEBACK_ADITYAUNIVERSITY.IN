@@ -20,7 +20,9 @@ def _csv(rows):
 
 def _branch(app):
     with app.app_context():
-        return db.query('SELECT code FROM branches ORDER BY id LIMIT 1', one=True)['code']
+        code = 'MAIL' + uuid.uuid4().hex[:6].upper()
+        db.execute('INSERT INTO branches(code, name) VALUES(?, ?)', (code, code))
+        return code
 
 
 def test_import_emails_credentials(app, client, monkeypatch):

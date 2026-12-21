@@ -80,3 +80,20 @@ def test_vercel_base_and_no_commit_of_pending_changes(app, monkeypatch):
         assert 'email-copy' not in mailer.code_email('123456', 'student_login', 10)[2]
         conn.rollback()
         assert db.query('SELECT COUNT(*) AS n FROM email_copy_links', one=True)['n'] == 1
+
+
+@pytest.mark.parametrize('base_path,script', [
+    ('/tlfeedback/', '/tlfeedback'), ('/tlfeedback', ''), ('', '/tlfeedback'),
+])
+def test_mounted_email_links(app, monkeypatch, base_path, script):
+    from feedback_system.email_copy import email_url
+    base = 'https://portal.test' + base_path
+    monkeypatch.setenv('APP_BASE_URL', base)
+    with app.test_request_context('/', base_url='https://untrusted.test' + script + '/'):
+        login = email_url(base, 'auth.hod_login')
+        assert login.startswith('https://portal.test/tlfeedback/')
+        assert login.count('/tlfeedback/') == 1
+        otp = mailer.code_email('012345', 'student_login', 10)[2]
+        invitation = mailer.credentials_email('hod', '00123', 'Example', 'Sample-Temp_Only', login)[2]
+        assert 'https://portal.test/tlfeedback/email-copy#otp.' in otp
+        assert 'https://portal.test/tlfeedback/email-copy#login.' in invitation

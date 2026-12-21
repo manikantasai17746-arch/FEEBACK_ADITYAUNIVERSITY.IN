@@ -1851,3 +1851,12 @@ Supersedes "Suggestions stay active across semester archives". Admin and Dean ta
 
 - python -m pytest -o addopts= -q --tb=short tests/test_archive_complaints.py tests/test_semester_lifecycle.py -k "complaint or suggestion" -rs — 8 passed, 43 deselected before adding the final restore test.
 - python -m pytest -o addopts= -q --tb=short (Get-ChildItem tests/test_*complaint*.py).FullName tests/test_semester_lifecycle.py tests/test_admin_semester_delete.py -rs — 96 passed, 5 skipped requiring isolated PostgreSQL (FFS_TEST_PG_ADMIN_URL).
+
+### PostgreSQL follow-up for 8677545
+Ran python -m pytest -o addopts= -v --tb=short tests/test_semester_lifecycle.py::test_postgres_lifecycle_lock_order -rs with FFS_TEST_PG_ADMIN_URL set to an isolated temporary local PostgreSQL 17.11 instance. All 5 previously skipped cases passed in 24.07s (close, archive_summary, strict_promotion, target_import, create_form). The earlier 96 passes were a separate run. No live database access or application changes.
+
+### Mounted email links
+OTP and credential copy links and staff invitation login URLs include the configured mount once when Flask already supplies it. Existing trusted HTTPS copy base and redemption checks remain unchanged. Deploy and restart, then request fresh email. No migration. Live college configuration and delivery untested.
+- python -m pytest -o addopts= -q --tb=short tests/test_email_copy.py -rs — 8 passed.
+- python -m pytest -o addopts= -q --tb=short tests/test_email_copy.py tests/test_mailer.py tests/test_hod_dean_mail_delete.py tests/test_student_email_code_login.py -rs — 45 passed, 1 failure in test_import_emails_credentials before import because the fixture had no branch.
+- Added a synthetic branch to that test. python -m pytest -o addopts= -q --tb=short tests/test_hod_dean_mail_delete.py -rs — 2 passed. Full suite untested.

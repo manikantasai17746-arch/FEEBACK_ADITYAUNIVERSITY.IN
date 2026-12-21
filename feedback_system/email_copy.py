@@ -12,6 +12,16 @@ from flask import current_app, has_request_context, url_for
 from . import db
 
 
+def email_url(base, endpoint):
+    """Flask may already include the configured public mount in the route."""
+    path = url_for(endpoint)
+    base = base.rstrip('/')
+    mount = urlsplit(base).path
+    if mount and path.startswith(mount + '/'):
+        path = path[len(mount):]
+    return base + path
+
+
 def issue(values, minutes):
     if not has_request_context():
         return None
@@ -41,7 +51,7 @@ def issue(values, minutes):
                      (digest, encrypted, now + minutes * 60))
         conn.commit()
         kind = 'otp' if 'otp' in values else 'login'
-        return base + url_for('auth.email_copy') + '#' + kind + '.' + key.decode()
+        return email_url(base, 'auth.email_copy') + '#' + kind + '.' + key.decode()
     except Exception:
         conn.rollback()
         current_app.logger.warning('Copy page unavailable. Sending standard email.')

@@ -10,6 +10,7 @@ from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
 from . import authenticator, category_forms, complaints, db, mailer, services, verification
 from . import semester_lifecycle as lifecycle
 from . import unarchive_requests
+from .email_copy import email_url
 from .feedback_categories import ScopeError
 from .security import (current_user, hash_password, role_required, audit,
                        scoped_branches)
@@ -2613,7 +2614,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                 c['emailed'] = False
                 continue
             endpoint = 'auth.dean_login' if c['role'] == 'dean' else 'auth.hod_login'
-            login_url = base + url_for(endpoint) if base else url_for(endpoint, _external=True)
+            login_url = email_url(base, endpoint) if base else url_for(endpoint, _external=True)
             message = mailer.credentials_email(
                 c['role'], c['employee_id'], c['name'], c['temp_password'], login_url)
             c['emailed'] = send(c['email'], *message)
@@ -2661,7 +2662,7 @@ def send_hod_invitation(uid, email, emp, name, password):
     sent = False
     if current_app.testing or mailer.is_configured():
         base = (os.environ.get('APP_BASE_URL') or '').rstrip('/')
-        link = base + url_for('auth.hod_login') if base else url_for('auth.hod_login', _external=True)
+        link = email_url(base, 'auth.hod_login') if base else url_for('auth.hod_login', _external=True)
         sent = mailer.send_email(email, *mailer.credentials_email('hod', emp, name, password, link))
     audit('hod.invitation_reissued', 'users', uid, 'Mail accepted' if sent else 'Mail failed')
     if sent:
