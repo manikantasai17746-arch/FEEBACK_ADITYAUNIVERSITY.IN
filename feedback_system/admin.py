@@ -292,12 +292,14 @@ def teacher_detail(uid):
 
 
 def _teacher_stats_page(teacher, *, is_admin, back_url, back_label, branch_ids=None,
-                        exclude_archived=False):
+                        exclude_archived=False, history_programs=None):
     """The teacher stats page, shared by Admin and Dean. branch_ids limits live scores."""
     uid = teacher['id']
     from .history_import import SCORE_ROWS
     rows = db.query(SCORE_ROWS + ' WHERE emp_code=? '
                     'ORDER BY program, semester, subject, batch', (teacher['emp_code'],))
+    if history_programs is not None:
+        rows = [r for r in rows if r['program'].strip().casefold() in history_programs]
     from .history_import import academic_year
     rows = [dict(r, year=academic_year(r['batch'])) for r in rows]
     averages = {}

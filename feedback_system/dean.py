@@ -3176,17 +3176,33 @@ def teacher_stats(uid):
     from . import scoring
     from .admin import _teacher_stats_page
     user = current_user()
-    branch_ids = [b['id'] for b in _dean_branches(user)]
+    exact = _exact_employee_id() == uid
+    branches = _comparison_branches(user) if exact else _dean_branches(user)
+    branch_ids = [b['id'] for b in branches]
     if not branch_ids:
         abort(403)
-    if not _active_scores(branch_ids, teacher_user_id=uid):
+    scores = scoring.faculty_scores_for_branches if exact else _active_scores
+    if not scores(branch_ids, teacher_user_id=uid):
         abort(404)
     teacher = db.query("SELECT * FROM users WHERE id=? AND role='teacher'", (uid,), one=True)
     if not teacher:
         abort(404)
-    return _teacher_stats_page(teacher, is_admin=False, branch_ids=branch_ids,
-                               exclude_archived=True,
-                               back_url=url_for('dean.performance'), back_label='Performance')
+    return _teacher_stats_page(
+        teacher, is_admin=False, branch_ids=branch_ids, exclude_archived=not exact,
+        history_programs={v.strip().casefold() for b in branches for v in (b['code'], b['name']) if v}
+        if exact else None,
+        back_url=url_for('dean.comparison', teacher=_teacher_query()) if exact else url_for('dean.performance'),
+        back_label='Comparison' if exact else 'Performance')
+
+
+def _exact_employee_id():
+    """Only a complete, unambiguous employee code can include archived terms."""
+    code = _teacher_query()
+    if not code:
+        return None
+    matches = db.query("SELECT id FROM users WHERE role='teacher' AND LOWER(TRIM(emp_code))=LOWER(?) LIMIT 2",
+                       (code,))
+    return matches[0]['id'] if len(matches) == 1 else None
 
 
 def _teacher_query():
@@ -3219,18 +3235,27 @@ def _dean_comparison_timetable(ids, semester, owner):
 def _comparison_profiles(ids, branches, hods, owner, **options):
     from . import analytics
     teacher = _teacher_query()
+    exact_id = _exact_employee_id()
+    if exact_id is not None:
+        if options.get('teacher_user_id', exact_id) != exact_id:
+            return []
+        options.update(teacher_user_id=exact_id, exclude_archived=False)
     if owner:
         options['row_filter'] = lambda row: _hod_owns(owner, row)
         if owner['timetable_ids']:
             options['allowed_timetable_ids'] = owner['timetable_ids']
     profiles = analytics.build_teacher_profiles(ids, teacher_search=teacher, **options)
     if teacher:
+        archived = lifecycle.archived_keys(db.get_db()) if exact_id is not None else set()
         codes = {b['id']: b['code'] for b in branches}
         for profile in profiles:
             for subject in profile['subjects']:
                 row = subject['assignment']
                 dept = codes.get(row['branch_id']) or row['branch_code']
                 owners = ', '.join(h['name'] for h in hods if _hod_owns(h, row))
+                term = (row['academic_year_id'], row['semester_id'], row['branch_id'])
+                if term in archived:
+                    dept = f'{dept} (Archived)'
                 subject['section'] = ' \u00b7 '.join(filter(None, (
                     subject['section'], dept, 'HOD ' + owners if owners else '')))
     return profiles
@@ -3325,6 +3350,13 @@ def comparison_rounds(teacher_id):
         abort(403)
     ay, sem, _q = _comparison_args()
     rows = _round_rows(branch_ids, ay, sem)
+    if _exact_employee_id() == teacher_id:
+        from . import scoring
+        # Keep the existing peer set. Only the requested teacher can add history.
+        rows = [r for r in rows if r['teacher_user_id'] != teacher_id]
+        rows.extend(scoring.faculty_scores_for_branches(
+            branch_ids, teacher_user_id=teacher_id, academic_year_id=ay,
+            semester_id=sem, min_responses=1))
     timetable = (request.args.get('timetable') or '').strip()
     category = _performance_category(request.args)
     rows = [r for r in rows if (not hod_pick or _hod_owns(hod_pick, r))

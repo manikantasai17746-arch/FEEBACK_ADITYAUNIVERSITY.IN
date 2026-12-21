@@ -6,7 +6,7 @@
            placeholder="Enter employee ID or name" style="width:100%;min-width:0">
   </label>
   <button class="btn">Find teacher</button>
-  <p>Search across all your departments and HODs.</p>
+  <p>Enter the full employee ID to include archived semesters. Name searches show active semesters only.</p>
 </form>
 {% endblock %}
 {% block department_filters %}
@@ -28,5 +28,5 @@
 {% endblock %}
 {% block teacher_actions %}
 <small><a href="{{ url_for('dean.comparison_rounds', teacher_id=p.teacher_user_id, category=category or None, **filters_args) }}">Compare performance</a>
-  · <a href="{{ url_for('dean.teacher_stats', uid=p.teacher_user_id) }}">Stats</a></small>
+  · <a href="{{ url_for('dean.teacher_stats', uid=p.teacher_user_id, teacher=filters.teacher or None) }}">Stats</a></small>
 {% endblock %}
