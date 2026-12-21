@@ -105,8 +105,8 @@ def test_migration_adds_archive_column(complaint_app):
     assert 'archived_at' in columns
 
 
-def test_semester_archive_keeps_suggestions_active_for_dean_and_admin(complaint_app):
-    """Semester archives leave suggestions unchanged across departments and semesters."""
+def test_semester_archive_and_restore_follow_the_term_for_dean_and_admin(complaint_app):
+    """Only the selected term moves, and resolution status stays independent."""
     from feedback_system import semester_lifecycle as lc
     from test_bulk_complaint_status import _as, _insert
     app = complaint_app
@@ -121,11 +121,22 @@ def test_semester_archive_keeps_suggestions_active_for_dean_and_admin(complaint_
         active = client.get(url).get_data(as_text=True)
         archived = client.get(url, query_string={'view': 'archived'}).get_data(as_text=True)
         assert _archived(app, in_term) == (False, 'pending')
-        assert 'Fan in the archived semester' in active, who
-        assert 'Fan in the archived semester' not in archived, who
+        assert 'Fan in the archived semester' not in active, who
+        assert 'Fan in the archived semester' in archived, who
+        assert 'Active (1)' in active and 'Archived (1)' in active
+        params = dict(view='archived', semester=1, department=1, academic_year_id=1, q='FAN')
+        assert 'Fan in the archived semester' in client.get(url, query_string=params).text
+        assert 'Fan in the archived semester' in _excel_text(client.get(url + '/export.xlsx', query_string=params))
+        assert 'Fan in the archived semester' not in client.get(url, query_string=dict(params, q='other')).text
+        assert 'Fan in the archived semester' not in client.get(url, query_string=dict(params, academic_year_id=2)).text
         assert 'Different semester stays active' in active, who
     with app.app_context():
         assert db.query('SELECT COUNT(*) AS n FROM student_complaints', one=True)['n'] == 2
+        lc.restore_term(db.get_db(), lc.term_token(1, 1, 1), None, 'Correct a timetable')
+    for role in ('admin', 'dean'):
+        client = _as(app, role.upper() + '-A')
+        active = client.get(f'/{role}/student-complaints').text
+        assert 'Fan in the archived semester' in active and 'Active (2)' in active
 
 
 def test_previous_semester_archive_timestamps_do_not_hide_open_suggestions(complaint_app):
@@ -145,3 +156,32 @@ def test_previous_semester_archive_timestamps_do_not_hide_open_suggestions(compl
         for text in ('Pending fan repair', 'Ongoing lamp repair'):
             assert text in active and text not in archived and text in export, who
     assert _archived(app, ongoing) == (True, 'in_progress')
+
+
+def test_restore_keeps_resolved_archived_and_returns_in_progress(complaint_app):
+    from feedback_system import semester_lifecycle as lc
+    from test_bulk_complaint_status import _insert
+    app = complaint_app
+    ongoing = _insert(app, 10, 'in_progress', 'Ventilation 50% complete')
+    resolved = _insert(app, 11, 'resolved', 'Repaired lights')
+    token = lc.term_token(1, 1, 1)
+    with app.app_context():
+        db.execute("UPDATE student_complaints SET archived_at='2025-01-01' WHERE id=?", (resolved,))
+        result = lc.archive_terms(db.get_db(), [token], None, acknowledge_warnings=True)
+        assert result[0]['suggestions_archived'] == 1
+    for role in ('admin', 'dean'):
+        client = _as(app, role.upper() + '-A')
+        url = f'/{role}/student-complaints'
+        page = client.get(url, query_string={'view': 'archived', 'q': '%'}).text
+        assert 'Ventilation 50% complete' in page and 'Repaired lights' not in page
+        assert 'Archived (2)' in page
+    with app.app_context():
+        lc.restore_term(db.get_db(), token, None, 'Restore the term')
+    assert _archived(app, ongoing) == (False, 'in_progress')
+    assert _archived(app, resolved) == (True, 'resolved')
+    for role in ('admin', 'dean'):
+        client = _as(app, role.upper() + '-A')
+        url = f'/{role}/student-complaints'
+        assert 'Ventilation 50% complete' in client.get(url).text
+        archived = client.get(url + '?view=archived').text
+        assert 'Repaired lights' in archived and 'Ventilation 50% complete' not in archived

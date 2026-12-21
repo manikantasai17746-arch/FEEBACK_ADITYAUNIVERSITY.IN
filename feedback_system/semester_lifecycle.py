@@ -469,9 +469,14 @@ def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False,
             if cur.rowcount != 1:       # a concurrent request archived it first
                 raise LifecycleError('Nothing was archived.',
                                      [f"{t['label']}: already archived."])
-            # Suggestions stay active until management resolves them.
+            # The staff tabs follow term status. Count newly archived suggestions
+            # without changing resolution status or individual archive timestamps.
+            moved = conn.execute(
+                "SELECT COUNT(*) FROM student_complaints WHERE status<>'resolved' "
+                "AND timetable_id IN (SELECT id FROM timetables WHERE academic_year_id=? "
+                "AND semester_id=? AND branch_id=?)", key).fetchone()[0]
             archived[key] = {'label': t['label'], 'token': t['token'],
-                             'summary': json.loads(summary), 'suggestions_archived': 0}
+                             'summary': json.loads(summary), 'suggestions_archived': moved}
         done = [archived[key] for key in keys]
         for d in done:
             s = d['summary']
@@ -479,6 +484,7 @@ def archive_terms(conn, term_tokens, actor, note='', acknowledge_warnings=False,
                 conn, 'semester.archive', 'semester_lifecycle', None,
                 f"{d['label']} archived: {s['sessions']} sessions, {s['students']} students, "
                 f"{sum(s['forms'].values())} forms, {s['submissions']} submissions"
+                + (f", {d['suggestions_archived']} suggestions" if d['suggestions_archived'] else '')
                 + (f'. Note: {note}' if note else ''), actor=actor)
         conn.commit()
     except Exception:

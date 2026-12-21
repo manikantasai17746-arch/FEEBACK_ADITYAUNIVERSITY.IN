@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
-from . import authenticator, db, services, verification
+from . import authenticator, db, semester_lifecycle, services, verification
 from .security import audit, current_user, scoped_branches, student_college_email
 
 
@@ -209,6 +209,12 @@ def _filters():
     selection = request.args.get('semester', type=int)
     if selection is not None and 0 < selection <= 2147483647:
         filters['semester'] = selection
+    year = request.args.get('academic_year_id', type=int)
+    if year is not None and 0 < year <= 2147483647:
+        filters['academic_year_id'] = year
+    query = request.args.get('q', '').strip()[:120]
+    if query:
+        filters['q'] = query
     status = request.args.get('status')
     if status in STATUSES:
         filters['status'] = status
@@ -230,6 +236,11 @@ def _visible_branch_ids(actor):
 def _can_see(actor, branch_id):
     allowed = _visible_branch_ids(actor)
     return allowed is None or branch_id in allowed
+
+
+# Derive the view from the timetable, including old records without a stored year.
+# A restored semester brings back only suggestions that are still unresolved.
+_ARCHIVED = "(c.status='resolved' OR " + semester_lifecycle.archived_term_clause('t') + ")"
 
 
 def _dean_rows(actor):
@@ -256,9 +267,14 @@ def _dean_rows(actor):
     if 'status' in filters:
         conditions.append('c.status=?')
         params.append(filters['status'])
-    # Older semester archives also stamped unresolved rows. Keep those actionable.
-    conditions.append("c.status='resolved'" if filters.get('view') == 'archived'
-                      else "c.status<>'resolved'")
+    if 'academic_year_id' in filters:
+        conditions.append('t.academic_year_id=?')
+        params.append(filters['academic_year_id'])
+    if 'q' in filters:
+        literal = filters['q'].replace('!', '!!').replace('%', '!%').replace('_', '!_')
+        conditions.append("LOWER(c.description) LIKE LOWER(?) ESCAPE '!'")
+        params.append('%' + literal + '%')
+    conditions.append(_ARCHIVED if filters.get('view') == 'archived' else 'NOT ' + _ARCHIVED)
     where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
     # An exact timetable allocation takes precedence over a legacy department scope.
     hod_name = """, COALESCE(
@@ -276,11 +292,12 @@ def _dean_rows(actor):
     rows = db.query("""
         SELECT c.id, c.category, c.description, c.status, c.created_at,
                s.number AS semester, b.name AS department, b.id AS department_id,
-               COALESCE(t.name, '') AS timetable
+               ay.name AS academic_year, COALESCE(t.name, '') AS timetable
     """ + hod_name + """
         FROM student_complaints c JOIN semesters s ON s.id=c.semester_id
         JOIN branches b ON b.id=c.branch_id
         LEFT JOIN timetables t ON t.id=c.timetable_id
+        LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
     """ + where + ' ORDER BY c.created_at DESC, c.id DESC', tuple(params))
     # Branch wise, then semester and time table; the sort is stable, so newest stays first.
     rows = sorted(rows, key=lambda r: (r['department'].casefold(), r['department_id'],
@@ -313,12 +330,13 @@ def staff_list(actor):
     allowed = _visible_branch_ids(actor)
     scope_sql, scope_args = '', ()
     if allowed is not None:
-        scope_sql = ' WHERE branch_id IN (%s)' % (','.join('?' * len(allowed)) or 'NULL')
+        scope_sql = ' WHERE c.branch_id IN (%s)' % (','.join('?' * len(allowed)) or 'NULL')
         scope_args = tuple(sorted(allowed))
-    counts = db.query("""
-        SELECT SUM(CASE WHEN status<>'resolved' THEN 1 ELSE 0 END) AS active,
-               SUM(CASE WHEN status='resolved' THEN 1 ELSE 0 END) AS archived
-        FROM student_complaints""" + scope_sql, scope_args, one=True)
+    counts = db.query(f"""
+        SELECT COUNT(*) - COALESCE(SUM(flag), 0) AS active, SUM(flag) AS archived
+        FROM (SELECT CASE WHEN {_ARCHIVED} THEN 1 ELSE 0 END AS flag
+              FROM student_complaints c LEFT JOIN timetables t ON t.id=c.timetable_id
+              {scope_sql}) scoped""", scope_args, one=True)
     base = {key: value for key, value in filters.items() if key != 'view'}
     view_tabs = [
         {'key': 'active', 'label': 'Active', 'count': counts['active'] or 0,
@@ -335,6 +353,10 @@ def staff_list(actor):
         category_counts={key: sum(1 for row in rows if row['category'] == key) for key in CATEGORIES},
         departments=sorted(scoped_branches(actor, all_departments=True), key=lambda b: b['name'])
         if actor['role'] != 'admin' else db.query('SELECT id, name FROM branches ORDER BY name'),
+        years=db.query('SELECT DISTINCT ay.id, ay.name FROM student_complaints c '
+                       'JOIN timetables t ON t.id=c.timetable_id '
+                       'JOIN academic_years ay ON ay.id=t.academic_year_id' + scope_sql +
+                       ' ORDER BY ay.name DESC', scope_args),
         semesters=db.query('SELECT id, number FROM semesters ORDER BY number'), filters=filters,
     )
 

@@ -19,6 +19,7 @@
       <a class="btn {{ 'btn-accent' if tab.key == current_view else 'btn-ghost' }}" href="{{ tab.url }}"{% if tab.key == current_view %} aria-current="page"{% endif %}>{{ tab.label }} ({{ tab.count }})</a>
       {% endfor %}
     </nav>
+    <p class="sub">Archiving a semester moves its suggestions to Archived. Restoring it returns unresolved suggestions to Active.</p>
     <form class="filter-bar" method="get" action="{{ url_for(endpoints.page) }}">
       <input type="hidden" name="view" value="{{ current_view }}">
       <div class="field">
@@ -41,6 +42,15 @@
         </details>
       </div>
       <div class="field">
+        <label for="complaint-year">Academic year</label>
+        <select id="complaint-year" name="academic_year_id">
+          <option value="">All years</option>
+          {% for year in years %}
+          <option value="{{ year.id }}"{% if year.id == filters.get('academic_year_id') %} selected{% endif %}>{{ year.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
         <label for="complaint-semester">Semester</label>
         <select id="complaint-semester" name="semester">
           <option value="">All semesters</option>
@@ -58,8 +68,12 @@
           {% endfor %}
         </select>
       </div>
+      <div class="field">
+        <label for="complaint-search">Search suggestions</label>
+        <input type="search" id="complaint-search" name="q" maxlength="120" placeholder="Search description" value="{{ filters.get('q', '') }}">
+      </div>
       <button class="btn" type="submit">Filter</button>
-      {% if filters %}<a class="btn btn-ghost" href="{{ url_for(endpoints.page) }}">Clear filters</a>{% endif %}
+      {% if filters %}<a class="btn btn-ghost" href="{{ url_for(endpoints.page, view=current_view) }}">Clear filters</a>{% endif %}
       <a class="btn" href="{{ url_for(endpoints.export, **filters) }}" id="complaint-excel-link" download>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -86,7 +100,7 @@
           {% for complaint in rows %}
           <tr>
             <td>{{ complaint.department }}{% if complaint.timetable %}<br><small>{{ complaint.timetable }}</small>{% endif %}</td>
-            <td>{{ complaint.semester }}</td>
+            <td>{{ complaint.semester }}{% if complaint.academic_year %}<br><small>{{ complaint.academic_year }}</small>{% endif %}</td>
             <td>{{ complaint.hod_name or 'Unassigned' }}</td>
             <td>{{ categories[complaint.category] }}</td>
             <td class="wrap" style="white-space:pre-wrap;overflow-wrap:anywhere">{{ complaint.description }}</td>

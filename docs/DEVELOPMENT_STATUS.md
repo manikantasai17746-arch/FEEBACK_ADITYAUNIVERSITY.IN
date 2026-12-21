@@ -1845,3 +1845,9 @@ Removal includes forms, drafts, submissions, responses, publications, management
 - python -m pytest -o addopts= -q --tb=short tests/test_admin_semester_delete.py -rs initially 2 passed and 2 failed (missing legacy subject snapshot and missing fixture department). After fixes and rollback coverage 5 passed. Final run with history conflict coverage and extra scope guards 6 passed.
 - python -m pytest -o addopts= -q --tb=short tests/test_admin_semester_delete.py tests/test_hod_import_delete_term.py tests/test_import_delete.py tests/test_semester_lifecycle.py tests/test_archive_complaints.py tests/test_old_scores_import.py -rs 87 passed, 5 skipped requiring isolated PostgreSQL (FFS_TEST_PG_ADMIN_URL). Started before final guards and conflict test.
 - git diff --check passed. Synthetic local Chrome preview at 390 and 1200 px. Live mail, production data, full suite and PostgreSQL untested.
+
+### Automatic suggestion archiving by semester
+Supersedes "Suggestions stay active across semester archives". Admin and Dean tabs, counts and filtered Excel exports follow the linked timetable's department, academic year and semester, including previously archived terms. Restore returns unresolved suggestions to Active. Resolved items stay archived. Unlinked suggestions follow resolution status alone. Added year and description filters. No migration, status edits or changes to OTP deletion. Deploy the updated application and restart. Live data and full suite untested.
+
+- python -m pytest -o addopts= -q --tb=short tests/test_archive_complaints.py tests/test_semester_lifecycle.py -k "complaint or suggestion" -rs — 8 passed, 43 deselected before adding the final restore test.
+- python -m pytest -o addopts= -q --tb=short (Get-ChildItem tests/test_*complaint*.py).FullName tests/test_semester_lifecycle.py tests/test_admin_semester_delete.py -rs — 96 passed, 5 skipped requiring isolated PostgreSQL (FFS_TEST_PG_ADMIN_URL).
