@@ -349,17 +349,13 @@ def test_publishing_phase_emails_its_hods_once(app, world, monkeypatch):
                for message in sent)
     assert all('Dean One' in message['html'] for message in sent)
     assert all('dean1@t.edu' in message['html'] for message in sent)
-    assert all('Dean-Student Activities' in message['html'] for message in sent)
-    assert all('Dr. D. Kishore' not in message['html'] for message in sent)
-    assert all('src="cid:website-qr"' in message['html'] for message in sent)
-    assert all('href="https://www.adityauniversity.in"' in message['html']
-               for message in sent)
-    assert all('src="cid:aditya-accreditations"' in message['html']
-               for message in sent)
-    assert all([image[0] for image in message['inline_images']] ==
-               ['website-qr', 'aditya-university-logo', 'aditya-accreditations']
-               for message in sent)
-    assert qr_targets == ['https://www.adityauniversity.in']
+    assert all('Dean-Student Activities' not in message['html'] for message in sent)
+    assert all('src="cid:dean-contact"' in message['html'] for message in sent)
+    assert all('href="https://tlfeedback.adityauniversity.in"' in message['html'] for message in sent)
+    assert all(message['inline_images'][0][1].startswith(b'\x89PNG') for message in sent)
+    assert len(qr_targets) == 1
+    assert 'BEGIN:VCARD' in qr_targets[0] and 'FN:Dean One' in qr_targets[0]
+    assert 'EMAIL;TYPE=INTERNET,WORK:dean1@t.edu' in qr_targets[0]
     assert 'Automatic result notice emailed to 2 HOD(s).' in first.get_data(as_text=True)
 
     repeated = dean.post(path, data={'_csrf': csrf}, follow_redirects=True)

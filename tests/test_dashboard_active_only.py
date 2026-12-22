@@ -1,5 +1,12 @@
 """The Admin dashboard counts ACTIVE data only: archived semesters are left out."""
+import pytest
 from feedback_system import db, services
+from test_semester_lifecycle import app, load, SEM3  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def _seed_term(app):
+    load(app, 3, '2025-26', SEM3)
 
 
 def _term(app):
@@ -48,13 +55,14 @@ def test_archived_term_is_not_counted_and_comes_back_when_restored(app):
         assert services.dashboard_stats([br]) == before_scoped
 
 
-def test_nothing_archived_leaves_people_and_branches_unchanged(app):
+def test_only_people_and_branches_with_current_assignments_count(app):
+    load(app, 4, '2025-26', [('TT2', 'CS401', 'T1', 'R1')])
     with app.app_context():
+        db.execute("INSERT INTO branches(code, name) VALUES('EMPTY', 'Empty department')")
+        empty = db.query("SELECT id FROM branches WHERE code='EMPTY'", one=True)['id']
         s = services.dashboard_stats()
-        students = db.query("SELECT COUNT(*) c FROM users WHERE role='student'", one=True)['c']
-        teachers = db.query("SELECT COUNT(*) c FROM users WHERE role='teacher'", one=True)['c']
-        branches = db.query('SELECT COUNT(*) c FROM branches', one=True)['c']
-        assert (s['students'], s['teachers'], s['branches']) == (students, teachers, branches)
+        assert (s['students'], s['teachers'], s['branches'], s['timetables']) == (2, 1, 1, 2)
+        assert set(services.dashboard_stats([empty]).values()) == {0}
 
 
 def test_forms_and_submissions_in_an_archived_term_are_not_counted(app):
@@ -66,8 +74,10 @@ def test_forms_and_submissions_in_an_archived_term_are_not_counted(app):
         ay, sem, br = sess['ay'], sess['sem'], sess['br']
         sid = sess['id']
     fid = make_form(app, sid, 'open', title='Dashboard count check')
+    assert answer(app, sid, fid, 'R1')[0]
     with app.app_context():
         before = services.dashboard_stats()
+        assert before['submissions'] == 1
         assert before['forms'] >= 1 and before['forms_open'] >= 1
         _archive(ay, sem, br)
         try:
@@ -78,6 +88,7 @@ def test_forms_and_submissions_in_an_archived_term_are_not_counted(app):
             assert mine == 0                       # the form itself is archived
             assert after['forms'] < before['forms']
             assert after['forms_open'] < before['forms_open']
+            assert after['submissions'] == 0
         finally:
             _unarchive(ay, sem, br)
         assert services.dashboard_stats()['forms'] == before['forms']

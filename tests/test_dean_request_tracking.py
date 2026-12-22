@@ -232,7 +232,7 @@ def test_only_requested_phase_is_shown(app, w, dean):
 def test_department_specific_emails_with_shared_semester(app, w, dean, monkeypatch):
     sent = {}
 
-    def capture(to, subject, text, html):
+    def capture(to, subject, text, html, inline_images=None):
         assert to not in sent
         sent[to] = (text, html)
         return True

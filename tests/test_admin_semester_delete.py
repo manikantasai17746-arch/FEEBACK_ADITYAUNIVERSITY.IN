@@ -79,6 +79,10 @@ def test_archived_term_with_feedback_and_suggestions(app, inbox, mode):
             assert db.query(f'SELECT COUNT(*) FROM {table}', one=True)[0] == 0, table
         assert db.query('SELECT COUNT(*) FROM users', one=True)[0] == users
         assert [t['token'] for t in lc.list_terms(db.get_db())] == [other]
+        stats = services.dashboard_stats()
+        assert (stats['students'], stats['teachers'], stats['branches'], stats['timetables']) == (1, 1, 1, 1)
+        assert stats['sessions'] == 1 and stats['forms'] == stats['submissions'] == 0
+        assert set(services.dashboard_stats([lc.parse_term(token)[2]]).values()) == {0}
         saved = db.query('SELECT * FROM historical_faculty_scores')
         assert len(saved) == int(mode == 'keep')
         if saved:
@@ -128,6 +132,9 @@ def test_hod_import_active_admin_only(app, inbox):
     with app.app_context():
         assert not db.query('SELECT 1 FROM timetables')
         assert not db.query('SELECT 1 FROM timetable_imports')
+        assert set(services.dashboard_stats().values()) == {0}
+    tiles = c.get('/admin/').text.split('class="tiles mb admin-stats">')[1].split('Quick Actions')[0]
+    assert re.findall(r'class="num">([0-9]+)<', tiles) == ['0'] * 8
 
 
 def test_shared_form_blocked_and_a_failure_rolls_back(app, inbox, monkeypatch):

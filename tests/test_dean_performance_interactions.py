@@ -97,12 +97,12 @@ def outbox(monkeypatch):
     box = type('Box', (), {})()
     box.sent, box.fail_for, box.raise_for = [], set(), set()
 
-    def fake(to, subject, text, html=None, attachments=None):
+    def fake(to, subject, text, html=None, attachments=None, inline_images=None):
         if to in box.raise_for:
             raise RuntimeError('smtp exploded')
         if to in box.fail_for:
             return False
-        box.sent.append({'to': to, 'subject': subject, 'text': text})
+        box.sent.append({'to': to, 'subject': subject, 'text': text, 'html': html, 'images': inline_images})
         return True
     monkeypatch.setattr(mailer, 'send_email', fake)
     return box
@@ -299,6 +299,8 @@ def test_mail_teacher_only(app, world, outbox):
     j = r.get_json()
     assert r.status_code == 200 and j['sent'] == 1 and j['level'] == 'success' and j['ok']
     assert [m['to'] for m in outbox.sent] == ['ta1@t.edu']
+    assert 'cid:dean-contact' in outbox.sent[0]['html']
+    assert outbox.sent[0]['images'][0][0] == 'dean-contact'
     assert 'Teacher TA1' in outbox.sent[0]['text'] and 'Dean One' in outbox.sent[0]['text']
     assert j['actions_created'] == 0 and j['actions_url'] is None
     assert _actions(app) == []

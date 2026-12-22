@@ -232,6 +232,7 @@ def card(title, inner, eyebrow='TL Feedback', danger=False, footer=_FOOTER):
 <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1.5px;color:#4A5A72;text-transform:uppercase">{escape(eyebrow.upper())}</p>
 {heading}
 {inner}
+<!--staff-signature-->
 </td></tr>
 <tr><td bgcolor="#FFF9F4" style="background:#FFF9F4"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td valign="top" style="padding:0 8px 24px 28px;font-size:13px;line-height:1.5;color:#6B7A90">{footer}</td>
@@ -284,6 +285,24 @@ def card_raw_title(escaped_title, inner):
     from html import unescape
     return card(unescape(escaped_title), inner)
 
+
+
+def send_dean_email(to, subject, text, html):
+    """Only Dean-initiated staff mail opts in. Never sign OTP or Admin messages."""
+    from .security import current_user
+    from . import dean_signature
+    actor = current_user()
+    if not actor or actor['role'] != 'dean':
+        return send_email(to, subject, text, html=html)
+    try:
+        plain, block, images = dean_signature.signature(actor)
+    except Exception:
+        log.exception('Could not render Dean contact image')
+        return send_email(to, subject, text, html=html)
+    if _CARD_MARK not in html:
+        html = _adopt_legacy(subject, html)
+    html = html.replace('<!--staff-signature-->', block, 1)
+    return send_email(to, subject, text + '\n\n' + plain, html=html, inline_images=images)
 
 
 def send_email(to, subject, text, html=None, attachments=None, inline_images=None, *, _batch=None):

@@ -45,10 +45,8 @@ def _forms_table(items, teachers, deadline_label='Deadline'):
             f'<thead><tr>{thead}</tr></thead><tbody>{rows}</tbody></table>')
 
 
-def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=frozenset(),
-                         reviewer='Dean'):
-    """Tell the HOD the Dean (or Admin) approved or rejected the ticket. Approved deadline and reopen
-    requests show the Dean's new deadline in the table."""
+def _notify_hod_decision(tid, rows, decision, note, dean_name, reviewer='Dean'):
+    """Send one decision email containing only the forms with that outcome."""
     from html import escape
     if not rows or not mailer.is_configured():
         return
@@ -57,43 +55,40 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name, approved_ids=froz
         return
     action = rows[0]['action']
     applied = decision == 'approved' and action in ('deadline', 'reopen')
-    approved_ids = set(approved_ids) if decision == 'approved' else set()
     items = [dict(id=t['form_id'], department=t['department'], semester_number=t['semester_number'],
                   timetable=t['timetable'], ticket_subject=t['ticket_subject'], title=t['title'],
                   deadline_text=services.format_deadline(
-                      t['proposed_deadline'] if applied and t['form_id'] in approved_ids
+                      t['proposed_deadline'] if applied
                       else t['deadline_at']))
              for t in rows]
-    not_approved = [t['form_id'] for t in rows if t['form_id'] not in approved_ids]
     teachers = services.form_teachers_map([t['form_id'] for t in rows])
-    verdict = 'approved' if decision == 'approved' else 'rejected'
+    verdict = decision
+    count = len(items)
+    forms = '1 form' if count == 1 else f'{count} forms'
     outcome = {
-        ('approved', 'close'): 'The form is now closed.',
-        ('approved', 'reopen'): 'The form is reopened with the new deadline below.',
-        ('approved', 'deadline'): 'The new deadline below is applied to the form.',
-    }.get((decision, action), 'No changes have been made.')
-    head = f"{reviewer} {dean_name} {verdict} your {LABELS[action].lower()} request (ticket #{tid})."
+        ('approved', 'close'): 'The listed forms are now closed.',
+        ('approved', 'reopen'): 'The listed forms have reopened with the new deadline below.',
+        ('approved', 'deadline'): 'The new deadline applies to the listed forms.',
+    }.get((decision, action), 'No changes were made to the listed forms.')
+    head = f"{reviewer} {dean_name} {verdict} {forms} for ticket #{tid} ({LABELS[action]})."
     subject = f'Ticket #{tid} {verdict}: {LABELS[action]}'
     lines = [head, outcome]
-    if not_approved and decision == 'approved':
-        lines.append('Not approved: ' + ', '.join(f'Form #{fid}' for fid in not_approved))
     for it in items:
         lines.append(f"Form #{it['id']} - {it['title']} - {it['ticket_subject']} - Timetable: {it['timetable'] or '—'} - {it['deadline_text']}")
     if note:
         lines.append(f"{reviewer}'s note: {note}")
     body = '\n'.join(lines)
-    head_html = (f'{reviewer} <strong style="color:#0A1F3D">{escape(dean_name)}</strong> {verdict} your '
+    head_html = (f'{reviewer} <strong style="color:#0A1F3D">{escape(dean_name)}</strong> {verdict} {forms} for '
                  '<strong style="display:inline-block;background:#FFE9D6;color:#9A4513;'
                  'padding:2px 10px;border-radius:999px">' + escape(LABELS[action]) + '</strong>'
-                 f' request (ticket #{tid}).')
+                 f' (ticket #{tid}).')
     inner = (mailer.para(head_html) + mailer.para(escape(outcome))
-             + (mailer.para(escape('Not approved: ' + ', '.join(f'Form #{fid}' for fid in not_approved)))
-                if not_approved and decision == 'approved' else '')
-             + _forms_table(items, teachers)
+             + _forms_table(items, teachers, 'New deadline' if applied else 'Current deadline')
              + (mailer.para(escape(f"{reviewer}'s note: {note}")) if note else ''))
     html = mailer.card('', inner)
     try:
-        mailer.send_email(mailer.clean_email(hod['email']), subject, body, html=html)
+        send = mailer.send_dean_email if reviewer == 'Dean' else mailer.send_email
+        send(mailer.clean_email(hod['email']), subject, body, html=html)
     except Exception:
         current_app.logger.warning('HOD decision notification failed for ticket #%s', tid)
 
@@ -223,11 +218,24 @@ def _groups(user):
     return groups.values()
 
 
+def _decision_summary(approved, rejected):
+    if approved and rejected:
+        return f'Partially approved ({approved} approved, {rejected} rejected)'
+    return 'Approved' if approved else 'Rejected'
+
+
 def _ticket_views(user):
     """Ticket groups plus each form's teacher names, for the table on the ticket pages."""
     groups = list(_groups(user))
     ids = [item['form_id'] for group in groups for item in group]
-    return {'tickets': groups, 'teachers': services.form_teachers_map(ids) if ids else {}}
+    summaries = {}
+    for group in groups:
+        approved = sum(item['status'] == 'approved' for item in group)
+        rejected = sum(item['status'] == 'rejected' for item in group)
+        summaries[group[0]['ticket_id']] = (
+            'Pending' if approved + rejected < len(group) else _decision_summary(approved, rejected))
+    return {'tickets': groups, 'summaries': summaries,
+            'teachers': services.form_teachers_map(ids) if ids else {}}
 
 
 @dean.bp.app_context_processor
@@ -410,7 +418,8 @@ def _decide(user, tid, back, reviewer):
                 conn.rollback()
                 flash(error, 'error')
                 return redirect(back)
-            rows = [dict(r, proposed_deadline=new_deadline) for r in rows]
+            rows = [dict(r, proposed_deadline=new_deadline) if r['form_id'] in selected else r
+                    for r in rows]
     now = services._utc_now_iso()
     try:
         for ticket in rows:
@@ -442,6 +451,11 @@ def _decide(user, tid, back, reviewer):
         for ticket in rows:
             if ticket['form_id'] in selected:
                 services.after_form_status(ticket['form_id'], target, preserve_snapshot=True)
-    _notify_hod_decision(tid, rows, decision, note, user['name'], selected, reviewer)
-    flash(f'Ticket #{tid} {decision}.', 'success')
+    approved = [r for r in rows if r['form_id'] in selected]
+    rejected = [r for r in rows if r['form_id'] not in selected]
+    for verdict, items in (('approved', approved), ('rejected', rejected)):
+        if items:
+            _notify_hod_decision(tid, items, verdict, note, user['name'], reviewer)
+    summary = _decision_summary(len(approved), len(rejected))
+    flash(f'Ticket #{tid} {summary.lower()}.', 'success')
     return redirect(back)

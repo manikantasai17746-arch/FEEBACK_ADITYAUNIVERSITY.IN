@@ -18,18 +18,19 @@
   <h1>Form tickets</h1>
   {% for group in tickets %}
   {% set t = group[0] %}
+  {% set summary = summaries[t.ticket_id] %}
   <article class="card" style="margin-bottom:1rem;overflow-wrap:anywhere">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
       <h2 style="margin:0">#{{ t.ticket_id }} · {{ labels[t.action] }}</h2>
-      <strong>{{ t.status|capitalize }}</strong>
+      <strong>{{ summary }}</strong>
     </div>
     <p>{{ t.department }} · {{ t.requester }} · {{ t.created_at|deadline }}</p>
     <p><strong>{{ t.reason }}</strong></p>
-    {% if t.proposed_deadline %}<p>Requested deadline &mdash; <strong>{{ t.proposed_deadline|deadline }}</strong></p>{% endif %}
+    {% if summary == 'Pending' and t.proposed_deadline %}<p>Requested deadline &mdash; <strong>{{ t.proposed_deadline|deadline }}</strong></p>{% endif %}
     <div class="ticket-list" tabindex="0" role="region" aria-label="Selected forms">
       <table class="data" aria-label="Selected feedback forms">
         <thead><tr>
-          {% if t.status == 'pending' and reviewing %}<th scope="col">Select</th>{% endif %}
+          {% if summary == 'Pending' and reviewing %}<th scope="col">Select</th>{% endif %}
           <th scope="col">Department</th>
           <th scope="col">Semester</th>
           <th scope="col">Timetable</th>
@@ -37,11 +38,12 @@
           <th scope="col">Subject</th>
           <th scope="col">Form</th>
           <th scope="col">Current deadline</th>
+          {% if summary != 'Pending' %}<th scope="col">Decision</th>{% endif %}
         </tr></thead>
         <tbody>
           {% for item in group %}
           <tr>
-            {% if t.status == 'pending' and reviewing %}<td><input type="checkbox" name="form_id" value="{{ item.form_id }}" form="dec-{{ t.ticket_id }}" checked aria-label="Approve form #{{ item.form_id }}"></td>{% endif %}
+            {% if summary == 'Pending' and reviewing %}<td><input type="checkbox" name="form_id" value="{{ item.form_id }}" form="dec-{{ t.ticket_id }}" checked aria-label="Approve form #{{ item.form_id }}"></td>{% endif %}
             <td>{{ item.department }}</td>
             <td>{{ item.semester_number or '—' }}</td>
             <td class="timetable">{{ item.timetable or '—' }}</td>
@@ -49,12 +51,13 @@
             <td>{{ item.ticket_subject }}</td>
             <td>{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(item.phase, item.title) }}<small>Form #{{ item.form_id }}</small></td>
             <td class="deadline">{{ item.deadline_at|deadline if item.deadline_at else 'No deadline' }}</td>
+            {% if summary != 'Pending' %}<td><strong>{{ item.status|capitalize }}</strong></td>{% endif %}
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    {% if t.status == 'pending' and reviewing %}
+    {% if summary == 'Pending' and reviewing %}
     <form id="dec-{{ t.ticket_id }}" method="post" action="{{ url_for(decide_endpoint, tid=t.ticket_id) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       {% if t.action in ('deadline', 'reopen') %}
@@ -63,6 +66,7 @@
       </label>
       <p class="muted">Required to approve. Only the {{ reviewer }} sets this deadline.</p>
       {% endif %}
+      {% if group|length > 1 %}<p>When you approve selected forms, unchecked forms are rejected. Choose Reject to reject the entire ticket.</p>{% endif %}
       <label>Note to HOD (optional)<textarea rows="2" name="note" maxlength="1000"></textarea></label>
       <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.75rem">
         <button class="btn btn-primary" name="decision" value="approved">Approve selected</button>

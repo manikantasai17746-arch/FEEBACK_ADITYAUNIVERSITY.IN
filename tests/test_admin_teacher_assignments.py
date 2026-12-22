@@ -62,6 +62,7 @@ def test_admin_teacher_roles_and_counts():
                    (sid, student))
         row, = services.teachers_list(search='ASSISTANT', branch_id=branch)
         assert (row['sessions'], row['subjects']) == (2, 2)
+        assert services.dashboard_stats([branch])['teachers'] == 3
     mixed = page(second)
     assert '<td>Main</td>' in mixed and '<td>Second Faculty</td>' in mixed
     assert '<td>1</td></tr>' in mixed and '<td>0</td></tr>' in mixed
@@ -73,5 +74,6 @@ def test_admin_teacher_roles_and_counts():
         assert [r['id'] for r in services.teachers_list(branch_id=branch)] == [main]
         assert services.admin_teacher_sessions(second) == []
         assert services.admin_teacher_sessions(lab) == []
+        assert services.dashboard_stats()['teachers'] == 1
         db.execute("UPDATE class_sessions SET is_deleted=1 WHERE id=?", (sid,))
         assert services.admin_teacher_sessions(main) == []
