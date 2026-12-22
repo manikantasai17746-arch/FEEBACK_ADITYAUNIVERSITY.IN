@@ -37,7 +37,7 @@
         onsubmit="return confirm('Send this email to the ticked teachers?');">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="band" value="{{ b.key }}">
-    {% for k in ('branch_id', 'semester_id', 'category', 'timetable', 'form_name', 'overall') %}{% if dl_args and dl_args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ dl_args.get(k) }}">{% endif %}{% endfor %}
+    {% for k in ('branch_id', 'semester_id', 'category', 'timetable', 'form_name', 'overall', 'phase') %}{% if dl_args and dl_args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ dl_args.get(k) }}">{% endif %}{% endfor %}
     <label class="band-selectall"><input type="checkbox" class="band-all" checked> Select all teachers in this band</label>
     <div class="band-grid">
       {% for entry in b.teacher_groups or b.rows %}
@@ -60,7 +60,8 @@
         {% set r = item %}
         {% if b.teacher_groups %}<div class="cmp-assignment">{% endif %}
           <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}
-            {% if b.teacher_groups %}<span class="cmp-role">{{ (r.category or 'Unspecified')|title }}</span>{% endif %}</div>
+            {% if b.teacher_groups %}<span class="cmp-role">{{ (r.category or 'Unspecified')|title }}</span>
+            {% elif r.category %}<strong>· {{ {'main': 'Main', 'lab': 'Lab', 'second': 'Second Faculty'}.get(r.category, r.category|title) }}</strong>{% endif %}</div>
           <div class="band-sub">{{ r.valid_responses or r.response_count or 0 }} response(s){% if r.phase_count %} · Overall of {{ r.phase_count }} phase{{ '' if r.phase_count == 1 else 's' }}{% endif %}</div>
         {% if not b.teacher_groups %}</div>{% endif %}
         <div class="band-score">{{ '%.2f'|format(r.overall_score) }}%</div>

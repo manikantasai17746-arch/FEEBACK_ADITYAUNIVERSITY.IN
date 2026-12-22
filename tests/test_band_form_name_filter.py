@@ -1,10 +1,10 @@
-"""HOD 'Teachers by Score Band': the Form name (Phase 1 / Phase 2 ...) filter."""
+"""HOD 'Teachers by Score Band': phase selection and legacy form-name filtering."""
 import os
 import tempfile
 
 import pytest
 
-from feedback_system import create_app, db, hod, scoring
+from feedback_system import create_app, db, hod
 from feedback_system.security import hash_password
 from helpers import login
 
@@ -35,7 +35,8 @@ ROWS = [_row(1, 'Phase 1', 70.0), _row(2, 'Phase 1', 90.0), _row(3, 'Phase 2', 8
 
 @pytest.fixture()
 def patched(monkeypatch):
-    monkeypatch.setattr(scoring, 'faculty_scores_for_branches', lambda *a, **k: [dict(r) for r in ROWS])
+    # Synthetic active rows have no matching feedback_forms records.
+    monkeypatch.setattr(hod, '_hod_active_scores', lambda *a, **k: [dict(r) for r in ROWS])
     monkeypatch.setattr(hod, '_form_name_options', lambda *a, **k: ['Phase 1', 'Phase 2'])
 
 
@@ -77,9 +78,10 @@ def test_dashboard_shows_dropdown_and_filters(app, patched):
     client = app.test_client()
     _hod(app, client)
     html = client.get('/hod/').get_data(as_text=True)
-    assert 'id="bandFormName"' in html and 'All form names' in html and '>Phase 1<' in html
+    assert 'id="bandPhase"' in html and '>Form phase' in html and 'All form names' not in html
+    assert '>Phase 1<' in html and '>Both phases<' in html
     filters = html.split('class="bf-card js-band-filter">')[1].split('</form>')[0]
-    for field in ('category', 'semester_id', 'form_name'):
+    for field in ('category', 'semester_id', 'phase'):
         assert f'name="{field}"' in filters
     assert filters.count('<select') == 3
     heading = html.split('class="band-heading">')[1].split('</div>')[0]
@@ -87,11 +89,26 @@ def test_dashboard_shows_dropdown_and_filters(app, patched):
     assert 'band=all' in heading and 'js-band-xlsx' in heading
     selected = client.get('/hod/?category=lab').get_data(as_text=True)
     assert '<option value="lab" selected>Lab Faculty</option>' in selected
-    html = client.get('/hod/?form_name=Phase+2').get_data(as_text=True)
-    assert '<option value="Phase 2" selected>' in html
-    assert 'form_name=Phase+2' in html                      # chips / downloads keep the filter
-    html = client.get('/hod/?form_name=Nope').get_data(as_text=True)
-    assert '<option value="" selected>' in html             # unknown name is ignored
+    html = client.get('/hod/?phase=both').get_data(as_text=True)
+    assert '<option value="both" selected>' in html
+    assert 'phase=both' in html                             # chips / downloads keep the filter
+    html = client.get('/hod/?phase=nope').get_data(as_text=True)
+    assert '<option value="" selected>' in html             # unknown value is ignored
+
+
+def test_band_data_filters_and_combines_phases(app, monkeypatch):
+    rows = [dict(_row(i, 't', score), phase=phase, teacher_user_id=7, timetable_id=1)
+            for i, phase, score in ((1, 'phase1', 70.0), (2, 'phase2', 90.0))]
+    monkeypatch.setattr(hod, '_hod_active_scores', lambda *a, **k: [dict(r) for r in rows])
+    with app.app_context():
+        def data(phase):
+            return [r for b in hod._band_data([1], None, None, None, None, phase=phase) for r in b['rows']]
+
+        assert _forms(hod._band_data([1], None, None, None, None, phase='phase1')) == [1]
+        assert _forms(hod._band_data([1], None, None, None, None, phase='phase2')) == [2]
+        combined = data('both')
+        assert [(r['overall_score'], r['phase_count']) for r in combined] == [(80.0, 2)]
+        assert len(data('')) == 2
 
 
 def test_pdf_download_lists_form_name(app, patched):

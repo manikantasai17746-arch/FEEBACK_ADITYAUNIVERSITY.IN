@@ -437,7 +437,8 @@ def dashboard():
     bands = _band_data(result_ids, None, None, semester_id, None, category=category or None,
                        timetable_code=timetable or None,
                        form_name=form_name or None,
-                       phase_releases=phase_releases) if result_ids else []
+                       phase_releases=phase_releases,
+                       phase=_band_phase(request.args)) if result_ids else []
     # The Semester filter also narrows the overview cards, which cover every selected department,
     # so it lists semesters of those departments (not only the ones the Dean has published).
     semesters = _semesters_with_data(branch_ids)
@@ -453,7 +454,7 @@ def dashboard():
         progress=progress, progress_filters=progress_filters,
         semester_id=semester_id, semesters=semesters,
         timetable=timetable, timetable_codes=timetable_codes,
-        form_name=form_name, form_names=form_names,
+        form_name=form_name, phase=_band_phase(request.args),
         band_default=band_default, default_subject=DEFAULT_BAND_SUBJECT,
         band_messages={b['key']: _default_message_for(b['key']) for b in bands},
         mail_ready=mailer.is_configured())
@@ -3853,9 +3854,18 @@ def _overall_rows(rows):
     return out
 
 
+_BAND_PHASES = {'phase1': 'Phase 1', 'phase2': 'Phase 2', 'both': 'Both phases'}
+
+
+def _band_phase(source):
+    """The score bands' "Form phase" choice; '' shows every phase form separately."""
+    value = (source.get('phase') or '').strip().lower()
+    return value if value in _BAND_PHASES else ''
+
+
 def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
                timetable_id=None, subject_code=None, category=None, timetable_code=None,
-               form_name=None, phase_releases=None, overall=False):
+               form_name=None, phase_releases=None, overall=False, phase=None):
     """All score bands with their rows (each row carries the teacher's email).
 
     With ``overall=True`` each teacher + subject + class + category is one row scored
@@ -3874,6 +3884,11 @@ def _band_data(branch_ids, branch_id, academic_year_id, semester_id, form_id,
         rows = [r for r in rows if r.get('category') == category]
     if form_name:
         rows = [r for r in rows if (r.get('title') or '').strip() == form_name]
+    if phase in ('phase1', 'phase2'):
+        rows = [r for r in rows if r.get('phase') == phase]
+    elif phase == 'both':       # one result per teacher and subject across the two phases
+        rows = [r for r in rows if r.get('phase') in ('phase1', 'phase2')]
+        overall = True
     if timetable_code:
         rows = _restrict_rows_to_timetable(
             rows, _timetable_ids_for_code(scope_ids, semester_id, timetable_code))
@@ -4043,7 +4058,8 @@ def performance_bands_download(fmt):
                        timetable_code=timetable or None,
                        form_name=form_name or None,
                        phase_releases=hod_release.released_phase_map(),
-                       overall=overall) if branch_ids else []
+                       overall=overall,
+                       phase=_band_phase(request.args)) if branch_ids else []
     if fmt == 'scope':
         # What the "what do you want to download?" dialog offers: the bands, and the
         # departments inside this person's scope.  Nothing about teachers or students.
@@ -4086,6 +4102,8 @@ def performance_bands_download(fmt):
         filter_lines.append(f'Time Table: {timetable}')
     if form_name:
         filter_lines.append(f'Form name: {form_name}')
+    if _band_phase(request.args):
+        filter_lines.append(f'Form phase: {_BAND_PHASES[_band_phase(request.args)]}')
     title = f'Teachers by Score Band — {band_name}'
     # Optional notice from the HOD, printed in the PDF only (plain text, max 1000 chars).
     notice = ''.join(ch for ch in (request.args.get('notice') or '')
@@ -4212,7 +4230,8 @@ def performance_bands_send():
                        category=category or None, timetable_code=timetable or None,
                        form_name=form_name or None,
                        phase_releases=hod_release.released_phase_map(),
-                       overall=f.get('overall') == '1')
+                       overall=f.get('overall') == '1',
+                       phase=_band_phase(f))
     band = next((b for b in bands if b['key'] == band_key), None)
     if not band:
         flash('Unknown score band.', 'error')

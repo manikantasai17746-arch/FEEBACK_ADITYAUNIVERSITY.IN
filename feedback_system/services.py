@@ -80,10 +80,11 @@ _ADMIN_TEACHING_ROLES = """
 
 
 def admin_teacher_sessions(uid):
-    """One row per class, including all roles held by this teacher."""
+    """One row per class with all this teacher's roles; archived semesters are hidden."""
     rows = db.query(f"""SELECT session_info.*, r.duty,
                COALESCE(NULLIF(TRIM(r.assignment_room), ''), TRIM(ts.room)) AS room_no
-        FROM ({SESSION_SELECT} WHERE cs.is_deleted=0 AND t.is_deleted=0) session_info
+        FROM ({SESSION_SELECT} WHERE cs.is_deleted=0 AND t.is_deleted=0
+              AND NOT {lifecycle.archived_term_clause('t')}) session_info
         JOIN ({_ADMIN_TEACHING_ROLES}) r ON r.session_id=session_info.id
         LEFT JOIN teacher_subject_settings ts ON ts.session_id=session_info.id
         WHERE r.faculty_id=?
@@ -119,6 +120,7 @@ def teachers_list(search=None, limit=None, offset=0, branch_id=None):
                   FROM ({_ADMIN_TEACHING_ROLES}) r
                   JOIN class_sessions c ON c.id=r.session_id AND c.is_deleted=0
                   JOIN timetables t ON t.id=c.timetable_id AND t.is_deleted=0{join_extra}
+                      AND NOT {lifecycle.archived_term_clause('t')}
               ) cs ON cs.faculty_id=u.id
               {where} GROUP BY u.id ORDER BY u.name"""
     if limit:

@@ -2846,6 +2846,44 @@ def request_feedback_form():
     return redirect(url_for('dean.actions'))
 
 
+def _hod_review_html(subject, body, lines, rows, link):
+    """The HOD review e-mail with the teacher list as a table: one block per teacher,
+    names and percentages highlighted. The Dean's own wording stays around it."""
+    from html import escape
+    from . import mailer
+    if lines not in body:
+        return mailer.notice_html(subject, body, link, 'Open my actions')
+    before, after = body.split(lines, 1)
+    teachers = {}
+    for r in sorted(rows, key=lambda r: r['overall_score']):
+        key = r.get('teacher_user_id') or r.get('teacher_name')
+        teachers.setdefault(key, []).append(r)
+    cell = 'padding:10px 12px;border-top:1px solid #E3E9F2;font-size:14px;vertical-align:top'
+    head = 'padding:9px 12px;font-size:12px;color:#FFFFFF;text-align:'
+    kinds = {'main': 'Main', 'lab': 'Lab', 'second': 'Second Faculty'}
+    out = []
+    for number, items in enumerate(teachers.values(), 1):
+        name = escape(items[0].get('teacher_name') or 'Faculty')
+        for i, r in enumerate(items):
+            first = (f'<td rowspan="{len(items)}" style="{cell};font-weight:700;color:#04529C">'
+                     f'{number}. {name}</td>' if i == 0 else '')
+            kind = kinds.get(r.get('category'))
+            tag = f'<br><span style="font-size:12px;color:#6B7A90">{kind}</span>' if kind else ''
+            out.append(
+                f'<tr>{first}<td style="{cell};color:#4A5A72">{escape(_review_subject(r))}{tag}</td>'
+                f'<td align="right" style="{cell};white-space:nowrap">'
+                '<span style="display:inline-block;background:#FDEBDD;color:#B4470E;'
+                'font-weight:700;border-radius:6px;padding:3px 8px">'
+                f"{r['overall_score']:.2f}%</span></td></tr>")
+    table = ('<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF" '
+             'style="margin:0 0 18px;border:1px solid #E3E9F2;background:#FFFFFF">'
+             f'<tr bgcolor="#04529C" style="background:#04529C"><th style="{head}left">Teacher</th>'
+             f'<th style="{head}left">Subject</th><th style="{head}right">Score</th></tr>'
+             + ''.join(out) + '</table>')
+    inner = mailer.text_to_inner(before) + table + mailer.text_to_inner(after)
+    return mailer.card(subject, inner + mailer.button(link, 'Open my actions'))
+
+
 @bp.route('/performance/bands/email-hod', methods=['POST'])
 @role_required('dean')
 def performance_bands_email_hod():
@@ -2897,7 +2935,7 @@ def performance_bands_email_hod():
             hod_no_email += 1
             entry['status'] = 'no_email'
         else:
-            html = mailer.notice_html(subject, body, link, 'Open my actions')
+            html = _hod_review_html(subject, body, lines, g['rows'], link)
             try:
                 ok = mailer.send_email(to, subject, body, html)
             except Exception:

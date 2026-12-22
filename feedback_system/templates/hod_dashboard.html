@@ -159,18 +159,18 @@
       </select>
     </label>
     {% endif %}
-    <label>Form name
-      <select id="bandFormName" name="form_name">
-        <option value="" {{ 'selected' if not form_name }}>All form names</option>
-        {% for n in form_names %}
-        <option value="{{ n }}" {{ 'selected' if form_name == n }}>{{ n }}</option>
+    <label>Form phase
+      <select id="bandPhase" name="phase">
+        <option value="" {{ 'selected' if not phase }}>All form phases</option>
+        {% for key, label in [('phase1', 'Phase 1'), ('phase2', 'Phase 2'), ('both', 'Both phases')] %}
+        <option value="{{ key }}" {{ 'selected' if phase == key }}>{{ label }}</option>
         {% endfor %}
       </select>
     </label>
     <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
   </form>
 </div>
-{{ hod_bands(bands, band_default, default_subject, band_messages, mail_ready, dl_args={'branch_id': branch_id or None, 'semester_id': semester_id, 'category': category or None, 'timetable': timetable or None, 'form_name': form_name or None}) }}
+{{ hod_bands(bands, band_default, default_subject, band_messages, mail_ready, dl_args={'branch_id': branch_id or None, 'semester_id': semester_id, 'category': category or None, 'timetable': timetable or None, 'form_name': form_name or None, 'phase': phase or None}) }}
 </div>
 
 <div class="sec-panel" id="sec-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
