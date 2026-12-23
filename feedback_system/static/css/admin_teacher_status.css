@@ -109,3 +109,16 @@
   .ts-page .ts-class { padding: .85rem; }
   .ts-page .ts-event { gap: .3rem; }
 }
+
+.ts-page .ts-match:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  margin-top: .65rem;
+  padding: .65rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ts-page .ts-match img { flex: none; border-radius: 7px; object-fit: cover; }
+.ts-page .ts-match small { display: block; background: none; color: var(--muted); padding: 0; }

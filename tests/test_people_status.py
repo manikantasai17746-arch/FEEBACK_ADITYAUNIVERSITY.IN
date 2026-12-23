@@ -260,3 +260,12 @@ def test_teacher_status_page_shows_second_and_lab_columns():
     assert f'name="mode_{session}"' in html and f'name="emp_{session}"' in html
     assert 'id="status-history"' in html and 'class="table-wrap"' not in html
     assert 'Lab available' in html and 'move with the class to the replacement' in html
+
+
+def test_replacement_photo_choices(env):
+    client = _admin(env)
+    page = client.get(f'/admin/people/teachers/{uid("T1")}').text
+    assert 'data-photo="/employee-photo/T2"' in page
+    assert 'data-photo="/employee-photo/T1"' not in page
+    assert 'class="ts-match" role="status" hidden' in page
+    assert client.get('/employee-photo/T2').mimetype == 'image/svg+xml'

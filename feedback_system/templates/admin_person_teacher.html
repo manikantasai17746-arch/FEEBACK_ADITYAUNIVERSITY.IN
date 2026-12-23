@@ -41,7 +41,7 @@
 {% if person.status != 'left' %}
   <form class="ts-panel" method="post" action="{{ url_for('people.deactivate', uid=person.id) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <datalist id="teacher-list">{% for t in choices %}<option value="{{ t.emp_code }}">{{ t.name }}</option>{% endfor %}</datalist>
+    <datalist id="teacher-list">{% for t in choices if t.emp_code %}<option value="{{ t.emp_code }}" data-photo="{{ url_for('photos.serve', emp_code=t.emp_code) }}">{{ t.name }}</option>{% endfor %}</datalist>
     <h2>Change teacher status</h2>
     <div class="ts-fields">
       <label>New status
@@ -81,6 +81,10 @@
           <label class="ts-replacement">Replacement teacher
             <input type="text" name="emp_{{ c.id }}" list="teacher-list" autocomplete="off" placeholder="Search by employee ID or name" value="{{ form.get('emp_' ~ c.id, '') }}" aria-label="Replacement for {{ c.timetable }} {{ c.subject_code }}">
           </label>
+          <div class="ts-match" role="status" hidden>
+            <img width="52" height="60" alt="">
+            <div><strong></strong><small></small></div>
+          </div>
         </div>
       </article>
       {% else %}<p>No current classes.</p>{% endfor %}
@@ -117,15 +121,38 @@
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
+const replacementTeachers = new Map(Array.from(
+  document.querySelectorAll('#teacher-list option'), option => [option.value.toUpperCase(), option]
+));
 document.querySelectorAll('.ts-class').forEach(row => {
   const action = row.querySelector('select');
   const replacement = row.querySelector('.ts-replacement');
   const input = replacement.querySelector('input');
+  const match = row.querySelector('.ts-match');
+  const photo = match.querySelector('img');
+  function preview() {
+    const teacher = input.disabled ? null : replacementTeachers.get(input.value.trim().toUpperCase());
+    match.hidden = !teacher;
+    if (!teacher) {
+      photo.removeAttribute('src');
+      return;
+    }
+    match.querySelector('strong').textContent = teacher.textContent;
+    match.querySelector('small').textContent = 'Employee ID ' + teacher.value;
+    if (photo.getAttribute('src') !== teacher.dataset.photo) {
+      photo.hidden = false;
+      photo.src = teacher.dataset.photo;
+    }
+  }
+  photo.addEventListener('error', () => { photo.hidden = true; });
+  input.addEventListener('input', preview);
+  input.addEventListener('change', preview);
   function update() {
     const needed = action.value === 'replace';
     replacement.hidden = !needed;
     input.disabled = !needed;
     input.required = needed;
+    preview();
   }
   action.addEventListener('change', update);
   update();

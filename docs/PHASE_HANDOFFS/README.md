@@ -695,3 +695,10 @@ GET /admin/question-sets?key=new opens the editor. Admin-only POST /admin/questi
 - python -m pytest -o addopts= -q tests/test_people_status.py --tb=short -rs — 15 passed.
 - python -m pytest -o addopts= -q tests/test_people_status.py tests/test_admin_teacher_assignments.py tests/test_admin_students_ui.py --tb=short -rs — 18 passed including the 15 above. No skips or failures.
 - Local headless Chrome with synthetic records verified the replacement input and horizontal fit at desktop and in a 390px frame. git diff --check passed. Full suite, PostgreSQL and live deployment were not tested for this UI update.
+
+### Replacement teacher preview
+
+Admin teacher status shows the matched active teacher's name, employee ID and existing authenticated photo URL. Missing photos use the existing initials fallback. Deploy the template and admin_teacher_status.css together. No backend or schema change.
+- python -m pytest -o addopts= -q tests/test_people_status.py::test_replacement_photo_choices --tb=short -rs — 1 passed.
+- python -m pytest -o addopts= -q tests/test_people_status.py tests/test_admin_teacher_assignments.py tests/test_admin_students_ui.py --tb=short -rs — 19 passed including the above, no skips or failures.
+- Chrome 390px synthetic preview checked lowercase input, clearing an invalid match, switching actions and the initials response embedded locally. Live photos, PostgreSQL and full suite untested.
