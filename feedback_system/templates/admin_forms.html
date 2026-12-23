@@ -11,18 +11,25 @@
 
 <div class="card" style="margin-top:.75rem">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
-    <h2 style="margin:0">📋 Feedback forms</h2>
+    <h2 style="margin:0">{{ 'Deleted forms' if filters.deleted_only else '📋 Feedback forms' }}</h2>
     <div class="btn-row">
+      <a class="btn btn-sm btn-ghost" href="{{ url_for('admin.forms', include_deleted=(none if filters.deleted_only else 1), branch_id=filters.branch_id) }}">
+        {{ 'Hide deleted forms' if filters.deleted_only else 'Show deleted forms' }}</a>
+      {% if not filters.deleted_only %}
       {% set pending = pending_ticket_count() %}
       <a class="btn btn-sm {{ 'btn-accent' if pending else 'btn-primary' }}" href="{{ url_for('admin.form_tickets_review') }}">Form tickets ({{ pending }} pending)</a>
       <a class="btn btn-sm btn-ghost" href="{{ url_for('admin.bulk_forms') }}">Bulk create</a>
       <a class="btn btn-sm btn-accent" href="{{ url_for('admin.form_new') }}">+ Create feedback form</a>
+      {% endif %}
     </div>
   </div>
 
   {% if rows %}
   <div id="rfForm">
     <div class="rf-bar">
+      {% if filters.deleted_only %}
+      <strong>{{ rows|length }} deleted {{ 'form' if rows|length == 1 else 'forms' }}</strong>
+      {% else %}
       <div class="rf-chips" role="group" aria-label="Filter forms by status">
         <button type="button" class="rf-chip" data-flt="all" data-lbl="All" aria-pressed="true">All ({{ rows|length }})</button>
         <button type="button" class="rf-chip" data-flt="draft" data-lbl="Draft" aria-pressed="false">Draft ({{ rows|selectattr('status','equalto','draft')|list|length }})</button>
@@ -30,8 +37,7 @@
         <button type="button" class="rf-chip" data-flt="closed" data-lbl="Closed" aria-pressed="false">Closed ({{ rows|selectattr('status','equalto','closed')|list|length }})</button>
         <button type="button" class="rf-chip" data-flt="archived" data-lbl="Archived" aria-pressed="false">Archived ({{ rows|selectattr('status','equalto','archived')|list|length }})</button>
       </div>
-      <a class="btn btn-sm btn-ghost" href="{{ url_for('admin.forms', include_deleted=(None if filters.include_deleted else 1)) }}">
-        {{ 'Hide deleted forms' if filters.include_deleted else 'Show deleted forms' }}</a>
+      {% endif %}
       <span class="rf-sp"></span>
       <span class="rf-search"><input type="search" id="rfQ" placeholder="Search by title, subject or emp ID…" aria-label="Search forms by title, subject or employee ID" autocomplete="off"><button type="button" class="rf-x" id="rfQx" aria-label="Clear search" hidden>&times;</button></span>
     </div>
@@ -70,15 +76,17 @@
         </select></div>
     </div>
 
+    {% if not filters.deleted_only %}
     <div class="rf-bar">
       <label><input type="checkbox" id="select-all-forms" aria-label="Select all forms shown"> Select all shown</label>
       <span class="rf-sp"></span>
       <button class="btn btn-sm btn-danger" type="submit" form="bulk-delete-forms">Delete selected</button>
     </div>
 
+    {% endif %}
     <div class="rf-wrap" style="max-height:32rem;overflow:auto">
       <table class="rf-tbl">
-        <thead><tr><th aria-label="Select"></th><th>Form</th><th>Type</th><th>Sections</th><th>Status</th><th class="rf-act">Action</th></tr></thead>
+        <thead><tr>{% if not filters.deleted_only %}<th aria-label="Select"></th>{% endif %}<th>Form</th><th>Type</th><th>Sections</th><th>Status</th><th class="rf-act">Action</th></tr></thead>
         <tbody>
         {% for f in rows %}
         {% set code = f.snapshot_subject_code or f.subject_code or '' %}
@@ -86,15 +94,19 @@
         {% set teacher_line = 'Multiple teachers' if f.scope == 'subject' else (f.teachers|join(', ') if f.teachers else (f.teacher_name or '—')) %}
         {% set description = ([f.branch or '', code, f.title]|select|join(' · ')) %}
         <tr data-status="{{ f.status }}" data-sem="{{ f.semester or '' }}" data-cat="{{ f.category or 'main' }}" data-name="{{ (f.title or '')|trim }}" data-tt="{{ f.timetable or '' }}" data-fid="{{ f.id }}" data-department="{{ f.branch or '' }}"
-            data-q="{{ ([f.title or '', code, sname, f.teachers|join(' '), f.teacher_name or '', f.teacher_emp or '']|join(' '))|lower }}"{% if f.is_deleted %} style="opacity:.6"{% endif %}>
-          <td>{% if not f.is_deleted %}<input type="checkbox" name="form_ids" value="{{ f.id }}" form="bulk-delete-forms" class="form-select" aria-label="Select form {{ f.id }}">{% endif %}</td>
-          <td><span class="rf-t">{{ f.branch or '—' }} · {{ f.title }}</span>{% if f.is_deleted %} <span class="badge badge-draft">Deleted</span>{% endif %}
+            data-q="{{ ([f.title or '', code, sname, f.teachers|join(' '), f.teacher_name or '', f.teacher_emp or '']|join(' '))|lower }}">
+          {% if not f.is_deleted %}<td><input type="checkbox" name="form_ids" value="{{ f.id }}" form="bulk-delete-forms" class="form-select" aria-label="Select form {{ f.id }}"></td>{% endif %}
+          <td><span class="rf-t">{{ f.branch or '—' }} · {{ f.title }}</span>
             <span class="rf-s rf-sub">{{ code or '—' }}{% if sname %} {{ sname }}{% endif %} · {{ teacher_line }}</span></td>
           <td>{{ (f.category or 'main')|capitalize }}</td>
           <td>{{ f.sections }} <span class="rf-s" style="display:inline">({{ f.students }} students)</span></td>
+          {% if f.is_deleted %}
+          <td><span class="badge badge-draft">Deleted</span></td>
+          {% else %}
           <td><span class="badge badge-{{ f.status }}">{{ 'Published' if f.status == 'open' else f.status }}</span>
             {% if f.deadline_at %}<span class="rf-s">{{ 'closes' if f.status == 'open' else 'deadline' }} {{ f.deadline_at|deadline }}</span>
             {% else %}<span class="rf-s">No deadline</span>{% endif %}</td>
+          {% endif %}
           <td class="rf-act">
             <div class="btn-row" style="justify-content:flex-end">
               {% if not f.is_deleted %}
@@ -124,6 +136,7 @@
                   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
                   <button class="btn btn-ghost btn-sm" type="submit">Restore</button>
                 </form>
+                <a class="btn btn-danger btn-sm" href="{{ url_for('admin.form_purge', fid=f.id) }}">Delete permanently</a>
               {% endif %}
             </div>
           </td>
@@ -134,17 +147,20 @@
       <p class="rf-empty" id="rfEmpty" hidden></p>
     </div>
   </div>
+  {% if not filters.deleted_only %}
   <form method="post" id="rfStatusForm" hidden>
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="status" id="rfStatusVal">
     <input type="hidden" name="scope" id="rfStatusPhase" value="">
     <input type="hidden" name="next" value="{{ next_url }}">
   </form>
+  {% endif %}
   {% else %}
-  <p class="sub">{{ m.empty('No forms yet.') }}</p>
+  <p class="sub">{{ m.empty('No deleted forms.' if filters.deleted_only else 'No forms yet.') }}</p>
   {% endif %}
 </div>
 
+{% if not filters.deleted_only %}
 <form id="bulk-delete-forms" method="post" action="{{ url_for('admin.forms_delete_selected') }}"
       onsubmit="return confirmBulkDelete()">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -183,9 +199,11 @@
     </div>
   </form>
 </div>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/hod_overview.js') }}"></script>
+{% if not filters.deleted_only %}
 <script>
   const selectAllForms = document.getElementById('select-all-forms');
   const formSelections = () => Array.from(document.querySelectorAll('.form-select'));
@@ -203,4 +221,5 @@
       confirm(`Soft-delete ${selected} selected form(s)? Responses are preserved.`);
   }
 </script>
+{% endif %}
 {% endblock %}

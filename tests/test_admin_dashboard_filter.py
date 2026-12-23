@@ -39,7 +39,7 @@ def test_quick_actions_follow_department_and_reset_clears_it(app):
     page = client.get(f'/admin/?branch_id={a}').get_data(as_text=True)
     for path in ('/admin/students', '/admin/forms', '/admin/tracking', '/admin/results',
                  '/admin/subjects', '/admin/teachers',
-                 '/admin/forms/new', '/admin/forms/bulk'):
+                 '/admin/forms/new'):
         assert f'href="{path}?branch_id={a}"' in page, path
     header, actions = page.split('Quick Actions', 1)
     assert 'href="/admin/photos"' not in header
@@ -49,6 +49,8 @@ def test_quick_actions_follow_department_and_reset_clears_it(app):
     plain = client.get('/admin/').get_data(as_text=True)
     links = ' '.join(re.findall(r'href="[^"]*"', plain.split('Quick Actions')[1]))
     assert 'branch_id=' not in links
+    assert '/admin/forms/bulk' not in actions and '/admin/forms/bulk' not in links
+    assert '/admin/forms/bulk' in client.get('/admin/forms').text
 
 
 def test_subjects_and_teachers_narrow_by_branch(app):

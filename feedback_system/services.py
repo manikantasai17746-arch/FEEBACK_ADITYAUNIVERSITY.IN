@@ -1216,6 +1216,47 @@ def bulk_soft_delete_forms(form_ids):
     return changed
 
 
+def deleted_form_review(fid, *, lock=False):
+    """Snapshot the individual soft deletion and its response count."""
+    import hashlib
+    conn = db.get_db()
+    if lock:
+        lifecycle.lock_lifecycle(conn)
+    suffix = ' FOR UPDATE' if lock and db.using_postgres() else ''
+    row = db.query('SELECT id, title, deleted_at, updated_at FROM feedback_forms '
+                   'WHERE id=? AND is_deleted=1' + suffix, (fid,), one=True)
+    if not row:
+        return None
+    state = dict(row)
+    state['submissions'] = db.query('SELECT COUNT(*) AS n FROM submissions WHERE form_id=?',
+                                    (fid,), one=True)['n']
+    state['digest'] = hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
+    return state
+
+
+def purge_deleted_form(fid, digest, admin):
+    from .security import insert_audit
+    conn = db.get_db()
+    try:
+        state = deleted_form_review(fid, lock=True)
+        if not state or state['digest'] != digest:
+            raise lifecycle.LifecycleError('The form changed. Review it again before deleting.')
+        conn.execute('UPDATE feedback_requirements SET matched_form_id=NULL WHERE matched_form_id=?', (fid,))
+        conn.execute('UPDATE improvement_actions SET form_id=NULL WHERE form_id=?', (fid,))
+        # Answers cascade with submissions. Remove responses before their questions.
+        for table in ('feedback_responses', 'submissions', 'result_publications', 'form_drafts',
+                      'form_eligible_students', 'form_sessions'):
+            conn.execute(f'DELETE FROM {table} WHERE form_id=?', (fid,))
+        if conn.execute('DELETE FROM feedback_forms WHERE id=? AND is_deleted=1', (fid,)).rowcount != 1:
+            raise lifecycle.LifecycleError('Form is no longer in the deleted list.')
+        insert_audit(conn, 'admin.form_purged', 'feedback_forms', fid,
+                     f"Permanently deleted with {state['submissions']} submissions", actor=admin)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
 def restore_form(form_id):
     db.execute('UPDATE feedback_forms SET is_deleted=0, deleted_at=NULL WHERE id=?', (form_id,))
     audit('form.restore', 'feedback_forms', form_id, 'Restored')
@@ -1224,7 +1265,9 @@ def restore_form(form_id):
 def list_forms(filters=None, limit=None, offset=0):
     filters = filters or {}
     where, args = ['1=1'], []
-    if not filters.get('include_deleted'):
+    if filters.get('deleted_only'):
+        where.append('f.is_deleted=1')
+    elif not filters.get('include_deleted'):
         where.append('f.is_deleted=0')
     for key, col in (('status', 'f.status'), ('branch_id', 'f.branch_id'),
                      ('semester_id', 'f.semester_id'), ('academic_year_id', 'f.academic_year_id'),

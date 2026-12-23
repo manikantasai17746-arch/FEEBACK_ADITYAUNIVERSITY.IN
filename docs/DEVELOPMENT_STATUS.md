@@ -1978,3 +1978,22 @@ Admin teacher status shows the matched active teacher's name, employee ID and ex
 - python -m pytest -o addopts= -q tests/test_people_status.py::test_replacement_photo_choices --tb=short -rs — 1 passed.
 - python -m pytest -o addopts= -q tests/test_people_status.py tests/test_admin_teacher_assignments.py tests/test_admin_students_ui.py --tb=short -rs — 19 passed including the above, no skips or failures.
 - Chrome 390px synthetic preview checked lowercase input, clearing an invalid match, switching actions and the initials response embedded locally. Live photos, PostgreSQL and full suite untested.
+
+### Admin Quick Actions
+
+Removed the Bulk create forms shortcut from admin_dashboard.html. Admin Forms still links to /admin/forms/bulk. Deploy the template only. No route, permissions or database changes.
+- python -m pytest -o addopts= -q tests/test_admin_dashboard_filter.py::test_quick_actions_follow_department_and_reset_clears_it --tb=short -rs — 1 passed.
+- python -m pytest -o addopts= -q tests/test_admin_dashboard_filter.py tests/test_dashboard_active_only.py tests/test_admin_department_forms.py --tb=short -rs — 9 passed including the above. No failures or skips. Local SQLite only. Full suite and live deployment untested.
+
+### Admin deleted forms
+
+GET /admin/forms?include_deleted=1 now requests deleted_only from list_forms. Other callers retain include_deleted semantics. The deleted list keeps search and filters and shows Deleted and the existing Admin CSRF-protected Restore action only. Deploy admin.py, services.py, admin_forms.html and hod_overview.js together. No migration.
+- python -m pytest -o addopts= -q tests/test_admin_deleted_forms.py --tb=short -rs — 1 passed on SQLite and 1 on disposable PostgreSQL 17.
+- python -m pytest -o addopts= -q tests/test_admin_deleted_forms.py tests/test_admin_dashboard_filter.py tests/test_admin_department_forms.py tests/test_dashboard_active_only.py tests/test_admin_shared_questions.py --tb=short -rs — 12 passed on SQLite including the focused test. No skips or failures.
+- node --check feedback_system/static/js/hod_overview.js and git diff --check passed. Full suite, browser and deployment untested.
+
+### Permanent deletion of one deleted form
+
+The deleted list now offers Restore and Delete permanently. Admin-only GET and POST /admin/forms/<fid>/permanent-delete require review and a separate emailed OTP for deletion. The server rechecks the deletion snapshot under lock, removes form dependencies and logs the operation in one transaction. Existing classes and unrelated forms remain. Deploy admin.py, services.py, admin_forms.html and admin_form_purge.html with DELETE_OTP_EMAIL and working mail. No migration.
+- python -m pytest -o addopts= -q tests/test_admin_deleted_forms.py --tb=short -rs — 2 passed each on SQLite and disposable PostgreSQL 17.
+- python -m pytest -o addopts= -q tests/test_admin_deleted_forms.py tests/test_admin_dashboard_filter.py tests/test_admin_department_forms.py tests/test_dashboard_active_only.py tests/test_admin_shared_questions.py --tb=short -rs — 13 passed on SQLite including the two focused tests. No failures or skips. git diff --check passed. Mock mail and synthetic data only. Full suite and live delivery untested.

@@ -188,7 +188,7 @@
       qClr.addEventListener('click', function () { qBox.value = ''; term = ''; apply(); qBox.focus(); });
     }
     // Overview tickets use links and have no direct status or deadline actions.
-    if (ticketForm) return;
+    if (ticketForm || !$('#rfNo')) return;
     /* Close is allowed only before the deadline: a page left open past it disables the button
        (the server refuses too, and closes the form by itself). */
     function lateSweep() {

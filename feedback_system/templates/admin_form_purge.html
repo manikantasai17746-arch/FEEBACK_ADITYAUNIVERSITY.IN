@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Delete form permanently | Admin{% endblock %}
+{% block body %}
+<section class="card" style="max-width:640px;margin:2rem auto;overflow-wrap:anywhere">
+  <a href="{{ back }}">← Deleted forms</a>
+  <h1 style="font-size:1.7rem;margin:1rem 0">Delete form permanently?</h1>
+  <h2 style="font-size:1.15rem">#{{ state.id }} · {{ state.title }}</h2>
+  <p>This removes <strong>{{ state.submissions }} submission{{ '' if state.submissions == 1 else 's' }}</strong>, answers, questions, student drafts, results and linked form tickets.</p>
+  <p><strong>This cannot be undone.</strong> Other forms and classes stay unchanged.</p>
+  {% if configured %}
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="digest" value="{{ state.digest }}">
+    {% if pending %}
+    <label for="approval-code">Six-digit code from the deletion approval mailbox</label>
+    <input id="approval-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+    {% endif %}
+    <div class="btn-row" style="margin-top:1rem">
+      {% if pending %}<button class="btn btn-danger" name="action" value="delete">Delete permanently</button>{% endif %}
+      <button class="btn btn-ghost" name="action" value="send" formnovalidate>{{ 'Resend OTP' if pending else 'Send deletion OTP' }}</button>
+      <a class="btn btn-ghost" href="{{ back }}">Cancel</a>
+    </div>
+  </form>
+  {% else %}
+  <p role="alert">Permanent deletion requires DELETE_OTP_EMAIL and configured email delivery.</p>
+  {% endif %}
+</section>
+{% endblock %}

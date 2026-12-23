@@ -712,7 +712,7 @@ def forms():
         'academic_year_id': request.args.get('academic_year_id', type=int),
         'timetable_id': request.args.get('timetable_id', type=int),
         'teacher_id': request.args.get('teacher_id', type=int),
-        'include_deleted': request.args.get('include_deleted') == '1',
+        'deleted_only': request.args.get('include_deleted') == '1',
     }
     rows = [dict(r) for r in services.list_forms(filters)]
     ids = [r['id'] for r in rows]
@@ -1056,6 +1056,66 @@ def form_delete_resend():
         flash('Request a confirmation code first.', 'error')
         return redirect(url_for('admin.forms'))
     return _request_form_deletion(ids)
+
+
+@bp.route('/forms/<int:fid>/permanent-delete', methods=['GET', 'POST'])
+@admin_only
+def form_purge(fid):
+    from html import escape
+    admin = current_user()
+    uid = admin['id']
+    state = services.deleted_form_review(fid) or abort(404)
+    here = url_for('admin.form_purge', fid=fid)
+    back = url_for('admin.forms', include_deleted=1)
+    recipients = _delete_otp_recipients()
+    configured = bool(recipients and all(mailer.clean_email(r) for r in recipients)
+                      and (current_app.testing or mailer.is_configured()))
+    purpose = 'purge_form:' + state['digest']
+    pending = session.get('form_purge') == [uid, purpose] and verification.pending(uid, purpose)
+    if request.method == 'GET':
+        return render_template('admin_form_purge.html', user=admin, state=state, back=back,
+                               configured=configured, pending=bool(pending))
+    if not configured:
+        abort(403)
+    if request.form.get('digest') != state['digest']:
+        flash('The form changed. Review it again before deleting.', 'error')
+        return redirect(here)
+    action = request.form.get('action')
+    address = ', '.join(recipients)
+    if action == 'send':
+        try:
+            code = verification.issue(uid, purpose, address)
+        except verification.Cooldown as exc:
+            flash(f'Wait {exc.seconds} seconds before requesting another code.', 'error')
+            return redirect(here)
+        subject = 'Approve permanent feedback form deletion'
+        text = (f"Admin {admin['username']} requested permanent deletion of form #{fid} "
+                f"({state['title']}) and {state['submissions']} submissions. This cannot be undone.")
+        minutes = verification.CODE_TTL_SECONDS // 60
+        html = mailer.card(subject, mailer.para(escape(text)) +
+                           mailer.code_box(code, danger=True, minutes=minutes), danger=True)
+        if not all(mailer.send_email(r, subject, f'{text}\n\n{code}\nExpires in {minutes} minutes.', html)
+                   for r in recipients):
+            verification.discard(uid, purpose)
+            flash('OTP delivery failed. Nothing was deleted.', 'error')
+        else:
+            session['form_purge'] = [uid, purpose]
+            audit('admin.form_purge_requested', 'feedback_forms', fid)
+            flash('OTP sent to the deletion approval mailbox.', 'success')
+        return redirect(here)
+    if action != 'delete' or not pending:
+        abort(400)
+    if verification.check(uid, purpose, request.form.get('code')) != address:
+        flash('Invalid or expired OTP. Nothing was deleted.', 'error')
+        return redirect(here)
+    session.pop('form_purge', None)
+    try:
+        services.purge_deleted_form(fid, state['digest'], admin)
+    except lifecycle.LifecycleError as exc:
+        flash(str(exc), 'error')
+    else:
+        flash(f'Form #{fid} permanently deleted.', 'success')
+    return redirect(back)
 
 
 @bp.route('/forms/<int:fid>/restore', methods=['POST'])
