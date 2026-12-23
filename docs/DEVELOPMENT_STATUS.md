@@ -2003,3 +2003,5 @@ The deleted list now offers Restore and Delete permanently. Admin-only GET and P
 - `/forgot-password` now e-mails a 6-digit OTP to HOD and Dean even when an authenticator is set up; app and backup codes are not accepted for their reset. Student/Teacher and Admin flows are unchanged. Sign-in authenticator checks are unchanged.
 - HOD/Dean OTP requests are capped at 5 per hour. No migration.
 - Student cases in the related tests need the roster spreadsheet, which is not in the repository.
+
+- 2026-12-23: HOD/Dean forgot password now asks for the account e-mail instead of the employee code; the OTP is sent only if the e-mail matches one active account of that role.

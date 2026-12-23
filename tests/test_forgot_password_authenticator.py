@@ -41,7 +41,8 @@ def _restore_password(app, a):
 
 def _start(app, a):
     anon = app.test_client()
-    r = _post(anon, '/forgot-password', role=a['role'], ident=a['ident'])
+    ident = f"{a['role']}@test.edu" if a['role'] in ('hod', 'dean') else a['ident']
+    r = _post(anon, '/forgot-password', role=a['role'], ident=ident)
     assert r.status_code == 302 and '/forgot-password/reset' in r.headers['Location']
     return anon
 
@@ -180,6 +181,17 @@ def test_page_does_not_reveal_whether_an_account_is_enrolled_or_exists(app, clie
     assert 'authenticator app' in page_a and 'authenticator app' in page_b
     r = _reset(b, '123456')
     assert BAD.encode() in r.data
+
+
+@pytest.mark.parametrize('acct', ['hod', 'dean'], indirect=True)
+def test_hod_and_dean_email_must_be_in_that_role(app, acct, sent):
+    other = 'dean' if acct['role'] == 'hod' else 'hod'
+    for ident in (acct['ident'], 'nobody@test.edu', f'{other}@test.edu'):
+        _post(app.test_client(), '/forgot-password', role=acct['role'], ident=ident)
+    assert sent == []
+    _post(app.test_client(), '/forgot-password', role=acct['role'],
+          ident=f"  {acct['role'].upper()}@TEST.EDU ")
+    assert [m['to'] for m in sent] == [f"{acct['role']}@test.edu"]
 
 
 def test_hod_and_dean_login_pages_link_to_forgot_password(client):

@@ -983,9 +983,19 @@ def _send_reset_code(user_id, role, email):
     return _send_code(user_id, 'reset_password', email)
 
 
+def _reset_user(ident, role):
+    """The account a reset is for. HOD and Dean are found by the e-mail on their account,
+    only within that role. An e-mail shared by two accounts of the role matches neither."""
+    if role not in _EMAIL_OTP_ROLES:
+        return _existing_user(ident, role)
+    rows = db.query('SELECT * FROM users WHERE role=? AND is_active=1 '
+                    "AND LOWER(TRIM(COALESCE(email, '')))=?", (role, ident))
+    return rows[0] if ident and len(rows) == 1 else None
+
+
 def _normalise_ident(role, ident):
     ident = (ident or '').strip()
-    return ident.lower() if role == 'admin' else ident.upper() if role == 'student' else ident
+    return ident.lower() if role in ('admin',) + _EMAIL_OTP_ROLES else ident.upper() if role == 'student' else ident
 
 
 @bp.route('/forgot-password', methods=['GET', 'POST'])
@@ -996,9 +1006,10 @@ def forgot_password():
             return redirect(url_for('auth.admin_forgot_password'))
         ident = _normalise_ident(role, request.form.get('ident'))
         if role not in _RESET_ROLES or not ident:
-            flash('Please enter your ID.', 'error')
+            flash('Please enter your email ID.' if role in _EMAIL_OTP_ROLES
+                  else 'Please enter your ID.', 'error')
         else:
-            user = _existing_user(ident, role)
+            user = _reset_user(ident, role)
             email = ((user['email'] if user else '') or '').strip()
             # A user with an active authenticator proves themselves with an app code or a
             # backup code, so no email is sent (saves mail cost). Everyone else keeps the
@@ -1044,7 +1055,7 @@ def reset_password():
     if not who:
         return redirect(url_for('auth.forgot_password'))
     role, ident = who
-    user = _existing_user(ident, role)
+    user = _reset_user(ident, role)
     if request.method == 'POST':
         if request.form.get('action') == 'resend':
             if role == 'admin':
