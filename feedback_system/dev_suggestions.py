@@ -19,8 +19,8 @@ from .security import (audit, current_user, register_login_failure,
 bp = Blueprint('dev_suggestions', __name__)
 
 MAX_TEXT = 3000
-MAX_IMAGES = 3
-MAX_IMAGE_BYTES = 1300 * 1024      # 3 images stay under Vercel's 4.5 MB body limit
+MAX_IMAGES = 10
+MAX_IMAGE_BYTES = 1300 * 1024      # the browser shrinks photos further before upload
 MAX_PER_HOUR = 5
 SESSION_SECONDS = 2 * 3600
 
@@ -61,7 +61,7 @@ def submit():
         flash(f'Please write a suggestion of up to {MAX_TEXT} characters.', 'error')
         return back
     if len(files) > MAX_IMAGES:
-        flash(f'You can attach up to {MAX_IMAGES} images.', 'error')
+        flash(f'You can attach up to {MAX_IMAGES} photos.', 'error')
         return back
     images = []
     for f in files:
