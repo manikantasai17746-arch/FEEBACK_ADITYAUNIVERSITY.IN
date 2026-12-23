@@ -1,0 +1,65 @@
+/* Sign-in role card stack. Shown on phones (<=640px) and wide screens (>=981px). */
+.role-stack { display: none; }
+.rs-stack { --w: 320px; --x: 46px; position: relative; width: var(--w); height: 480px; perspective: 1400px; touch-action: pan-y; }
+.rs-student { --c: #04529B; } .rs-hod { --c: #13704F; } .rs-dean { --c: #8A5A08; } .rs-admin { --c: #A8322A; }
+.rs-card {
+  position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; padding: 14px;
+  background: #fff; color: var(--ink); border: 2px solid var(--c); border-top-width: 10px; border-radius: 28px;
+  box-shadow: 0 14px 34px rgba(7,30,61,.18); cursor: pointer; transform-style: preserve-3d;
+  transition: transform .6s cubic-bezier(.34,1.4,.64,1);
+}
+.rs-card.live { transition: transform .08s linear; }
+.rs-card:focus-visible, .rs-go:focus-visible, .rs-dot:focus-visible { outline: 3px solid #F57025; outline-offset: 3px; }
+.rs-art { flex: none; height: 250px; border-radius: 18px; overflow: hidden; transform: translateZ(30px); }
+.rs-art svg { display: block; width: 100%; height: 100%; }
+.rs-card h3 { margin: 14px 6px 4px; font: 700 30px/1.2 var(--display); color: var(--c); transform: translateZ(45px); }
+.rs-card p { margin: 0 6px; font-size: 14px; line-height: 1.45; transform: translateZ(25px); }
+.rs-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding: 0 6px; transform: translateZ(40px); }
+.rs-foot small { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.rs-go { padding: 12px 16px; border: 0; border-radius: 999px; background: var(--c); color: #fff; font: 600 14px var(--text); white-space: nowrap; cursor: pointer; }
+.rs-card:not(:focus-within) .rs-go[tabindex="-1"] { pointer-events: none; }
+.rs-glare { position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.55), transparent 55%); transform: translateZ(60px); }
+.rs-card.live .rs-glare { opacity: .7; }
+.rs-tag {
+  display: none; position: absolute; top: 50%; z-index: 3; box-sizing: border-box; width: 28px; padding: 14px 0;
+  writing-mode: vertical-rl; text-align: center; font: 600 13px/24px var(--text); letter-spacing: .08em;
+  background: var(--c); color: #fff; border: 2px solid #fff; border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(7,30,61,.25); transform: translateY(-50%) translateZ(62px);
+}
+.rs-card.side-r .rs-tag { display: block; right: -13px; }
+.rs-card.side-l .rs-tag { display: block; left: -13px; }
+.rs-dots, .rs-hint { display: none; }
+
+@media (min-width: 981px) {
+  .role-stack { display: block; margin-top: 2.5rem; }
+  .rs-stack { margin-left: 46px; }
+  .rs-foot .rs-go { display: none; }
+  .portals.stack-ready .role.on { background: color-mix(in srgb, var(--role) 7%, transparent); }
+  .portals.stack-ready .role.on::before { transform: scaleY(1); }
+  .portals.stack-ready .role.on .role-dot { background: var(--role); }
+  .portals.stack-ready .role.on .role-go { background: var(--role); color: #fff; }
+  .portals.stack-ready .role:not(.on) :is(.role-text, .role-dot) { filter: blur(2px); opacity: .45; }
+}
+@media (min-width: 981px) and (max-width: 1150px) { .rs-stack { --w: 280px; --x: 40px; margin-left: 40px; } }
+
+@media (max-width: 640px) {
+  .role-stack { display: block; margin-top: 3rem; }
+  .rs-stack { --w: 224px; --x: 32px; height: 430px; margin: 0 auto; }
+  .portals-head { text-align: center; min-width: 0; }
+  .portals { overflow-x: clip; }
+  .portals.stack-ready .roles { display: none; }
+  .rs-art { height: 200px; }
+  .rs-card p { font-size: 13px; }
+  .rs-foot small { font-size: 12px; }
+  .rs-foot .rs-go { padding: 12px 14px; }
+  .rs-tag { width: 24px; padding: 11px 0; font-size: 12px; line-height: 20px; }
+  .rs-card.side-r .rs-tag { right: -12px; }
+  .rs-card.side-l .rs-tag { left: -12px; }
+  .rs-dots { display: flex; justify-content: center; gap: 4px; margin-top: 30px; }
+  .rs-dot { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .rs-dot::after { content: ""; width: 8px; height: 8px; border-radius: 9px; background: #8A9BB8; transition: width .3s; }
+  .rs-dot.on::after { width: 24px; background: #F57025; }
+  .rs-hint { display: block; margin: 8px 0 0; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .rs-card, .rs-dot::after { transition: none; } }
