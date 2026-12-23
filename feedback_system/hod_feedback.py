@@ -214,7 +214,8 @@ def _question_sets_payload(user_id, category=None):
     shared = services.effective_shared_sets(user_id)
     if category is not None:
         allowed = _CATEGORY_SETS[category]
-        shared = [s for s in shared if (s.get('base_key') or s['id']) in allowed]
+        shared = [s for s in shared if (s.get('base_key') or s['id']) in allowed
+                  or s.get('category') in ('all', category)]
     return shared + own
 
 

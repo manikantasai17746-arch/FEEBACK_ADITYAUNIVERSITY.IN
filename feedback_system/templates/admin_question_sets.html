@@ -11,9 +11,10 @@
        class="btn btn-sm{% if item.id != selected.id %} btn-ghost{% endif %}"
        {% if item.id == selected.id %}aria-current="page"{% endif %}>{{ item.name }}</a>
     {% endfor %}
+    <a class="btn btn-sm{% if not creating %} btn-ghost{% endif %}"
+       href="{{ url_for('admin.question_sets', key='new') }}">+ Add question set</a>
   </nav>
-  <form method="post" class="card" style="display:grid;gap:18px"
-        onsubmit="return confirm('Publish these questions for all HODs?')">
+  <form id="shared-editor" method="post" class="card" style="display:grid;gap:18px">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="key" value="{{ selected.id }}">
     <input type="hidden" name="revision" value="{{ revision }}">
@@ -21,6 +22,22 @@
       <h2 style="font-size:1.3rem">{{ selected.name }}</h2>
       <p class="sub">Enter one question per line in display order. Add, move or delete lines to change the set. Publish before switching sets.</p>
     </div>
+    {% if creating %}
+    <div class="field">
+      <label for="set-name">Question set name</label>
+      <input id="set-name" name="name" maxlength="80" required value="{{ name }}" placeholder="e.g. Project supervision">
+    </div>
+    <div class="field">
+      <label for="category">Available in</label>
+      <select id="category" name="category" required>
+        {% for value, label in categories.items() %}
+        <option value="{{ value }}"{% if category == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% elif category %}
+    <p class="sub">Available in {{ categories[category] }}</p>
+    {% endif %}
     <div class="field">
       <label for="ratings">Required rating questions &middot; five-point scale</label>
       <textarea id="ratings" name="ratings" required rows="9" style="line-height:1.8">{{ ratings }}</textarea>
@@ -33,6 +50,34 @@
       <button class="btn" type="submit">Publish to all HODs</button>
       <a class="btn btn-ghost" href="{{ url_for('admin.question_sets', key=selected.id) }}">Discard edits</a>
     </div>
+    <span class="sub" role="status" id="publish-status"></span>
   </form>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(() => {
+  const form = document.getElementById('shared-editor');
+  const button = form.querySelector('button[type=submit]');
+  const name = document.getElementById('set-name');
+  const original = {{ original|tojson }};
+  const lines = id => document.getElementById(id).value.split('\n').map(s => s.trim()).filter(Boolean);
+  function update() {
+    const questions = {rating: lines('ratings'), text: lines('comments')};
+    const changed = Object.keys(questions).some(k =>
+      JSON.stringify(questions[k]) !== JSON.stringify(original[k]));
+    const valid = questions.rating.length && (!name || name.value.trim());
+    button.disabled = !valid || !changed;
+    document.getElementById('publish-status').textContent = !valid
+      ? 'Complete the required fields to publish.' : changed ? 'Unpublished changes' : 'No changes to publish';
+  }
+  form.addEventListener('input', update);
+  form.addEventListener('submit', event => {
+    update();
+    if (button.disabled || !confirm('Publish these questions for all HODs?')) event.preventDefault();
+  });
+  update();
+})();
+</script>
 {% endblock %}

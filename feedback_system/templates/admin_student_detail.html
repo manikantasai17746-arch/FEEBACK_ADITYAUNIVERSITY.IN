@@ -17,9 +17,25 @@
     </div>
   </div>
   <div class="sa-panel">
-    <input class="sa-switch" type="radio" id="schedule" name="view" aria-controls="schedule-list" checked>
+    {% if terms %}
+    <form id="term-picker" method="get" class="sa-search">
+      {% for key in ('q', 'branch_id') %}
+      {% if request.args.get(key) %}<input type="hidden" name="{{ key }}" value="{{ request.args[key] }}">{% endif %}
+      {% endfor %}
+      <div class="field">
+        <label for="student-term">Semester and academic year</label>
+        <select id="student-term" name="timetable_id">
+          {% for t in terms %}
+          <option value="{{ t.timetable_id }}"{% if t.timetable_id == selected.timetable_id %} selected{% endif %}>Semester {{ t.semester }} · {{ t.academic_year or 'Year unavailable' }} · {{ t.branch }} · {{ t.timetable }}{% if t.archived %} (Archived){% elif t.term_rank == 1 %} (Current){% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn" type="submit">View semester</button>
+    </form>
+    {% else %}<p class="sa-note">No semester enrollment found.</p>{% endif %}
+    <input class="sa-switch" type="radio" id="schedule" name="view" form="term-picker" value="schedule" aria-controls="schedule-list"{% if request.args.get("view") != "feedback" %} checked{% endif %}>
     <label for="schedule">Timetable <b>{{ sessions|length }}</b></label>
-    <input class="sa-switch" type="radio" id="feedback" name="view" aria-controls="feedback-list">
+    <input class="sa-switch" type="radio" id="feedback" name="view" form="term-picker" value="feedback" aria-controls="feedback-list"{% if request.args.get("view") == "feedback" %} checked{% endif %}>
     <label for="feedback">Feedback <b>{{ forms|length }}</b></label>
     <section id="schedule-list" aria-label="Student timetable">
       <table class="sa-table sa-schedule">

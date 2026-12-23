@@ -137,36 +137,63 @@ def teachers_count(search=None):
     return db.query(f'SELECT COUNT(*) c FROM users WHERE {where}', args, one=True)['c']
 
 
-def students_list(search=None, branch=None, limit=None, offset=0):
-    where = "WHERE u.role='student'"
+def _student_directory(search=None, branch=None, *, uid=None, count=False):
+    """Use the same enrollment order for directory rows and the semester picker."""
+    from .semester_lifecycle import archived_term_clause
+    filters = ["u.role='student'"]
     args = []
     if search:
-        where += ' AND u.roll LIKE ?'
+        filters.append('UPPER(u.roll) LIKE UPPER(?)')
         args.append(f'%{search}%')
+    if uid is not None:
+        filters.append('u.id=?')
+        args.append(uid)
+    # Preserve accounts with no enrollment. A deleted timetable cannot be current.
+    sql = f"""
+        WITH history AS (
+            SELECT u.id, u.roll, u.status, u.is_active, t.id AS timetable_id,
+                   t.code AS timetable, t.branch_id, b.code AS branch,
+                   s.number AS semester, ay.name AS academic_year,
+                   CASE WHEN {archived_term_clause('t')} THEN 1 ELSE 0 END AS archived
+            FROM users u
+            LEFT JOIN (enrollments e JOIN timetables t
+                       ON t.id=e.timetable_id AND t.is_deleted=0)
+              ON e.student_user_id=u.id AND e.is_deleted=0
+            LEFT JOIN department_labels b ON b.id=t.branch_id
+            LEFT JOIN semesters s ON s.id=t.semester_id
+            LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
+            WHERE {' AND '.join(filters)}
+        ), ranked AS (
+            SELECT history.*, ROW_NUMBER() OVER (
+                PARTITION BY id ORDER BY archived, COALESCE(academic_year,'') DESC,
+                                         semester DESC, timetable_id DESC
+            ) AS term_rank FROM history
+        )
+        SELECT {'COUNT(*) AS c' if count else '*'} FROM ranked
+        WHERE {'term_rank=1' if uid is None else 'timetable_id IS NOT NULL'}"""
     if branch:
-        where += ' AND e.timetable_id IN (SELECT id FROM timetables WHERE branch_id=?)'
+        sql += ' AND branch_id=?'
         args.append(branch)
-    sql = f"""SELECT u.id, u.roll, u.status, u.is_active, t.code AS timetable, b.code AS branch,
-                     s.number AS semester, ay.name AS academic_year
-              FROM users u
-              LEFT JOIN enrollments e ON e.student_user_id=u.id
-              LEFT JOIN timetables t ON t.id=e.timetable_id
-              LEFT JOIN department_labels b ON b.id=t.branch_id
-              LEFT JOIN semesters s ON s.id=e.semester_id
-              LEFT JOIN academic_years ay ON ay.id=e.academic_year_id
-              {where} ORDER BY u.roll"""
+    if not count:
+        sql += ' ORDER BY roll, id, term_rank'
+    return sql, args
+
+
+def student_terms(uid):
+    sql, args = _student_directory(uid=uid)
+    return db.query(sql, tuple(args))
+
+
+def students_list(search=None, branch=None, limit=None, offset=0):
+    sql, args = _student_directory(search, branch)
     if limit:
         sql += f' LIMIT {int(limit)} OFFSET {int(offset)}'
     return db.query(sql, tuple(args))
 
 
 def students_count(search=None, branch=None):
-    where = "role='student'"
-    args = []
-    if search:
-        where += ' AND roll LIKE ?'
-        args.append(f'%{search}%')
-    return db.query(f'SELECT COUNT(*) c FROM users WHERE {where}', tuple(args), one=True)['c']
+    sql, args = _student_directory(search, branch, count=True)
+    return db.query(sql, tuple(args), one=True)['c']
 
 
 # --------------------------------------------------------------------------- #
@@ -234,10 +261,14 @@ def eligible_count(session_id):
                     (session_id,), one=True)['c']
 
 
-def student_sessions(student_user_id):
-    return db.query(SESSION_SELECT + """ JOIN session_students ss ON ss.session_id=cs.id
-        WHERE ss.student_user_id=? AND cs.is_deleted=0
-        ORDER BY cs.period_no, cs.subject_code""", (student_user_id,))
+def student_sessions(student_user_id, *, timetable_id=None):
+    sql = SESSION_SELECT + """ JOIN session_students ss ON ss.session_id=cs.id
+        WHERE ss.student_user_id=? AND cs.is_deleted=0"""
+    args = (student_user_id,)
+    if timetable_id is not None:
+        sql += ' AND t.id=?'
+        args += (timetable_id,)
+    return db.query(sql + ' ORDER BY cs.period_no, cs.subject_code', args)
 
 
 def student_is_eligible(student_user_id, session_id):
@@ -1355,7 +1386,7 @@ def annotate_student_forms(student_user_id, rows):
     return out
 
 
-def student_forms(student_user_id, *, deadline_window=None, include_archived=True):
+def student_forms(student_user_id, *, deadline_window=None, include_archived=True, timetable_id=None):
     """All non-draft, non-deleted forms the student is eligible to answer.
 
     ``include_archived=False`` leaves out forms of archived semesters, so the student
@@ -1370,6 +1401,9 @@ def student_forms(student_user_id, *, deadline_window=None, include_archived=Tru
     """
     where = "WHERE f.is_deleted=0 AND f.status<>'draft'" + _STUDENT_OPEN_SESSIONS
     args = (student_user_id, student_user_id, student_user_id)
+    if timetable_id is not None:
+        where += ' AND t.id=?'
+        args += (timetable_id,)
     if not include_archived:
         from . import semester_lifecycle   # local import: it imports security
         where += f" AND NOT {semester_lifecycle.archived_term_clause('t')}"
@@ -2224,11 +2258,16 @@ SHARED_KEYS = {'Phase 1 Questions': 'shared-phase1', 'Phase 2 Questions': 'share
                'CRT Questions (Phase 1 & 2)': 'shared-crt'}
 
 
-def publish_shared_questions(key, revision, ratings, comments):
+def publish_shared_questions(key, revision, ratings, comments, *, name=None, category=None):
     """Publish one complete set only if the admin edited the current revision."""
-    if key not in SHARED_KEYS.values() or not ratings or revision is None or revision < 0:
+    if not ratings or revision is None or revision < 0:
         return False
-    payload = json.dumps([ratings, comments])
+    if key in SHARED_KEYS.values():
+        payload = json.dumps([ratings, comments])
+    elif key.startswith('shared-custom-') and name and category in ('all', 'main', 'lab', 'second'):
+        payload = json.dumps(dict(name=name, category=category, ratings=ratings, comments=comments))
+    else:
+        return False
     if revision == 0:
         result = db.execute(
             'INSERT INTO shared_question_sets(set_key, revision, prompts_json) '
@@ -2247,17 +2286,25 @@ def shared_question_sets():
     if has_app_context():
         published = {r['set_key']: r for r in db.query('SELECT * FROM shared_question_sets')}
     out = []
-    for name, texts in _STARTER_RATING.items():
-        row = published.get(SHARED_KEYS[name])
-        written = _STARTER_WRITTEN.get(name, [])
-        if row:
-            texts, written = json.loads(row['prompts_json'])
+    keys = {key: name for name, key in SHARED_KEYS.items()}
+    custom = sorted(k for k in published if k.startswith('shared-custom-'))
+    for key in [*keys, *custom]:
+        row = published.get(key)
+        category = None
+        if key in keys:
+            name = keys[key]
+            texts, written = (json.loads(row['prompts_json']) if row else
+                              (_STARTER_RATING[name], _STARTER_WRITTEN.get(name, [])))
+        else:
+            data = json.loads(row['prompts_json'])
+            name, category = data['name'], data['category']
+            texts, written = data['ratings'], data['comments']
         qs = [{'text': t, 'qtype': 'rating', 'is_required': True,
                'options': [dict(o) for o in SCALE_PRESETS['five_point']['options']]}
               for t in texts]
         qs += [{'text': t, 'qtype': 'text', 'is_required': False, 'options': []}
                for t in written]
-        out.append({'id': SHARED_KEYS[name], 'name': name, 'is_common': False,
+        out.append({'id': key, 'name': name, 'category': category, 'is_common': False,
                     'shared': True, 'revision': row['revision'] if row else 0, 'questions': qs})
     return out
 
@@ -2340,6 +2387,7 @@ def effective_shared_sets(owner_id):
         if row:
             out.append({'id': row['id'], 'name': row['name'], 'is_common': False,
                         'shared': False, 'customised': True, 'base_key': s['id'],
+                        'category': s.get('category'),
                         'questions': _set_items(row['id'])})
             # Keep the private version first and offer the published version alongside it.
             if s['revision']:

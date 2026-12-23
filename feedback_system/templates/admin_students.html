@@ -22,7 +22,7 @@
 </form>
 <table class="sa-table sa-directory">
   <thead><tr><th>Roll number</th><th>Branch</th><th>Timetable</th><th>Semester</th>
-    <th>Academic year</th><th>Status</th><th>Actions</th></tr></thead>
+    <th>Academic year</th><th>Account status</th><th>Actions</th></tr></thead>
   <tbody>
   {% for s in rows %}
     {% set detail = url_for('admin.student_detail', uid=s.id, q=q or none, branch_id=branch_id) %}
@@ -30,7 +30,7 @@
       <td><a class="sa-roll" href="{{ detail }}">{{ s.roll }}</a></td>
       <td>{{ s.branch or '—' }}</td>
       <td>{{ s.timetable or '—' }}</td>
-      <td>{{ s.semester or '—' }}</td>
+      <td>{{ s.semester or '—' }}{% if s.archived %}<small>Archived</small>{% elif s.timetable_id %}<small>Current</small>{% endif %}</td>
       <td>{{ s.academic_year or '—' }}</td>
       <td><span class="sa-state {{ 'is-active' if s.is_active and s.status != 'tc' }}">{{ 'TC issued' if s.status == 'tc' else ('Active' if s.is_active else 'Removed') }}</span></td>
       <td>

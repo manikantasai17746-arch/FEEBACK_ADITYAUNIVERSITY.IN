@@ -28,32 +28,54 @@ def question_sets():
     sets = services.shared_question_sets()
     key = request.form['key'] if request.method == 'POST' else request.args.get('key', sets[0]['id'])
     selected = next((item for item in sets if item['id'] == key), None)
-    if not selected:
+    creating = key == 'new'
+    if creating:
+        selected = dict(id='new', name='New question set', questions=[], revision=0)
+    elif not selected:
         abort(404)
+    categories = {'all': 'All faculty types', 'main': 'Main Faculty',
+                  'lab': 'Lab Faculty', 'second': 'Second Faculty'}
+    name = ' '.join(request.form.get('name', '').split()) if creating else selected['name']
+    category = request.form.get('category', 'all') if creating else selected.get('category')
+    original = {kind: [q['text'] for q in selected['questions'] if q['qtype'] == kind]
+                for kind in ('rating', 'text')}
     if request.method == 'POST':
         revision = request.form.get('revision', type=int)
         ratings = request.form.get('ratings', '')
         comments = request.form['comments']
         prompts = [line.strip() for line in ratings.splitlines() if line.strip()]
         notes = [line.strip() for line in comments.splitlines() if line.strip()]
-        if not prompts:
+        status = 400
+        if creating:
+            key = 'shared-custom-' + hashlib.sha256(name.casefold().encode()).hexdigest()
+        if creating and (not name or len(name) > 80 or category not in categories):
+            flash('Enter a set name of up to 80 characters and choose a faculty type.', 'error')
+        elif creating and any(item['name'].casefold() == name.casefold() for item in sets):
+            flash('That set name is already in use. Choose another name.', 'error')
+        elif not prompts:
             flash('Enter at least one rating question.', 'error')
-        elif revision != selected['revision'] or not services.publish_shared_questions(
-                key, revision, prompts, notes):
+        elif revision != selected['revision']:
+            status = 409
+            flash('This set changed. Copy your edits and reload before publishing.', 'error')
+        elif prompts == original['rating'] and notes == original['text']:
+            flash('No questions have changed.', 'error')
+        elif not services.publish_shared_questions(key, revision, prompts, notes,
+                                                   name=name, category=category):
+            status = 409
             flash('This set changed. Copy your edits and reload before publishing.', 'error')
         else:
             audit('admin.questions.publish', 'shared_question_sets', None,
                   f'{key} revision {revision + 1}')
             flash('Question set published for all HODs.', 'success')
             return redirect(url_for('admin.question_sets', key=key))
-        status = 409 if prompts else 400
     else:
         revision = selected['revision']
-        ratings = '\n'.join(q['text'] for q in selected['questions'] if q['qtype'] == 'rating')
-        comments = '\n'.join(q['text'] for q in selected['questions'] if q['qtype'] == 'text')
+        ratings = '\n'.join(original['rating'])
+        comments = '\n'.join(original['text'])
         status = 200
     return render_template('admin_question_sets.html', sets=sets, selected=selected,
-                           revision=revision, ratings=ratings, comments=comments), status
+                           revision=revision, ratings=ratings, comments=comments, original=original,
+                           creating=creating, name=name, categories=categories, category=category), status
 
 
 # --------------------------------------------------------------------------- #
@@ -621,10 +643,20 @@ def student_detail(uid):
     student = db.query("SELECT * FROM users WHERE id=? AND role='student'", (uid,), one=True)
     if not student:
         abort(404)
-    sessions = services.student_sessions(uid)
-    forms = services.student_forms(uid)
+    terms = services.student_terms(uid)
+    selected = terms[0] if terms else None
+    if 'timetable_id' in request.args:
+        tid = request.args.get('timetable_id', type=int)
+        selected = next((t for t in terms if t['timetable_id'] == tid), None)
+        if not selected:
+            abort(404)
+    sessions, forms = [], []
+    if selected:
+        sessions = services.student_sessions(uid, timetable_id=selected['timetable_id'])
+        forms = services.student_forms(uid, timetable_id=selected['timetable_id'])
     return render_template('admin_student_detail.html', user=current_user(),
-                           student=student, sessions=sessions, forms=forms)
+                           student=student, sessions=sessions, forms=forms,
+                           terms=terms, selected=selected)
 
 
 @bp.route('/students/<int:uid>/clear-email', methods=['POST'])

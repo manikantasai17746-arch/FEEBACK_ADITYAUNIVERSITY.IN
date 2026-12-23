@@ -662,3 +662,20 @@ Synthetic verification
 Admin HOD / Dean Accounts, allocation chips, dashboard selectors and shared timetable, student and form queries use public department codes. The HOD edit dialog labels year assignments separately and resolves distinct values to branch IDs on the server. Existing permission checks remain in place. Deploy updated admin.py, services.py and the two templates together on schema 59. No data rewrite or new migration. Stored historical snapshots and raw exports were not rewritten. No live server check.
 - python -m pytest -o addopts= -q tests/test_department_years.py::test_admin_shows_public_codes_and_edits_correct_hod --tb=short -rs passed 1 on SQLite and 1 on isolated PostgreSQL 17 with FFS_TEST_PG_ADMIN_URL.
 - python -m pytest -o addopts= -q tests/test_admin_hod_dean_page_layout.py tests/test_edit_hod_details.py tests/test_department_years.py tests/test_dashboard_active_only.py --tb=short -rs passed 21 on SQLite. No failures, errors or skips. Full repository suite not run.
+
+### Semester-specific Admin student directory
+
+GET /admin/students lists each student account once. The branch filter and count use the latest unarchived timetable, falling back to the newest archived one. Account status is separate. GET /admin/students/<uid> limits timetable, feedback and progress to the selected enrollment. Invalid or unrelated timetable IDs return 404. No migration or data changes. Deploy the service, admin route and templates together.
+
+Verified locally with synthetic data. No failures or skips in these runs. Full suite and college deployment untested.
+- SQLite, 2 passed — python -m pytest -o addopts= -q tests/test_admin_students_ui.py --tb=short -rs
+- SQLite, 18 passed including those 2 — python -m pytest -o addopts= -q tests/test_admin_students_ui.py tests/test_student_dashboard_archived_term.py tests/test_dashboard_active_only.py tests/test_department_years.py tests/test_semester_lifecycle.py::test_history_is_term_labelled_and_includes_archived tests/test_semester_lifecycle.py::test_history_pages_respect_role_scope --tb=short -rs
+- Temporary PostgreSQL 17, 1 passed — python -m pytest -o addopts= -q tests/test_admin_students_ui.py::test_semester_picker_and_single_student_row --tb=short -rs
+
+### Admin creation of shared question sets
+
+GET /admin/question-sets?key=new opens the editor. Admin-only POST /admin/question-sets creates or revises sets with CSRF and revision checks. Names are unique across shared sets. The faculty type chosen at creation applies to new HOD category forms and overrides. Built-in CRT stays Main only, Lab stays Lab only. Existing forms and private copies remain intact. Deploy admin.py, services.py, hod_feedback.py and admin_question_sets.html together. Custom sets use keyed JSON in the existing revision table. No migration needed.
+
+- Temporary PostgreSQL 17 — python -m pytest -o addopts= -q tests/test_admin_shared_questions.py --tb=short -rs — 2 passed.
+- SQLite — python -m pytest -o addopts= -q tests/test_admin_shared_questions.py tests/test_question_sets.py tests/test_hod_feedback_department.py tests/test_admin_students_ui.py --tb=short -rs — first 45 passed and 10 failed due to missing branch in test setup. After adding a synthetic fallback branch 55 passed, no skips.
+- Node via stdin checked publish states with a mocked DOM. Initial harness failed to extract the script on Windows. Corrected extraction passed. git diff --check passed with line ending warnings. Full suite, browser and live college server untested.

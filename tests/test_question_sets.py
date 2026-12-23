@@ -19,6 +19,9 @@ def _seed_hod(app, username):
                     hash_password('hodpass123')))
         uid = db.query("SELECT id FROM users WHERE username=?", (username,), one=True)['id']
         branch = db.query('SELECT id FROM branches LIMIT 1', one=True)
+        if not branch:
+            db.execute("INSERT INTO branches(code,name) VALUES('QSTEST','Question set tests')")
+            branch = db.query("SELECT id FROM branches WHERE code='QSTEST'", one=True)
         db.execute('INSERT INTO user_department_scopes(user_id, branch_id) VALUES(?,?)',
                    (uid, branch['id']))
         db.execute('UPDATE users SET email_verified=1, onboarding_complete=1 WHERE id=?', (uid,))
