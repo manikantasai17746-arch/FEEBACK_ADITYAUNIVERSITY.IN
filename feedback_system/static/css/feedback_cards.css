@@ -1,0 +1,36 @@
+/* The Admin theme names the same palette differently. */
+body.role-admin .nb-grid {
+  --tt-card: var(--card); --tt-line: var(--line); --tt-ink: var(--ink);
+  --tt-muted: var(--muted); --tt-display: var(--admin-display);
+  --tt-blue: var(--accent); --tt-blue-deep: var(--ink); --tt-orange: var(--admin-orange);
+  --tt-ok: #137a55; --tt-r3: #d9a21b;
+}
+html.dark-mode body.role-admin .nb-grid { --tt-blue: #7db4f5; --tt-ok: #4adeaa; }
+body:is(.role-hod,.role-admin) .nb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,300px), 1fr)); gap: 1.4rem; margin: 1.5rem 0; }
+body:is(.role-hod,.role-admin) .nb-sheet { --nb-cut: 40px; --nb-f1: #aebcd6; --nb-f2: #eef2f9; position: relative; filter: drop-shadow(0 14px 16px rgba(15, 40, 80, .16)); }
+body:is(.role-hod,.role-admin) .nb-card {
+  position: relative; height: 100%; background: var(--tt-card); border: 1px solid var(--tt-line);
+  border-radius: 18px; padding: 1.5rem 1.5rem 1.3rem 3rem;
+  clip-path: polygon(0 0, calc(100% - var(--nb-cut)) 0, 100% var(--nb-cut), 100% 100%, 0 100%);
+}
+body:is(.role-hod,.role-admin) .nb-card::before { /* notebook binding squares */
+  content: ""; position: absolute; left: 15px; top: 22px; bottom: 22px; width: 9px;
+  background: repeating-linear-gradient(to bottom, var(--tt-ink) 0 9px, transparent 9px 24px);
+}
+body:is(.role-hod,.role-admin) .nb-fold { position: absolute; top: 0; right: 0; width: var(--nb-cut); height: var(--nb-cut); filter: drop-shadow(-3px 4px 3px rgba(15, 40, 80, .28)); pointer-events: none; }
+body:is(.role-hod,.role-admin) .nb-fold i { display: block; width: 100%; height: 100%; background: linear-gradient(135deg, var(--nb-f1) 0%, var(--nb-f2) 62%); clip-path: polygon(0 0, 100% 100%, 0 100%); }
+body:is(.role-hod,.role-admin) .nb-note { margin: 0 2rem .3rem 0; font-size: .85rem; color: var(--tt-muted); }
+body:is(.role-hod,.role-admin) .nb-title { margin: 0 0 1rem; font-family: var(--tt-display); font-size: 1.55rem; line-height: 1.2; color: var(--tt-blue-deep); }
+body:is(.role-hod,.role-admin) .nb-main .nb-title { color: var(--tt-blue); }
+body:is(.role-hod,.role-admin) .nb-second .nb-title { color: var(--tt-ok); }
+body:is(.role-hod,.role-admin) .nb-lab .nb-title { color: var(--tt-r3); }
+body:is(.role-hod,.role-admin) .nb-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .9rem .6rem; text-align: center; }
+body:is(.role-hod,.role-admin) .nb-stats div { display: grid; gap: .45rem; justify-items: center; font-size: .8rem; color: var(--tt-muted); }
+body:is(.role-hod,.role-admin) .nb-stats strong { display: grid; place-items: center; min-width: 46px; height: 46px; padding: 0 .4rem; border-radius: 999px; border: 2px solid var(--tt-ink); font-size: 1.05rem; color: var(--tt-ink); }
+body:is(.role-hod,.role-admin) .nb-stats .nb-hot strong { background: var(--tt-orange); border-color: var(--tt-orange); color: #fff; }
+body:is(.role-hod,.role-admin) .nb-card hr { border: 0; border-top: 2px dashed var(--tt-line); margin: 1.2rem 0 1rem; }
+body:is(.role-hod,.role-admin) .nb-foot { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 84px; }
+body:is(.role-hod,.role-admin) .nb-foot .btn { align-self: center; }
+body:is(.role-hod,.role-admin) .nb-stamp { width: 84px; height: 84px; flex: none; transform: rotate(-21deg); opacity: .88; mix-blend-mode: multiply; pointer-events: none; }
+body:is(.role-hod,.role-admin) .nb-stamp svg { width: 100%; height: 100%; display: block; overflow: visible; }
+html.dark-mode body:is(.role-hod,.role-admin) .nb-stamp { mix-blend-mode: normal; opacity: .7; }

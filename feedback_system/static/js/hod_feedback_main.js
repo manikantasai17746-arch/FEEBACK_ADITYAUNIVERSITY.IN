@@ -597,7 +597,7 @@
     modal.hidden = true; document.body.classList.remove('hfc-lock');
     excluded = {}; fillQuestionSets();
   }
-  $('hfEditSets').addEventListener('click', openModal);
+  if ($('hfEditSets')) $('hfEditSets').addEventListener('click', openModal);
   $('hfModalDone').addEventListener('click', closeModal);
   $('hfModalX').addEventListener('click', closeModal);
   modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });

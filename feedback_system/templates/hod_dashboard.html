@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Overview — HOD Faculty Feedback{% endblock %}
 {% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/feedback_cards.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod-overview.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_progress_chart.css') }}">
@@ -36,46 +37,7 @@
 {% include '_no_active_semester.html' %}
 {% endif %}
 
-{% if stats.category_overview %}
-<div class="nb-grid">
-  {% for c in stats.category_overview %}
-  <div class="nb-sheet nb-{{ c.key }}">
-    <div class="nb-card">
-      <p class="nb-note">Department feedback status</p>
-      <h3 class="nb-title">{{ c.label }}</h3>
-      <div class="nb-stats">
-        <div><strong>{{ c.assignments }}</strong>assignments</div>
-        <div><strong>{{ c.published }}</strong>published</div>
-        <div><strong>{{ c.eligible }}</strong>eligible</div>
-        <div class="nb-hot"><strong>{{ c.submitted }}</strong>submitted</div>
-        <div><strong>{{ c.pending }}</strong>pending</div>
-        <div><strong>{{ c.draft }}</strong>drafts</div>
-      </div>
-      <hr>
-      <div class="nb-foot">
-        <a class="btn btn-sm" aria-label="Create Form for {{ c.label }}"
-           href="{{ url_for('hod_feedback.' ~ c.key ~ '_create', branch_id=branch_id) }}">Create Form</a>
-        <div class="nb-stamp" aria-hidden="true">
-          <svg viewBox="0 0 200 200" focusable="false">
-            <defs>
-              <path id="nbTop{{ loop.index }}" d="M28,100 a72,72 0 0,1 144,0"/>
-              <path id="nbBot{{ loop.index }}" d="M20,100 a80,80 0 0,0 160,0"/>
-            </defs>
-            <circle cx="100" cy="100" r="94" fill="none" stroke="#0b2f6b" stroke-width="5"/>
-            <circle cx="100" cy="100" r="86" fill="none" stroke="#0b2f6b" stroke-width="1.5"/>
-            <circle cx="100" cy="100" r="52" fill="#fff" stroke="#f26f21" stroke-width="3"/>
-            <text font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="15" letter-spacing="1.6" fill="#0b2f6b"><textPath href="#nbTop{{ loop.index }}" startOffset="50%" text-anchor="middle">ADITYA UNIVERSITY</textPath></text>
-            <text font-family="Arial,sans-serif" font-weight="800" font-size="11" letter-spacing="1.8" fill="#f26f21"><textPath href="#nbBot{{ loop.index }}" startOffset="50%" text-anchor="middle">ANONYMOUS FEEDBACK</textPath></text>
-            <image href="{{ url_for('static', filename='img/aditya-emblem.png') }}" x="72" y="72" width="56" height="58" preserveAspectRatio="xMidYMid meet"/>
-          </svg>
-        </div>
-      </div>
-    </div>
-    <div class="nb-fold" aria-hidden="true"><i></i></div>
-  </div>
-  {% endfor %}
-</div>
-{% endif %}
+{% include '_feedback_cards.html' %}
 
 {% if not stats.branches %}
 <div class="card alert alert-warning">

@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}Create feedback form | Admin{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/feedback_cards.css') }}">
+{% endblock %}
+{% block body %}
+<div class="container page">
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.forms') }}">&larr; All forms</a>
+  <h1 class="admin-title">Create feedback form</h1>
+  <p class="sub">Choose a Dean, then an HOD and department to see feedback status and create a form.</p>
+  <form class="card" id="department-picker" method="get" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin:20px 0">
+    {% for key, label, rows, enabled in [('dean_id','Dean',deans,true), ('hod_id','HOD',hods,selection.dean_id), ('department_id','Department',branches,selection.hod_id)] %}
+    <div class="field" style="min-width:0">
+      <label for="{{ key }}">{{ label }}</label>
+      <select id="{{ key }}" name="{{ key }}" {% if not enabled %}disabled{% endif %} style="width:100%">
+        <option value="">Select {{ label }}</option>
+        {% for row in rows %}
+        <option value="{{ row.id }}" {% if selection[key] == row.id %}selected{% endif %}>
+          {% if key == 'department_id' %}{{ row.code }}{% if row.name != row.code %} — {{ row.name }}{% endif %}
+          {% else %}{{ row.name }}{% if row.emp_code %} ({{ row.emp_code }}){% endif %}{% endif %}
+        </option>
+        {% endfor %}
+      </select>
+      {% if enabled and not rows %}<p class="sub">No {{ label }} available.</p>{% endif %}
+    </div>
+    {% endfor %}
+    <noscript><button class="btn">Continue</button></noscript>
+  </form>
+  {% include '_feedback_cards.html' %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+const picker = document.getElementById('department-picker');
+picker.addEventListener('change', event => {
+  const fields = Array.from(picker.querySelectorAll('select'));
+  fields.slice(fields.indexOf(event.target) + 1).forEach(field => field.disabled = true);
+  picker.requestSubmit();
+});
+</script>
+{% endblock %}

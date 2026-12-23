@@ -131,10 +131,9 @@ def _checkbox(html):
     return m.group(0)
 
 
-def test_new_form_page_shows_the_box_checked(admin):
+def test_new_form_page_starts_with_department_selection(admin):
     html = admin.get('/admin/forms/new').get_data(as_text=True)
-    box = _checkbox(html)
-    assert 'checked' in box and 'disabled' not in box
+    assert 'id="department-picker"' in html and 'Feedback target mode' not in html
 
 
 def test_edit_page_shows_the_stored_choice(app, admin, made):

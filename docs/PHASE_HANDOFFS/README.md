@@ -679,3 +679,11 @@ GET /admin/question-sets?key=new opens the editor. Admin-only POST /admin/questi
 - Temporary PostgreSQL 17 — python -m pytest -o addopts= -q tests/test_admin_shared_questions.py --tb=short -rs — 2 passed.
 - SQLite — python -m pytest -o addopts= -q tests/test_admin_shared_questions.py tests/test_question_sets.py tests/test_hod_feedback_department.py tests/test_admin_students_ui.py --tb=short -rs — first 45 passed and 10 failed due to missing branch in test setup. After adding a synthetic fallback branch 55 passed, no skips.
 - Node via stdin checked publish states with a mocked DOM. Initial harness failed to extract the script on Windows. Corrected extraction passed. git diff --check passed with line ending warnings. Full suite, browser and live college server untested.
+
+### Admin department form creation
+
+/admin/forms/new now replaces the old creation page with active Dean, assigned HOD and department selectors and shared HOD category cards. Existing draft editing remains. Admin-only /admin/forms/department/<dean_id>/<hod_id>/<department_id>/... routes reuse all three HOD creation workflows, revalidate assignments, use HOD allocations and deadlines, and record the signed-in Admin as creator and audit actor. Admin sees published shared sets only. Deploy routes, templates, CSS and JS together. No migration.
+
+- python -m pytest -o addopts= -q tests/test_admin_department_forms.py --tb=short -rs — one pass each on SQLite and disposable PostgreSQL 17, including all three publish paths with mail mocked. PostgreSQL passed again after the final template changes.
+- python -m pytest -o addopts= -q tests/test_admin_department_forms.py tests/test_hod_feedback_department.py tests/test_admin_shared_questions.py tests/test_admin_dashboard_filter.py tests/test_form_auth_stepd.py::test_new_form_page_starts_with_department_selection tests/test_admin_students_ui.py --tb=short -rs — 52 passed on SQLite before final styling and HOD link cleanup. No skips, errors or failures.
+- node --check feedback_system/static/js/hod_feedback_main.js and git diff --check passed. Full suite, browser rendering and live deployment untested. Local Python Playwright was unavailable.

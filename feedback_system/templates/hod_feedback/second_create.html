@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Create Second Faculty Feedback — HOD{% endblock %}
+{% block title %}Create Second Faculty Feedback — {{ current_user.role|title if g.form_hod else "HOD" }}{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}

@@ -63,6 +63,10 @@ def _user(role, code, name=None):
 
 @pytest.fixture(scope='module')
 def world(app):
+    return seed_departments(app)
+
+
+def seed_departments(app):
     with app.app_context():
         db_module.execute("INSERT INTO academic_years(name, is_active) VALUES('2026-27', 1)")
         ay = db_module.query("SELECT id FROM academic_years WHERE name='2026-27'", one=True)['id']

@@ -765,7 +765,44 @@ def _builder_context(form=None):
 @bp.route('/forms/new')
 @admin_only
 def form_new():
-    return render_template('admin_form_builder.html', **_builder_context())
+    from .hod import _category_overview
+    from .security import scoped_timetable_ids
+    deans = db.query("SELECT id, name, emp_code FROM users WHERE role='dean' AND is_active=1 ORDER BY name")
+    dean_id = request.args.get('dean_id', type=int)
+    hod_id = request.args.get('hod_id', type=int)
+    department_id = request.args.get('department_id', type=int)
+    if dean_id and not any(d['id'] == dean_id for d in deans):
+        abort(403)
+    hods = _assigned_hods(dean_id) if dean_id else []
+    hod = next((h for h in hods if h['id'] == hod_id), None)
+    if hod_id and not hod:
+        abort(403)
+    branches = scoped_branches(hod, all_departments=True) if hod else []
+    selection = dict(dean_id=dean_id, hod_id=hod_id, department_id=department_id)
+    cards = []
+    if department_id:
+        if not any(b['id'] == department_id for b in branches):
+            abort(403)
+        cards = _category_overview([department_id], scoped_timetable_ids(hod))
+    return render_template('admin_department_forms.html', deans=deans, hods=hods,
+                           branches=branches, selection=selection, stats={'category_overview': cards})
+
+
+def _assigned_hods(dean_id):
+    return db.query("""SELECT h.id, h.role, h.name, h.emp_code FROM dean_hod_assignments a
+                       JOIN users h ON h.id=a.hod_user_id AND h.role='hod' AND h.is_active=1
+                       JOIN users d ON d.id=a.dean_user_id AND d.role='dean' AND d.is_active=1
+                       WHERE d.id=? ORDER BY h.name, h.id""", (dean_id,))
+
+
+def feedback_scope(dean_id, hod_id, department_id):
+    """Recheck the hierarchy on every wizard page, preview and write."""
+    hod = next((h for h in _assigned_hods(dean_id) if h['id'] == hod_id), None)
+    if hod:
+        for branch in scoped_branches(hod, all_departments=True):
+            if branch['id'] == department_id:
+                return hod, branch
+    abort(403)
 
 
 @bp.route('/forms/<int:fid>/edit')

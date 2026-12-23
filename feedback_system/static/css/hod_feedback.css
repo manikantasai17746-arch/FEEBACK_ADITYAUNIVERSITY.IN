@@ -181,14 +181,14 @@ body.hfc-lock { overflow: hidden; }
 /* The HOD theme styles every `.btn` as a solid blue pill (specificity 0,2,1), so the
    create-flow variants must be at least as specific or they render as plain blue buttons. */
 .hfc-banner[hidden] { display: none; }
-body.role-hod .hfc-orange { width: 100%; background: #f26b21; color: #fff; border: 0; padding: .7rem 1rem; margin-bottom: .5rem; }
-body.role-hod .hfc-orange:hover:not(:disabled) { background: #d85a14; }
-body.role-hod .hfc-outline { background: transparent; color: inherit; border: 2px solid currentColor; padding: .5rem 1rem; }
-body.role-hod .hfc-outline:hover:not(:disabled) { background: rgba(11,42,91,.08); color: inherit; }
-body.role-hod .hfc-selection .hfc-outline { width: 100%; }
-body.role-hod .hfc-toolbar .hfc-toggle { padding: .3rem .85rem; font-size: .82rem; border-width: 1px; white-space: nowrap; }
-body.role-hod .hfc-danger { background: transparent; color: #c62828; border: 2px solid #c62828; padding: .5rem 1rem; }
-body.role-hod .hfc-danger:hover:not(:disabled) { background: rgba(198,40,40,.08); color: #c62828; }
+body:is(.role-hod,.role-admin) .hfc-orange { width: 100%; background: #f26b21; color: #fff; border: 0; padding: .7rem 1rem; margin-bottom: .5rem; }
+body:is(.role-hod,.role-admin) .hfc-orange:hover:not(:disabled) { background: #d85a14; }
+body:is(.role-hod,.role-admin) .hfc-outline { background: transparent; color: inherit; border: 2px solid currentColor; padding: .5rem 1rem; }
+body:is(.role-hod,.role-admin) .hfc-outline:hover:not(:disabled) { background: rgba(11,42,91,.08); color: inherit; }
+body:is(.role-hod,.role-admin) .hfc-selection .hfc-outline { width: 100%; }
+body:is(.role-hod,.role-admin) .hfc-toolbar .hfc-toggle { padding: .3rem .85rem; font-size: .82rem; border-width: 1px; white-space: nowrap; }
+body:is(.role-hod,.role-admin) .hfc-danger { background: transparent; color: #c62828; border: 2px solid #c62828; padding: .5rem 1rem; }
+body:is(.role-hod,.role-admin) .hfc-danger:hover:not(:disabled) { background: rgba(198,40,40,.08); color: #c62828; }
 
 /* Department block (list + create screens) and the "locked to a department" state. */
 .hf-dept { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .75rem 1rem; margin-bottom: 1rem; }

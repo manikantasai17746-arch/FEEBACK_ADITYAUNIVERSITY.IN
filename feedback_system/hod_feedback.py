@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
+from flask import (Blueprint, abort, flash, g, jsonify, redirect, render_template,
                    request, url_for)
 
 from . import category_forms, db, dean_requests, form_open_mail, services
@@ -22,7 +22,36 @@ from .security import (audit, current_user, hod_working_department_id, pick_depa
 bp = Blueprint('hod_feedback', __name__, url_prefix='/hod/feedback')
 
 
+def _creation_route(path, **options):
+    """Share the wizard handlers while keeping the two portals separately authorized."""
+    from . import admin
+
+    def register(view):
+        @admin.bp.route('/forms/department/<int:dean_id>/<int:hod_id>/<int:department_id>' + path,
+                        endpoint='feedback_' + view.__name__, **options)
+        @admin.admin_only
+        def admin_view(dean_id, hod_id, department_id):
+            g.form_hod, g.form_department = admin.feedback_scope(dean_id, hod_id, department_id)
+            g.form_selection = request.view_args
+            return view()
+
+        return bp.route(path, **options)(role_required('hod')(view))
+    return register
+
+
+def _wizard_url(endpoint, **kwargs):
+    if 'form_selection' in g:
+        if endpoint == 'hod.dashboard':
+            return url_for('admin.forms') if '_anchor' in kwargs else url_for('admin.form_new', **g.form_selection)
+        if endpoint == 'hod.api_question_set_create':
+            return ''
+        return url_for('admin.feedback_' + endpoint.split('.')[1], **g.form_selection, **kwargs)
+    return url_for(endpoint, **kwargs)
+
+
 def _hod_or_abort():
+    if 'form_hod' in g:
+        return g.form_hod, [g.form_department], [g.form_department['id']]
     user = current_user()
     if not user or user['role'] != 'hod':
         abort(403)
@@ -42,6 +71,10 @@ def _dept_scope(raw=None):
     use: just the picked department, else all of the HOD's departments.
     """
     user, branches, branch_ids = _hod_or_abort()
+    if 'form_hod' in g:
+        if raw is not None and str(raw) != str(branch_ids[0]):
+            abort(403)
+        return user, branches, branch_ids[0], branch_ids
     if raw is None:
         raw = request.args.get('branch_id')
     # Hiding archived terms in the picker must never expand the data query.
@@ -118,7 +151,7 @@ def _list_main_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=No
     # Sessions of an archived semester are history: never offered for new forms.
     where = [f't.branch_id IN ({ph})', 'cs.is_deleted=0', 'cs.teacher_user_id IS NOT NULL',
              'NOT ' + lifecycle.archived_term_clause('t')]
-    _tt_sql, _tt_args = timetable_scope_sql(current_user(), 't.id')
+    _tt_sql, _tt_args = timetable_scope_sql(g.get('form_hod') or current_user(), 't.id')
     if _tt_sql:
         where.append(_tt_sql[5:])
         args.extend(_tt_args)
@@ -210,8 +243,11 @@ _CATEGORY_SETS = {
 def _question_sets_payload(user_id, category=None):
     # Private, independent sets are category-neutral. Edited shared sets keep
     # their original base_key even when their id becomes numeric.
-    own = [x for x in services.question_sets_for(user_id) if not x.get('base_key')]
-    shared = services.effective_shared_sets(user_id)
+    if 'form_hod' in g:
+        own, shared = [], services.shared_question_sets()
+    else:
+        own = [x for x in services.question_sets_for(user_id) if not x.get('base_key')]
+        shared = services.effective_shared_sets(user_id)
     if category is not None:
         allowed = _CATEGORY_SETS[category]
         shared = [s for s in shared if (s.get('base_key') or s['id']) in allowed
@@ -287,10 +323,10 @@ def _wizard_context(user, category, **extra):
         question_sets_json=json.dumps(_question_sets_payload(user['id'], category)),
         presets_json=json.dumps(services.SCALE_PRESETS),
         default_instructions=services.DEFAULT_INSTRUCTIONS,
-        api_qsets=url_for('hod.api_question_set_create'),
-        api_qsets_list=url_for('hod_feedback.api_question_sets', category=category),
-        overview_url=url_for('hod.dashboard'),
-        forms_url=url_for('hod.dashboard', _anchor='sec-recent'),
+        api_qsets=_wizard_url('hod.api_question_set_create'),
+        api_qsets_list=_wizard_url('hod_feedback.api_question_sets', category=category),
+        overview_url=_wizard_url('hod.dashboard'),
+        forms_url=_wizard_url('hod.dashboard', _anchor='sec-recent'),
     )
     ctx.update(extra)
     return ctx
@@ -365,8 +401,7 @@ def main_list():
     )
 
 
-@bp.route('/main/create')
-@role_required('hod')
+@_creation_route('/main/create')
 def main_create():
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -390,18 +425,17 @@ def main_create():
         presets_json=json.dumps(services.SCALE_PRESETS),
         preselect_session_id=preselect,
         default_instructions=services.DEFAULT_INSTRUCTIONS,
-        api_sessions=url_for('hod_feedback.api_sessions'),
-        api_preview=url_for('hod_feedback.api_preview'),
-        api_create=url_for('hod_feedback.api_create'),
-        api_qsets=url_for('hod.api_question_set_create'),
-        api_qsets_list=url_for('hod_feedback.api_question_sets'),
-        overview_url=url_for('hod.dashboard'),
-        forms_url=url_for('hod.dashboard', _anchor='sec-recent'),
+        api_sessions=_wizard_url('hod_feedback.api_sessions'),
+        api_preview=_wizard_url('hod_feedback.api_preview'),
+        api_create=_wizard_url('hod_feedback.api_create'),
+        api_qsets=_wizard_url('hod.api_question_set_create'),
+        api_qsets_list=_wizard_url('hod_feedback.api_question_sets'),
+        overview_url=_wizard_url('hod.dashboard'),
+        forms_url=_wizard_url('hod.dashboard', _anchor='sec-recent'),
     )
 
 
-@bp.route('/main/api/question-sets')
-@role_required('hod')
+@_creation_route('/main/api/question-sets')
 def api_question_sets():
     """Fresh list of the HOD's selectable question sets (used by the create page)."""
     user, _b, _ids = _hod_or_abort()
@@ -411,8 +445,7 @@ def api_question_sets():
     return jsonify(ok=True, sets=_question_sets_payload(user['id'], category))
 
 
-@bp.route('/main/api/sessions')
-@role_required('hod')
+@_creation_route('/main/api/sessions')
 def api_sessions():
     user, _branches, _selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -427,8 +460,7 @@ def api_sessions():
                    subjects=_group_by_subject(rows), total=len(rows))
 
 
-@bp.route('/main/api/preview')
-@role_required('hod')
+@_creation_route('/main/api/preview')
 def api_preview():
     user, branches, selected, _scope = _dept_scope()
     raw = request.args.getlist('session_id') or request.args.get('session_ids', '').split(',')
@@ -470,8 +502,7 @@ def api_preview():
     return jsonify(ok=True, previews=out)
 
 
-@bp.route('/main/api/create', methods=['POST'])
-@role_required('hod')
+@_creation_route('/main/api/create', methods=['POST'])
 def api_create():
     data = request.get_json(silent=True) or {}
     user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
@@ -535,7 +566,7 @@ def api_create():
             sc = resolve_scope(MAIN, sid)
             title = title_in or category_forms.default_title(sc)
             form_id = category_forms.create_form(
-                user, MAIN, sid, title, questions,
+                current_user(), MAIN, sid, title, questions,
                 instructions=instructions or '',
                 deadline_at=deadline_at,
                 auth_required=auth_required,
@@ -544,7 +575,7 @@ def api_create():
             published = False
             eligible = 0
             if do_publish:
-                eligible = category_forms.publish(user, form_id)
+                eligible = category_forms.publish(current_user(), form_id)
                 published = True
             created.append({
                 'session_id': sid,
@@ -553,8 +584,8 @@ def api_create():
                 'eligible_count': eligible if published else eligible_count(sc),
                 'title': title,
             })
-            audit('hod_feedback.main.create', 'feedback_forms', form_id,
-                  f'Main form session={sid} published={published}', actor=user)
+            audit(request.blueprint + '.main.create', 'feedback_forms', form_id,
+                  f'Main form session={sid} published={published} hod={user["id"]}', actor=current_user())
         except ScopeError as exc:
             errors.append({'session_id': sid, 'error': exc.message, 'code': exc.code})
         except Exception:
@@ -589,7 +620,7 @@ def _list_lab_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=Non
         "s.lab_status = 'available'",
         'NOT ' + lifecycle.archived_term_clause('t'),
     ]
-    _tt_sql, _tt_args = timetable_scope_sql(current_user(), 't.id')
+    _tt_sql, _tt_args = timetable_scope_sql(g.get('form_hod') or current_user(), 't.id')
     if _tt_sql:
         where.append(_tt_sql[5:])
         args.extend(_tt_args)
@@ -701,8 +732,7 @@ def lab_list():
     )
 
 
-@bp.route('/lab/create')
-@role_required('hod')
+@_creation_route('/lab/create')
 def lab_create():
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -720,15 +750,14 @@ def lab_create():
         branches=branches,
         **_dept_ctx(branches, selected),
         preselect_id=preselect,
-        api_sessions=url_for('hod_feedback.api_lab_sessions'),
-        api_preview=url_for('hod_feedback.api_lab_preview'),
-        api_create=url_for('hod_feedback.api_lab_create'),
+        api_sessions=_wizard_url('hod_feedback.api_lab_sessions'),
+        api_preview=_wizard_url('hod_feedback.api_lab_preview'),
+        api_create=_wizard_url('hod_feedback.api_lab_create'),
         **_wizard_context(user, LAB),
     )
 
 
-@bp.route('/lab/api/sessions')
-@role_required('hod')
+@_creation_route('/lab/api/sessions')
 def api_lab_sessions():
     user, _b, _selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -743,8 +772,7 @@ def api_lab_sessions():
                    subjects=_group_lab_rows(rows), total=len(rows))
 
 
-@bp.route('/lab/api/preview')
-@role_required('hod')
+@_creation_route('/lab/api/preview')
 def api_lab_preview():
     user, branches, selected, _scope = _dept_scope()
     raw = request.args.getlist('session_id') or request.args.get('session_ids', '').split(',')
@@ -785,8 +813,7 @@ def api_lab_preview():
     return jsonify(ok=True, previews=out)
 
 
-@bp.route('/lab/api/create', methods=['POST'])
-@role_required('hod')
+@_creation_route('/lab/api/create', methods=['POST'])
 def api_lab_create():
     """Create/publish Lab forms (category=lab, assignment_id=session_id)."""
     data = request.get_json(silent=True) or {}
@@ -836,7 +863,7 @@ def api_lab_create():
             sc = resolve_scope(LAB, sid)  # enforces lab_status=available
             title = title_in or category_forms.default_title(sc)
             form_id = category_forms.create_form(
-                user, LAB, sid, title, questions,
+                current_user(), LAB, sid, title, questions,
                 instructions=instructions or '',
                 deadline_at=deadline_at,
                 auth_required=auth_required,
@@ -845,7 +872,7 @@ def api_lab_create():
             published = False
             eligible = 0
             if do_publish:
-                eligible = category_forms.publish(user, form_id)
+                eligible = category_forms.publish(current_user(), form_id)
                 published = True
             created.append({
                 'session_id': sid,
@@ -854,8 +881,8 @@ def api_lab_create():
                 'eligible_count': eligible if published else eligible_count(sc),
                 'title': title,
             })
-            audit('hod_feedback.lab.create', 'feedback_forms', form_id,
-                  f'Lab form session={sid} published={published}', actor=user)
+            audit(request.blueprint + '.lab.create', 'feedback_forms', form_id,
+                  f'Lab form session={sid} published={published} hod={user["id"]}', actor=current_user())
         except ScopeError as exc:
             errors.append({'session_id': sid, 'error': exc.message, 'code': exc.code})
         except Exception:
@@ -901,7 +928,7 @@ def _list_second_assignments(branch_ids, subject_q=None, section_q=None,
         'NOT ' + lifecycle.archived_term_clause('t'),
         'cs.is_deleted = 0',
     ]
-    _tt_sql, _tt_args = timetable_scope_sql(current_user(), 't.id')
+    _tt_sql, _tt_args = timetable_scope_sql(g.get('form_hod') or current_user(), 't.id')
     if _tt_sql:
         where.append(_tt_sql[5:])
         args.extend(_tt_args)
@@ -990,8 +1017,7 @@ def second_list():
     )
 
 
-@bp.route('/second/create')
-@role_required('hod')
+@_creation_route('/second/create')
 def second_create():
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -1013,15 +1039,14 @@ def second_create():
         branches=branches,
         **_dept_ctx(branches, selected),
         preselect_id=preselect,
-        api_sessions=url_for('hod_feedback.api_second_list'),
-        api_preview=url_for('hod_feedback.api_second_preview'),
-        api_create=url_for('hod_feedback.api_second_create'),
+        api_sessions=_wizard_url('hod_feedback.api_second_list'),
+        api_preview=_wizard_url('hod_feedback.api_second_preview'),
+        api_create=_wizard_url('hod_feedback.api_second_create'),
         **_wizard_context(user, SECOND),
     )
 
 
-@bp.route('/second/api/list')
-@role_required('hod')
+@_creation_route('/second/api/list')
 def api_second_list():
     user, _b, _selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -1037,8 +1062,7 @@ def api_second_list():
                    subjects=_group_second_by_subject(rows), total=len(rows))
 
 
-@bp.route('/second/api/preview')
-@role_required('hod')
+@_creation_route('/second/api/preview')
 def api_second_preview():
     user, branches, selected, _scope = _dept_scope()
     own_ids = [b['id'] for b in branches]
@@ -1084,8 +1108,7 @@ def api_second_preview():
     return jsonify(ok=True, previews=out)
 
 
-@bp.route('/second/api/create', methods=['POST'])
-@role_required('hod')
+@_creation_route('/second/api/create', methods=['POST'])
 def api_second_create():
     """Create/publish Second Faculty forms (category=second, assignment_id=SFA id)."""
     data = request.get_json(silent=True) or {}
@@ -1144,7 +1167,7 @@ def api_second_create():
                 continue
             title = title_in or category_forms.default_title(sc)
             form_id = category_forms.create_form(
-                user, SECOND, aid, title, questions,
+                current_user(), SECOND, aid, title, questions,
                 instructions=instructions or '',
                 deadline_at=deadline_at,
                 auth_required=auth_required,
@@ -1153,7 +1176,7 @@ def api_second_create():
             published = False
             eligible = 0
             if do_publish:
-                eligible = category_forms.publish(user, form_id)
+                eligible = category_forms.publish(current_user(), form_id)
                 published = True
             created.append({
                 'assignment_id': aid,
@@ -1162,8 +1185,8 @@ def api_second_create():
                 'eligible_count': eligible if published else eligible_count(sc),
                 'title': title,
             })
-            audit('hod_feedback.second.create', 'feedback_forms', form_id,
-                  f'Second form assignment={aid} published={published}', actor=user)
+            audit(request.blueprint + '.second.create', 'feedback_forms', form_id,
+                  f'Second form assignment={aid} published={published} hod={user["id"]}', actor=current_user())
         except ScopeError as exc:
             errors.append({'assignment_id': aid, 'error': exc.message, 'code': exc.code})
         except Exception:

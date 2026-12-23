@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Create Main Faculty Feedback — HOD{% endblock %}
+{% block title %}Create Main Faculty Feedback — {{ current_user.role|title if g.form_hod else "HOD" }}{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
@@ -20,13 +20,13 @@
      data-presets="{{ presets_json }}">
   <div class="hf-head">
     <div>
-      <div class="eyebrow">HOD · Main Faculty</div>
+      <div class="eyebrow">{% if g.form_hod %}Admin · {{ g.form_hod.name }} · {{ g.form_department.code }}{% else %}HOD · Main Faculty{% endif %}</div>
       <h1>Create Main Faculty Feedback</h1>
       <p class="sub">Select sections, preview eligible students, choose a question set, then publish.</p>
     </div>
-    <a class="btn btn-primary" data-dept-link href="{{ url_for('hod_feedback.main_list', branch_id=dept_selected) }}">Back to list</a>
+    <a class="btn btn-primary" data-dept-link href="{% if g.form_hod %}{{ overview_url }}{% else %}{{ url_for('hod_feedback.main_list', branch_id=dept_selected) }}{% endif %}">Back to list</a>
   </div>
-  {{ dept_block(dept_branches, dept_selected) }}
+  {% if not g.form_hod %}{{ dept_block(dept_branches, dept_selected) }}{% endif %}
   <div id="hfAlert" class="hf-alert" role="status" aria-live="polite" hidden></div>
   <nav class="hf-steps hfc-steps" aria-label="Create steps">
     <button type="button" class="hf-step is-active" data-step="1"><span class="hfc-num">1</span> Select</button>
@@ -91,8 +91,13 @@
     <h2 class="hfc-h">Question set and options</h2>
     <label class="hfc-label" for="hfQSet">Question set</label>
     <select id="hfQSet" class="hfc-select-input"></select>
+    {% if g.form_hod %}
+    <a href="{{ url_for('admin.question_sets') }}" target="_blank" rel="noopener">Manage shared sets</a>
+    <p class="sub">Reload this page to use newly published sets.</p>
+    {% else %}
     <button type="button" class="btn btn-primary hfc-wide" id="hfEditSets">&#9998; Edit sets</button>
     <div class="sub hfc-note">Add a new set or edit the shared phase sets.</div>
+    {% endif %}
     <div id="hfQPreview" class="hfc-qlist"></div>
 
     <div class="hfc-extra">
