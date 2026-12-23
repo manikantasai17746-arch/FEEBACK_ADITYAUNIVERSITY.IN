@@ -34,7 +34,7 @@
     <input type="text" id="hedDes" name="designation">
     <label>Departments (tick all that apply)</label>
     <div class="hed-ticks">
-      {% for c in codes %}<label><input type="checkbox" name="department_codes" value="{{ c }}"> {{ c }}</label>{% else %}<span class="hed-hint">No departments available.</span>{% endfor %}
+      {% for c in codes %}<label><input type="checkbox" name="department_codes" value="{{ c }}"> {{ code_labels[c] if code_labels is defined else c }}</label>{% else %}<span class="hed-hint">No departments available.</span>{% endfor %}
     </div>
     <div class="hed-foot">
       <button type="button" class="btn" data-hod-edit-cancel>Cancel</button>

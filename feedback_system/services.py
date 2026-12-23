@@ -28,12 +28,13 @@ def semesters():
 
 
 def branches():
-    return db.query('SELECT * FROM branches ORDER BY code')
+    return db.query('''SELECT l.id, l.code, l.name, b.school_code FROM department_labels l
+                       JOIN branches b ON b.id=l.id ORDER BY l.code, l.id''')
 
 
 def timetables(include_deleted=False):
     sql = """SELECT t.*, b.code AS branch, s.number AS semester, ay.name AS academic_year
-             FROM timetables t JOIN branches b ON b.id=t.branch_id
+             FROM timetables t JOIN department_labels b ON b.id=t.branch_id
              JOIN semesters s ON s.id=t.semester_id
              LEFT JOIN academic_years ay ON ay.id=t.academic_year_id"""
     if not include_deleted:
@@ -150,7 +151,7 @@ def students_list(search=None, branch=None, limit=None, offset=0):
               FROM users u
               LEFT JOIN enrollments e ON e.student_user_id=u.id
               LEFT JOIN timetables t ON t.id=e.timetable_id
-              LEFT JOIN branches b ON b.id=t.branch_id
+              LEFT JOIN department_labels b ON b.id=t.branch_id
               LEFT JOIN semesters s ON s.id=e.semester_id
               LEFT JOIN academic_years ay ON ay.id=e.academic_year_id
               {where} ORDER BY u.roll"""
@@ -177,7 +178,7 @@ SESSION_SELECT = """SELECT cs.*, t.code AS timetable, t.name AS timetable_name,
     u.name AS teacher_name, u.emp_code AS teacher_emp
     FROM class_sessions cs
     JOIN timetables t ON t.id=cs.timetable_id
-    JOIN branches b ON b.id=t.branch_id
+    JOIN department_labels b ON b.id=t.branch_id
     JOIN semesters s ON s.id=t.semester_id
     LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
     LEFT JOIN users u ON u.id=cs.teacher_user_id"""
@@ -396,7 +397,7 @@ _ELIGIBLE_SELECT = """SELECT DISTINCT u.id, u.roll, u.name,
     JOIN users u ON u.id=ss.student_user_id
     JOIN class_sessions cs ON cs.id=fs.session_id
     JOIN timetables t ON t.id=cs.timetable_id
-    JOIN branches b ON b.id=t.branch_id
+    JOIN department_labels b ON b.id=t.branch_id
     JOIN semesters s ON s.id=t.semester_id
     LEFT JOIN academic_years ay ON ay.id=t.academic_year_id"""
 
@@ -509,7 +510,7 @@ def submitted_students_for_form(form_id):
         JOIN users u ON u.id=sb.student_user_id
         LEFT JOIN class_sessions cs ON cs.id=sb.session_id
         LEFT JOIN timetables t ON t.id=cs.timetable_id
-        LEFT JOIN branches b ON b.id=t.branch_id
+        LEFT JOIN department_labels b ON b.id=t.branch_id
         LEFT JOIN semesters s ON s.id=t.semester_id
         LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
         WHERE sb.form_id=? ORDER BY u.roll""", (form_id,))
@@ -544,7 +545,7 @@ FORM_SELECT = """SELECT f.*, cs.period_no,
     FROM feedback_forms f
     LEFT JOIN class_sessions cs ON cs.id=f.session_id
     LEFT JOIN timetables t ON t.id=f.timetable_id
-    LEFT JOIN branches b ON b.id=f.branch_id
+    LEFT JOIN department_labels b ON b.id=f.branch_id
     LEFT JOIN semesters s ON s.id=f.semester_id
     LEFT JOIN academic_years ay ON ay.id=f.academic_year_id
     LEFT JOIN second_faculty_assignments sfa
@@ -1243,7 +1244,7 @@ _STUDENT_FORM_SELECT = """SELECT f.*,
     JOIN session_students ss ON ss.session_id=fs.session_id AND ss.student_user_id=?
     JOIN class_sessions cs ON cs.id=fs.session_id
     JOIN timetables t ON t.id=cs.timetable_id
-    JOIN branches b ON b.id=t.branch_id
+    JOIN department_labels b ON b.id=t.branch_id
     JOIN semesters s ON s.id=t.semester_id
     LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
     LEFT JOIN users u ON u.id=cs.teacher_user_id"""
@@ -1893,7 +1894,7 @@ def sessions_by_section(session_ids):
                    b.code AS branch
             FROM class_sessions cs
             JOIN timetables t ON t.id=cs.timetable_id
-            JOIN branches b ON b.id=t.branch_id
+            JOIN department_labels b ON b.id=t.branch_id
             WHERE cs.id IN ({ph})
             ORDER BY b.code, t.code, cs.period_no""", tuple(ids))
     groups = {}
@@ -1942,7 +1943,7 @@ def teacher_published_forms(teacher_user_id, subject_code=None):
             JOIN class_sessions cs ON cs.id=fs.session_id
             {SFA_JOIN_SQL}
             JOIN timetables t ON t.id=cs.timetable_id
-            JOIN branches b ON b.id=t.branch_id
+            JOIN department_labels b ON b.id=t.branch_id
             JOIN semesters s ON s.id=t.semester_id
             LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
             JOIN result_publications rp ON rp.form_id=f.id AND rp.is_published=1
@@ -1972,7 +1973,7 @@ def teacher_unpublished_forms(teacher_user_id, subject_code=None):
             JOIN class_sessions cs ON cs.id=fs.session_id
             {SFA_JOIN_SQL}
             JOIN timetables t ON t.id=cs.timetable_id
-            JOIN branches b ON b.id=t.branch_id
+            JOIN department_labels b ON b.id=t.branch_id
             JOIN semesters s ON s.id=t.semester_id
             LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
             WHERE {FACULTY_OF_FORM_SQL}=? AND f.is_deleted=0 AND f.status<>'draft'

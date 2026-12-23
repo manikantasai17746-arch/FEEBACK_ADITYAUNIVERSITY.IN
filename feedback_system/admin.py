@@ -163,7 +163,7 @@ def timetables():
 def timetable_detail(tid):
     tt = db.query("""SELECT t.*, b.code AS branch, b.name AS branch_name,
             s.number AS semester, ay.name AS academic_year
-        FROM timetables t JOIN branches b ON b.id=t.branch_id
+        FROM timetables t JOIN department_labels b ON b.id=t.branch_id
         JOIN semesters s ON s.id=t.semester_id
         LEFT JOIN academic_years ay ON ay.id=t.academic_year_id WHERE t.id=?""", (tid,), one=True)
     if not tt:
@@ -180,7 +180,7 @@ def _branch_row(branch_id):
     """The branch picked on the dashboard (None when unset or unknown)."""
     if not branch_id:
         return None
-    return db.query('SELECT id, code FROM branches WHERE id=?', (branch_id,), one=True)
+    return db.query('SELECT id, code FROM department_labels WHERE id=?', (branch_id,), one=True)
 
 
 @bp.route('/subjects')
@@ -1570,7 +1570,7 @@ def api_timetables():
     if branch_id:
         where.append('t.branch_id=?'); args.append(branch_id)
     rows = db.query(f"""SELECT t.id, t.code, t.name, b.code AS branch
-        FROM timetables t JOIN branches b ON b.id=t.branch_id
+        FROM timetables t JOIN department_labels b ON b.id=t.branch_id
         WHERE {' AND '.join(where)} ORDER BY b.code, t.code""", tuple(args))
     return jsonify(timetables=[dict(r) for r in rows])
 
@@ -2175,16 +2175,27 @@ def second_faculty_import():
 
 
 def _agg_branches_sql():
-    """Portable branch-code aggregation for SQLite vs PostgreSQL."""
+    """Portable branch-ID aggregation for SQLite vs PostgreSQL."""
     if db.using_postgres():
-        return "STRING_AGG(b.code::text, ', ')"
-    return "GROUP_CONCAT(b.code)"
+        return "STRING_AGG(b.id::text, ', ')"
+    return "GROUP_CONCAT(b.id)"
 
 
 @bp.route('/accounts/hod-dean')
 @role_required('admin')
 def hod_dean_accounts():
     return _hod_dean_page()
+
+
+def _admin_department_options():
+    """Keep distinct edit values even when two HODs share a public code."""
+    from .department_years import describe
+    rows = describe(db.query('SELECT id, code FROM branches ORDER BY code'))
+    for row in rows:
+        row['value'] = row['code'] if row['storage'] == row['code'] else f"#{row['id']}"
+        years = ', '.join(map(str, row['years']))
+        row['label'] = row['code'] + (f' · Years {years}' if years else '')
+    return rows
 
 
 def _hod_dean_page(preview=None):
@@ -2213,6 +2224,16 @@ def _hod_dean_page(preview=None):
                     u.email_verified, u.onboarding_complete, u.designation,
                     u.school_code, u.school_name
            ORDER BY u.name""")
+    options = _admin_department_options()
+    by_id = {b['id']: b for b in options}
+
+    def account(row):
+        assigned = [by_id[int(i)] for i in (row['branches'] or '').split(',') if i.strip()]
+        return {**dict(row), 'branches': ', '.join(b['code'] for b in assigned),
+                'edit_codes': ', '.join(b['value'] for b in assigned)}
+
+    hods = [account(row) for row in hods]
+    deans = [account(row) for row in deans]
     allocations = []
     try:
         allocations = db.query(
@@ -2222,7 +2243,7 @@ def _hod_dean_page(preview=None):
                FROM hod_allocations ha
                JOIN users u ON u.id = ha.hod_user_id
                JOIN academic_years ay ON ay.id = ha.academic_year_id
-               JOIN branches b ON b.id = ha.branch_id
+               JOIN department_labels b ON b.id = ha.branch_id
                JOIN semesters s ON s.id = ha.semester_id
                JOIN timetables t ON t.id = ha.timetable_id
                ORDER BY u.name, ay.name, b.code, s.number, t.code""")
@@ -2267,7 +2288,8 @@ def _hod_dean_page(preview=None):
     return render_template(
         'admin_hod_dean.html',
         hods=hods, deans=deans, allocations=allocations, alloc_groups=alloc_groups,
-        codes=sorted(r['code'] for r in db.query('SELECT code FROM branches')),
+        codes=[b['value'] for b in options],
+        code_labels={b['value']: b['label'] for b in options},
         dean_hods=dean_hods,
         import_creds=import_creds, preview=preview)
 
@@ -2788,7 +2810,7 @@ def update_hod_details(uid, form, allowed, back):
 @bp.route('/accounts/hod-dean/<int:uid>/edit', methods=['POST'])
 @role_required('admin')
 def hod_dean_edit_hod(uid):
-    allowed = {r['code'].upper(): r['id'] for r in db.query('SELECT id, code FROM branches')}
+    allowed = {r['value'].upper(): r['id'] for r in _admin_department_options()}
     return update_hod_details(uid, request.form, allowed, url_for('admin.hod_dean_accounts'))
 
 

@@ -182,3 +182,31 @@ def test_archived_first_year_stays_with_original_dean(monkeypatch):
         assert services.get_form(fid)['branch_id'] == bid
         assert next(t for t in lifecycle.list_terms(conn) if t['token'] == token)['submissions'] == 1
         assert conn.execute("SELECT branch_id FROM timetables WHERE code='NewBatch'").fetchone()[0] != bid
+
+
+def test_admin_shows_public_codes_and_edits_correct_hod(monkeypatch):
+    from test_edit_hod_details import _edit
+    app = _setup(monkeypatch)
+    first = _dean_client(app, 'SD001')
+    later = _dean_client(app, 'SD002')
+    _form(first, allowed_years=['1'])
+    _second(later, ['2', '3', '4'])
+    admin = account_fixture._admin(app)
+    page = '/admin/accounts/hod-dean'
+    with app.app_context():
+        row = db.query('SELECT branch_id, hod_id FROM department_years WHERE study_year=2', one=True)
+        bid, hid = row['branch_id'], row['hod_id']
+        storage = db.query('SELECT code FROM branches WHERE id=?', (bid,), one=True)['code']
+    assert storage.startswith('CSE~')
+    html = admin.get(page).text
+    assert storage not in html
+    assert html.count('<span class="chip">CSE</span>') >= 4
+    assert f'data-depts="#{bid}"' in html
+    assert f'value="#{bid}"> CSE · Years 2, 3, 4' in html
+    assert storage not in admin.get('/admin/').text
+    _edit(admin, page, f'{page}/{hid}/edit', employee_id='SH020',
+          official_email='next@college.edu', department_codes=[f'#{bid}'])
+    with app.app_context():
+        assert db.query('SELECT name FROM users WHERE id=?', (hid,), one=True)['name'] == 'Renamed Hod'
+        assert [r['branch_id'] for r in db.query(
+            'SELECT branch_id FROM user_department_scopes WHERE user_id=?', (hid,))] == [bid]

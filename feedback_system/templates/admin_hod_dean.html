@@ -10,7 +10,7 @@
           data-action="{{ url_for('admin.hod_dean_edit_hod', uid=u.id) }}"
           data-emp="{{ u.emp_code or u.username or '' }}" data-name="{{ u.name or '' }}"
           data-email="{{ u.email or '' }}" data-des="{{ u.designation or '' }}"
-          data-depts="{{ u.branches or '' }}">✎ Edit</button>
+          data-depts="{{ u.edit_codes or '' }}">✎ Edit</button>
   {% else %}
   <button type="button" class="ab ab-primary" data-dean-edit
           data-action="{{ url_for('admin.hod_dean_edit_dean', uid=u.id) }}"

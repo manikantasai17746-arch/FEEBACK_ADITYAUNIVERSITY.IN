@@ -1933,3 +1933,8 @@ Synthetic verification
 - python -m pytest -o addopts= -q tests/test_department_years.py tests/test_semester_lifecycle.py tests/test_hod_import_listing.py tests/test_hod_semester_import.py::test_continue_archived_class --tb=short -rs passed 51 with 5 PostgreSQL-only skips on SQLite.
 - python -m pytest -o addopts= -q tests/test_department_years.py tests/test_semester_lifecycle.py::test_import_into_archived_term_is_refused --tb=short -rs passed 5 with FFS_TEST_PG_ADMIN_URL on disposable PostgreSQL 17.
 - python -m pytest -o addopts= -q tests/test_semester_lifecycle.py::test_postgres_lifecycle_lock_order --tb=short -rs passed all 5 skipped cases on disposable PostgreSQL 17. No failures or errors in these runs. Full repository suite not run.
+
+### Public department labels in Admin
+Admin HOD / Dean Accounts, allocation chips, dashboard selectors and shared timetable, student and form queries use public department codes. The HOD edit dialog labels year assignments separately and resolves distinct values to branch IDs on the server. Existing permission checks remain in place. Deploy updated admin.py, services.py and the two templates together on schema 59. No data rewrite or new migration. Stored historical snapshots and raw exports were not rewritten. No live server check.
+- python -m pytest -o addopts= -q tests/test_department_years.py::test_admin_shows_public_codes_and_edits_correct_hod --tb=short -rs passed 1 on SQLite and 1 on isolated PostgreSQL 17 with FFS_TEST_PG_ADMIN_URL.
+- python -m pytest -o addopts= -q tests/test_admin_hod_dean_page_layout.py tests/test_edit_hod_details.py tests/test_department_years.py tests/test_dashboard_active_only.py --tb=short -rs passed 21 on SQLite. No failures, errors or skips. Full repository suite not run.
