@@ -1,24 +1,65 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow"><title>Desk</title>
-<style>body{font:15px/1.6 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px}
-article{border:1px solid #ccd;border-radius:12px;padding:16px;margin:16px 0}
-pre{white-space:pre-wrap;font:inherit}img{width:150px;border-radius:8px;margin-right:8px}
-input,button{font:inherit;padding:8px 12px}</style></head><body>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Developer desk</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-emblem.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dev_desk.css') }}">
+</head>
+<body class="landing-page">
+<header class="lp-header">
+  <div class="lp-header-inner">
+    <span class="lp-brand">
+      <img src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
+      <span>Faculty Feedback</span>
+    </span>
+  </div>
+</header>
 {% if not signed_in %}
-  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <label>Password <input type="password" name="password" required autofocus></label>
-  <button>Open</button></form>
+<main class="hero dd-hero">
+  <div class="hero-sun" aria-hidden="true">{% include 'partials/sun_anim.svg' %}</div>
+  <div class="hero-inner">
+    <div>
+      <h1>They wrote. <span>You read.</span></h1>
+      <p class="hero-lead">Suggestions from HODs, Deans and the Admin, in one private place.</p>
+    </div>
+    <form class="dd-card" method="post">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h2>Developer desk</h2>
+      <p>Enter the password to read suggestions.</p>
+      {% if error %}<p class="dd-error" role="alert">{{ error }}</p>{% endif %}
+      <label for="dd-password">Password</label>
+      <input id="dd-password" type="password" name="password" required autofocus>
+      <button class="lp-btn lp-btn-primary lp-btn-block">Open</button>
+    </form>
+  </div>
+</main>
 {% else %}
-  <h1>Suggestions</h1>
-  <form method="post" action="{{ url_for('dev_suggestions.logout') }}">
-  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button>Sign out</button></form>
-  {% for s in rows %}
-  <article><strong>#{{ s.id }} · {{ s.name }}</strong> ({{ s.role|upper }})<br>
-  <small>{{ s.email or 'no email' }} · {{ s.when }}</small><pre>{{ s.message }}</pre>
-  {% for i in s.images %}<a href="{{ url_for('dev_suggestions.image', image_id=i) }}" target="_blank"><img src="{{ url_for('dev_suggestions.image', image_id=i) }}" alt="Attachment"></a>{% endfor %}</article>
-  {% else %}<p>No suggestions yet.</p>{% endfor %}
+<main class="dd-inbox">
+  <div class="dd-list">
+    <div class="dd-top">
+      <h1>Suggestions</h1>
+      <form method="post" action="{{ url_for('dev_suggestions.logout') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="lp-btn lp-btn-primary">Sign out</button>
+      </form>
+    </div>
+    {% for s in rows %}
+    <article class="dd-card">
+      <strong>#{{ s.id }} · {{ s.name }}</strong> ({{ s.role|upper }})<br>
+      <small>{{ s.email or 'no email' }} · {{ s.when }}</small>
+      <pre>{{ s.message }}</pre>
+      {% for i in s.images %}<a href="{{ url_for('dev_suggestions.image', image_id=i) }}" target="_blank"><img src="{{ url_for('dev_suggestions.image', image_id=i) }}" alt="Attachment"></a>{% endfor %}
+    </article>
+    {% else %}
+    <p>No suggestions yet.</p>
+    {% endfor %}
+  </div>
+</main>
 {% endif %}
-</body></html>
+</body>
+</html>

@@ -19,7 +19,7 @@ def test_suggestion_flow(tmp_path, monkeypatch):
             ('boss', 'Boss', 'boss@example.com', 'admin', hash_password('x' * 12)))
         db.get_db().commit()
     c = app.test_client()
-    assert c.get('/dev-desk').status_code == 404
+    assert c.get('/dev-desk1774').status_code == 404
     with c.session_transaction() as s:
         s['uid'] = uid
         s['token'] = 'tok'
@@ -37,10 +37,10 @@ def test_suggestion_flow(tmp_path, monkeypatch):
 
     monkeypatch.setenv('DEV_PANEL_PASSWORD', 'long-test-password')
     d = app.test_client()
-    assert d.get('/dev-desk/image/1').status_code == 404
-    assert b'Add export' not in d.get('/dev-desk').data
+    assert d.get('/dev-desk1774/image/1').status_code == 404
+    assert b'Add export' not in d.get('/dev-desk1774').data
     with d.session_transaction() as s:
         token = s['token']
-    d.post('/dev-desk', data={'_csrf': token, 'password': 'long-test-password'})
-    assert b'Add export' in d.get('/dev-desk').data
-    assert d.get('/dev-desk/image/1').mimetype == 'image/jpeg'
+    d.post('/dev-desk1774', data={'_csrf': token, 'password': 'long-test-password'})
+    assert b'Add export' in d.get('/dev-desk1774').data
+    assert d.get('/dev-desk1774/image/1').mimetype == 'image/jpeg'

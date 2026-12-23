@@ -1,6 +1,6 @@
 """Suggestions to the developers (HOD, Dean, Admin) and the private developer inbox.
 
-The inbox at /dev-desk is linked from nowhere and has its own password
+The inbox at /dev-desk1774 is linked from nowhere and has its own password
 (DEV_PANEL_PASSWORD, at least 12 characters). Without it the page is a 404.
 """
 import hashlib
@@ -131,13 +131,13 @@ def _signed_in():
 
 @bp.after_request
 def _private(resp):
-    if request.path.startswith('/dev-desk'):
+    if request.path.startswith('/dev-desk1774'):
         resp.headers['Cache-Control'] = 'no-store'
         resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
     return resp
 
 
-@bp.route('/dev-desk', methods=['GET', 'POST'])
+@bp.route('/dev-desk1774', methods=['GET', 'POST'])
 def desk():
     password = _password()
     error = None
@@ -164,7 +164,7 @@ def desk():
     return render_template('dev_desk.html', signed_in=True, rows=rows)
 
 
-@bp.route('/dev-desk/image/<int:image_id>')
+@bp.route('/dev-desk1774/image/<int:image_id>')
 def image(image_id):
     if not _signed_in():
         abort(404)
@@ -174,7 +174,7 @@ def image(image_id):
     return Response(bytes(row['data']), mimetype='image/jpeg')
 
 
-@bp.route('/dev-desk/logout', methods=['POST'])
+@bp.route('/dev-desk1774/logout', methods=['POST'])
 def logout():
     session.pop('dev_desk', None)
     return redirect(url_for('dev_suggestions.desk'))

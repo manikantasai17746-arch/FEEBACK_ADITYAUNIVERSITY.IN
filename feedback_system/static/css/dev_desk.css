@@ -1,0 +1,23 @@
+/* /dev-desk: landing-page look (landing.css supplies fonts, colours, header, sun). */
+.dd-hero { min-height: calc(100vh - 60px); display: flex; align-items: center; }
+.dd-hero .hero-inner { width: 100%; box-sizing: border-box; }
+.dd-hero .hero-sun { opacity: .35; left: auto; right: -120px; }
+.dd-hero h1 span { display: block; color: var(--orange); }
+.dd-card { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 2rem; box-shadow: 0 18px 40px rgba(7,30,61,.1); }
+.dd-card h2 { margin: 0 0 .3rem; font: 700 1.6rem/1.2 var(--display); }
+.dd-card p { margin: 0 0 1.2rem; color: var(--muted); }
+.dd-card label { display: block; font-weight: 600; margin-bottom: .35rem; }
+.dd-card input { box-sizing: border-box; width: 100%; padding: .8rem 1rem; border: 1.5px solid var(--line); border-radius: 12px; font: 1rem var(--text); margin-bottom: .8rem; }
+.dd-card .dd-error { color: #B3261E; font-weight: 600; }
+.dd-inbox { min-height: calc(100vh - 60px); background: var(--paper); }
+.dd-list { max-width: 760px; margin: 0 auto; padding: 2rem 1.25rem 4rem; overflow-wrap: anywhere; }
+.dd-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.dd-top h1 { margin: 0; font: 700 2.4rem/1.1 var(--display); }
+.dd-list .dd-card { margin-top: 1rem; padding: 1.3rem; }
+.dd-list small { color: var(--muted); }
+.dd-list pre { white-space: pre-wrap; font: inherit; margin: .6rem 0; }
+.dd-list img { width: 150px; border-radius: 8px; margin-right: 8px; }
+@media (max-width: 800px) {
+  .dd-hero .hero-inner { grid-template-columns: minmax(0, 1fr); padding-block: 2.5rem; gap: 1.5rem; }
+  .dd-hero .hero-sun { display: none; }
+}
