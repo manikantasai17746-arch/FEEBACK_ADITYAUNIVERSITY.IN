@@ -31,6 +31,7 @@
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-emblem.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/role-stack.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/answer-card.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/anonymity_card.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/loader.css') }}">
@@ -59,38 +60,34 @@
 <!-- Mobile drawer -->
 <div class="lp-drawer-backdrop" id="lpDrawerBackdrop" hidden></div>
 <aside class="lp-drawer" id="lpDrawer" aria-hidden="true">
-  <div class="lp-drawer-head">
-    <a class="lp-brand" href="{{ url_for('auth.landing') }}">
-      <img src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="">
-      <span>Faculty Feedback</span>
-    </a>
-    <button type="button" class="lp-menu-btn lp-menu-close" id="lpMenuClose" aria-label="Close menu">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-  </div>
   <div class="lp-drawer-body">
-    <h2>Select your portal</h2>
+    <div class="lp-drawer-title">
+      <h2>Portals</h2>
+      <button type="button" class="lp-menu-btn lp-menu-close" id="lpMenuClose" aria-label="Close menu">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
     <a href="#" class="lp-portal lp-portal-student js-open-login" data-role="student" data-close-drawer>
-      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5"/></svg></span>
+      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5"/></svg></span>
       <span class="lp-portal-text"><b>Student portal</b><small>Rate your classes anonymously</small></span>
     </a>
     <a href="#" class="lp-portal lp-portal-hod js-open-login" data-role="hod" data-close-drawer>
-      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V10m14 11V10M9 21v-7m6 7v-7M2 9l10-6 10 6z"/></svg></span>
+      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V10m14 11V10M9 21v-7m6 7v-7M2 9l10-6 10 6z"/></svg></span>
       <span class="lp-portal-text"><b>HOD portal</b><small>Department results</small></span>
     </a>
     <a href="#" class="lp-portal lp-portal-dean js-open-login" data-role="dean" data-close-drawer>
-      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
       <span class="lp-portal-text"><b>Dean portal</b><small>Results across departments</small></span>
     </a>
     <a href="#" class="lp-portal lp-portal-admin js-open-login" data-role="admin" data-close-drawer>
-      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg></span>
+      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg></span>
       <span class="lp-portal-text"><b>Admin portal</b><small>Forms, people and settings</small></span>
     </a>
     <nav class="lp-drawer-nav" aria-label="Menu">
       <a href="#how" data-close-drawer><span>How it works</span><svg class="lp-link-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <a href="#privacy" data-close-drawer><span>Privacy</span><svg class="lp-link-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <a href="#contact" data-close-drawer><span>Contact</span><svg class="lp-link-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-      <a href="https://adityauniversity.in" target="_blank" rel="noopener"><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Official website</span><svg class="lp-link-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a class="lp-official" href="https://adityauniversity.in" target="_blank" rel="noopener"><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Official website</span></a>
     </nav>
   </div>
 </aside>
@@ -187,25 +184,36 @@
   <div class="block-inner portals">
     <div class="portals-head">
       <h2 class="block-title">Choose how you’re signing in</h2>
-      <!-- Role picture: shows the character for the row you hover. To use a photo later, replace each
-           <svg class="role-art"> with <img class="role-art" src="..." alt=""> (keep the .role-art class). -->
-      <div class="role-stage" id="roleStage" aria-hidden="true">
-        <div class="role-pane on">
-          <svg class="role-art" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><rect width="200" height="200" fill="#CFE3FA"/><circle cx="100" cy="112" r="80" fill="#071E3D"/><circle cx="94" cy="106" r="80" fill="#fff" stroke="#071E3D" stroke-width="3.5"/><path d="M46 200C46 152 70 138 100 138C130 138 154 152 154 200Z" fill="#04529B" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M90 140L88 166M110 140L112 166" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="102" r="34" fill="#f2c9a0" stroke="#071E3D" stroke-width="3.5"/><circle cx="89" cy="104" r="3.2" fill="#071E3D"/><circle cx="111" cy="104" r="3.2" fill="#071E3D"/><path d="M91 116Q100 125 109 116" fill="none" stroke="#071E3D" stroke-width="3" stroke-linecap="round"/><circle cx="81" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><circle cx="119" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><path d="M66 100C60 58 140 56 134 100C126 82 92 76 66 100Z" fill="#1b1410" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M66 98C60 50 140 50 134 98" fill="none" stroke="#071E3D" stroke-width="7" stroke-linecap="round"/><rect x="56" y="92" width="14" height="26" rx="6" fill="#F57025" stroke="#071E3D" stroke-width="3"/><rect x="130" y="92" width="14" height="26" rx="6" fill="#F57025" stroke="#071E3D" stroke-width="3"/><g transform="rotate(12 150 156)"><rect x="136" y="132" width="28" height="46" rx="7" fill="#fff" stroke="#071E3D" stroke-width="3"/><path d="M150 160C140 152 144 146 150 151C156 146 160 152 150 160Z" fill="#ff5d7a"/></g><path d="M40 41L43.3 48.7L51 52L43.3 55.3L40 63L36.7 55.3L29 52L36.7 48.7Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M168 32L170.4 37.6L176 40L170.4 42.4L168 48L165.6 42.4L160 40L165.6 37.6Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/></svg>
-          <span class="role-tag">main character</span>
+      <!-- Role card stack: beside the list on wide screens, replaces the list on phones -->
+      <div class="role-stack">
+        <div class="rs-stack" id="roleStack">
+          <div class="rs-card rs-student" tabindex="0" role="group" aria-label="Student">
+            <div class="rs-glare"></div><span class="rs-tag" aria-hidden="true">Student</span>
+            <div class="rs-art"><svg class="role-art" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><rect width="200" height="200" fill="#CFE3FA"/><circle cx="100" cy="112" r="80" fill="#071E3D"/><circle cx="94" cy="106" r="80" fill="#fff" stroke="#071E3D" stroke-width="3.5"/><path d="M46 200C46 152 70 138 100 138C130 138 154 152 154 200Z" fill="#04529B" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M90 140L88 166M110 140L112 166" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="102" r="34" fill="#f2c9a0" stroke="#071E3D" stroke-width="3.5"/><circle cx="89" cy="104" r="3.2" fill="#071E3D"/><circle cx="111" cy="104" r="3.2" fill="#071E3D"/><path d="M91 116Q100 125 109 116" fill="none" stroke="#071E3D" stroke-width="3" stroke-linecap="round"/><circle cx="81" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><circle cx="119" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><path d="M66 100C60 58 140 56 134 100C126 82 92 76 66 100Z" fill="#1b1410" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M66 98C60 50 140 50 134 98" fill="none" stroke="#071E3D" stroke-width="7" stroke-linecap="round"/><rect x="56" y="92" width="14" height="26" rx="6" fill="#F57025" stroke="#071E3D" stroke-width="3"/><rect x="130" y="92" width="14" height="26" rx="6" fill="#F57025" stroke="#071E3D" stroke-width="3"/><g transform="rotate(12 150 156)"><rect x="136" y="132" width="28" height="46" rx="7" fill="#fff" stroke="#071E3D" stroke-width="3"/><path d="M150 160C140 152 144 146 150 151C156 146 160 152 150 160Z" fill="#ff5d7a"/></g><path d="M40 41L43.3 48.7L51 52L43.3 55.3L40 63L36.7 55.3L29 52L36.7 48.7Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M168 32L170.4 37.6L176 40L170.4 42.4L168 48L165.6 42.4L160 40L165.6 37.6Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
+            <h3>Student</h3><p>Give feedback, view status and track your submissions.</p>
+            <div class="rs-foot"><small>main character</small><button type="button" class="rs-go js-open-login" data-role="student" aria-label="Sign in as Student">Sign in →</button></div>
+          </div>
+          <div class="rs-card rs-hod" tabindex="0" role="group" aria-label="HOD">
+            <div class="rs-glare"></div><span class="rs-tag" aria-hidden="true">HOD</span>
+            <div class="rs-art"><svg class="role-art" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><rect width="200" height="200" fill="#CDEEDD"/><circle cx="100" cy="112" r="80" fill="#071E3D"/><circle cx="94" cy="106" r="80" fill="#fff" stroke="#071E3D" stroke-width="3.5"/><path d="M46 200C46 152 70 138 100 138C130 138 154 152 154 200Z" fill="#137A55" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M84 140L92 176M116 140L108 176" stroke="#fff" stroke-width="3" stroke-linecap="round"/><rect x="92" y="160" width="16" height="22" rx="3" fill="#fff" stroke="#071E3D" stroke-width="2.5"/><circle cx="100" cy="102" r="34" fill="#8d5a3b" stroke="#071E3D" stroke-width="3.5"/><circle cx="89" cy="104" r="3.2" fill="#071E3D"/><circle cx="111" cy="104" r="3.2" fill="#071E3D"/><path d="M91 116Q100 125 109 116" fill="none" stroke="#071E3D" stroke-width="3" stroke-linecap="round"/><circle cx="81" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><circle cx="119" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><path d="M66 100C60 60 134 54 134 96C124 84 96 72 66 100Z" fill="#14100e" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><rect x="56" y="166" width="88" height="30" rx="5" fill="#d8dfec" stroke="#071E3D" stroke-width="3"/><circle cx="100" cy="181" r="5" fill="#137A55" stroke="#071E3D" stroke-width="2"/><path d="M40 60L43 67L50 70L43 73L40 80L37 73L30 70L37 67Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M166 84L168.4 89.6L174 92L168.4 94.4L166 100L163.6 94.4L158 92L163.6 89.6Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M152 52l8 8 14-16" fill="none" stroke="#137A55" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <h3>HOD</h3><p>Manage forms, view consolidated results and generate reports.</p>
+            <div class="rs-foot"><small>in charge</small><button type="button" class="rs-go js-open-login" data-role="hod" aria-label="Sign in as HOD">Sign in →</button></div>
+          </div>
+          <div class="rs-card rs-dean" tabindex="0" role="group" aria-label="Dean">
+            <div class="rs-glare"></div><span class="rs-tag" aria-hidden="true">Dean</span>
+            <div class="rs-art"><svg class="role-art" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><rect width="200" height="200" fill="#F8E6C4"/><circle cx="100" cy="112" r="80" fill="#071E3D"/><circle cx="94" cy="106" r="80" fill="#fff" stroke="#071E3D" stroke-width="3.5"/><path d="M46 200C46 152 70 138 100 138C130 138 154 152 154 200Z" fill="#B7791F" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M100 140L92 180L100 190L108 180Z" fill="#fff" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><circle cx="100" cy="102" r="34" fill="#e8b48a" stroke="#071E3D" stroke-width="3.5"/><circle cx="89" cy="104" r="3.2" fill="#071E3D"/><circle cx="111" cy="104" r="3.2" fill="#071E3D"/><path d="M91 116Q100 125 109 116" fill="none" stroke="#071E3D" stroke-width="3" stroke-linecap="round"/><circle cx="81" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><circle cx="119" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><path d="M66 100C62 74 138 74 134 100C122 90 90 90 66 100Z" fill="#cfd4dc" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M62 74L100 56L138 74L100 92Z" fill="#071E3D" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><path d="M138 74V96" stroke="#FFD23F" stroke-width="3.5" stroke-linecap="round"/><circle cx="138" cy="98" r="4.5" fill="#FFD23F" stroke="#071E3D" stroke-width="2"/><g transform="rotate(8 156 150)"><path d="M142 134H170V150C170 160 142 160 142 150Z" fill="#FFD23F" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><rect x="150" y="160" width="12" height="8" fill="#FFD23F" stroke="#071E3D" stroke-width="3"/><rect x="144" y="168" width="24" height="8" rx="2" fill="#071E3D"/></g><path d="M36 37L39.3 44.7L47 48L39.3 51.3L36 59L32.7 51.3L25 48L32.7 44.7Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M170 42L172.4 47.6L178 50L172.4 52.4L170 58L167.6 52.4L162 50L167.6 47.6Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
+            <h3>Dean</h3><p>View college-wide results, monitor departments and generate insights.</p>
+            <div class="rs-foot"><small>top floor</small><button type="button" class="rs-go js-open-login" data-role="dean" aria-label="Sign in as Dean">Sign in →</button></div>
+          </div>
+          <div class="rs-card rs-admin" tabindex="0" role="group" aria-label="Admin">
+            <div class="rs-glare"></div><span class="rs-tag" aria-hidden="true">Admin</span>
+            <div class="rs-art"><svg class="role-art" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><rect width="200" height="200" fill="#F9D3CF"/><circle cx="100" cy="112" r="80" fill="#071E3D"/><circle cx="94" cy="106" r="80" fill="#fff" stroke="#071E3D" stroke-width="3.5"/><path d="M46 200C46 152 70 138 100 138C130 138 154 152 154 200Z" fill="#C0362C" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M90 140L88 166M110 140L112 166" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="102" r="34" fill="#a96f48" stroke="#071E3D" stroke-width="3.5"/><circle cx="89" cy="104" r="3.2" fill="#071E3D"/><circle cx="111" cy="104" r="3.2" fill="#071E3D"/><path d="M91 116Q100 125 109 116" fill="none" stroke="#071E3D" stroke-width="3" stroke-linecap="round"/><circle cx="81" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><circle cx="119" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><path d="M66 100C62 70 138 70 134 100C122 86 92 80 66 100Z" fill="#14100e" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M64 88C62 54 138 54 136 88Z" fill="#071E3D" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><rect x="48" y="84" width="26" height="9" rx="4" fill="#071E3D"/><g transform="rotate(-8 152 150)"><path d="M152 128L174 136V154C174 168 160 176 152 180C144 176 130 168 130 154V136Z" fill="#fff" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><path d="M142 154L150 162L164 146" fill="none" stroke="#137A55" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M38 46L41 53L48 56L41 59L38 66L35 59L28 56L35 53Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M172 52L174.4 57.6L180 60L174.4 62.4L172 68L169.6 62.4L164 60L169.6 57.6Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/></svg></div>
+            <h3>Admin</h3><p>Manage users and data, configure academic settings and monitor system activity.</p>
+            <div class="rs-foot"><small>all access</small><button type="button" class="rs-go js-open-login" data-role="admin" aria-label="Sign in as Admin">Sign in →</button></div>
+          </div>
         </div>
-        <div class="role-pane">
-          <svg class="role-art" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><rect width="200" height="200" fill="#CDEEDD"/><circle cx="100" cy="112" r="80" fill="#071E3D"/><circle cx="94" cy="106" r="80" fill="#fff" stroke="#071E3D" stroke-width="3.5"/><path d="M46 200C46 152 70 138 100 138C130 138 154 152 154 200Z" fill="#137A55" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M84 140L92 176M116 140L108 176" stroke="#fff" stroke-width="3" stroke-linecap="round"/><rect x="92" y="160" width="16" height="22" rx="3" fill="#fff" stroke="#071E3D" stroke-width="2.5"/><circle cx="100" cy="102" r="34" fill="#8d5a3b" stroke="#071E3D" stroke-width="3.5"/><circle cx="89" cy="104" r="3.2" fill="#071E3D"/><circle cx="111" cy="104" r="3.2" fill="#071E3D"/><path d="M91 116Q100 125 109 116" fill="none" stroke="#071E3D" stroke-width="3" stroke-linecap="round"/><circle cx="81" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><circle cx="119" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><path d="M66 100C60 60 134 54 134 96C124 84 96 72 66 100Z" fill="#14100e" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><rect x="56" y="166" width="88" height="30" rx="5" fill="#d8dfec" stroke="#071E3D" stroke-width="3"/><circle cx="100" cy="181" r="5" fill="#137A55" stroke="#071E3D" stroke-width="2"/><path d="M40 60L43 67L50 70L43 73L40 80L37 73L30 70L37 67Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M166 84L168.4 89.6L174 92L168.4 94.4L166 100L163.6 94.4L158 92L163.6 89.6Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M152 52l8 8 14-16" fill="none" stroke="#137A55" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="role-tag">in charge</span>
-        </div>
-        <div class="role-pane">
-          <svg class="role-art" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><rect width="200" height="200" fill="#F8E6C4"/><circle cx="100" cy="112" r="80" fill="#071E3D"/><circle cx="94" cy="106" r="80" fill="#fff" stroke="#071E3D" stroke-width="3.5"/><path d="M46 200C46 152 70 138 100 138C130 138 154 152 154 200Z" fill="#B7791F" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M100 140L92 180L100 190L108 180Z" fill="#fff" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><circle cx="100" cy="102" r="34" fill="#e8b48a" stroke="#071E3D" stroke-width="3.5"/><circle cx="89" cy="104" r="3.2" fill="#071E3D"/><circle cx="111" cy="104" r="3.2" fill="#071E3D"/><path d="M91 116Q100 125 109 116" fill="none" stroke="#071E3D" stroke-width="3" stroke-linecap="round"/><circle cx="81" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><circle cx="119" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><path d="M66 100C62 74 138 74 134 100C122 90 90 90 66 100Z" fill="#cfd4dc" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M62 74L100 56L138 74L100 92Z" fill="#071E3D" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><path d="M138 74V96" stroke="#FFD23F" stroke-width="3.5" stroke-linecap="round"/><circle cx="138" cy="98" r="4.5" fill="#FFD23F" stroke="#071E3D" stroke-width="2"/><g transform="rotate(8 156 150)"><path d="M142 134H170V150C170 160 142 160 142 150Z" fill="#FFD23F" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><rect x="150" y="160" width="12" height="8" fill="#FFD23F" stroke="#071E3D" stroke-width="3"/><rect x="144" y="168" width="24" height="8" rx="2" fill="#071E3D"/></g><path d="M36 37L39.3 44.7L47 48L39.3 51.3L36 59L32.7 51.3L25 48L32.7 44.7Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M170 42L172.4 47.6L178 50L172.4 52.4L170 58L167.6 52.4L162 50L167.6 47.6Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/></svg>
-          <span class="role-tag">top floor</span>
-        </div>
-        <div class="role-pane">
-          <svg class="role-art" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><rect width="200" height="200" fill="#F9D3CF"/><circle cx="100" cy="112" r="80" fill="#071E3D"/><circle cx="94" cy="106" r="80" fill="#fff" stroke="#071E3D" stroke-width="3.5"/><path d="M46 200C46 152 70 138 100 138C130 138 154 152 154 200Z" fill="#C0362C" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M90 140L88 166M110 140L112 166" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="102" r="34" fill="#a96f48" stroke="#071E3D" stroke-width="3.5"/><circle cx="89" cy="104" r="3.2" fill="#071E3D"/><circle cx="111" cy="104" r="3.2" fill="#071E3D"/><path d="M91 116Q100 125 109 116" fill="none" stroke="#071E3D" stroke-width="3" stroke-linecap="round"/><circle cx="81" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><circle cx="119" cy="114" r="5" fill="#ff8fa3" opacity=".65"/><path d="M66 100C62 70 138 70 134 100C122 86 92 80 66 100Z" fill="#14100e" stroke="#071E3D" stroke-width="3.5" stroke-linejoin="round"/><path d="M64 88C62 54 138 54 136 88Z" fill="#071E3D" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><rect x="48" y="84" width="26" height="9" rx="4" fill="#071E3D"/><g transform="rotate(-8 152 150)"><path d="M152 128L174 136V154C174 168 160 176 152 180C144 176 130 168 130 154V136Z" fill="#fff" stroke="#071E3D" stroke-width="3" stroke-linejoin="round"/><path d="M142 154L150 162L164 146" fill="none" stroke="#137A55" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M38 46L41 53L48 56L41 59L38 66L35 59L28 56L35 53Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/><path d="M172 52L174.4 57.6L180 60L174.4 62.4L172 68L169.6 62.4L164 60L169.6 57.6Z" fill="#FFD23F" stroke="#071E3D" stroke-width="2.5" stroke-linejoin="round"/></svg>
-          <span class="role-tag">all access</span>
-        </div>
+        <div class="rs-dots"><button type="button" class="rs-dot" aria-label="Show Student"></button><button type="button" class="rs-dot" aria-label="Show HOD"></button><button type="button" class="rs-dot" aria-label="Show Dean"></button><button type="button" class="rs-dot" aria-label="Show Admin"></button></div>
+        <p class="rs-hint">Tap or swipe a card to bring it forward.</p>
       </div>
     </div>
     <div class="roles">
@@ -331,21 +339,7 @@
 })();
 </script>
 
-<script nonce="{{ csp_nonce }}">
-// Portals: the picture on the left follows the role row you hover or focus.
-(function () {
-  var panes = document.querySelectorAll('#roleStage .role-pane');
-  var rows = document.querySelectorAll('.roles .role');
-  if (!panes.length || panes.length !== rows.length) return;
-  function show(i) {
-    panes.forEach(function (p, k) { p.classList.toggle('on', k === i); });
-  }
-  rows.forEach(function (r, i) {
-    r.addEventListener('mouseenter', function () { show(i); });
-    r.addEventListener('focusin', function () { show(i); });
-  });
-})();
-</script>
+<script src="{{ url_for('static', filename='js/role-stack.js') }}" defer></script>
 
 <!-- Login modal (same page, blurred backdrop) -->
 {% set active_login_role = login_role or 'student' %}
