@@ -1,56 +1,27 @@
 {% extends 'base.html' %}
 {% import '_macros.html' as m %}
 {% block title %}{{ person.name }} status — Admin{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_teacher_status.css') }}">
+{% endblock %}
 {% block body %}
-{{ m.back(url_for('admin.teachers'), 'All teachers') }}
-<h1 class="admin-title">{{ person.name }}</h1>
-<p class="sub">Employee code {{ person.emp_code }} · Status: <strong>{{ statuses[person.status] }}</strong>{% if person.status_date %} since {{ person.status_date }}{% endif %}</p>
-<datalist id="teacher-list">{% for t in choices %}<option value="{{ t.emp_code }}">{{ t.name }}</option>{% endfor %}</datalist>
-
-{% if person.status != 'left' %}
-<div class="card">
-  <h3>Mark on leave or left</h3>
-  <p class="sub">Old feedback stays with this teacher. For a replacement, type the Employee ID or name and pick from the list.</p>
-  <form method="post" action="{{ url_for('people.deactivate', uid=person.id) }}">
-    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-    <div class="filter-bar">
-      <div class="field"><label for="status">Status</label>
-        <select id="status" name="status"><option value="on_leave">On leave (temporary)</option><option value="left" {{ 'selected' if form.get('status') == 'left' }}>Left (permanent)</option></select></div>
-      <div class="field"><label for="date">Date</label><input type="date" id="date" name="date" value="{{ form.get('date', '') }}"></div>
-      <div class="field"><label for="reason">Note (no medical details)</label><input type="text" id="reason" name="reason" maxlength="200" value="{{ form.get('reason', '') }}"></div>
+<div class="ts-page">
+  {{ m.back(url_for('admin.teachers'), 'All teachers') }}
+  <header class="ts-person">
+    {% set words = (person.name or person.emp_code or '?').split() %}
+    <span class="ts-avatar" aria-hidden="true">{{ words[0][:1]|upper if words }}{{ words[-1][:1]|upper if words|length > 1 }}</span>
+    <div>
+      <h1>{{ person.name or person.emp_code }}</h1>
+      <div class="ts-meta">Employee ID {{ person.emp_code }}
+        <span class="ts-badge ts-{{ person.status }}">{{ statuses[person.status] }}</span>
+        {% if person.status_date %}Since {{ person.status_date }}{% endif %}
+      </div>
     </div>
-    <div class="table-wrap"><table class="data">
-      <thead><tr><th>Term</th><th>Section</th><th>Subject</th><th>Open/draft forms</th><th>Second Faculty</th><th>Lab</th><th>What happens</th><th>Replacement Employee ID</th></tr></thead>
-      <tbody>
-      {% for c in classes %}
-        <tr><td>{{ c.academic_year }} · Sem {{ c.semester }}</td><td>{{ c.branch }} · {{ c.timetable }}</td>
-          <td class="wrap">{{ c.subject_name }} ({{ c.subject_code }})</td><td>{{ c.live_forms }}</td>
-          {% set x = extras[c.id] %}
-          <td class="wrap">{% if x.second %}{{ x.second|join(', ') }}{% else %}—{% endif %}</td>
-          <td class="wrap">{{ x.lab }}</td>
-          <td><input type="hidden" name="session_id" value="{{ c.id }}">
-            <select name="mode_{{ c.id }}" aria-label="What happens to {{ c.timetable }} {{ c.subject_code }}" required>
-              <option value="">Choose…</option>
-              <option value="replace" {{ 'selected' if form.get('mode_' ~ c.id) == 'replace' }}>Replace</option>
-              <option value="vacant" {{ 'selected' if form.get('mode_' ~ c.id) == 'vacant' }}>No teacher yet (pause feedback)</option>
-              <option value="keep" {{ 'selected' if form.get('mode_' ~ c.id) == 'keep' }}>Leave unchanged (finished class)</option>
-            </select></td>
-          <td><input type="text" name="emp_{{ c.id }}" list="teacher-list" autocomplete="off" value="{{ form.get('emp_' ~ c.id, '') }}" aria-label="Replacement for {{ c.timetable }} {{ c.subject_code }}"></td></tr>
-      {% else %}<tr><td colspan="8">No current classes.</td></tr>{% endfor %}
-      </tbody>
-    </table></div>
-    {% if second_roles %}<p class="sub">Second Faculty duties that will also be removed (assign someone else on the Second Faculty screen):
-      {% for r in second_roles %}{{ r.timetable }} {{ r.subject_code }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
-    <p class="sub">The Second Faculty and Lab shown for a class move with it to the replacement teacher. Open forms on a replaced or paused class stop accepting new feedback. Create new forms for the replacement teacher.</p>
-    <label class="opt"><input type="checkbox" name="confirm" value="1" required> I have checked the classes above and the replacement teachers' timetables</label>
-    <button class="btn" type="submit">Save</button>
-  </form>
-</div>
-{% endif %}
-
+    <a class="ts-link" href="#status-history">View history ↓</a>
+  </header>
 {% if person.status != 'active' %}
-<div class="card">
-  <h3>Mark active again</h3>
+<div class="ts-panel">
+  <h2>Mark active again</h2>
   <form method="post" action="{{ url_for('people.reactivate', uid=person.id) }}" onsubmit="return confirm('Make this teacher active again?')">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     {% if away %}<p class="sub">Tick the classes to give back.</p>
@@ -58,7 +29,7 @@
         <input type="checkbox" name="replacement_id" value="{{ r.id }}" {{ 'checked' if r.kind == 'temporary' }}>
         {{ r.timetable }} · {{ r.subject_code }} — now: {{ r.new_name or 'no teacher' }}</label>{% endfor %}
     {% endif %}
-    <div class="filter-bar">
+    <div class="ts-fields">
       <div class="field"><label for="rdate">Date</label><input type="date" id="rdate" name="date"></div>
       <div class="field"><label for="rreason">Note (optional)</label><input type="text" id="rreason" name="reason" maxlength="200"></div>
       <button class="btn" type="submit">Mark active</button>
@@ -66,5 +37,98 @@
   </form>
 </div>
 {% endif %}
-{% include '_status_history.html' %}
+
+{% if person.status != 'left' %}
+  <form class="ts-panel" method="post" action="{{ url_for('people.deactivate', uid=person.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <datalist id="teacher-list">{% for t in choices %}<option value="{{ t.emp_code }}">{{ t.name }}</option>{% endfor %}</datalist>
+    <h2>Change teacher status</h2>
+    <div class="ts-fields">
+      <label>New status
+        <select name="status" id="status">
+          <option value="on_leave">On leave (temporary)</option>
+          <option value="left" {% if form.get('status') == 'left' %}selected{% endif %}>Left (permanent)</option>
+        </select>
+      </label>
+      <label>Effective date (defaults to today)<input type="date" id="date" name="date" value="{{ form.get('date', '') }}"></label>
+      <label>Note (optional)<input type="text" id="reason" name="reason" maxlength="200" placeholder="Leave out medical details" value="{{ form.get('reason', '') }}"></label>
+    </div>
+    <section class="ts-review">
+      <h2>Class assignments <span>{{ classes|length }}</span></h2>
+      {% if classes %}<p>Choose an action for each class. Previously submitted feedback stays with this teacher.</p>{% endif %}
+      {% for c in classes %}
+      {% set x = extras[c.id] %}
+      <article class="ts-class">
+        <div>
+          <h3>{{ c.subject_name }} <small>{{ c.subject_code }}</small></h3>
+          <p>{{ c.branch }} · {{ c.timetable }} · Sem {{ c.semester }} · {{ c.academic_year }}</p>
+          <div class="ts-details">
+            <span><b>Second Faculty</b> {{ x.second|join(', ') or 'None' }}</span>
+            <span><b>Lab</b> {{ x.lab }}{% if x.room %} · {{ x.room }}{% endif %}</span>
+            <span><b>Open/draft forms</b> {{ c.live_forms }}</span>
+          </div>
+        </div>
+        <div>
+          <input type="hidden" name="session_id" value="{{ c.id }}">
+          <label>Class action
+            <select name="mode_{{ c.id }}" aria-label="Action for {{ c.timetable }} {{ c.subject_code }}" required>
+              <option value="">Choose an action</option>
+              {% for value, label in [('replace','Replace teacher'), ('vacant','Pause feedback (vacant)'), ('keep','Keep finished class unchanged')] %}
+              <option value="{{ value }}" {% if form.get('mode_' ~ c.id) == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="ts-replacement">Replacement teacher
+            <input type="text" name="emp_{{ c.id }}" list="teacher-list" autocomplete="off" placeholder="Search by employee ID or name" value="{{ form.get('emp_' ~ c.id, '') }}" aria-label="Replacement for {{ c.timetable }} {{ c.subject_code }}">
+          </label>
+        </div>
+      </article>
+      {% else %}<p>No current classes.</p>{% endfor %}
+      {% if second_roles %}
+      <div class="ts-warning"><strong>Second Faculty duties will be removed</strong>
+        <p>{% for r in second_roles %}{{ r.timetable }} · {{ r.subject_code }}{{ ', ' if not loop.last }}{% endfor %}</p>
+        Reassign these duties on the Second Faculty screen.
+      </div>
+      {% endif %}
+      {% if classes %}
+      <p>Second Faculty and Lab settings move with the class to the replacement teacher. Replacing or pausing a class stops new submissions. Create new forms for the replacement.</p>
+      {% endif %}
+    </section>
+    <div class="ts-save">
+      <label><input type="checkbox" name="confirm" value="1" required>
+        {% if classes %}I’ve reviewed the classes and replacement teachers’ timetables.{% else %}I’ve reviewed this status change.{% endif %}
+      </label>
+      <button class="btn" type="submit">Save status change</button>
+    </div>
+  </form>
+{% endif %}
+  <section class="ts-panel" id="status-history">
+    <h2>Status history</h2>
+    {% for h in history %}
+    <div class="ts-event">
+      <time>{{ h.effective_date }}</time>
+      <div><strong>{{ statuses[h.old_status] }} → {{ statuses[h.new_status] }}</strong>
+        {% if h.reason %}<p>{{ h.reason }}</p>{% endif %}</div>
+      <span>Changed by {{ h.changed_by_name or '—' }}</span>
+    </div>
+    {% else %}<p>No changes yet.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+document.querySelectorAll('.ts-class').forEach(row => {
+  const action = row.querySelector('select');
+  const replacement = row.querySelector('.ts-replacement');
+  const input = replacement.querySelector('input');
+  function update() {
+    const needed = action.value === 'replace';
+    replacement.hidden = !needed;
+    input.disabled = !needed;
+    input.required = needed;
+  }
+  action.addEventListener('change', update);
+  update();
+});
+</script>
 {% endblock %}

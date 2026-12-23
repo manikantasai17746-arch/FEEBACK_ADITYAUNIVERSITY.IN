@@ -1963,3 +1963,11 @@ GET /admin/question-sets?key=new opens the editor. Admin-only POST /admin/questi
 - python -m pytest -o addopts= -q tests/test_admin_department_forms.py --tb=short -rs — one pass each on SQLite and disposable PostgreSQL 17, including all three publish paths with mail mocked. PostgreSQL passed again after the final template changes.
 - python -m pytest -o addopts= -q tests/test_admin_department_forms.py tests/test_hod_feedback_department.py tests/test_admin_shared_questions.py tests/test_admin_dashboard_filter.py tests/test_form_auth_stepd.py::test_new_form_page_starts_with_department_selection tests/test_admin_students_ui.py --tb=short -rs — 52 passed on SQLite before final styling and HOD link cleanup. No skips, errors or failures.
 - node --check feedback_system/static/js/hod_feedback_main.js and git diff --check passed. Full suite, browser rendering and live deployment untested. Local Python Playwright was unavailable.
+
+### Admin teacher status layout
+
+/admin/people/teachers/<uid> uses responsive class cards and status history, with replacement input enabled and required when Replace is selected. Existing Admin authorization, confirmation, CSRF, leave and reassignment handlers remain unchanged. Deploy admin_person_teacher.html and css/admin_teacher_status.css together. No schema change.
+
+- python -m pytest -o addopts= -q tests/test_people_status.py --tb=short -rs — 15 passed.
+- python -m pytest -o addopts= -q tests/test_people_status.py tests/test_admin_teacher_assignments.py tests/test_admin_students_ui.py --tb=short -rs — 18 passed including the 15 above. No skips or failures.
+- Local headless Chrome with synthetic records verified the replacement input and horizontal fit at desktop and in a 390px frame. git diff --check passed. Full suite, PostgreSQL and live deployment were not tested for this UI update.

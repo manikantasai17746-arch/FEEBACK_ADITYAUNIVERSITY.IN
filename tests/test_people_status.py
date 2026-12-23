@@ -256,5 +256,7 @@ def test_teacher_status_page_shows_second_and_lab_columns():
     page = client.get(f'/admin/people/teachers/{teacher}')
     assert page.status_code == 200
     html = page.text
-    assert '<th>Second Faculty</th><th>Lab</th>' in html
-    assert 'Lab available' in html and 'move with it to the replacement' in html
+    assert '<b>Second Faculty</b>' in html and '<b>Lab</b>' in html
+    assert f'name="mode_{session}"' in html and f'name="emp_{session}"' in html
+    assert 'id="status-history"' in html and 'class="table-wrap"' not in html
+    assert 'Lab available' in html and 'move with the class to the replacement' in html
