@@ -49,7 +49,7 @@
       <a href="#privacy">Privacy</a>
       <a href="#contact">Contact</a>
     </nav>
-    <a class="lp-btn lp-btn-primary lp-login-desktop" href="#portals">Sign in</a>
+    <a class="lp-btn lp-btn-primary lp-login-desktop" id="lpSignInBtn" href="#portals">Sign in</a>
     <button type="button" class="lp-menu-btn" id="lpMenuBtn" aria-label="Open menu" aria-expanded="false">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
@@ -68,16 +68,31 @@
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
-  <nav class="lp-drawer-nav" aria-label="Menu">
-    <a href="#how" data-close-drawer>How it works</a>
-    <a href="#privacy" data-close-drawer>Privacy</a>
-    <a href="#contact" data-close-drawer>Contact</a>
-    <hr>
-    <a href="#" class="js-open-login" data-role="student" data-close-drawer>Student sign in</a>
-    <a href="#" class="js-open-login" data-role="hod" data-close-drawer>HOD sign in</a>
-    <a href="#" class="js-open-login" data-role="dean" data-close-drawer>Dean sign in</a>
-    <a href="#" class="js-open-login" data-role="admin" data-close-drawer>Admin sign in</a>
-  </nav>
+  <div class="lp-drawer-body">
+    <h2>Select your portal</h2>
+    <a href="#" class="lp-portal lp-portal-student js-open-login" data-role="student" data-close-drawer>
+      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5"/></svg></span>
+      <span class="lp-portal-text"><b>Student portal</b><small>Rate your classes anonymously</small></span>
+    </a>
+    <a href="#" class="lp-portal lp-portal-hod js-open-login" data-role="hod" data-close-drawer>
+      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V10m14 11V10M9 21v-7m6 7v-7M2 9l10-6 10 6z"/></svg></span>
+      <span class="lp-portal-text"><b>HOD portal</b><small>Department results</small></span>
+    </a>
+    <a href="#" class="lp-portal lp-portal-dean js-open-login" data-role="dean" data-close-drawer>
+      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+      <span class="lp-portal-text"><b>Dean portal</b><small>Results across departments</small></span>
+    </a>
+    <a href="#" class="lp-portal lp-portal-admin js-open-login" data-role="admin" data-close-drawer>
+      <span class="lp-portal-icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4"/></svg></span>
+      <span class="lp-portal-text"><b>Admin portal</b><small>Forms, people and settings</small></span>
+    </a>
+    <nav class="lp-drawer-nav" aria-label="Menu">
+      <a href="#how" data-close-drawer><span>How it works</span><svg class="lp-link-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a href="#privacy" data-close-drawer><span>Privacy</span><svg class="lp-link-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a href="#contact" data-close-drawer><span>Contact</span><svg class="lp-link-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a href="https://adityauniversity.in" target="_blank" rel="noopener"><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Official website</span><svg class="lp-link-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </nav>
+  </div>
 </aside>
 
 <main>
@@ -239,6 +254,11 @@
     backdrop.hidden = true;
   }
   if (btn) btn.addEventListener('click', openMenu);
+  var signIn = document.getElementById('lpSignInBtn');
+  if (signIn) signIn.addEventListener('click', function (e) { e.preventDefault(); openMenu(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.body.classList.contains('lp-menu-open')) closeMenu();
+  });
   if (closeBtn) closeBtn.addEventListener('click', closeMenu);
   if (backdrop) backdrop.addEventListener('click', closeMenu);
   document.querySelectorAll('[data-close-drawer]').forEach(function (a) {
