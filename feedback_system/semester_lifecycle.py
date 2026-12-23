@@ -246,12 +246,14 @@ def archived_conflicts_for_import(conn, semester_number, academic_year, branch_c
     if not codes or not any_archived(conn):
         return []
     rows = conn.execute(
-        f"""SELECT b.code FROM semester_lifecycle sl
+        f"""SELECT DISTINCT archived.code FROM semester_lifecycle sl
             JOIN semesters s ON s.id = sl.semester_id
             JOIN academic_years ay ON ay.id = sl.academic_year_id
-            JOIN branches b ON b.id = sl.branch_id
+            JOIN department_labels archived ON archived.id = sl.branch_id
+            JOIN department_labels target ON target.code = archived.code
+            JOIN branches b ON b.id = target.id
             WHERE sl.status='archived' AND s.number=? AND ay.name=?
-              AND b.code IN ({_in(len(codes))}) ORDER BY b.code""",
+              AND b.code IN ({_in(len(codes))}) ORDER BY archived.code""",
         (semester_number, academic_year, *codes)).fetchall()
     return [f'Semester {semester_number}, {academic_year}, {r[0]}' for r in rows]
 
@@ -503,6 +505,14 @@ def restore_term(conn, term_token_text, actor, reason):
     reason = reason[:500]
     try:
         lock_lifecycle(conn)
+        # A transfer changes future permissions, never the archived branch ID.
+        if conn.execute("""SELECT 1 FROM semesters s WHERE s.id=?
+                AND EXISTS (SELECT 1 FROM department_years y WHERE y.branch_id=?)
+                AND NOT EXISTS (SELECT 1 FROM department_years y WHERE y.branch_id=?
+                    AND s.number BETWEEN y.study_year*2-1 AND y.study_year*2)""",
+                (key[1], key[2], key[2])).fetchone():
+            raise LifecycleError('Restore this study year to its original department allocation '
+                                 'before reopening the archived semester.')
         now = _now()
         cur = conn.execute(
             """UPDATE semester_lifecycle SET status='active', restored_at=?, restored_by=?,

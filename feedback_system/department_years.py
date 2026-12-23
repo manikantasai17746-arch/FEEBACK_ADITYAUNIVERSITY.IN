@@ -63,11 +63,29 @@ def configure(conn, dean, hod, bid, years):
     if conn.execute(f"""SELECT 1 FROM department_years WHERE root_id=? AND branch_id<>?
             AND study_year IN ({','.join('?' * len(years))})""", (root, bid, *years)).fetchone():
         raise ValueError('One or more selected years are already assigned.')
-    for row in conn.execute("""SELECT s.number FROM timetables t JOIN semesters s ON s.id=t.semester_id
-        WHERE t.branch_id=? UNION SELECT s.number FROM feedback_forms f
-        LEFT JOIN semesters s ON s.id=f.semester_id WHERE f.branch_id=?""", (bid, bid)):
-        if not row[0] or (row[0]+1)//2 not in years:
-            raise ValueError('Existing records are outside those years. Keep their years selected.')
+    # Archived terms stay on this branch. Only live work needs a current owner.
+    live = conn.execute(f"""
+        SELECT s.number, ay.name FROM timetables t
+        JOIN semesters s ON s.id=t.semester_id
+        LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
+        WHERE t.branch_id=? AND t.is_deleted=0
+          AND NOT {semester_lifecycle.archived_term_clause('t')}
+        UNION
+        SELECT s.number, ay.name FROM feedback_forms f
+        LEFT JOIN timetables ft ON ft.id=f.timetable_id
+        LEFT JOIN semesters s ON s.id=COALESCE(f.semester_id,ft.semester_id)
+        LEFT JOIN academic_years ay ON ay.id=COALESCE(f.academic_year_id,ft.academic_year_id)
+        WHERE f.branch_id=? AND f.is_deleted=0 AND f.status<>'archived'
+          AND (f.status IN ('open','draft') OR
+               (NOT {semester_lifecycle.archived_form_clause('f')}
+                AND NOT {semester_lifecycle.archived_term_clause('ft')}))
+        ORDER BY 1, 2""", (bid, bid)).fetchall()
+    for number, academic_year in live:
+        if not number:
+            raise ValueError('An active form has no semester. Ask Admin to check its assignment.')
+        if (number+1)//2 not in years:
+            term = f'Semester {number}' + (f' ({academic_year})' if academic_year else '')
+            raise ValueError(f'{term} is still active. Archive it first or keep Year {(number+1)//2} selected.')
     conn.execute('DELETE FROM department_years WHERE branch_id=?', (bid,))
     save(conn, root, bid, dean, hod, years)
 

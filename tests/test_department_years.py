@@ -130,3 +130,55 @@ def test_csv_and_unrelated_department_transfer(monkeypatch):
     assert response.status_code == 403 and 'another department' in response.text
     with app.app_context():
         assert len(db.query('SELECT * FROM enrollments')) == 1
+
+
+def test_archived_first_year_stays_with_original_dean(monkeypatch):
+    from io import BytesIO
+    from test_semester_lifecycle import make_form, answer
+    from feedback_system import services
+    app = _setup(monkeypatch)
+    soc, freshmen = [_dean_client(app, code) for code in ('SD001', 'SD002')]
+    _form(soc)
+    old = _client(app, 'SH010')
+    book = _book({'CSE': [('Original', 'T001', 'STU001')]})
+    assert _send(old, book, semester='1').status_code == 200
+    with app.app_context():
+        bid = db.query("SELECT id FROM branches WHERE code='CSE'", one=True)['id']
+        hid = db.query("SELECT id FROM users WHERE emp_code='SH010'", one=True)['id']
+        sid = db.query('SELECT id FROM class_sessions', one=True)['id']
+    route = f'/dean/hods/{hid}/years/{bid}'
+
+    def release():
+        return soc.post(route, data={'_csrf': token_from(soc, '/dean/hods'),
+                                     'allowed_years': ['2', '3', '4']}, follow_redirects=True)
+
+    fid = make_form(app, sid)
+    answer(app, sid, fid, 'STU001')
+    assert 'Semester 1 (2026-27) is still active' in release().text
+    with app.app_context():
+        conn = db.get_db()
+        admin = conn.execute("SELECT id FROM users WHERE role='admin'").fetchone()[0]
+        services.set_form_status(fid, 'closed', admin)
+        token = lifecycle.list_terms(conn)[0]['token']
+        lifecycle.archive_terms(conn, [token], None, 'complete', True)
+    assert 'Study years saved' in release().text
+    _second(freshmen, ['1'])
+    new = _client(app, 'SH020')
+    assert 'Original' in old.get('/hod/import').text
+    assert 'Original' not in new.get('/hod/import').text
+    other = _book({'CSE': [('NewBatch', 'T002', 'STU002')]})
+    assert _send(old, other, semester='1').status_code == 403
+    assert _send(new, other, semester='1').status_code == 422
+    result = new.post('/hod/import', data={'_csrf': token_from(new, '/hod/import'),
+        'semester': '1', 'academic_year': '2027-28', 'action': 'import',
+        'workbook': (BytesIO(other), 'next.xlsx')})
+    assert result.status_code == 200
+    assert 'NewBatch' not in old.get('/hod/import').text
+    with app.app_context():
+        conn = db.get_db()
+        with pytest.raises(lifecycle.LifecycleError, match='original department'):
+            lifecycle.restore_term(conn, token, None, 'historical test')
+        assert lifecycle.form_is_archived(conn, fid)
+        assert services.get_form(fid)['branch_id'] == bid
+        assert next(t for t in lifecycle.list_terms(conn) if t['token'] == token)['submissions'] == 1
+        assert conn.execute("SELECT branch_id FROM timetables WHERE code='NewBatch'").fetchone()[0] != bid

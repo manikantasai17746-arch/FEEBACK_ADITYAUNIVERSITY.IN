@@ -1350,7 +1350,7 @@ def set_hod_years(hod_id, branch_id):
         flash(str(exc), 'error')
     else:
         audit('dean.hod_years', 'users', hod_id, f'Branch {branch_id}, years {years}')
-        flash('Study years saved.', 'success')
+        flash('Study years saved. Archived feedback stays with its original department.', 'success')
     return redirect(url_for('dean.my_hods'))
 
 
