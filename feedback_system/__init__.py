@@ -267,6 +267,8 @@ def create_app(config=None):
     app.register_blueprint(summary_excel_bp)
     from .faculty_directory import bp as faculty_directory_bp
     app.register_blueprint(faculty_directory_bp)
+    from .dev_suggestions import bp as dev_suggestions_bp
+    app.register_blueprint(dev_suggestions_bp)
     from .people import bp as people_bp
     app.register_blueprint(people_bp)
 

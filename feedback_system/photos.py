@@ -701,7 +701,7 @@ def _pending_email_change(user):
 
 
 @bp.route('/profile')
-@role_required('teacher', 'hod', 'dean')
+@role_required('teacher', 'hod', 'dean', 'admin')
 def profile():
     """One page for the signed-in employee's photo and password."""
     user = current_user()

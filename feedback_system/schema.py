@@ -1202,4 +1202,18 @@ MIGRATIONS = [
            LEFT JOIN (SELECT DISTINCT branch_id, root_id FROM department_years) y ON y.branch_id=b.id
            LEFT JOIN branches root ON root.id=y.root_id""",
     ]),
+    (60, "Suggestions to developers", [
+        """CREATE TABLE IF NOT EXISTS dev_suggestions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            email TEXT NOT NULL,
+            message TEXT NOT NULL,
+            created_ts INTEGER NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS dev_suggestion_images (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            suggestion_id INTEGER NOT NULL REFERENCES dev_suggestions(id) ON DELETE CASCADE,
+            data BLOB NOT NULL)""",
+    ]),
 ]

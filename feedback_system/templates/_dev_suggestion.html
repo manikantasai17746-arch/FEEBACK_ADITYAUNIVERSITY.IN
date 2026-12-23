@@ -1,0 +1,20 @@
+<section class="card">
+  <h2 class="card-title">Suggestion to developers</h2>
+  <p class="sub">Tell us what to improve or report a problem.</p>
+  <button type="button" class="btn" id="suggestOpen">Write a suggestion</button>
+  <dialog id="suggestDialog" style="width:min(520px,92vw);border:0;border-radius:16px;padding:22px">
+    <form method="post" action="{{ url_for('dev_suggestions.submit') }}" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <h2 style="margin-top:0">Suggestion to developers</h2>
+      <div class="field"><label for="suggestText">Your suggestion</label>
+        <textarea id="suggestText" name="message" rows="6" maxlength="3000" required style="width:100%"></textarea></div>
+      <div class="field"><label for="suggestImages">Images (optional)</label>
+        <input type="file" id="suggestImages" name="images" accept="image/jpeg,image/png" multiple>
+        <div class="hint">Up to 3 JPG or PNG images, 1.3 MB each.</div></div>
+      <p class="field-error" id="suggestError" role="alert" hidden></p>
+      <button class="btn" type="submit">Send</button>
+      <button class="btn" type="button" id="suggestClose">Cancel</button>
+    </form>
+  </dialog>
+</section>
+<script src="{{ url_for('static', filename='js/dev_suggestion.js') }}"></script>

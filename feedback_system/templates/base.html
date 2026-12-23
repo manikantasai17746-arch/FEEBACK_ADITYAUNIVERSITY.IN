@@ -105,6 +105,7 @@
       {% elif current_user %}
         {% set ep2 = request.endpoint or '' %}
         {% if current_user.role == 'admin' %}<a class="nav-account nav-account-start{% if ep2.startswith('auth.admin_setup_emails') %} active{% endif %}"{% if ep2.startswith('auth.admin_setup_emails') %} aria-current="page"{% endif %} href="{{ url_for('auth.admin_setup_emails') }}">Recovery emails</a>{% endif %}
+        {% if current_user.role == 'admin' %}<a class="nav-account" href="{{ url_for('photos.profile') }}">Profile</a>{% endif %}
         {% if current_user.role not in ('teacher', 'hod', 'student') %}<a class="nav-account{% if ep2 == 'auth.change_password' %} active{% endif %}"{% if ep2 == 'auth.change_password' %} aria-current="page"{% endif %} href="{{ url_for('auth.change_password') }}">Password</a>{% endif %}
         {% if not (current_user.role == 'student' and feedback_flow) %}
         <a class="nav-account{% if current_user.role in ('student', 'admin') and ep2.startswith('account_security.') %} active{% endif %}"{% if current_user.role in ('student', 'admin') and ep2.startswith('account_security.') %} aria-current="page"{% endif %} href="{{ url_for('account_security.index') }}">Security</a>

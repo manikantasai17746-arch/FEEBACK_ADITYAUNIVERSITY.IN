@@ -30,7 +30,8 @@
                  data-name="{{ current_user.name or '' }}" data-email="{{ current_user.email or '' }}">Edit name &amp; email</button></div>
     {% endif %}
     <div class="hero-photo" id="profile-photo">
-      {% if emp_code and not can_upload %}
+      {% if current_user.role == 'admin' %}
+      {% elif emp_code and not can_upload %}
       <p class="sub">{{ 'This is the photo the university has on file for you. It is added by the university administrator.' if has_photo
                          else 'No photo is on file yet. Your photo is added by the university administrator.' }}</p>
       {% elif emp_code %}
@@ -70,6 +71,7 @@
       </dl>
     </section>
 
+    {% if current_user.role in ('hod', 'dean', 'admin') %}{% include '_dev_suggestion.html' %}{% endif %}
     </div>
 
     <section class="card" id="profile-password">
