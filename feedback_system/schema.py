@@ -1186,4 +1186,20 @@ MIGRATIONS = [
             PRIMARY KEY(student_id, year_id, semester_number, phase))""",
         "CREATE INDEX IF NOT EXISTS ix_open_mail_form ON form_open_mail_claims(form_id)",
     ]),
+    (59, "Exclusive study years under a shared department code", [
+        """CREATE TABLE IF NOT EXISTS department_years(
+            root_id INTEGER NOT NULL REFERENCES branches(id),
+            study_year INTEGER NOT NULL CHECK(study_year BETWEEN 1 AND 4),
+            branch_id INTEGER NOT NULL REFERENCES branches(id),
+            dean_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            hod_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            PRIMARY KEY(root_id, study_year))""",
+        "CREATE INDEX IF NOT EXISTS ix_department_year_branch ON department_years(branch_id)",
+        "CREATE INDEX IF NOT EXISTS ix_department_year_hod ON department_years(hod_id)",
+        """CREATE VIEW department_labels AS
+           SELECT b.id, COALESCE(root.code, b.code) AS code, b.name
+           FROM branches b
+           LEFT JOIN (SELECT DISTINCT branch_id, root_id FROM department_years) y ON y.branch_id=b.id
+           LEFT JOIN branches root ON root.id=y.root_id""",
+    ]),
 ]

@@ -8,7 +8,7 @@
 <div class="hod-import">
 <h1>Import and Archive</h1>
 <p class="sub">Your department(s):
-  {% for b in branches %}<strong>{{ b.code }} — {{ b.name }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}.
+  {% for b in branches %}<strong>{{ b.code }} — {{ b.name }}</strong>{% if b.years %} (Years {{ b.years|join(', ') }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.
   A file containing any other department is rejected and nothing is saved.
   Existing records, forms and feedback are kept.</p>
 
@@ -81,7 +81,7 @@
       <label>Semester
         <select name="semester" required>
           <option value="">Select…</option>
-          {% for n in range(1, 9) %}
+          {% for n in allowed_semesters %}
           <option value="{{ n }}" {{ 'selected' if form.semester|string == n|string }}>Semester {{ n }} · Year {{ (n+1)//2 }}</option>
           {% endfor %}
         </select></label>

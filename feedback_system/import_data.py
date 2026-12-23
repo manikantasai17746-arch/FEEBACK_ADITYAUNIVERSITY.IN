@@ -184,6 +184,13 @@ def run_upload_import(app, raw, branch_names, report, semester, year, filename,
                       before_commit=None):
     """Import a parsed upload once. Returns ``(http_status, problems, stats)``."""
     extras = report.get('extras') or {}
+    if before_commit is None:
+        from .department_years import routes, remap
+        destinations = routes(db.get_db(), semester)
+        mapping = {code: destinations.get(code, code) for code in branch_names}
+        if not all(mapping.values()):
+            return 422, ['No assigned HOD for this department and semester.'], None
+        raw, branch_names, extras = remap(raw, branch_names, extras, mapping)
     payload = [branch_names, raw]
     if extras:       # old workbooks keep their old fingerprint; lab/room/second changes count
         payload.append(sorted([list(k), v] for k, v in extras.items()))
@@ -824,6 +831,11 @@ def _import_timetable(app, semester_number, academic_year, progress,
     # Serialize validation and insertion across imports, including first enrolments
     # for which there is no existing row to lock.
     lifecycle.lock_lifecycle(conn)
+    from .department_years import routes
+    destinations = routes(conn, semester_number)
+    for code in branch_names:
+        if destinations.get(code, code) != code:
+            raise ImportErrorReport(['This department is not assigned to the selected semester.'])
     problems, warnings = validate_import_lifecycle(
         conn, raw, semester_number, academic_year,
         enforce_archive_first=bool(app.config.get('ENFORCE_ARCHIVE_BEFORE_PROMOTION')),

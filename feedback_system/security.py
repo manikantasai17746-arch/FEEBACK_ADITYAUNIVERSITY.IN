@@ -767,7 +767,7 @@ def _load_scoped_branches(uid, role):
     # One round trip: use the primary source when it has rows, else the
     # department-scope table.
     rows = db.query(
-        f"""SELECT id, code, name FROM branches
+        f"""SELECT id, code, name FROM department_labels
             WHERE id IN ({primary})
                OR (NOT EXISTS ({primary})
                    AND id IN (SELECT branch_id FROM user_department_scopes

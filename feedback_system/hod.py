@@ -1263,7 +1263,7 @@ def api_timetables():
         where.append('t.branch_id=?'); args.append(branch_id)
     rows = db.query(
         f"""SELECT t.id, t.code, t.name, b.code AS branch
-            FROM timetables t JOIN branches b ON b.id=t.branch_id
+            FROM timetables t JOIN department_labels b ON b.id=t.branch_id
             WHERE {' AND '.join(where)} ORDER BY b.code, t.code""",
         tuple(args))
     return jsonify(timetables=[dict(r) for r in rows])
@@ -2593,7 +2593,7 @@ def _load_my_actions(user):
                      cu.name AS creator_name, tu.name AS teacher_name,
                      tu.emp_code AS teacher_emp_code
               FROM improvement_actions ia
-              LEFT JOIN branches b ON b.id = ia.branch_id
+              LEFT JOIN department_labels b ON b.id = ia.branch_id
               LEFT JOIN users cu ON cu.id = ia.created_by
               LEFT JOIN users tu ON tu.id = ia.teacher_user_id
               WHERE """
@@ -3028,7 +3028,7 @@ def second_faculty():
         rows = db.query(
             f"""SELECT sfa.*, b.code AS branch_code, b.name AS branch_name
                 FROM second_faculty_assignments sfa
-                LEFT JOIN branches b ON b.id=sfa.branch_id
+                LEFT JOIN department_labels b ON b.id=sfa.branch_id
                 WHERE sfa.branch_id IN ({ph})
                 ORDER BY sfa.status, sfa.subject_code
                 LIMIT 500""",
@@ -3191,7 +3191,7 @@ def onboarding():
             f"""SELECT t.id, t.code, t.name, t.branch_id, t.semester_id,
                        t.academic_year_id, b.code AS branch_code
                 FROM timetables t
-                JOIN branches b ON b.id=t.branch_id
+                JOIN department_labels b ON b.id=t.branch_id
                 WHERE t.branch_id IN ({ph}) AND t.is_deleted=0
                 ORDER BY b.code, t.code""",
             tuple(branch_ids))
@@ -3611,7 +3611,7 @@ def performance():
     if branch_ids:
         ph = ','.join('?' * len(branch_ids))
         tt_sql = f"""SELECT t.id, t.code, t.name, b.code AS branch
-            FROM timetables t JOIN branches b ON b.id=t.branch_id
+            FROM timetables t JOIN department_labels b ON b.id=t.branch_id
             WHERE t.branch_id IN ({ph}) AND t.is_deleted=0"""
         tt_args = list(branch_ids)
         if academic_year_id:
@@ -4786,19 +4786,28 @@ def _import_scope_problems(user, branches, sheets, raw, semester, year):
     if other:
         return [f'Sheet(s) not in your department: {", ".join(other)}. Each sheet name '
                 f'must be one of your department codes: {", ".join(sorted(codes))}.']
-    rolls = sorted({r[6] for r in raw})
+    # Only the sibling scope of the same public department can share a roll.
+    # A different department is still a transfer, even if its semester is archived.
+    siblings = {}
+    for r in db.query('''SELECT DISTINCT b.code, other.code AS sibling FROM department_years y
+            JOIN department_years z ON z.root_id=y.root_id
+            JOIN branches b ON b.id=y.branch_id JOIN branches other ON other.id=z.branch_id'''):
+        siblings.setdefault(r['code'], set()).add(r['sibling'])
+    target = {r[6]: r[0] for r in raw}
+    rolls = sorted(target)
     outside = set()
     for i in range(0, len(rolls), 500):
         chunk = rolls[i:i + 500]
         outside.update(row['roll'] for row in db.query(
-            f"""SELECT u.roll AS roll FROM enrollments e
+            f"""SELECT u.roll AS roll, b.code AS existing_code FROM enrollments e
                 JOIN users u ON u.id = e.student_user_id
                 JOIN timetables t ON t.id = e.timetable_id
                 JOIN branches b ON b.id = t.branch_id
                 WHERE e.is_deleted=0 AND t.is_deleted=0
                   AND u.roll IN ({','.join('?' * len(chunk))})
                   AND b.code NOT IN ({','.join('?' * len(codes))})""",
-            (*chunk, *sorted(codes))))
+            (*chunk, *sorted(codes)))
+            if row['existing_code'] not in siblings.get(target[row['roll']], ()))
     if outside:
         return [f'{len(outside)} student(s) belong to another department '
                 f'(e.g. {", ".join(sorted(outside)[:5])}). Ask the Administrator to '
@@ -4882,7 +4891,7 @@ def _imported_terms(user, branches):
                    CASE WHEN {lifecycle.archived_term_clause('t')}
                         THEN 1 ELSE 0 END AS archived
             FROM timetables t
-            JOIN branches b ON b.id=t.branch_id
+            JOIN department_labels b ON b.id=t.branch_id
             JOIN semesters s ON s.id=t.semester_id
             LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
             WHERE t.is_deleted=0 AND t.branch_id IN ({','.join('?' * len(ids))}){scope_sql}
@@ -5144,7 +5153,8 @@ def import_template(branch_id):
     branch = next((b for b in _hod_branches(current_user()) if b['id'] == branch_id), None)
     if branch is None:
         abort(403)
-    code = branch['code']
+    from .department_years import describe
+    code = describe([branch])[0]['code']
     book = Workbook()
     sheet = book.active
     try:
@@ -5227,12 +5237,16 @@ def import_semester():
     if not branches:
         flash('No department scope assigned. Contact Admin.', 'warning')
         return redirect(url_for('hod.dashboard'))
+    from .department_years import describe, remap
+    public = describe(branches)
+    branches = [dict(b, code=b['storage']) for b in public]
     source = request.form.get('promote_from', '')
     form = {'semester': request.form.get('semester', ''),
             'academic_year': request.form.get('academic_year') or _current_academic_year()}
     form['promote_from'] = source
     form['btech'] = bool(source or request.form.get('btech') == '1')
-    ctx = {'branches': branches, 'form': form, 'preview': None, 'result': None,
+    ctx = {'branches': public, 'allowed_semesters': sorted({s for b in public for s in b['semesters']}),
+           'form': form, 'preview': None, 'result': None,
            'problems': []}
 
     def page(status=200):
@@ -5241,7 +5255,15 @@ def import_semester():
         existing = {(b['branch_code'], t['semester'], t['academic_year'])
                     for t in ctx['imported'] for b in t['branches']}
         ctx['promotions'] = [b for t in ctx['imported'] for b in t['branches']
-                             if b.get('next_term') and (b['branch_code'], *b['next_term']) not in existing]
+                             if b.get('next_term') and (b['branch_code'], *b['next_term']) not in existing
+                             and any(x['storage'] == b['branch_code'] and b['next_term'][0] in x['semesters']
+                                     for x in public)]
+        labels = {b['storage']: b['code'] for b in public}
+        for t in ctx['imported']:
+            for b in t['branches']:
+                key = b['branch_code']
+                b['branch_code'] = labels.get(key, key)
+                b['label'] = b['label'].replace(key, b['branch_code'])
         return render_template('hod_import.html', **ctx), status
 
     if request.method == 'GET':
@@ -5254,7 +5276,17 @@ def import_semester():
         ctx['problems'] = exc.problems
         return page(400)
 
-    problems = _import_scope_problems(user, branches, branch_names, raw, semester, year)
+    mapping = {b['code']: b['storage'] for b in public if semester in b['semesters']}
+    problems = []
+    for code in branch_names:
+        if code not in mapping:
+            if any(b['code'] == code for b in public):
+                problems.append(f'{code}: Semester {semester} is outside your assigned years.')
+            else:
+                problems.append(f'Sheet(s) not in your department: {code}.')
+    if not problems:
+        raw, branch_names, report['extras'] = remap(raw, branch_names, report.get('extras') or {}, mapping)
+        problems = _import_scope_problems(user, branches, branch_names, raw, semester, year)
     if problems:
         audit('hod.import_refused', 'timetable', None,
               f'{upload.filename} -> semester {semester}, {year}')

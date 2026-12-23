@@ -2315,6 +2315,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
     import io
     import secrets as _secrets
     from flask import session as _session
+    from . import department_years
 
     mode = request.form.get('mode') if preview_page else None
     confirmed_text = csv_text or request.form.get('csv_text')   # sent back by the preview
@@ -2446,6 +2447,14 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             continue
         is_active = 1 if active_raw in ('1', 'true', 'yes', '') else 0
         dept_codes = [c.strip().upper() for c in dept_raw.replace(',', '|').split('|') if c.strip()]
+        try:
+            years = department_years.parse(cell(row, 'allowed_years'))
+        except ValueError as exc:
+            errors.append(f'Row {i}: {exc}')
+            continue
+        if years and (not school or reuse_id):
+            errors.append(f'Row {i}: assign years to existing HODs through My HODs.')
+            continue
         dept_names = {}
         item_school_code = item_school_name = None
         if school_mode:
@@ -2476,6 +2485,10 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                 bad = []
                 my_school_name = school['name']
                 for c in dept_codes:
+                    if years:
+                        if not _re.fullmatch(r'[A-Z0-9][A-Z0-9&_().\-]{0,29}', c):
+                            bad.append(f'{c} (not a valid department code)')
+                        continue
                     if c in branches:
                         continue
                     b = all_branches.get(c)
@@ -2504,7 +2517,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             'designation': (designation[:80] if designation else None),
             'dept_codes': dept_codes, 'is_active': is_active,
             'school_code': item_school_code, 'school_name': item_school_name,
-            'dept_names': dept_names, 'reuse_id': reuse_id, 'teacher_id': teacher_id,
+            'dept_names': dept_names, 'years': years, 'reuse_id': reuse_id, 'teacher_id': teacher_id,
         })
 
     if mode == 'preview':           # same checks as the import; nothing is saved
@@ -2529,7 +2542,10 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         for idx, code in enumerate(item['dept_codes']):
             bid = branches.get(code)
             if school:
-                if bid is None:
+                if item['years']:
+                    bid = department_years.reserve(conn, code, item['dept_names'].get(code),
+                                                   school, uid, item['years'])
+                elif bid is None:
                     found = conn.execute('SELECT id FROM branches WHERE code=?',
                                          (code,)).fetchone()
                     bid = found['id'] if found else db.insert_id(
@@ -2545,6 +2561,9 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                     """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
                        VALUES(?,?,0) ON CONFLICT(user_id, branch_id) DO NOTHING""",
                     (school['dean_id'], bid))
+            if conn.execute('SELECT 1 FROM department_years WHERE branch_id=? AND (hod_id IS NULL OR hod_id<>?)',
+                            (bid, uid)).fetchone():
+                raise ValueError(f'{code} already has year assignments. Choose unassigned years.')
             conn.execute(
                 """INSERT INTO user_department_scopes(user_id, branch_id, is_primary)
                    VALUES(?,?,?) ON CONFLICT(user_id, branch_id) DO NOTHING""",
@@ -2554,6 +2573,8 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
     relinked = []
     conn = db.get_db()
     try:
+        from .semester_lifecycle import lock_lifecycle
+        lock_lifecycle(conn)
         for item in valid:
             if item.get('reuse_id'):
                 # A HOD this Dean removed earlier: switch the same account back on and
@@ -2721,6 +2742,9 @@ def update_hod_details(uid, form, allowed, back):
     wanted = {allowed[c] for c in chosen}
     to_remove = (current & allowed_ids) - wanted
     to_add = wanted - current
+    if any(db.query('SELECT 1 FROM department_years WHERE branch_id=?', (bid,), one=True)
+           for bid in to_remove | to_add):
+        return fail('Use the study year settings for year-specific departments.')
     if not ((current - allowed_ids) | wanted):
         return fail('Tick at least one department. Nothing was changed.')
     for bid in to_remove:

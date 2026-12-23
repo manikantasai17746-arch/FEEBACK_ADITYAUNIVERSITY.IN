@@ -18,7 +18,7 @@ def _enrollment_context(user_id):
             sl.status AS term_status, sl.graduated
         FROM enrollments e
         JOIN timetables t ON t.id=e.timetable_id
-        JOIN branches b ON b.id=t.branch_id
+        JOIN department_labels b ON b.id=t.branch_id
         JOIN semesters s ON s.id=t.semester_id
         LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
         LEFT JOIN semester_lifecycle sl ON sl.academic_year_id=t.academic_year_id

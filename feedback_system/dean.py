@@ -161,7 +161,7 @@ def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=No
                         COALESCE(ftt.code, f.snapshot_timetable) AS timetable,
                         (SELECT COUNT(*) FROM form_sessions fs WHERE fs.form_id=f.id) AS sections,
                         (SELECT COUNT(*) FROM form_eligible_students es WHERE es.form_id=f.id) AS students
-                        FROM feedback_forms f JOIN branches b ON b.id=f.branch_id
+                        FROM feedback_forms f JOIN department_labels b ON b.id=f.branch_id
                         LEFT JOIN semesters s ON s.id=f.semester_id
                         LEFT JOIN timetables ftt ON ftt.id=f.timetable_id
                         WHERE {' AND '.join(where)} ORDER BY f.created_at DESC, f.id DESC""", tuple(args))
@@ -1072,7 +1072,7 @@ def onboarding():
 # ---------------------------------------------------------------------------
 def _hod_departments(hod_id):
     rows = db.query(
-        """SELECT DISTINCT b.code FROM branches b
+        """SELECT DISTINCT b.code FROM department_labels b
            WHERE b.id IN (SELECT branch_id FROM hod_allocations WHERE hod_user_id=?)
               OR b.id IN (SELECT branch_id FROM user_department_scopes WHERE user_id=?)
            ORDER BY b.code""", (hod_id, hod_id))
@@ -1106,6 +1106,8 @@ def _available_hods(user, with_departments=False):
         """SELECT u.id, u.name, u.emp_code, u.email, u.onboarding_complete
            FROM users u
            WHERE u.role='hod' AND u.is_active=1
+             AND NOT EXISTS (SELECT 1 FROM department_years y WHERE y.hod_id=u.id
+                             AND (y.dean_id IS NULL OR y.dean_id<>?))
              AND (
                  NOT EXISTS (SELECT 1 FROM dean_hod_assignments dha
                              WHERE dha.dean_user_id=? AND dha.hod_user_id=u.id)
@@ -1116,7 +1118,7 @@ def _available_hods(user, with_departments=False):
                          NULLIF(TRIM(excluded_hod.emp_code),'') IS NOT NULL
                          AND UPPER(TRIM(excluded_hod.emp_code))=UPPER(TRIM(u.emp_code))))
                  ))
-           ORDER BY u.name""", (user['id'], user['id']))
+           ORDER BY u.name""", (user['id'], user['id'], user['id']))
     if with_departments:
         rows = [dict(r) for r in rows]
         for r in rows:
@@ -1143,7 +1145,7 @@ def _importable_branches(user):
     """{code: id} of the departments this Dean may create or remove HODs in."""
     rows = list(_dean_branches(user, all_departments=True)) + db.query(
         'SELECT b.id, b.code FROM user_department_scopes s '
-        'JOIN branches b ON b.id = s.branch_id WHERE s.user_id=?', (user['id'],))
+        'JOIN department_labels b ON b.id = s.branch_id WHERE s.user_id=?', (user['id'],))
     return {r['code'].upper(): r['id'] for r in rows}
 
 
@@ -1154,9 +1156,9 @@ def hod_template():
     if user['school_code']:
         # School Deans may name any department; new ones are created under their school.
         body = ('employee_id,full_name,official_email,designation,department_codes,'
-                'department_names,active\n'
+                'department_names,active,allowed_years\n'
                 'EMP001,Example HOD Name,hod.example@college.edu,Head of Department,'
-                'CSE,Computer Science and Engineering,1\n')
+                'CSE,Computer Science and Engineering,1,1|2|3|4\n')
     else:
         codes = sorted(_importable_branches(user))
         body = ('employee_id,full_name,official_email,designation,department_codes,active\n'
@@ -1213,8 +1215,9 @@ def add_one_hod():
                      'VALUES(?,?,?)', (user['id'], hod_id, user['id']))
 
     fields = ['employee_id', 'full_name', 'official_email', 'designation',
-              'department_codes', 'department_names', 'active']
+              'department_codes', 'department_names', 'active', 'allowed_years']
     values = {k: (request.form.get(k) or '').strip() for k in fields}
+    values['allowed_years'] = '|'.join(request.form.getlist('allowed_years'))
     # Keep optional names aligned with their codes, including unnamed middle rows.
     codes = request.form.getlist('department_codes')
     names = request.form.getlist('department_names')
@@ -1329,6 +1332,28 @@ def remove_hod(hod_id):
     return redirect(url_for('dean.my_hods'))
 
 
+@bp.post('/hods/<int:hod_id>/years/<int:branch_id>')
+@role_required('dean')
+def set_hod_years(hod_id, branch_id):
+    from . import department_years
+    user = current_user()
+    if (not user['school_code'] or hod_id not in {h['id'] for h in _assigned_hods(user)}
+            or branch_id not in _importable_branches(user).values()):
+        abort(403)
+    conn = db.get_db()
+    try:
+        years = department_years.parse('|'.join(request.form.getlist('allowed_years')))
+        department_years.configure(conn, user['id'], hod_id, branch_id, years)
+        conn.commit()
+    except ValueError as exc:
+        conn.rollback()
+        flash(str(exc), 'error')
+    else:
+        audit('dean.hod_years', 'users', hod_id, f'Branch {branch_id}, years {years}')
+        flash('Study years saved.', 'success')
+    return redirect(url_for('dean.my_hods'))
+
+
 @bp.route('/hods', methods=['GET', 'POST'])
 @role_required('dean')
 def my_hods():
@@ -1350,12 +1375,19 @@ def my_hods():
             audit('dean.hods_added', 'users', user['id'], f'{len(chosen)} HODs')
             flash(f'{len(chosen)} HOD(s) added to your scope.', 'success')
         return redirect(url_for('dean.my_hods'))
+    from . import department_years
+    assigned = _assigned_hods(user)
+    if user['school_code']:
+        for h in assigned:
+            h['year_scopes'] = department_years.describe(db.query(
+                'SELECT b.id, b.code FROM branches b JOIN user_department_scopes s '
+                'ON s.branch_id=b.id WHERE s.user_id=? ORDER BY b.code', (h['id'],)))
     return render_template('dean_hods.html', user=user,
                            import_creds=session.pop('dean_hod_creds', None),
                            codes=sorted(_importable_branches(user)),
                            school=({'code': user['school_code'], 'name': user['school_name']}
                                    if user['school_code'] else None),
-                           assigned=_assigned_hods(user),
+                           assigned=assigned,
                            available=_available_hods(user, with_departments=True))
 
 
@@ -1377,7 +1409,7 @@ def actions():
                        tu.name AS teacher_name, tu.emp_code AS teacher_emp_code,
                        cu.name AS creator_name
                 FROM improvement_actions ia
-                LEFT JOIN branches b ON b.id = ia.branch_id
+                LEFT JOIN department_labels b ON b.id = ia.branch_id
                 LEFT JOIN users tu ON tu.id = ia.teacher_user_id
                 LEFT JOIN users cu ON cu.id = ia.created_by
                 WHERE ia.branch_id IN ({ph}) OR ia.branch_id IS NULL
@@ -3085,7 +3117,7 @@ def _detail_cards(rows, teacher_id=None):
         f"""SELECT ff.id, b.name AS branch_name, b.code AS branch_code,
                    t.code AS timetable, s.number AS semester, ay.name AS academic_year
             FROM feedback_forms ff
-            LEFT JOIN branches b ON b.id=ff.branch_id
+            LEFT JOIN department_labels b ON b.id=ff.branch_id
             LEFT JOIN timetables t ON t.id=ff.timetable_id
             LEFT JOIN semesters s ON s.id=ff.semester_id
             LEFT JOIN academic_years ay ON ay.id=ff.academic_year_id

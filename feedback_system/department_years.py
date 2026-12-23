@@ -1,0 +1,110 @@
+"""Study-year ownership. Each cohort keeps an independent branch permission boundary."""
+from . import db, semester_lifecycle
+
+
+def parse(value):
+    values = value.replace(',', '|').split('|') if value else []
+    if any(x.strip() not in ('1', '2', '3', '4') for x in values):
+        raise ValueError('Choose years 1 to 4, separated by |.')
+    return sorted({int(x) for x in values})
+
+
+def reserve(conn, code, name, school, uid, years):
+    """Caller holds lifecycle lock. Never attach a second school to an existing scope."""
+    root = conn.execute('SELECT id, name FROM branches WHERE code=?', (code,)).fetchone()
+    if not root:
+        bid = root_id = db.insert_id(
+            'INSERT INTO branches(code,name,school_code) VALUES(?,?,?)',
+            (code, name or code, school['code']))
+    else:
+        root_id = root['id']
+        existing = conn.execute('SELECT * FROM department_years WHERE root_id=?',
+                                (root_id,)).fetchall()
+        if not existing:
+            raise ValueError(f'{code} is not split by year. Its current Dean must assign years first.')
+        vacant = [r for r in existing if r['hod_id'] is None and r['dean_id'] == school['dean_id']]
+        if vacant and sorted(r['study_year'] for r in vacant) == years:
+            bid = vacant[0]['branch_id']
+            conn.execute('UPDATE department_years SET hod_id=? WHERE branch_id=? AND hod_id IS NULL',
+                         (uid, bid))
+            return bid
+        if any(r['study_year'] in years for r in existing):
+            raise ValueError(f'{code}: one or more selected years are already assigned.')
+        if any(r['dean_id'] == school['dean_id'] for r in existing):
+            raise ValueError(f'{code}: edit the existing assignment for this Dean.')
+        # The internal key is never used as the Excel sheet name.
+        key = f"{code}~{school['dean_id']}"
+        bid = db.insert_id('INSERT INTO branches(code,name,school_code) VALUES(?,?,?)',
+                           (key, root['name'], school['code']))
+    save(conn, root_id, bid, school['dean_id'], uid, years)
+    return bid
+
+
+def save(conn, root, bid, dean, hod, years):
+    conn.executemany('INSERT INTO department_years(root_id,branch_id,dean_id,hod_id,study_year) '
+                     'VALUES(?,?,?,?,?)', [(root, bid, dean, hod, y) for y in years])
+
+
+def configure(conn, dean, hod, bid, years):
+    semester_lifecycle.lock_lifecycle(conn)
+    if not years:
+        raise ValueError('Select at least one study year.')
+    owners = conn.execute("""SELECT user_id FROM user_department_scopes WHERE branch_id=?
+        UNION SELECT hod_user_id FROM hod_allocations WHERE branch_id=?""", (bid, bid)).fetchall()
+    if {r[0] for r in owners} != {dean, hod} or not conn.execute(
+            'SELECT 1 FROM user_department_scopes WHERE user_id=? AND branch_id=?',
+            (hod, bid)).fetchone() or {r[0] for r in conn.execute(
+                'SELECT dean_user_id FROM dean_hod_assignments WHERE hod_user_id=?', (hod,))} != {dean}:
+        raise ValueError('Only a department with one assigned HOD and Dean can be split.')
+    assignments = conn.execute('SELECT * FROM department_years WHERE branch_id=?', (bid,)).fetchall()
+    if any(r['dean_id'] != dean or r['hod_id'] != hod for r in assignments):
+        raise ValueError('This allocation belongs to another account.')
+    root = assignments[0]['root_id'] if assignments else bid
+    if conn.execute(f"""SELECT 1 FROM department_years WHERE root_id=? AND branch_id<>?
+            AND study_year IN ({','.join('?' * len(years))})""", (root, bid, *years)).fetchone():
+        raise ValueError('One or more selected years are already assigned.')
+    for row in conn.execute("""SELECT s.number FROM timetables t JOIN semesters s ON s.id=t.semester_id
+        WHERE t.branch_id=? UNION SELECT s.number FROM feedback_forms f
+        LEFT JOIN semesters s ON s.id=f.semester_id WHERE f.branch_id=?""", (bid, bid)):
+        if not row[0] or (row[0]+1)//2 not in years:
+            raise ValueError('Existing records are outside those years. Keep their years selected.')
+    conn.execute('DELETE FROM department_years WHERE branch_id=?', (bid,))
+    save(conn, root, bid, dean, hod, years)
+
+
+def describe(branches):
+    """Return public sheet names, immutable storage keys and the permitted semesters."""
+    if not branches:
+        return []
+    ids = [b['id'] for b in branches]
+    info = {}
+    for r in db.query(f"""SELECT y.branch_id, y.study_year, b.code, a.code AS storage
+            FROM department_years y JOIN branches a ON a.id=y.branch_id
+            JOIN branches b ON b.id=y.root_id WHERE y.branch_id IN ({','.join('?'*len(ids))})
+            ORDER BY y.study_year""", tuple(ids)):
+        info.setdefault(r['branch_id'], (r['code'], r['storage'], []))[2].append(r['study_year'])
+    result = []
+    for b in branches:
+        public, storage, years = info.get(b['id'], (b['code'], b['code'], []))
+        result.append(dict(dict(b), storage=storage, code=public, years=years,
+                           semesters=[s for s in range(1,9) if not years or (s+1)//2 in years]))
+    return result
+
+
+def remap(raw, names, extras, mapping):
+    return ([(mapping[d], *rest) for d, *rest in raw],
+            {mapping[d]: name for d, name in names.items()},
+            {(mapping[d], *key): val for (d, *key), val in extras.items()})
+
+
+def routes(conn, semester):
+    """Map each public code to its single storage branch for this semester."""
+    result = {}
+    for r in conn.execute("""SELECT root.code, b.code AS storage, y.study_year
+                             FROM department_years y JOIN branches root ON root.id=y.root_id
+                             JOIN branches b ON b.id=y.branch_id"""):
+        result.setdefault(r[0], None)
+        result.setdefault(r[1], None)
+        if r[2] == (semester + 1)//2:
+            result[r[0]] = result[r[1]] = r[1]
+    return result
