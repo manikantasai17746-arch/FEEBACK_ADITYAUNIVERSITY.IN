@@ -962,6 +962,25 @@ _RESET_LOGIN = {'admin': 'auth.admin_login', 'teacher': 'auth.teacher_login',
 _RESET_INFO = ('Enter the 6-digit code from your authenticator app (or one of your backup codes). '
                'If you have not set up an authenticator app yet, a 6-digit code was emailed to '
                'your confirmed email instead.')
+# HOD and Dean always reset by e-mailed OTP, even with an authenticator set up.
+_EMAIL_OTP_ROLES = ('hod', 'dean')
+_EMAIL_OTP_INFO = ('If the account exists and has an email on file, a 6-digit OTP has been sent '
+                   'to it. It is valid for 10 minutes.')
+
+
+def _resets_with_app(user, role):
+    """True when this password reset is proved with the authenticator, not an e-mail."""
+    return (role not in ('admin',) + _EMAIL_OTP_ROLES
+            and authenticator.is_active(user['id']))
+
+
+def _send_reset_code(user_id, role, email):
+    """``_send_code`` for a reset. HOD/Dean requests are also capped per hour, because the
+    e-mailed OTP is their only proof here and each new code allows five more guesses."""
+    if role in _EMAIL_OTP_ROLES and not reserve_login_attempt(
+            f'resetmail:{user_id}', 5, 3600, window_seconds=3600):
+        return False, 'Too many OTP requests. Please wait an hour and try again.'
+    return _send_code(user_id, 'reset_password', email)
 
 
 def _normalise_ident(role, ident):
@@ -984,15 +1003,15 @@ def forgot_password():
             # A user with an active authenticator proves themselves with an app code or a
             # backup code, so no email is sent (saves mail cost). Everyone else keeps the
             # emailed-code reset. The browser is told the same thing either way.
-            if user and email and not authenticator.is_active(user['id']):
-                ok, problem = _send_code(user['id'], 'reset_password', email)
+            if user and email and not _resets_with_app(user, role):
+                ok, problem = _send_reset_code(user['id'], role, email)
                 if not ok and 'wait' in problem:
                     flash(problem, 'error')
                     return render_template('forgot_password.html', roles=_RESET_ROLES,
                                            role=role, ident=ident)
             session['reset_who'] = [role, ident]
             # Same answer whether or not the account exists (no user enumeration).
-            flash(_RESET_INFO, 'info')
+            flash(_EMAIL_OTP_INFO if role in _EMAIL_OTP_ROLES else _RESET_INFO, 'info')
             return redirect(url_for('auth.reset_password'))
     if request.args.get('role') == 'admin':
         return redirect(url_for('auth.admin_forgot_password'))
@@ -1009,7 +1028,7 @@ def _check_reset_code(user, role, code):
     """
     if not user:
         return None
-    if role != 'admin' and authenticator.is_active(user['id']):
+    if _resets_with_app(user, role):
         try:
             ok, reason = authenticator.verify_recovery_code(user['id'], code)
         except authenticator.AuthenticatorConfigError:
@@ -1033,8 +1052,8 @@ def reset_password():
                 email = secrets.choice(pair) if len(pair) == 2 else ''
             else:
                 email = ((user['email'] if user else '') or '').strip()
-            if user and email and (role == 'admin' or not authenticator.is_active(user['id'])):
-                ok, problem = _send_code(user['id'], 'reset_password', email)
+            if user and email and not _resets_with_app(user, role):
+                ok, problem = _send_reset_code(user['id'], role, email)
                 flash('A new code has been sent.' if ok else problem, 'success' if ok else 'error')
             else:
                 flash('If your account uses an emailed code, a new one has been sent. '

@@ -57,7 +57,7 @@ def _pw_is(app, a, pw):
         return verify_password(row['password_hash'], pw)
 
 
-@pytest.mark.parametrize('acct', ROLES4, indirect=True)
+@pytest.mark.parametrize('acct', ['student', 'teacher'], indirect=True)
 def test_app_code_resets_password_without_sending_email(app, client, acct, sent):
     secret, _ = _enrolled(client, app, acct, sent)
     sent.clear()
@@ -144,6 +144,25 @@ def test_hod_and_dean_without_authenticator_use_the_emailed_code(app, acct, sent
     assert sent and sent[-1]['to'] == f"{acct['role']}@test.edu" and sent[-1]['code']
     assert _reset(anon, sent[-1]['code']).status_code == 302
     assert _pw_is(app, acct, NEW_PW)
+    _restore_password(app, acct)
+
+
+@pytest.mark.parametrize('acct', ['hod', 'dean'], indirect=True)
+def test_hod_and_dean_with_authenticator_still_get_an_emailed_otp(app, client, acct, sent):
+    secret, _ = _enrolled(client, app, acct, sent)
+    sent.clear()
+    anon = _start(app, acct)
+    assert sent and sent[-1]['to'] == f"{acct['role']}@test.edu"
+    page = anon.get('/forgot-password/reset').get_data(as_text=True)
+    assert 'Email OTP' in page and 'authenticator app' not in page
+    app_code = _next(secret)
+    if app_code != sent[-1]['code']:
+        r = _reset(anon, app_code)                      # app codes are not accepted here
+        assert r.status_code == 200 and BAD.encode() in r.data
+    assert _reset(anon, sent[-1]['code']).status_code == 302
+    assert _pw_is(app, acct, NEW_PW)
+    row, remaining, _ = _state(app, acct['uid'])
+    assert row['status'] == 'active' and remaining == 10
     _restore_password(app, acct)
 
 

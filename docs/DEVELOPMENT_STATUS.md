@@ -1997,3 +1997,9 @@ GET /admin/forms?include_deleted=1 now requests deleted_only from list_forms. Ot
 The deleted list now offers Restore and Delete permanently. Admin-only GET and POST /admin/forms/<fid>/permanent-delete require review and a separate emailed OTP for deletion. The server rechecks the deletion snapshot under lock, removes form dependencies and logs the operation in one transaction. Existing classes and unrelated forms remain. Deploy admin.py, services.py, admin_forms.html and admin_form_purge.html with DELETE_OTP_EMAIL and working mail. No migration.
 - python -m pytest -o addopts= -q tests/test_admin_deleted_forms.py --tb=short -rs — 2 passed each on SQLite and disposable PostgreSQL 17.
 - python -m pytest -o addopts= -q tests/test_admin_deleted_forms.py tests/test_admin_dashboard_filter.py tests/test_admin_department_forms.py tests/test_dashboard_active_only.py tests/test_admin_shared_questions.py --tb=short -rs — 13 passed on SQLite including the two focused tests. No failures or skips. git diff --check passed. Mock mail and synthetic data only. Full suite and live delivery untested.
+
+## HOD/Dean forgot password by e-mail OTP (2026-12-23)
+
+- `/forgot-password` now e-mails a 6-digit OTP to HOD and Dean even when an authenticator is set up; app and backup codes are not accepted for their reset. Student/Teacher and Admin flows are unchanged. Sign-in authenticator checks are unchanged.
+- HOD/Dean OTP requests are capped at 5 per hour. No migration.
+- Student cases in the related tests need the roster spreadsheet, which is not in the repository.
