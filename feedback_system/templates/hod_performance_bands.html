@@ -60,7 +60,7 @@
     {% set base = {'academic_year_id': filters.academic_year_id, 'semester_id': filters.semester_id, 'branch_id': filters.branch_id, 'form_id': filters.form_id, 'timetable_id': filters.timetable_id, 'subject_code': filters.subject_code, 'band': band_key} %}
     <div class="sbp-cats">
       <a class="sbp-cat{% if not category %} on{% endif %}" href="{{ url_for('hod.performance_bands', **base) }}">All</a>
-      <a class="sbp-cat{% if category == 'main' %} on{% endif %}" href="{{ url_for('hod.performance_bands', category='main', **base) }}">Main Faculty</a>
+      <a class="sbp-cat{% if category == 'main' %} on{% endif %}" href="{{ url_for('hod.performance_bands', category='main', **base) }}">Theory Faculty</a>
       <a class="sbp-cat{% if category == 'second' %} on{% endif %}" href="{{ url_for('hod.performance_bands', category='second', **base) }}">Second Faculty</a>
       <a class="sbp-cat{% if category == 'lab' %} on{% endif %}" href="{{ url_for('hod.performance_bands', category='lab', **base) }}">Lab Faculty</a>
     </div>

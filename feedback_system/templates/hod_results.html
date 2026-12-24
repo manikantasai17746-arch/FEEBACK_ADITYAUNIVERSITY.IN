@@ -25,13 +25,13 @@
   <div class="hf-head">
     <div>
       <h1 style="margin:0">Feedback Results</h1>
-      <p class="sub">Main, Second and Lab results stay separate. Use Teacher Reports to print one report per teacher.</p>
+      <p class="sub">Theory, Second and Lab results stay separate. Use Teacher Reports to print one report per teacher.</p>
       {% if branch_label %}<p class="sub" style="margin:.2rem 0 0"><strong>Department:</strong> {{ branch_label }}</p>{% endif %}
     </div>
     <a class="btn btn-primary" href="{{ url_for('hod.teacher_reports') }}" target="_top">Teacher Reports</a>
   </div>
   <nav class="hr-tabs" aria-label="Result categories">
-    <a class="{{ 'active' if tab=='main' }}" href="{{ url_for('hod.results', tab='main', branch_id=filters.branch_id or None) }}">Main Faculty Results</a>
+    <a class="{{ 'active' if tab=='main' }}" href="{{ url_for('hod.results', tab='main', branch_id=filters.branch_id or None) }}">Theory Faculty Results</a>
     <a class="{{ 'active' if tab=='second' }}" href="{{ url_for('hod.results', tab='second', branch_id=filters.branch_id or None) }}">Second Faculty Results</a>
     <a class="{{ 'active' if tab=='lab' }}" href="{{ url_for('hod.results', tab='lab', branch_id=filters.branch_id or None) }}">Lab Faculty Results</a>
   </nav>

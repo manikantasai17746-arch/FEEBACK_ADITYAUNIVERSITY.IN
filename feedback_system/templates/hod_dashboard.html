@@ -14,7 +14,7 @@
     <h1 style="margin:0;display:flex;align-items:center;gap:.5rem">
       <span aria-hidden="true">📊</span> Overview
     </h1>
-    <p class="sub" style="margin:.35rem 0 0">Department feedback status by category — Main, Second, and Lab stay separate.</p>
+    <p class="sub" style="margin:.35rem 0 0">Department feedback status by category — Theory, Second, and Lab stay separate.</p>
   </div>
   <div class="au-logo" id="auLogo" role="button" tabindex="0" aria-label="Aditya University logo. Press to replay the animation" title="Click to replay">
 {% include 'partials/au_logo_anim.html' %}
@@ -106,7 +106,7 @@
     <label>Category
       <select id="bandCategory" name="category">
         <option value="all" {{ 'selected' if not category }}>All</option>
-        {% for key, label in [('main', 'Main Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
+        {% for key, label in [('main', 'Theory Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
         <option value="{{ key }}" {{ 'selected' if category == key }}>{{ label }}</option>
         {% endfor %}
       </select>

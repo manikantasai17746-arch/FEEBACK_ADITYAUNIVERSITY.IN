@@ -1,4 +1,4 @@
-"""Score band cards say whether a result is Main, Lab or Second Faculty."""
+"""Score band cards say whether a result is Theory, Lab or Second Faculty."""
 from flask import render_template_string
 
 from feedback_system import create_app

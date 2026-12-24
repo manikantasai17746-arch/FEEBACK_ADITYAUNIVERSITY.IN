@@ -9,11 +9,11 @@ Stored value (``feedback_forms.category``)  Canonical name   Assignment it point
 
 Phase 5B correction - what the three categories mean
 ----------------------------------------------------
-* ``main``   Main Faculty feedback: the Main Faculty's regular subject teaching.
+* ``main``   Theory Faculty feedback: the Theory Faculty's regular subject teaching.
 * ``second`` Second Faculty feedback: the assigned Second Faculty's LAB ASSISTANCE
              (observing students, checking practical work, helping with coding,
              clearing doubts).
-* ``lab``    Lab feedback: the SAME Main Faculty's lab / practical teaching.  It
+* ``lab``    Lab feedback: the SAME Theory Faculty's lab / practical teaching.  It
              does NOT use a separate Lab Faculty.  It is anchored on the session
              (``class_sessions.id``) and is only valid for a Lab Available session.
              ``lab_faculty_assignments`` (Phase 1 table) is no longer used.
@@ -131,7 +131,7 @@ def resolve_scope(category, assignment_id):
         sc = _session_scope(aid)
         if not sc['teacher_user_id'] or not sc['main_active']:
             raise ScopeError('no_main_faculty',
-                             'No active Main Faculty is assigned to this subject and section.')
+                             'No active Theory Faculty is assigned to this subject and section.')
         sc.update(category=MAIN, assignment_id=aid, faculty_user_id=sc['teacher_user_id'],
                   faculty_emp_code=sc['main_emp_code'], faculty_name=sc['main_name'],
                   main_assignment_id=aid, second_faculty_assignment_id=None,
@@ -162,10 +162,10 @@ def resolve_scope(category, assignment_id):
         if a['main_teacher_user_id'] and a['main_teacher_user_id'] != sc['teacher_user_id']:
             raise ScopeError('main_mismatch',
                              'The Second Faculty assignment no longer matches the session\'s '
-                             'Main Faculty.', 409)
+                             'Theory Faculty.', 409)
         if a['second_teacher_user_id'] == sc['teacher_user_id']:
             raise ScopeError('self_assignment',
-                             'Second Faculty cannot be the same person as Main Faculty here.')
+                             'Second Faculty cannot be the same person as Theory Faculty here.')
         _require_lab_available(sc, 'Second Faculty')
         sc.update(category=SECOND, assignment_id=aid, faculty_user_id=a['second_teacher_user_id'],
                   faculty_emp_code=a['second_emp_code'], faculty_name=a['second_name'],
@@ -173,11 +173,11 @@ def resolve_scope(category, assignment_id):
                   lab_faculty_assignment_id=None)
         return sc
 
-    # lab: the Main Faculty's lab teaching.  Anchored on the session itself.
+    # lab: the Theory Faculty's lab teaching.  Anchored on the session itself.
     sc = _session_scope(aid)
     if not sc['teacher_user_id'] or not sc['main_active']:
         raise ScopeError('no_main_faculty',
-                         'No active Main Faculty is assigned to this subject and section.')
+                         'No active Theory Faculty is assigned to this subject and section.')
     _require_lab_available(sc, 'Lab')
     sc.update(category=LAB, assignment_id=aid, faculty_user_id=sc['teacher_user_id'],
               faculty_emp_code=sc['main_emp_code'], faculty_name=sc['main_name'],
@@ -194,7 +194,7 @@ def scope_for_form(form):
     elif category == SECOND:
         aid = form['second_faculty_assignment_id']
     else:
-        aid = form['session_id']          # lab = the Main Faculty's lab, keyed on the session
+        aid = form['session_id']          # lab = the Theory Faculty's lab, keyed on the session
     if not aid:
         raise ScopeError('assignment_missing',
                          'This form is not linked to a faculty assignment.')
@@ -316,7 +316,7 @@ def access_check(student_user_id, form):
       in; forms without a snapshot (published before Phase 5) keep the original
       session-based rule, which the caller has already applied;
     * the live scope must still be valid (assignment present, Second Faculty
-      still confirmed, lab still available, Main Faculty still active).
+      still confirmed, lab still available, Theory Faculty still active).
     Legacy categories (``subject_only``/``any``) are not restricted here."""
     cat = form['category']
     if cat not in CATEGORIES:

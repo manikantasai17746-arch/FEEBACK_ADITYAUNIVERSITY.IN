@@ -2,7 +2,7 @@
 
 Domain model (re-using the existing schema, nothing is duplicated):
 
-* A Main Faculty "assignment" is a teaching **session** (``class_sessions``):
+* A Theory Faculty "assignment" is a teaching **session** (``class_sessions``):
   one subject taught by one teacher to one section (timetable).  It already
   carries academic year, semester, branch, section and subject code through its
   timetable, so ``session_id`` *is* the Phase 3 teacher-assignment reference.
@@ -236,7 +236,7 @@ def validate_employee(user, session, emp_code):
                            'You cannot be your own Second Faculty for this subject.')
     if (session.get('teacher_emp') or '').strip().upper() == code:
         raise ServiceError(400, 'self_assignment',
-                           'The Main Faculty cannot also be the Second Faculty.')
+                           'The Theory Faculty cannot also be the Second Faculty.')
     return emp
 
 
@@ -378,7 +378,7 @@ def assigned_to_me(user):
 
     Read-only mirror of :func:`list_cards`: ``list_cards`` is "Second Faculty I
     assigned to my classes", this is "classes where I am the Second Faculty".
-    Only confirmed assignments are shown, grouped by the Main Faculty who made
+    Only confirmed assignments are shown, grouped by the Theory Faculty who made
     them.  Everything is keyed on the server-side session user.
     """
     rows = [dict(r) for r in db.query(

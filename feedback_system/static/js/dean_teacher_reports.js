@@ -13,7 +13,7 @@ function bindDeanTeacherReports() {
       buttons.forEach(function (b) { b.disabled = none; });
       note.classList.toggle('warn', none);
       note.textContent = noPhase ? 'Tick at least one of Phase 1 or Phase 2 to download.'
-        : noType ? 'Tick at least one of Main, Second or Lab to download.' : text;
+        : noType ? 'Tick at least one of Theory, Second or Lab to download.' : text;
     };
     boxes.forEach(function (b) { b.addEventListener('change', sync); });
     sync();

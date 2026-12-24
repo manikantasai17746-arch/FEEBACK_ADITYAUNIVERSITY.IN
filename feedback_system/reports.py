@@ -470,7 +470,7 @@ def build_comparison_pdf(profiles, title, subtitle=None, generated_at='', footer
     Same look as the faculty feedback report: the university logo, a centred title and
     black-bordered tables in a serif face.  ``profiles`` is the list produced by
     ``analytics.build_teacher_profiles``.  Each subject keeps its own rounds and average
-    and subjects are never combined; Main faculty come first, then Lab, then Second.
+    and subjects are never combined; Theory faculty come first, then Lab, then Second.
     """
     from html import escape
     from reportlab.lib.utils import ImageReader
@@ -611,7 +611,7 @@ def build_category_results_pdf(entries, category, title=None, subtitle=None,
         'RQ', parent=styles['meta'], fontName='Helvetica-Bold', fontSize=9, spaceBefore=4)
     buffer = BytesIO()
     cat_label = {
-        'main': 'Main Faculty Feedback',
+        'main': 'Theory Faculty Feedback',
         'second': 'Second Faculty Feedback',
         'lab': 'Lab Faculty Feedback',
     }.get(category, category or 'Feedback')
@@ -740,7 +740,7 @@ def band_list_rows(bands):
     One entry per teacher card shown on screen (one teacher x one subject),
     lowest score first within each band. Anonymous answers are never touched.
     """
-    cat = {'main': 'Main Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
+    cat = {'main': 'Theory Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
     out = []
     for b in bands:
         for i, r in enumerate(b['rows'], 1):

@@ -112,7 +112,7 @@
         h('div', { class: 'sf-code', text: c.subject_code })
       ]),
       h('dl', { class: 'sf-facts' }, [
-        fact('Main Faculty', c.main_name + ' (' + c.main_emp_code + ')'),
+        fact('Theory Faculty', c.main_name + ' (' + c.main_emp_code + ')'),
         fact('Academic year', c.academic_year || '—'),
         fact('Semester', c.semester),
         fact('Branch', c.branch),
@@ -257,7 +257,7 @@
         h('p', { class: 'sub', text: e.designation + (e.departments.length ? ' · ' + e.departments.join(', ') : '') })])]));
     body.appendChild(h('dl', { class: 'sf-facts sf-facts-sm' }, [
       fact('Subject', c.subject_name + ' (' + c.subject_code + ')'),
-      fact('Main Faculty', c.main_name + ' (' + c.main_emp_code + ')'),
+      fact('Theory Faculty', c.main_name + ' (' + c.main_emp_code + ')'),
       fact('Academic year', c.academic_year || '—'), fact('Semester', c.semester),
       fact('Branch', c.branch), fact('Section', c.section)]));
     body.appendChild(banner('info', 'Nothing is saved yet. Next you will review the students affected.'));
@@ -289,7 +289,7 @@
     var a = p.assignment, st = p.students;
     body.appendChild(h('h3', { class: 'sf-h', text: 'Second Faculty Assignment Preview' }));
     body.appendChild(h('div', { class: 'sf-two' }, [
-      h('div', { class: 'sf-box' }, [h('div', { class: 'sf-k', text: 'Main Faculty' }), h('strong', { text: p.main.name }), h('div', { class: 'sub', text: 'ID ' + p.main.emp_code })]),
+      h('div', { class: 'sf-box' }, [h('div', { class: 'sf-k', text: 'Theory Faculty' }), h('strong', { text: p.main.name }), h('div', { class: 'sub', text: 'ID ' + p.main.emp_code })]),
       h('div', { class: 'sf-box sf-box-photo' }, [avatar(p.second, 48), h('div', {}, [h('div', { class: 'sf-k', text: 'Second Faculty' }), h('strong', { text: p.second.name }), h('div', { class: 'sub', text: 'ID ' + p.second.emp_code })])])]));
     body.appendChild(h('dl', { class: 'sf-facts sf-facts-sm' }, [
       fact('Subject', p.subject.name), fact('Subject code', p.subject.code),
@@ -321,7 +321,7 @@
     clear(body);
     var a = p.assignment;
     body.appendChild(h('dl', { class: 'sf-facts sf-facts-sm' }, [
-      fact('Main Faculty', p.main.name + ' (' + p.main.emp_code + ')'),
+      fact('Theory Faculty', p.main.name + ' (' + p.main.emp_code + ')'),
       fact('Second Faculty', p.second.name + ' (' + p.second.emp_code + ')'),
       fact('Subject', p.subject.name), fact('Section', a.section),
       fact('Academic year', a.academic_year || '—'), fact('Semester', a.semester),

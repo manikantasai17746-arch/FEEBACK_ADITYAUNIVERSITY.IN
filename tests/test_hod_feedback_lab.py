@@ -288,5 +288,5 @@ def test_overview_counts_structure(app, client):
     _session_with_lab(app, seed['branch_id'], 'available')
     c = _login_hod(client)
     html = c.get('/hod/').get_data(as_text=True)
-    assert 'Overview' in html or 'Main Faculty' in html
+    assert 'Overview' in html or 'Theory Faculty' in html
     assert 'Lab Faculty' in html

@@ -67,7 +67,7 @@ def test_second_wizard_page_has_all_four_steps_and_options(app, client):
     c = _login_sec_hod(client)
     html = c.get('/hod/feedback/second/create').get_data(as_text=True)
     assert 'id="hfCreate"' in html and 'data-kind="second"' in html
-    for needle in ('Select', 'Preview', 'Questions', 'Confirm', 'Main faculty', 'Second faculty',
+    for needle in ('Select', 'Preview', 'Questions', 'Confirm', 'Theory faculty', 'Second faculty',
                    'id="hfSubjectList"', 'id="hfPhase"', 'id="hfAddRating"', 'id="hfAddText"',
                    'id="hfAuth"', 'id="hfEditSets"', 'hfGoBottom'):
         assert needle in html, needle

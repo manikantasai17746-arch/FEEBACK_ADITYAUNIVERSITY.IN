@@ -37,7 +37,7 @@ def test_admin_teacher_roles_and_counts():
         db.execute("UPDATE teacher_subject_settings SET room='B-101' WHERE session_id=?", (sid,))
     assert page(main).count('<td>B-101</td>') == 1
     assert '<td>B-101</td>' in page(second)
-    assert '<td>Main + Lab</td>' in page(main)
+    assert '<td>Theory + Lab</td>' in page(main)
     assert '<td>Second Faculty</td>' in page(second)
     assert 'No assignments.' in page(lab)
     with app.app_context():
@@ -48,7 +48,7 @@ def test_admin_teacher_roles_and_counts():
         rows = services.teachers_list(branch_id=branch)
         assert {r['id']: (r['sessions'], r['subjects']) for r in rows} == {
             main: (1, 1), lab: (1, 1), second: (1, 1)}
-    assert '<td>Main</td>' in page(main)
+    assert '<td>Theory</td>' in page(main)
     assert '<td>Lab</td>' in page(lab)
     assert '<td>Lab 2</td>' in page(lab)
     assert '<td>C-204</td>' in page(second)
@@ -64,7 +64,7 @@ def test_admin_teacher_roles_and_counts():
         assert (row['sessions'], row['subjects']) == (2, 2)
         assert services.dashboard_stats([branch])['teachers'] == 3
     mixed = page(second)
-    assert '<td>Main</td>' in mixed and '<td>Second Faculty</td>' in mixed
+    assert '<td>Theory</td>' in mixed and '<td>Second Faculty</td>' in mixed
     assert '<td>1</td></tr>' in mixed and '<td>0</td></tr>' in mixed
     with app.app_context():
         db.execute("UPDATE class_sessions SET is_deleted=1 WHERE id=?", (other,))

@@ -60,8 +60,8 @@
         {% set r = item %}
         {% if b.teacher_groups %}<div class="cmp-assignment">{% endif %}
           <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}
-            {% if b.teacher_groups %}<span class="cmp-role">{{ (r.category or 'Unspecified')|title }}</span>
-            {% elif r.category %}<strong>· {{ {'main': 'Main', 'lab': 'Lab', 'second': 'Second Faculty'}.get(r.category, r.category|title) }}</strong>{% endif %}</div>
+            {% if b.teacher_groups %}<span class="cmp-role">{{ 'Theory' if r.category == 'main' else (r.category or 'Unspecified')|title }}</span>
+            {% elif r.category %}<strong>· {{ {'main': 'Theory', 'lab': 'Lab', 'second': 'Second Faculty'}.get(r.category, r.category|title) }}</strong>{% endif %}</div>
           <div class="band-sub">{{ r.valid_responses or r.response_count or 0 }} response(s){% if r.phase_count %} · Overall of {{ r.phase_count }} phase{{ '' if r.phase_count == 1 else 's' }}{% endif %}</div>
         {% if not b.teacher_groups %}</div>{% endif %}
         <div class="band-score">{{ '%.2f'|format(r.overall_score) }}%</div>

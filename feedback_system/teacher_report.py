@@ -32,7 +32,7 @@ from .security import (audit, clear_login_failures, login_locked,
 
 bp = Blueprint('teacher_report', __name__)
 
-_CATEGORY = {'main': (0, 'Main Faculty Feedback'),
+_CATEGORY = {'main': (0, 'Theory Faculty Feedback'),
              'second': (1, 'Second Faculty Feedback'),
              'lab': (2, 'Lab Faculty Feedback')}
 CATEGORY_KEYS = tuple(_CATEGORY)          # ('main', 'second', 'lab')

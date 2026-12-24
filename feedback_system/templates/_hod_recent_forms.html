@@ -59,7 +59,7 @@
       <span class="rf-search"><input type="search" id="rfQ" placeholder="Search by emp ID or subject…" aria-label="Search forms by employee ID or subject" autocomplete="off"><button type="button" class="rf-x" id="rfQx" aria-label="Clear search" hidden>&times;</button></span>
     </div>
     {% set sems = forms|map(attribute='semester')|select|unique|sort|list %}
-    {% set cat_labels = {'main': 'Main Faculty Feedback', 'second': 'Second Faculty Feedback', 'lab': 'Lab Faculty Feedback'} %}
+    {% set cat_labels = {'main': 'Theory Faculty Feedback', 'second': 'Second Faculty Feedback', 'lab': 'Lab Faculty Feedback'} %}
     {% set cats_present = forms|map(attribute='category')|map('default', 'main', true)|unique|list %}
     <div class="rf-filters">
       {% if dean %}
@@ -144,7 +144,7 @@
           {% endif %}
           <td><span class="rf-t">{% if dean %}{{ f.department }} · {% endif %}{{ f.title }}</span>
             <span class="rf-s rf-sub">{{ f.snapshot_subject_code or '—' }}{% if f.snapshot_subject_name %} {{ f.snapshot_subject_name }}{% endif %} · {{ f.teachers|join(', ') if f.teachers else '—' }}</span></td>
-          <td>{{ (f.category or 'main')|capitalize }}</td>
+          <td>{{ 'Theory' if (f.category or 'main') == 'main' else f.category|capitalize }}</td>
           <td>{{ f.sections }} <span class="rf-s" style="display:inline">({{ f.students }} students)</span></td>
           <td><span class="badge badge-{{ f.status }}">{{ 'Published' if f.status == 'open' else f.status }}</span>
             {% if f.deadline_at %}<span class="rf-s">{{ 'closes' if f.status == 'open' else 'deadline' }} {{ f.deadline_at|deadline }}</span>

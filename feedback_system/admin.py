@@ -33,7 +33,7 @@ def question_sets():
         selected = dict(id='new', name='New question set', questions=[], revision=0)
     elif not selected:
         abort(404)
-    categories = {'all': 'All faculty types', 'main': 'Main Faculty',
+    categories = {'all': 'All faculty types', 'main': 'Theory Faculty',
                   'lab': 'Lab Faculty', 'second': 'Second Faculty'}
     name = ' '.join(request.form.get('name', '').split()) if creating else selected['name']
     category = request.form.get('category', 'all') if creating else selected.get('category')

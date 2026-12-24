@@ -43,7 +43,7 @@ def _comment(text):
 
 
 DEFAULT_QUESTIONS = {
-    # Main Faculty: regular subject teaching.
+    # Theory Faculty: regular subject teaching.
     MAIN: [
         _rating('How clearly does the faculty explain the subject concepts?'),
         _rating('How well is the syllabus covered and the class time used?'),
@@ -78,7 +78,7 @@ def default_questions(category):
 
 def default_title(sc):
     who = sc.get('faculty_name') or sc.get('faculty_emp_code') or ''
-    label = {MAIN: 'Main Faculty feedback', SECOND: 'Second Faculty feedback (lab assistance)',
+    label = {MAIN: 'Theory Faculty feedback', SECOND: 'Second Faculty feedback (lab assistance)',
              LAB: 'Lab feedback'}[sc['category']]
     return f'{label} - {who} - {sc["subject_name"] or sc["subject_code"]}'.strip()[:200]
 
@@ -658,7 +658,7 @@ def create_forms_for_session(actor, session_id, deadline_at=None, phase=None):
         + [(SECOND, a) for a in exp['second']]
     if not wanted:
         raise ScopeError('nothing_to_create',
-                         'This session has no active Main Faculty, so no forms apply.', 409)
+                         'This session has no active Theory Faculty, so no forms apply.', 409)
     out = []
     for cat, aid in wanted:
         sc = resolve_scope(cat, aid)

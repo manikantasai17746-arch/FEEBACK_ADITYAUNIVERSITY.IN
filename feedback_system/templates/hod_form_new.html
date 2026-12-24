@@ -64,13 +64,13 @@
       <div class="field">
         <label for="category">Feedback category</label>
         <select id="category"{% if preset_category %} disabled{% endif %}>
-          <option value="main"{% if preset_category in ('', 'main') %} selected{% endif %}>Main Faculty feedback — regular subject teaching</option>
-          <option value="lab"{% if preset_category == 'lab' %} selected{% endif %}>Lab feedback — the Main Faculty's lab / practical teaching (needs Lab Available)</option>
+          <option value="main"{% if preset_category in ('', 'main') %} selected{% endif %}>Theory Faculty feedback — regular subject teaching</option>
+          <option value="lab"{% if preset_category == 'lab' %} selected{% endif %}>Lab feedback — the Theory Faculty's lab / practical teaching (needs Lab Available)</option>
           <option value="second"{% if preset_category == 'second' %} selected{% endif %}>Second Faculty feedback — lab assistance (needs Lab Available + confirmed Second Faculty)</option>
         </select>
         <div class="hint">Lab and Second Faculty forms apply to one subject / teacher / period
           (Normal mode) whose lab is set to Lab Available in Assignment Setup. Lab feedback evaluates the
-          SAME Main Faculty as Main Faculty feedback; no separate Lab Faculty is needed.</div>
+          SAME Theory Faculty as Theory Faculty feedback; no separate Lab Faculty is needed.</div>
       </div>
 
       <div class="grid grid-3">

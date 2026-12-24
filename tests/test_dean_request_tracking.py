@@ -119,7 +119,7 @@ def test_counts_missing_list_and_drafts(app, w, dean):
     (one,) = alpha['phases']                 # only Phase I was requested, so only Phase I shows
     assert one['label'] == 'Phase I'
     assert [(t['label'], t['published'], t['total']) for t in one['types']] == [
-        ('Main', 1, 2), ('Second', 1, 1), ('Lab', 1, 1)]
+        ('Theory', 1, 2), ('Second', 1, 1), ('Lab', 1, 1)]
     assert [(m['teacher'], m['subject_code'], m['section']) for m in one['types'][0]['missing']] == [
         ('Teacher T2', 's2', 'hodA-T')]
     page = dean.get('/dean/actions').get_data(as_text=True)

@@ -136,8 +136,8 @@ def teacher_classes(teacher_id):
 def class_extras(session_ids):
     """Second Faculty and Lab details for the given classes, keyed by session id.
 
-    Lab is a property of the Main Faculty's session (``lab_status``), so it moves
-    with the class when the Main Faculty is replaced.  Plain queries only, so it
+    Lab is a property of the Theory Faculty's session (``lab_status``), so it moves
+    with the class when the Theory Faculty is replaced.  Plain queries only, so it
     works on SQLite and PostgreSQL alike.
     """
     ids = [int(i) for i in session_ids]

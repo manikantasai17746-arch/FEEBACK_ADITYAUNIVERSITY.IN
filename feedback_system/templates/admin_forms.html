@@ -6,7 +6,7 @@
 {% endblock %}
 {% block body %}
 {{ m.back(url_for('admin.dashboard'), 'Dashboard') }}
-{% set cat_labels = {'main': 'Main Faculty Feedback', 'second': 'Second Faculty Feedback', 'lab': 'Lab Faculty Feedback'} %}
+{% set cat_labels = {'main': 'Theory Faculty Feedback', 'second': 'Second Faculty Feedback', 'lab': 'Lab Faculty Feedback'} %}
 {% set next_url = url_for('admin.forms') %}
 
 <div class="card" style="margin-top:.75rem">
@@ -98,7 +98,7 @@
           {% if not f.is_deleted %}<td><input type="checkbox" name="form_ids" value="{{ f.id }}" form="bulk-delete-forms" class="form-select" aria-label="Select form {{ f.id }}"></td>{% endif %}
           <td><span class="rf-t">{{ f.branch or '—' }} · {{ f.title }}</span>
             <span class="rf-s rf-sub">{{ code or '—' }}{% if sname %} {{ sname }}{% endif %} · {{ teacher_line }}</span></td>
-          <td>{{ (f.category or 'main')|capitalize }}</td>
+          <td>{{ 'Theory' if (f.category or 'main') == 'main' else f.category|capitalize }}</td>
           <td>{{ f.sections }} <span class="rf-s" style="display:inline">({{ f.students }} students)</span></td>
           {% if f.is_deleted %}
           <td><span class="badge badge-draft">Deleted</span></td>

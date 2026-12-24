@@ -151,7 +151,7 @@
       <span class="imp-metrics">
         <span><b>{{ term.timetables|length }}</b> Timetables</span>
         <span><b>{{ term.subjects }}</b> Subjects</span>
-        <span><b>{{ term.teachers }}</b> Main faculty</span>
+        <span><b>{{ term.teachers }}</b> Theory faculty</span>
         <span><b>{{ term.second_faculty }}</b> Second faculty</span>
         <span><b>{{ term.students }}</b> Students</span>
       </span>
@@ -160,7 +160,7 @@
     <div class="imp-detail">
     <div class="table-wrap"><table class="imp-table" aria-label="Semester {{ term.semester }} timetables, {{ term.academic_year }}">
       <thead><tr><th scope="col">Timetable</th><th scope="col">Subjects</th>
-        <th scope="col">Main faculty</th><th scope="col">Second faculty</th><th scope="col">Students</th></tr></thead>
+        <th scope="col">Theory faculty</th><th scope="col">Second faculty</th><th scope="col">Students</th></tr></thead>
       <tbody>
       {% for t in term.timetables %}
       <tr><th scope="row">{{ t.timetable }}{% if term.branches|length > 1 %} · {{ t.branch }}{% endif %}{% if mixed and t.archived %} (Archived){% endif %}</th>

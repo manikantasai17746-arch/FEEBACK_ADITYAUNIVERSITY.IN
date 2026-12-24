@@ -13,7 +13,7 @@ from . import db, services
 from . import semester_lifecycle as lifecycle
 
 PHASES = (('phase1', 'Phase I'), ('phase2', 'Phase II'))
-TYPES = (('main', 'Main'), ('second', 'Second'), ('lab', 'Lab'))
+TYPES = (('main', 'Theory'), ('second', 'Second'), ('lab', 'Lab'))
 MAIL_STATUS = {'sent': 'Email sent', 'failed': 'Email failed', 'no_email': 'No email address'}
 
 

@@ -76,8 +76,8 @@ class Views(unittest.TestCase):
         html = self.as_user('102').get('/teacher/').get_data(as_text=True)
         self.assertIn('Second Faculty', html)
         self.assertIn('Room: LAB-7', html)
-        self.assertIn('Main faculty: Main Mohan (101)', html)
-        self.assertNotIn('Main Faculty</span>', html)
+        self.assertIn('Theory faculty: Main Mohan (101)', html)
+        self.assertNotIn('Theory Faculty</span>', html)
 
     @unittest.skip('Teacher portal access is intentionally disabled.')
     def test_main_and_lab_rows_are_labelled_differently(self):

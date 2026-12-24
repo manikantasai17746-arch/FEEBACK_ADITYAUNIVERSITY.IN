@@ -266,7 +266,7 @@ class TestCSubmissionAndDAnonymity(Base):
                 self.assertNotIn(urow['roll'], body)
                 if urow['name']:
                     self.assertNotIn(urow['name'], body)
-                # the Second Faculty cannot open the Main Faculty's results
+                # the Second Faculty cannot open the Theory Faculty's results
                 c2 = teacher_client(self.app, i['second']['emp_code'])
                 self.assertEqual(c2.get(f'/teacher/results/{f}').status_code, 403)
             finally:

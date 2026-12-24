@@ -58,7 +58,7 @@
     <div>
       <h1>Teacher Reports</h1>
       {% if working_branch %}<strong>Department · {{ working_branch.code }}</strong>{% endif %}
-      <p class="sub">One PDF per teacher with Main, Second and Lab feedback from closed forms in your department.
+      <p class="sub">One PDF per teacher with Theory, Second and Lab feedback from closed forms in your department.
          Print it and hand it to the teacher.</p>
     </div>
     <div class="trp-actions">
@@ -102,7 +102,7 @@
       {% endif %}
       <fieldset>
         <legend>Include in the downloads</legend>
-        <label class="trp-chip"><input type="checkbox" name="types" value="main" checked> Main</label>
+        <label class="trp-chip"><input type="checkbox" name="types" value="main" checked> Theory</label>
         <label class="trp-chip"><input type="checkbox" name="types" value="second" checked> Second</label>
         <label class="trp-chip"><input type="checkbox" name="types" value="lab" checked> Lab</label>
       </fieldset>
@@ -208,7 +208,7 @@
       note.textContent = noPhase ? 'Tick at least one of Phase 1 or Phase 2 to download.'
         : noBranch ? 'Tick at least one department to download.'
         : noSemester ? 'Tick at least one semester to download.'
-        : noType ? 'Tick at least one of Main, Second or Lab to download.' : text;
+        : noType ? 'Tick at least one of Theory, Second or Lab to download.' : text;
     };
     boxes.forEach(function (b) { b.addEventListener('change', sync); });
     sync();
