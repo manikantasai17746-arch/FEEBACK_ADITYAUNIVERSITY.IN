@@ -134,20 +134,6 @@
     <a href="{{ url_for('dean.dashboard') }}">Change department</a>
   </div>
   {% endif %}
-  {% if hod_release_notices %}
-  <div class="release-notice" role="status" data-notice-key="{{ hod_release_notices | map(attribute='key') | join('|') }}" hidden>
-    <span class="release-notice-icon" aria-hidden="true">🔔</span>
-    <div class="release-notice-text">
-      <strong>The Dean has published results to you.</strong>
-      {% for n in hod_release_notices %}
-        <span class="release-notice-chip">{{ n.label }}{% if hod_release_notices | map(attribute='branch_code') | unique | list | length > 1 %} · {{ n.branch_code }}{% endif %}{% if n.date %} · {{ n.date }}{% endif %}</span>
-      {% endfor %}
-    </div>
-    <a class="btn btn-sm btn-accent release-notice-go" href="{{ url_for('hod.dashboard', section='bands') }}#tab-bands">View results</a>
-    <button type="button" class="release-notice-close" aria-label="Dismiss notification">×</button>
-  </div>
-  <script src="{{ url_for('static', filename='js/hod_release_notice.js') }}" defer></script>
-  {% endif %}
   {% if current_user and current_user.role == 'admin' and admin_unarchive_pending %}
   <div class="unarchive-notice" role="status" data-notice-key="{{ admin_unarchive_pending }}" hidden>
     <span class="unarchive-notice-icon" aria-hidden="true">🔔</span>

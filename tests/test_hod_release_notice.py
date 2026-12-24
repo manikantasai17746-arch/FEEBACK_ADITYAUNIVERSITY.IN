@@ -1,4 +1,4 @@
-"""HOD portal shows a top notification once the Dean publishes Phase 1 / Phase 2 results."""
+"""HOD portal shows no top notification when the Dean publishes results."""
 import os
 import tempfile
 
@@ -52,25 +52,10 @@ def test_no_notice_before_the_dean_publishes(app, hod_client):
     assert 'release-notice' not in client.get('/hod/').get_data(as_text=True)
 
 
-def test_notice_names_each_published_phase(app, hod_client):
+def test_no_notice_after_the_dean_publishes(app, hod_client):
     client, bid = hod_client
     with app.app_context():
         _release(bid, 'phase1')
-        _release(bid, 'phase2', '2026-12-12T09:30:00+00:00')
-    html = client.get('/hod/').get_data(as_text=True)
-    assert 'The Dean has published results to you.' in html
-    assert 'Phase 1 · 2026-12-11' in html and 'Phase 2 · 2026-12-12' in html
-    assert 'href="/hod/?section=bands#tab-bands"' in html
-    assert 'release-notice-go' in html
-
-
-def test_notice_disappears_when_the_dean_unpublishes(app, hod_client):
-    client, bid = hod_client
-    with app.app_context():
-        _release(bid, 'phase1')
-    assert 'release-notice' in client.get('/hod/').get_data(as_text=True)
-    with app.app_context():
-        db_module.execute('DELETE FROM dean_hod_phase_releases WHERE branch_id=?', (bid,))
     assert 'release-notice' not in client.get('/hod/').get_data(as_text=True)
 
 
