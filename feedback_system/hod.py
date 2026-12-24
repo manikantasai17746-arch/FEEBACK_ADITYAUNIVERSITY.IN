@@ -5147,36 +5147,53 @@ def import_template(branch_id):
     from io import BytesIO
     from flask import send_file
     from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill
+    from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.worksheet.datavalidation import DataValidation
 
     branch = next((b for b in _hod_branches(current_user()) if b['id'] == branch_id), None)
     if branch is None:
         abort(403)
     from .department_years import describe
-    code = describe([branch])[0]['code']
+    public = describe([branch])[0]
+    code, name = public['code'], public['name']
     book = Workbook()
     sheet = book.active
     try:
-        if len(code) > 31:
+        # "<code> Second Faculty" must also fit Excel's 31-character sheet name limit.
+        if len(code) > 16:
             raise ValueError
         sheet.title = code
     except ValueError:
         flash('Contact Admin to set a department code valid as an Excel sheet name.', 'warning')
         return redirect(url_for('hod.import_semester'))
-    sheet.append(['Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name',
-                  'Roll.No', 'Lab', 'Second Emp.Code', 'Second Emp.Name', 'Room No'])
-    sheet.freeze_panes = 'A2'
-    sheet.row_dimensions[1].height = 24
-    for cell, width in zip(sheet[1], (19, 18, 36, 16, 28, 20, 12, 23, 28, 15)):
-        column = sheet.column_dimensions[cell.column_letter]
-        column.width = width
-        column.number_format = '@'
-        cell.font = Font(bold=True, color='FFFFFF')
-        cell.fill = PatternFill('solid', fgColor='00539B' if cell.column <= 6 else '476478')
+
+    def header(ws, row, labels, widths):
+        for i, (label, width) in enumerate(zip(labels, widths), 1):
+            column = ws.column_dimensions[ws.cell(row, i).column_letter]
+            column.width = width
+            column.number_format = '@'
+            cell = ws.cell(row, i, label)
+            cell.font = Font(bold=True, color='FFFFFF')
+            cell.fill = PatternFill('solid', fgColor='00539B')
+        ws.row_dimensions[row].height = 24
+        ws.freeze_panes = f'A{row + 1}'
+
+    # Student sheet: three title rows, then one row per student and subject.
+    for row, text in ((2, 'Time Table Selection List'), (3, f'{code}, {name}')):
+        sheet.cell(row, 1, text).font = Font(bold=True)
+        sheet.cell(row, 1).alignment = Alignment(horizontal='center')
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=8)
+    header(sheet, 4, ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Emp.Code',
+                      'Emp.Name', 'Roll.No', 'Room No'], (8, 19, 18, 36, 14, 32, 18, 14))
+
+    # Lab sections only: one row per timetable, subject and theory teacher.
+    second = book.create_sheet(f'{code} Second Faculty')
+    header(second, 1, ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Theory Emp.Code',
+                       'Lab', 'Second Emp.Code', 'Second Emp.Name', 'Room No'],
+           (8, 19, 18, 36, 18, 10, 23, 40, 14))
     lab = DataValidation(type='list', formula1='"YES,NO"', allow_blank=True)
-    sheet.add_data_validation(lab)
-    lab.add('G2:G1048576')
+    second.add_data_validation(lab)
+    lab.add('F2:F1048576')
     output = BytesIO()
     book.save(output)
     output.seek(0)

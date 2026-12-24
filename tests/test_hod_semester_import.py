@@ -91,10 +91,12 @@ def test_blank_template_is_scoped_and_can_be_filled_and_checked(app):
     response = client.get(urls['CSE'])
     assert 'attachment' in response.headers['Content-Disposition']
     book = openpyxl.load_workbook(io.BytesIO(response.data))
-    assert book.sheetnames == ['CSE']
-    sheet = book.active
-    assert sheet.max_row == 1 and sheet.max_column == 10
-    sheet.append(['T1', 'C1', 'Course', '001', 'Teacher', '26A001'])
+    assert book.sheetnames == ['CSE', 'CSE Second Faculty']
+    sheet = book['CSE']
+    assert sheet.max_row == 4 and sheet.max_column == 8
+    assert book['CSE Second Faculty'].max_column == 9
+    sheet.append([1, 'T1', 'C1', 'Course', '001', 'Teacher', '26A001', 'R1'])
+    book['CSE Second Faculty'].append([1, 'T1', 'C1', 'Course', '001', 'YES', '002', 'Helper', 'R1'])
     output = io.BytesIO()
     book.save(output)
     checked = _send(client, output.getvalue(), action='check')
