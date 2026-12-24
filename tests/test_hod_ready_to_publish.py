@@ -151,7 +151,7 @@ def test_download_main_pdf_uses_the_result_popup_layout(app, hod_client):
     text = ''.join(p.extract_text() for p in PdfReader(BytesIO(r.data)).pages)
     assert 'Faculty Name' in text and 'Branch-Sem-Section' in text
     assert 'Subject PdfLayout form' in text and 'No. of Students' in text
-    assert 'Main Faculty Feedback' not in text
+    assert 'Theory Faculty Feedback' not in text
     assert 'Results Report' not in text
 
 
@@ -162,7 +162,7 @@ def test_result_pdf_prints_the_teacher_photo(app):
     from feedback_system import teacher_report
     buf = BytesIO()
     PILImage.new('RGB', (40, 50), (200, 30, 30)).save(buf, 'PNG')
-    entry = {'category': 'Main Faculty Feedback', 'subject': 'Maths', 'section': 'I SEM_TT-1',
+    entry = {'category': 'Theory Faculty Feedback', 'subject': 'Maths', 'section': 'I SEM_TT-1',
              'tables': [], 'students': 0, 'average': None, 'comments': []}
     with app.app_context():
         db_module.execute(

@@ -290,7 +290,7 @@ def form_teachers_map(form_ids):
 
     Category-aware (Phase 5B / Phase 1 correctness):
     * ``second`` forms -> Second Faculty from ``second_faculty_assignments``
-    * ``main`` / ``lab`` / legacy forms -> Main Faculty from ``class_sessions``
+    * ``main`` / ``lab`` / legacy forms -> Theory Faculty from ``class_sessions``
     """
     ids = [i for i in dict.fromkeys(form_ids or []) if i]
     out = {i: [] for i in ids}
@@ -804,7 +804,7 @@ def _write_form(conn, payload, questions, admin_id, form_id, session_ids):
 
 def _category_publish_errors(form, sc=None):
     """Phase 5B rules for the three categories, from the database only:
-    the assignment must resolve (Main Faculty active / Second Faculty confirmed /
+    the assignment must resolve (Theory Faculty active / Second Faculty confirmed /
     subject is Lab Available), there must be eligible students and no other live
     form may cover the same category + assignment + phase.
 
@@ -1330,15 +1330,15 @@ _STUDENT_OPEN_SESSIONS = """ AND (NOT EXISTS (SELECT 1 FROM class_replacements c
 
 
 CATEGORY_LABELS = {
-    'main': 'Main Faculty Feedback',
+    'main': 'Theory Faculty Feedback',
     'second': 'Second Faculty Feedback',
     'lab': 'Lab Feedback',
 }
 CATEGORY_HINTS = {
-    'main': "Regular course teaching by the Main Faculty",
+    'main': "Regular course teaching by the Theory Faculty",
     'second': "Lab assistance by the Second Faculty: observing, checking practical work, "
               "coding help and clearing doubts",
-    'lab': "Lab / practical teaching by the Main Faculty",
+    'lab': "Lab / practical teaching by the Theory Faculty",
 }
 CATEGORY_ORDER = ('main', 'second', 'lab')
 
@@ -1349,7 +1349,7 @@ _CHAIN_BEFORE = {'second': ('main',), 'lab': ('main', 'second')}
 def feedback_locked(student_user_id, form):
     """True while an EARLIER feedback of the same class session is still waiting.
 
-    Order is Main Faculty, then Second Faculty, then Lab.  A form is locked while
+    Order is Theory Faculty, then Second Faculty, then Lab.  A form is locked while
     a form earlier in that chain, for the same session and this student, is open
     and not yet submitted.  A forgotten form that has since closed does not block
     the student forever."""
@@ -1984,8 +1984,8 @@ def sessions_by_section(session_ids):
 
 
 # The faculty member a form is ABOUT: the Second Faculty for a second form, the
-# session's Main Faculty for main and lab forms.  Teachers only ever see results of
-# forms about themselves; the Main Faculty never sees a colleague's Second Faculty
+# session's Theory Faculty for main and lab forms.  Teachers only ever see results of
+# forms about themselves; the Theory Faculty never sees a colleague's Second Faculty
 # results (and vice versa).
 FACULTY_OF_FORM_SQL = ("(CASE WHEN f.category='second' THEN sfa.second_teacher_user_id "
                        "ELSE cs.teacher_user_id END)")

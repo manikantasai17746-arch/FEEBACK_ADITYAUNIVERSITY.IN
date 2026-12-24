@@ -45,7 +45,7 @@
       <table class="hf-table">
         <thead>
           <tr>
-            <th>Section</th><th>Main faculty</th><th>Lab faculty</th><th>Room</th>
+            <th>Section</th><th>Theory faculty</th><th>Lab faculty</th><th>Room</th>
             <th>Eligible</th><th>Live Lab forms</th><th></th>
           </tr>
         </thead>
@@ -61,7 +61,7 @@
                   <span>{{ s.lab_teacher_name }} <span class="hf-muted">{{ s.lab_emp_code }}</span></span>
                 </div>
               {% else %}
-                <span class="hf-muted">Main faculty lab teaching</span>
+                <span class="hf-muted">Theory faculty lab teaching</span>
               {% endif %}
             </td>
             <td>{{ s.room or '—' }}</td>

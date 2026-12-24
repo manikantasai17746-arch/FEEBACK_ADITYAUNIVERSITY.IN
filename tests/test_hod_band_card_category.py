@@ -1,4 +1,4 @@
-"""Score band cards say whether a result is Main, Lab or Second Faculty."""
+"""Score band cards say whether a result is Theory, Lab or Second Faculty."""
 from flask import render_template_string
 
 from feedback_system import create_app
@@ -13,5 +13,5 @@ def test_band_cards_show_category():
         html = render_template_string(
             "{% from '_hod_bands.html' import hod_bands with context %}"
             "{{ hod_bands([band], '', '', {'b': ''}, False) }}", band=band)
-    for label in ('· Main', '· Lab', '· Second Faculty'):
+    for label in ('· Theory', '· Lab', '· Second Faculty'):
         assert label in html

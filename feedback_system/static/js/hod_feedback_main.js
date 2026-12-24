@@ -197,7 +197,7 @@
           '<td>' + secLabel(r) + '</td><td>' + esc(r.branch) + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>';
       } else if (kind === 'lab') {
         cells = '<td>' + person(r.main_name, r.main_emp) + '</td>' +
-          '<td>' + (r.lab_separate ? person(r.teacher_name, r.emp) : '<span class="sub">Main faculty lab teaching</span>') + '</td>' +
+          '<td>' + (r.lab_separate ? person(r.teacher_name, r.emp) : '<span class="sub">Theory faculty lab teaching</span>') + '</td>' +
           '<td>' + secLabel(r) + (multiDept ? ' <small>' + esc(r.branch) + '</small>' : '') + '</td><td>' + esc(r.room || '—') + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>' +
           '<td>' + (r.live ? '<span class="hfc-live">' + r.live + ' draft/open</span>' : '<span class="hfc-tag">none</span>') + '</td>';
       } else {

@@ -140,7 +140,7 @@ def test_dashboard_offers_one_button_per_phase_with_earliest_deadline(app, monke
     assert 'href="/student/form/' not in area
     phase1 = area.split('href="/student/phase/phase1"')[0]
     assert '3 forms pending' in phase1 and 'Phase 1 feedback' in phase1
-    assert 'Main Faculty Feedback × 1' in phase1 and 'Lab Feedback × 1' in phase1
+    assert 'Theory Faculty Feedback × 1' in phase1 and 'Lab Feedback × 1' in phase1
     assert services.format_deadline(forms[1]['deadline_at']) in phase1
     assert 'Completed teacher' not in area
 
@@ -210,13 +210,13 @@ def test_feedback_categories_on_forms_and_history_tabs(app, monkeypatch):
     assert 'due soon' not in inbox
     html = c.get('/student/?cat=lab').get_data(as_text=True)
     assert 'Waiting for your feedback' in html and 'Your feedback history' in html
-    assert 'Main Faculty' in html and 'Lab Feedback' in html and 'Second Faculty' in html
+    assert 'Theory Faculty' in html and 'Lab Feedback' in html and 'Second Faculty' in html
     assert all(f'cat={category}' in html for category in forms)
     assert c.get('/student/?cat=bogus').status_code == 200
     waiting = html.split('Waiting for your feedback', 1)[1].split('Your feedback history', 1)[0]
     assert 'href="/student/phase/other"' in waiting and 'href="/student/form/' not in waiting
     next_url = None
-    for category, label in ((MAIN, 'Main Faculty Feedback'), (SECOND, 'Second Faculty Feedback'),
+    for category, label in ((MAIN, 'Theory Faculty Feedback'), (SECOND, 'Second Faculty Feedback'),
                             (LAB, 'Lab Feedback')):
         assert label in waiting
         form_id = forms[category]
@@ -240,7 +240,7 @@ def test_feedback_categories_on_forms_and_history_tabs(app, monkeypatch):
             monkeypatch.setattr(services, '_utc_now_iso', lambda: now.isoformat(timespec='seconds'))
             inbox = c.get('/student/notifications').get_data(as_text=True)
             assert 'Lab Feedback due soon' in inbox and 'Second Faculty Feedback due soon' in inbox
-            assert 'Main Faculty Feedback due soon' not in inbox
+            assert 'Theory Faculty Feedback due soon' not in inbox
             r = c.post('/student/notifications/read-all', data={'_csrf': get_csrf(inbox)})
             assert r.status_code == 302
             c.get('/student/')

@@ -18,7 +18,7 @@
   </div>
   {% if rows %}
   <table class="data-table" style="margin-top:1rem">
-    <thead><tr><th>Subject</th><th>Main emp</th><th>Second emp</th><th>Status</th><th>Branch</th></tr></thead>
+    <thead><tr><th>Subject</th><th>Theory emp</th><th>Second emp</th><th>Status</th><th>Branch</th></tr></thead>
     <tbody>{% for r in rows %}<tr>
       <td>{{ r.subject_code }}</td><td>{{ r.main_emp_code or '—' }}</td>
       <td>{{ r.second_emp_code or '—' }}</td><td>{{ r.status }}</td>

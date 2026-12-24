@@ -200,7 +200,7 @@ def test_dean_comparison_shows_bands_and_filters(app, monkeypatch, fake_scores):
     # The grouped teacher cell retains links to both reports.
     assert f'/dean/teachers/{teacher_id}/stats' in html and '>Stats</a>' in html
     # Semester, category and department filters are present.
-    assert 'All semesters' in html and 'Main Faculty' in html and 'Lab Faculty' in html
+    assert 'All semesters' in html and 'Theory Faculty' in html and 'Lab Faculty' in html
     assert 'All departments' in html and '>CSE — ' in html and '>ECE — ' in html
     # The Dean page must not carry the HOD e-mail form.
     assert 'performance_bands_send' not in html and '/hod/performance/bands/send' not in html

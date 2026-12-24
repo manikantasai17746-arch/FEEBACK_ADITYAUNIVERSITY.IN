@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 CLOSED_STATUSES = ('closed', 'archived')
 TREND_EPSILON = 0.05
-CATEGORY_LABELS = {'main': 'Main Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
+CATEGORY_LABELS = {'main': 'Theory Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
 
 
 def trend(change: Optional[float]) -> str:

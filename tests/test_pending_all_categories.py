@@ -106,10 +106,10 @@ def test_email_all_sends_one_mail_per_teacher_across_categories(app, client, mon
     to_second = [m for m in sent if m['to'] == second_mail]
     assert len(to_main) == 1 and len(to_second) == 1
     # the Main teacher's single mail covers BOTH their Main and Lab forms
-    assert 'Main Faculty Feedback' in to_main[0]['text'] and 'Lab Faculty Feedback' in to_main[0]['text']
+    assert 'Theory Faculty Feedback' in to_main[0]['text'] and 'Lab Faculty Feedback' in to_main[0]['text']
     # the Second faculty only has the Second form pending: normal single-form wording
     assert 'Second Faculty' in to_second[0]['text']
-    assert 'Main Faculty Feedback' not in to_second[0]['text']
+    assert 'Theory Faculty Feedback' not in to_second[0]['text']
     for m in (to_main[0], to_second[0]):
         assert len(m['attachments']) == 1 and m['attachments'][0][1][:5] == b'%PDF-'
     # roll numbers only travel in the PDF, never in the body
@@ -128,7 +128,7 @@ def test_single_teacher_button_is_also_one_combined_mail(app, client, monkeypatc
            data={'_csrf': _csrf(c, '/hod/pending?form_id=%d' % fid['lab']),
                  'teacher_user_id': sfa['main_teacher_user_id']})
     assert [m['to'] for m in sent] == [main_mail]
-    assert 'Main Faculty Feedback' in sent[0]['text'] and 'Lab Faculty Feedback' in sent[0]['text']
+    assert 'Theory Faculty Feedback' in sent[0]['text'] and 'Lab Faculty Feedback' in sent[0]['text']
 
 
 @pytest.mark.skip(reason='The current HOD pending page no longer provides email reminder controls.')
@@ -143,7 +143,7 @@ def test_combined_pdf_preview_and_builder(app, client):
     c, sfa, fid = _three_forms(app, client)
     r = c.get('/hod/pending/%d/teacher/%d.pdf' % (fid['lab'], sfa['main_teacher_user_id']))
     assert r.status_code == 403
-    block = {'form_title': 'F', 'category_label': 'Main Faculty Feedback', 'subjects': ['S'],
+    block = {'form_title': 'F', 'category_label': 'Theory Faculty Feedback', 'subjects': ['S'],
              'sections': ['T1'], 'deadline_text': 'No deadline', 'rolls': ['R1', 'R2']}
     one = reports.build_pending_rolls_pdf_combined('T', 'E1', [block])
     two = reports.build_pending_rolls_pdf_combined(

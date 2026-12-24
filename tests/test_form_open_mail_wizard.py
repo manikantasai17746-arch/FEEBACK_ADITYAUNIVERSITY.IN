@@ -1,4 +1,4 @@
-"""End to end: opening Main Faculty forms from the HOD wizard e-mails the eligible students.
+"""End to end: opening Theory Faculty forms from the HOD wizard e-mails the eligible students.
 
 Uses the real timetable import (like test_hod_feedback_main.py) and no real mail.
 """

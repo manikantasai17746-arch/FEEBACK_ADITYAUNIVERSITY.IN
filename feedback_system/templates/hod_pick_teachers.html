@@ -97,7 +97,7 @@
         var lab = document.createElement('label'); lab.className = 'pk-row' + (sel[r.k] ? ' on' : '');
         var meta = SCOPE === 'subject'
           ? r.t.sessions.length + ' section' + (r.t.sessions.length === 1 ? '' : 's') + ' · ' + r.t.students + ' students'
-          : esc(r.s.timetable) + ' · Period ' + esc(r.s.period) + (r.s.main ? ' · Main: ' + esc(r.s.main) : '') + ' · ' + r.s.students + ' students';
+          : esc(r.s.timetable) + ' · Period ' + esc(r.s.period) + (r.s.main ? ' · Theory: ' + esc(r.s.main) : '') + ' · ' + r.s.students + ' students';
         lab.innerHTML = '<input type="checkbox"' + (sel[r.k] ? ' checked' : '') + '><span>' + esc(r.t.name) +
           '</span><span class="pk-meta">' + meta + '</span>';
         lab.querySelector('input').onchange = function (e) { if (e.target.checked) sel[r.k] = 1; else delete sel[r.k]; render(); };
@@ -141,7 +141,7 @@
     return;
   }
   $('pk-context').textContent = (draft.context || '') + ' · tick as many as you need';
-  if (CATEGORY === 'second') { document.querySelector('h1').textContent = 'Select second faculty'; $('pk-q').placeholder = 'Search second faculty, main teacher, subject or code'; }
+  if (CATEGORY === 'second') { document.querySelector('h1').textContent = 'Select second faculty'; $('pk-q').placeholder = 'Search second faculty, theory teacher, subject or code'; }
   else if (CATEGORY === 'lab') { document.querySelector('h1').textContent = 'Select teachers for lab feedback'; }
   var qs = new URLSearchParams();
   qs.append('category', CATEGORY);

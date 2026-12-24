@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Create Main Faculty Feedback — {{ current_user.role|title if g.form_hod else "HOD" }}{% endblock %}
+{% block title %}Create Theory Faculty Feedback — {{ current_user.role|title if g.form_hod else "HOD" }}{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
@@ -20,8 +20,8 @@
      data-presets="{{ presets_json }}">
   <div class="hf-head">
     <div>
-      <div class="eyebrow">{% if g.form_hod %}Admin · {{ g.form_hod.name }} · {{ g.form_department.code }}{% else %}HOD · Main Faculty{% endif %}</div>
-      <h1>Create Main Faculty Feedback</h1>
+      <div class="eyebrow">{% if g.form_hod %}Admin · {{ g.form_hod.name }} · {{ g.form_department.code }}{% else %}HOD · Theory Faculty{% endif %}</div>
+      <h1>Create Theory Faculty Feedback</h1>
       <p class="sub">Select sections, preview eligible students, choose a question set, then publish.</p>
     </div>
     <a class="btn btn-primary" data-dept-link href="{% if g.form_hod %}{{ overview_url }}{% else %}{{ url_for('hod_feedback.main_list', branch_id=dept_selected) }}{% endif %}">Back to list</a>

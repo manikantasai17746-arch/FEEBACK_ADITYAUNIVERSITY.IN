@@ -5,7 +5,7 @@ designation and course expertise written as ``Course(times taught)``.
 
 * HOD / Dean see the departments in their scope; Admin sees every department.
 * "Times taught" is the number of distinct (academic year, semester) terms in which
-  the teacher was the Main Faculty of that subject in any imported timetable of the
+  the teacher was the Theory Faculty of that subject in any imported timetable of the
   department.  Teaching a subject for the first time gives 1, the second time 2, and
   so on, so the number grows with every semester imported.  Several sections of the
   same subject in one term count once.

@@ -35,7 +35,7 @@
       <label>Faculty type
         <select required name="category">
           <option value="">Select faculty type</option>
-          {% for key, label in [('all', 'All'), ('main', 'Main Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
+          {% for key, label in [('all', 'All'), ('main', 'Theory Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
           <option value="{{ key }}" {{ 'selected' if choices.category == key }}>{{ label }}</option>
           {% endfor %}
         </select></label>

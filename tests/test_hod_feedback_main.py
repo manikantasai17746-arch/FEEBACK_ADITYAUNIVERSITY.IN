@@ -1,4 +1,4 @@
-"""Module A — HOD Main Faculty Feedback."""
+"""Module A — HOD Theory Faculty Feedback."""
 import os
 import re
 import tempfile

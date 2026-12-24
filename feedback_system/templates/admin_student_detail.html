@@ -61,7 +61,7 @@
             <td><strong>{{ f.subject_name }}</strong><small>{{ f.subject_code or '' }}</small></td>
             <td>{{ f.period_no }}</td>
             <td>{{ {'phase1':'Phase 1', 'phase2':'Phase 2'}.get(f.phase, f.phase or '—') }}</td>
-            <td>{{ (f.category or '—')|capitalize }}</td>
+            <td>{{ 'Theory' if f.category == 'main' else (f.category or '—')|capitalize }}</td>
             <td>{% if f.submission_id %}<span class="sa-state is-active">Submitted</span>
                 {% elif f.status in ("open", "published") %}<span class="sa-state is-pending">Pending</span>
                 {% else %}{{ m.status_badge(f.status) }}{% endif %}</td>

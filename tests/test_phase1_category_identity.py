@@ -200,7 +200,7 @@ def test_form_teachers_map_second_uses_second_faculty(app):
         assert w['second_name'] in second_labels, (
             f'Second form teachers={tm.get(second_id)!r} expected {w["second_name"]!r}')
         assert w['main_name'] not in second_labels or w['second_name'] == w['main_name'], (
-            f'Second form incorrectly shows Main Faculty: {second_labels!r}')
+            f'Second form incorrectly shows Theory Faculty: {second_labels!r}')
         assert w['main_name'] in main_labels, (
             f'Main form teachers={tm.get(main_id)!r} expected {w["main_name"]!r}')
 
@@ -225,7 +225,7 @@ def test_phase_error_message_names_second_faculty(app):
         # Main name should not appear unless they happen to be the same person
         if w['main_name'] != w['second_name']:
             assert w['main_name'] not in joined, (
-                f'Error incorrectly names Main Faculty: {joined!r}')
+                f'Error incorrectly names Theory Faculty: {joined!r}')
         assert f'form #{existing}' in joined
 
 

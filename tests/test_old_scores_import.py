@@ -60,7 +60,7 @@ def test_blank_template_download_and_check(app, admin):
     expected = HEAD.copy()  # Existing workbooks use the legacy Teacher header.
     expected[2] = 'Teacher Name'
     expected.append('Faculty Type')
-    assert wb.active.data_validations.dataValidation[0].formula1 == '"Main,Lab,Second"'
+    assert wb.active.data_validations.dataValidation[0].formula1 == '"Theory,Lab,Second"'
     assert list(wb.active.values) == [tuple(expected)]
     assert 'Emp Code, Teacher Name, Semester' in admin.get(URL).get_data(as_text=True)
     wb.active.append(['BCA', '0012', 'Test Teacher', 1, 'Maths', '2026-27', 88.5, 91])

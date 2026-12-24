@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Main Faculty Feedback — HOD{% endblock %}
+{% block title %}Theory Faculty Feedback — HOD{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
@@ -8,12 +8,12 @@
 <div class="hf" id="hfMainList">
   <div class="hf-head">
     <div>
-      <div class="eyebrow">HOD · Main Faculty</div>
-      <h1>Main Faculty Feedback</h1>
-      <p class="sub">Subjects and sections in your department. Create Main feedback forms for selected teaching sessions.</p>
+      <div class="eyebrow">HOD · Theory Faculty</div>
+      <h1>Theory Faculty Feedback</h1>
+      <p class="sub">Subjects and sections in your department. Create Theory feedback forms for selected teaching sessions.</p>
     </div>
     <div class="hf-head-actions">
-      {{ dept_create_button('hod_feedback.main_create', 'Create Main form', dept_branches, dept_selected) }}
+      {{ dept_create_button('hod_feedback.main_create', 'Create Theory form', dept_branches, dept_selected) }}
     </div>
   </div>
   {{ dept_block(dept_branches, dept_selected, action=url_for('hod_feedback.main_list'), keep=filters) }}
@@ -43,7 +43,7 @@
       <div class="hf-teacher-name"><strong>{{ t.teacher_name }}</strong> <span class="hf-muted">{{ t.teacher_emp_code }}</span></div>
       <div class="hf-table-wrap">
         <table class="hf-table">
-          <thead><tr><th>Section</th><th>Branch</th><th>Period</th><th>Room</th><th>Eligible</th><th>Live Main forms</th><th></th></tr></thead>
+          <thead><tr><th>Section</th><th>Branch</th><th>Period</th><th>Room</th><th>Eligible</th><th>Live Theory forms</th><th></th></tr></thead>
           <tbody>
             {% for s in t.sections %}
             <tr>

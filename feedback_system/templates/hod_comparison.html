@@ -50,7 +50,7 @@
     {% call hod_bands(bands, band_default, default_subject, band_messages, mail_ready, 'compare', dict(filters_args, category=category or None),
                       dict(filters_args, category=category or None, q=filters.q or None)) %}
       <nav class="cmp-cats" aria-label="Faculty category">
-        {% for key, label in [('', 'All faculty'), ('main', 'Main Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
+        {% for key, label in [('', 'All faculty'), ('main', 'Theory Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
         <a href="{{ url_for(request.blueprint ~ '.comparison', category=key or None, _anchor='subjects', **filters_args) }}"
            {% if category == key %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}

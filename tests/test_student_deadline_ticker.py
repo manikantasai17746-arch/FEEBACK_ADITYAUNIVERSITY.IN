@@ -10,7 +10,7 @@ def _iso(hours):
 
 def _form(fid, hours, **extra):
     return {'id': fid, 'deadline_at': _iso(hours) if hours is not None else None,
-            'category_label': 'Main Faculty Feedback', 'subject_name': 'DBMS',
+            'category_label': 'Theory Faculty Feedback', 'subject_name': 'DBMS',
             'teacher_name': 'Dr. Rao', **extra}
 
 

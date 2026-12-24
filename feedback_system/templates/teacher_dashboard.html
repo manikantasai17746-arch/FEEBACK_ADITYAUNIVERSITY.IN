@@ -126,14 +126,14 @@
               {% elif role == 'lab' %}
                 <span class="role-badge role-lab">🧪 Lab Faculty</span>
               {% else %}
-                <span class="role-badge role-main">🎓 Main Faculty</span>
+                <span class="role-badge role-main">🎓 Theory Faculty</span>
               {% endif %}
               <span class="room-chip{{ ' room-chip-empty' if not r.get('room') }}">
                 {{ 'Lab room' if role == 'lab' else 'Room' }}: {{ r.room or 'not set' }}
               </span>
             </div>
             {% if role == 'second' and r.get('main_name') %}
-            <div class="sub role-note">Main faculty: {{ r.main_name }}{% if r.main_emp_code %} ({{ r.main_emp_code }}){% endif %}</div>
+            <div class="sub role-note">Theory faculty: {{ r.main_name }}{% if r.main_emp_code %} ({{ r.main_emp_code }}){% endif %}</div>
             {% elif role == 'lab' %}
             <div class="sub role-note">Lab hours of this class</div>
             {% endif %}

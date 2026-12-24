@@ -12,7 +12,7 @@
   </div>
   {% if dept_stats %}
   <table class="data-table">
-    <thead><tr><th>Department</th><th>Forms</th><th>Main</th><th>Second</th><th>Responses</th></tr></thead>
+    <thead><tr><th>Department</th><th>Forms</th><th>Theory</th><th>Second</th><th>Responses</th></tr></thead>
     <tbody>{% for d in dept_stats %}<tr>
       <td>{{ d.code }} — {{ d.name }}</td>
       <td>{{ d.form_count }}</td><td>{{ d.main_forms }}</td>

@@ -46,9 +46,9 @@ def blank_template_xlsx():
     sheet.title = 'Teacher scores'
     sheet.append([label.title() for label in COLUMNS.values()])
     sheet.freeze_panes = 'A2'
-    choices = DataValidation(type='list', formula1='"Main,Lab,Second"', allow_blank=True,
+    choices = DataValidation(type='list', formula1='"Theory,Lab,Second"', allow_blank=True,
                              showErrorMessage=True, showInputMessage=True)
-    choices.prompt = 'Optional. Choose Main, Lab or Second, or leave blank.'
+    choices.prompt = 'Optional. Choose Theory, Lab or Second, or leave blank.'
     choices.error = choices.prompt
     sheet.add_data_validation(choices)
     choices.add('I2:I1048576')
@@ -158,8 +158,9 @@ def read_scores(data):
             if bad:
                 continue
             role = _text(cell['faculty_type']).casefold().removesuffix(' faculty')
+            role = 'main' if role == 'theory' else role  # sheets may say Theory or Main
             if role not in ('', 'main', 'lab', 'second'):
-                problems.append(f'{where}: Faculty Type must be Main, Lab, Second or blank.')
+                problems.append(f'{where}: Faculty Type must be Theory, Lab, Second or blank.')
                 continue
             row['faculty_type'] = role
             key = tuple(row[f] for f in KEY) + (role,)

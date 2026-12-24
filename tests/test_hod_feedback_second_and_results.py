@@ -263,7 +263,7 @@ def test_results_tabs_separate_categories(app, client):
         r = c.get(f'/hod/results?tab={tab}')
         assert r.status_code == 200
         html = r.get_data(as_text=True)
-        assert 'Main Faculty Results' in html
+        assert 'Theory Faculty Results' in html
         # Active tab present
         assert f'tab={tab}' in html or tab in html
 

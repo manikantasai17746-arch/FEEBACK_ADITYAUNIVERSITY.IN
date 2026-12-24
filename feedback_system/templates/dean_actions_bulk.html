@@ -14,7 +14,7 @@
   <form method="get" class="filter-bar card">
     <div class="field"><label for="review-category">Feedback category</label>
       <select id="review-category" name="category">
-        {% for key, label in [('', 'All'), ('main', 'Main Faculty'), ('lab', 'Lab Faculty'), ('second', 'Second Faculty')] %}
+        {% for key, label in [('', 'All'), ('main', 'Theory Faculty'), ('lab', 'Lab Faculty'), ('second', 'Second Faculty')] %}
         <option value="{{ key }}" {{ 'selected' if filters.category == key }}>{{ label }}</option>
         {% endfor %}
       </select></div>

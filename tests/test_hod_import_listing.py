@@ -38,7 +38,7 @@ def test_semester_counts_shared_faculty_once_and_respects_allocations(app):  # n
     assert _send(client, buf.getvalue()).status_code == 200
     page = client.get('/hod/import').get_data(as_text=True)
     assert '<b>2</b> Timetables' in page and '<b>2</b> Students' in page
-    assert '<b>2</b> Subjects' in page and '<b>1</b> Main faculty' in page
+    assert '<b>2</b> Subjects' in page and '<b>1</b> Theory faculty' in page
     assert '<b>1</b> Second faculty' in page
     with app.app_context():
         db.execute("""INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id,

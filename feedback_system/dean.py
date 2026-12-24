@@ -2835,7 +2835,7 @@ def _hod_review_html(subject, body, lines, rows, link):
         teachers.setdefault(key, []).append(r)
     cell = 'padding:10px 12px;border-top:1px solid #E3E9F2;font-size:14px;vertical-align:top'
     head = 'padding:9px 12px;font-size:12px;color:#FFFFFF;text-align:'
-    kinds = {'main': 'Main', 'lab': 'Lab', 'second': 'Second Faculty'}
+    kinds = {'main': 'Theory', 'lab': 'Lab', 'second': 'Second Faculty'}
     out = []
     for number, items in enumerate(teachers.values(), 1):
         name = escape(items[0].get('teacher_name') or 'Faculty')
@@ -3468,7 +3468,7 @@ def comparison_pdf(kind):
     _attach_phase_scores(profiles)
     for profile in profiles:
         for subject in profile['subjects']:
-            subject.setdefault('role_label', category.title() or 'Unspecified')
+            subject.setdefault('role_label', {'main': 'Theory'}.get(category, category.title()) or 'Unspecified')
     if kind == 'all':
         profiles = _filter_comparison_profiles(profiles, request.args.get('band'), request.args.get('trend'))
     pdf = reports.build_comparison_pdf(
@@ -3506,7 +3506,7 @@ def _report_types():
     picked = {(v or '').strip().lower() for v in request.args.getlist('types')}
     types = [k for k in teacher_report.CATEGORY_KEYS if k in picked]
     if request.args.get('filtered') == '1' and not types:
-        return None, 'Tick at least one of Main, Second or Lab before downloading.'
+        return None, 'Tick at least one of Theory, Second or Lab before downloading.'
     return (types or list(teacher_report.CATEGORY_KEYS)), None
 
 

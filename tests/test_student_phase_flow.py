@@ -80,7 +80,7 @@ def test_phase_page_shows_main_then_second_then_lab_in_one_form(phase_setup):
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert re.findall(r'<h1 class="form-category">([^<]+)</h1>', html) == [
-        'Main Faculty Feedback', 'Second Faculty Feedback', 'Lab Feedback']
+        'Theory Faculty Feedback', 'Second Faculty Feedback', 'Lab Feedback']
     assert html.count('data-phase-panel') == 3 and html.count('<form method="post"') == 1
     assert 'action="/student/phase/phase1/submit"' in html and 'Submit feedback' in html and 'Next feedback form' in html
     assert '#phaseForm [hidden]' in html           # hidden buttons really stay hidden

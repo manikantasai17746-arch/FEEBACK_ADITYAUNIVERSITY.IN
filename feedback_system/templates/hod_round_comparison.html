@@ -46,7 +46,7 @@
     <div class="rc-avatar">{% if teacher.emp_code %}<img src="{{ url_for('photos.serve', emp_code=teacher.emp_code) }}" alt="{{ tname }}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"><span style="display:none">{{ initials }}</span>{% else %}<span>{{ initials }}</span>{% endif %}</div>
     <h1>{{ teacher.name }} <span class="muted">({{ teacher.emp_code }})</span></h1>
   </div>
-  <p class="rc-meta">Each card is one subject, one class and one category (Main, Second or Lab). Different subjects, classes and categories are never combined.</p>
+  <p class="rc-meta">Each card is one subject, one class and one category (Theory, Second or Lab). Different subjects, classes and categories are never combined.</p>
 
   {% if not cards %}
   <div class="rc-card"><p class="rc-meta" style="margin:0">No closed feedback phases with responses for this teacher in your scope.</p></div>

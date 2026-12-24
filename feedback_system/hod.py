@@ -551,7 +551,7 @@ def _category_overview(branch_ids, timetable_ids=None):
 
     out = []
     for key, label, assign in (
-        ('main', 'Main Faculty', main_assign),
+        ('main', 'Theory Faculty', main_assign),
         ('second', 'Second Faculty', second_assign),
         ('lab', 'Lab Faculty', lab_assign),
     ):
@@ -794,7 +794,7 @@ def _hod_validate_form_payload(user, data):
         )
         session_ids = [session['id']]
 
-        # Phase 5B: Lab (Main Faculty's lab teaching) and Second Faculty (lab
+        # Phase 5B: Lab (Theory Faculty's lab teaching) and Second Faculty (lab
         # assistance) forms are validated against the database, never the browser.
         if category in ('second', 'lab'):
             from . import feedback_categories as fc
@@ -1535,7 +1535,7 @@ def _hod_active_scores(*args, **kwargs):
 # Pending submissions per teacher (read-only); teachers open their own list via
 # the public /teacher-pending link with Emp ID + default access code
 # --------------------------------------------------------------------------- #
-_PENDING_GROUPS = (('main', 'Main Faculty Feedback'),
+_PENDING_GROUPS = (('main', 'Theory Faculty Feedback'),
                    ('second', 'Second Faculty Feedback'),
                    ('lab', 'Lab Faculty Feedback'))
 
@@ -1547,7 +1547,7 @@ def _deadline_text(form):
 def _teacher_pending_sections(branch_ids):
     """``{teacher_user_id: [section, ...]}`` for every OPEN form of these branches.
 
-    A teacher who is Main faculty, Lab faculty and/or Second faculty appears once,
+    A teacher who is Theory faculty, Lab faculty and/or Second faculty appears once,
     with one section per form where students are still pending, so that they can
     be sent ONE e-mail instead of one per form.  A section is
     ``{'form', 'category', 'label', 'entry'}`` where ``entry`` comes from
@@ -2109,7 +2109,7 @@ def _report_types():
     picked = {(v or '').strip().lower() for v in request.args.getlist('types')}
     types = [k for k in teacher_report.CATEGORY_KEYS if k in picked]
     if request.args.get('filtered') == '1' and not types:
-        return None, 'Tick at least one of Main, Second or Lab before downloading.'
+        return None, 'Tick at least one of Theory, Second or Lab before downloading.'
     return (types or list(teacher_report.CATEGORY_KEYS)), None
 
 
@@ -4145,7 +4145,7 @@ def performance_bands_download(fmt):
     })
 
 
-BAND_CATEGORY_LABELS = {'main': 'Main Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
+BAND_CATEGORY_LABELS = {'main': 'Theory Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
 
 
 def _band_email_html(body, score, subject_label='', category_label='', title=None):
@@ -4669,8 +4669,8 @@ def comparison_rounds(teacher_id):
 def _prepare_teacher_charts(profile, category):
     _attach_phase_scores([profile])
     for subject in profile['subjects']:
-        subject.setdefault('role_label', category.title() if category else 'Unspecified')
-    # Main faculty first, then Lab, then Second; then by subject and class.
+        subject.setdefault('role_label', {'main': 'Theory'}.get(category, category.title()) if category else 'Unspecified')
+    # Theory faculty first, then Lab, then Second; then by subject and class.
     profile['subjects'].sort(key=lambda x: (
         COMPARISON_ROLE_ORDER.get((x.get('role_label') or '').lower(), 3),
         x.get('subject_name') or '', x.get('subject_code') or '', x.get('section') or ''))
@@ -4755,7 +4755,7 @@ def comparison_pdf(kind):
         _attach_phase_scores(profiles)
         for profile in profiles:
             for subject in profile['subjects']:
-                subject.setdefault('role_label', category.title() if category else 'Unspecified')
+                subject.setdefault('role_label', {'main': 'Theory'}.get(category, category.title()) if category else 'Unspecified')
         profiles = _filter_comparison_profiles(
             profiles, (request.args.get('band') or '').strip(),
             (request.args.get('trend') or '').strip())

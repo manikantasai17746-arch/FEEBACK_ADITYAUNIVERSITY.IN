@@ -110,7 +110,7 @@ def _role_context(user, row):
     ``role`` is ``main`` (the teacher's own class), ``second`` (the teacher is
     Second Faculty for a colleague's class) or ``lab`` (the lab hours of the
     teacher's own class).  The room comes from the assignment itself and falls
-    back to the Main Faculty's Assignment Setup room, so it is never blank when
+    back to the Theory Faculty's Assignment Setup room, so it is never blank when
     the class has one.
     """
     form = row.get('form') or {}

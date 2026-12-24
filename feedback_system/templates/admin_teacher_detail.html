@@ -17,7 +17,7 @@
         <tr><td>{{ s.branch }}</td><td>{{ s.timetable }}</td><td>{{ s.period_no }}</td>
           <td>{{ s.rooms | sort | join(', ') or '—' }}</td>
           <td>{{ s.subject_code }}</td><td class="wrap">{{ s.subject_name }}</td>
-          <td>{{ ['Main', 'Lab', 'Second Faculty'] | select('in', s.roles) | join(' + ') }}</td>
+          <td>{{ ['Main', 'Lab', 'Second Faculty'] | select('in', s.roles) | join(' + ') | replace('Main', 'Theory') }}</td>
           <td>{{ s.semester }}</td><td>{{ s.academic_year }}</td><td>{{ eligible[s.id] }}</td></tr>
         {% else %}<tr><td colspan="10">No assignments.</td></tr>{% endfor %}
       </tbody>

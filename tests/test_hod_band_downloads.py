@@ -199,7 +199,7 @@ def test_band_pdf_uses_the_pending_pdf_layout():
         assert needle in text, needle
     # no Category column: Lab / Second rows say so after the subject (as in the Excel),
     # Main rows say nothing
-    assert 'Category' not in text and 'Main Faculty' not in text
+    assert 'Category' not in text and 'Theory Faculty' not in text
     assert 'Algorithms Lab' in text.replace('\n', ' ')
     # removed from the page: the big title, "Prepared for", the HOD scope label, and the
     # Score band / Category rows; the score range in brackets is not printed either

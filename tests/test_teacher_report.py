@@ -131,7 +131,7 @@ def test_pdf_has_all_categories_but_no_students_open_or_other_teachers(app, data
         entries = teacher_report.report_entries(data['t'], [data['a']])
         text = _text(teacher_report.build_pdf(
             [{'name': 'Name E100', 'emp_code': 'E100', 'entries': entries}]))
-    for wanted in ('Main Faculty Feedback', 'Lab Faculty Feedback', 'Nice classes',
+    for wanted in ('Theory Faculty Feedback', 'Lab Faculty Feedback', 'Nice classes',
                    'More lab time', 'No responses', 'Very Good'):
         assert wanted in text
     for unwanted in ('ROLL', 'OpenSubject', 'OtherDeptSubject', 'ColleagueSubject', 'DIV/0'):
@@ -241,7 +241,7 @@ def test_second_faculty_feedback_goes_to_the_second_teacher_only(app, data):
     assert 'AssistSubject Lab' not in [e['subject'] for e in theirs]
     # One document, in the order Main, Second, Lab.
     assert list(dict.fromkeys(categories)) == [
-        'Main Faculty Feedback', 'Second Faculty Feedback', 'Lab Faculty Feedback']
+        'Theory Faculty Feedback', 'Second Faculty Feedback', 'Lab Faculty Feedback']
 
 
 def test_student_form_shows_marks_for_the_new_scale(app):
@@ -401,7 +401,7 @@ def test_type_filter_overall_average_counts_only_ticked_types(app, data, monkeyp
     with app.app_context():
         entries = teacher_report.report_entries(data['t'], [data['a']])
         lab = [e for e in entries if e['category'] == 'Lab Faculty Feedback']
-        main = [e for e in entries if e['category'] == 'Main Faculty Feedback']
+        main = [e for e in entries if e['category'] == 'Theory Faculty Feedback']
         expect_lab = teacher_report.overall_average(lab)
         expect_all = teacher_report.overall_average(entries)
     assert expect_lab != expect_all and main
@@ -617,7 +617,7 @@ def test_excel_text_is_never_a_formula():
     from feedback_system import teacher_report_excel as tre
     from io import BytesIO
     from openpyxl import load_workbook
-    entry = {'department': 'D', 'category': 'Main Faculty', 'subject': '=1+1', 'section': 's',
+    entry = {'department': 'D', 'category': 'Theory Faculty', 'subject': '=1+1', 'section': 's',
              'tables': [(('Good',), [{'text': '=SUM(A1)', 'counts': [2], 'percent': 80.0}])],
              'students': 2, 'average': 80.0, 'comments': ['=HYPERLINK("http://x","y")']}
     report = {'name': '=cmd', 'emp_code': 'E1', 'entries': [entry]}
