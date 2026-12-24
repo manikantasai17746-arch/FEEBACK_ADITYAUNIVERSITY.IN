@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Create Feedback Forms{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
+{% endblock %}
+{% block body %}
+{% from 'hod_feedback/_dept_block.html' import dept_block %}
+<div class="hf" id="hfBatch" data-api-publish="{{ api_publish }}" data-branch-id="{{ dept_selected or '' }}" data-overview-url="{{ overview_url }}">
+  <div class="hf-head">
+    <div>
+      <div class="eyebrow">HOD · Create feedback</div>
+      <h1>Create feedback forms</h1>
+      <p class="sub">Add Main, Second and Lab forms, then publish them together. Students get one notification each.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ overview_url }}">Back to overview</a>
+  </div>
+  {% if not g.form_hod %}{{ dept_block(dept_branches, dept_selected) }}{% endif %}
+
+  <div class="hfb-add" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0">
+    <a class="btn btn-sm" href="{{ main_url }}{{ qs }}">+ Main Faculty form</a>
+    <a class="btn btn-sm" href="{{ second_url }}{{ qs }}">+ Second Faculty form</a>
+    <a class="btn btn-sm" href="{{ lab_url }}{{ qs }}">+ Lab Faculty form</a>
+  </div>
+  <p class="sub">Use “Save as draft” in each form, then come back here to publish.</p>
+
+  <div class="hfb-card" style="margin-top:1rem">
+    <label for="hfBatchDeadline"><strong>One deadline for all selected forms</strong></label>
+    <input type="datetime-local" id="hfBatchDeadline" aria-required="true">
+    <table class="hfc-table" style="margin-top:.75rem">
+      <thead><tr><th></th><th>Category</th><th>Subject</th><th>Faculty</th><th>Section</th><th>Form</th></tr></thead>
+      <tbody>
+      {% for d in drafts %}
+        <tr>
+          <td><input type="checkbox" class="hfb-pick" value="{{ d.id }}" checked aria-label="Include {{ d.title }}"></td>
+          <td>{{ d.category_label }}</td>
+          <td>{{ d.subject_code or '' }} {{ d.subject_name or '' }}</td>
+          <td>{{ d.snapshot_teacher or '' }}</td>
+          <td>{{ d.snapshot_timetable or '' }}</td>
+          <td>{{ d.title }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6">No draft forms yet. Add a Main, Second or Lab form above.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div style="display:flex;justify-content:flex-end;margin-top:1rem">
+      <button type="button" class="btn btn-primary" id="hfBatchPublish" {% if not drafts %}disabled{% endif %}>Publish all selected</button>
+    </div>
+  </div>
+  <div id="hfBatchMsg" class="hfb-msg" role="status" aria-live="polite"></div>
+</div>
+<script src="{{ url_for('static', filename='js/hod_batch_create.js') }}" defer></script>
+{% endblock %}

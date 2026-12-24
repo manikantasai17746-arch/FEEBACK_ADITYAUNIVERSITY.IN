@@ -1494,6 +1494,40 @@ def notify_form_published(conn, form_id):
     """, (f'New {label}', form['title'], form_id))
 
 
+def notify_batch_published(conn, form_ids):
+    """One in-app notice per student for a batch of forms published together.
+
+    Same audience as ``notify_form_published`` (active students of the form's sessions,
+    the frozen eligible list, never a student who already submitted that form).  The notice
+    links to the first form the student is eligible for; the body gives the count.
+    """
+    ids = sorted({int(i) for i in form_ids})
+    if not ids:
+        return
+    ph = ','.join('?' * len(ids))
+    n = conn.execute(f"SELECT COUNT(*) AS c FROM feedback_forms WHERE id IN ({ph})",
+                     ids).fetchone()['c']
+    if not n:
+        return
+    conn.execute(f"""
+        INSERT INTO notifications(user_id, form_id, kind, title, body)
+        SELECT u.id, MIN(f.id), 'published', ?, ?
+        FROM feedback_forms f
+        JOIN form_sessions fs ON fs.form_id=f.id
+        JOIN session_students ss ON ss.session_id=fs.session_id
+        JOIN users u ON u.id=ss.student_user_id
+        WHERE f.id IN ({ph}) AND f.is_deleted=0 AND u.role='student' AND u.is_active=1
+          AND (NOT EXISTS (SELECT 1 FROM form_eligible_students e WHERE e.form_id=f.id)
+               OR EXISTS (SELECT 1 FROM form_eligible_students e WHERE e.form_id=f.id
+                          AND e.student_user_id=ss.student_user_id))
+          AND NOT EXISTS (SELECT 1 FROM submissions s WHERE s.form_id=f.id
+                          AND s.student_user_id=ss.student_user_id)
+        GROUP BY u.id
+        ON CONFLICT(user_id, form_id, kind) DO NOTHING
+    """, ('New feedback forms',
+          f'{n} feedback forms are open now. Open Feedback to complete them.', *ids))
+
+
 def mark_submitted_notices_read(conn, student_user_id):
     """Clear only feedback notices backed by this student's completion records."""
     conn.execute("""

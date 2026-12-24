@@ -1196,3 +1196,113 @@ def api_second_create():
     # Forms are committed; tell their students once (counts only, never raises).
     mail = form_open_mail.notify_opened([c['form_id'] for c in created if c['published']])
     return jsonify(ok=bool(created), created=created, errors=errors, mail=mail), status
+
+
+# ---------------------------------------------------------------------------
+# One create screen for all three categories.  Main, Second and Lab drafts are made in
+# their own wizards ("Save as draft"); this screen publishes the chosen drafts together,
+# with one shared deadline and one in-app notice per student.
+# ---------------------------------------------------------------------------
+
+_BATCH_LABELS = {'main': 'Main Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
+
+
+def _batch_drafts(branch_ids):
+    if not branch_ids:
+        return []
+    ph = ','.join('?' * len(branch_ids))
+    rows = db.query(f"""
+        SELECT id, title, category, subject_code, subject_name, snapshot_teacher,
+               snapshot_timetable, deadline_at
+        FROM feedback_forms
+        WHERE is_deleted=0 AND status='draft' AND branch_id IN ({ph})
+        ORDER BY CASE category WHEN 'main' THEN 0 WHEN 'second' THEN 1 ELSE 2 END, id
+    """, tuple(branch_ids))
+    out = []
+    for r in rows:
+        d = dict(r)
+        d['category_label'] = _BATCH_LABELS.get(d['category'], d['category'])
+        out.append(d)
+    return out
+
+
+@_creation_route('/batch')
+def batch_page():
+    user, branches, selected, branch_ids = _dept_scope()
+    if not branch_ids:
+        flash('No department scope assigned. Contact Admin.', 'warning')
+        return redirect(url_for('hod.dashboard'))
+    qs = '' if 'form_hod' in g or not selected else '?branch_id=%d' % selected
+    return render_template(
+        'hod_feedback/batch_create.html',
+        branches=branches,
+        **_dept_ctx(branches, selected),
+        drafts=_batch_drafts(branch_ids),
+        qs=qs,
+        main_url=_wizard_url('hod_feedback.main_create'),
+        second_url=_wizard_url('hod_feedback.second_create'),
+        lab_url=_wizard_url('hod_feedback.lab_create'),
+        api_publish=_wizard_url('hod_feedback.api_batch_publish'),
+        overview_url=_wizard_url('hod.dashboard'),
+    )
+
+
+@_creation_route('/batch/api/publish', methods=['POST'])
+def api_batch_publish():
+    data = request.get_json(silent=True) or {}
+    user, branches, selected, branch_ids = _dept_scope(data.get('branch_id'))
+    if not branch_ids:
+        return jsonify(ok=False, error='No department scope assigned.'), 403
+    raw = data.get('form_ids') or []
+    if not isinstance(raw, list):
+        raw = [raw]
+    ids = []
+    for x in raw:
+        try:
+            fid = int(x)
+        except (TypeError, ValueError):
+            return jsonify(ok=False, error='Invalid form id.'), 400
+        if fid > 0 and fid not in ids:
+            ids.append(fid)
+    if not ids:
+        return jsonify(ok=False, error='Select at least one draft form.'), 400
+
+    iso = services.parse_deadline_input(data.get('deadline_at'))
+    if not iso:
+        return jsonify(ok=False, error='Set one deadline for all forms.'), 400
+    derr = services.deadline_error(iso)
+    if derr:
+        return jsonify(ok=False, error=derr), 400
+
+    # Only drafts that belong to this department can be published here.
+    ph = ','.join('?' * len(ids))
+    bph = ','.join('?' * len(branch_ids))
+    ok_ids = [r['id'] for r in db.query(
+        f"SELECT id FROM feedback_forms WHERE id IN ({ph}) AND is_deleted=0 "
+        f"AND status='draft' AND branch_id IN ({bph})", tuple(ids) + tuple(branch_ids))]
+    if not ok_ids:
+        return jsonify(ok=False, error='None of the selected forms is a draft in your department.'), 422
+
+    ph2 = ','.join('?' * len(ok_ids))
+    db.execute(f"UPDATE feedback_forms SET deadline_at=? WHERE id IN ({ph2}) AND status='draft'",
+               (iso, *ok_ids))
+    try:
+        result = category_forms.publish_many(user, ok_ids, notify_inapp=False)
+    except ScopeError as exc:
+        return jsonify(ok=False, error=exc.message, code=exc.code), exc.status
+
+    published = [p['form_id'] for p in result['published']]
+    if published:
+        conn = db.get_db()
+        services.notify_batch_published(conn, published)
+        conn.commit()
+    # One e-mail per student across the whole batch (counts only; never raises).
+    mail = form_open_mail.notify_opened(published)
+    failed = list(result.get('failed') or [])
+    skipped = list(result.get('skipped') or [])
+    audit('hod.feedback.batch_publish', 'feedback_forms', None,
+          f'Batch publish published={len(published)} failed={len(failed)} skipped={len(skipped)} '
+          f'hod={user["id"]}', actor=user)
+    status = 200 if published and not failed else (207 if published else 422)
+    return jsonify(ok=bool(published), published=published, failed=failed,
+                   skipped=skipped, mail=mail), status
