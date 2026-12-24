@@ -93,8 +93,11 @@
     </div>
     <p class="sub">Each sheet name must be your department code ({{ codes }}). Required columns:
       <em>Time Table, Course Code, Course Name, Emp.Code, Emp.Name, Roll.No</em>.
-      Optional: <em>Lab</em> (YES/NO), <em>Second Emp.Code</em>, <em>Second Emp.Name</em>,
-      <em>Room No</em>.</p>
+      Optional: <em>Room No</em>. Lab sections and Second Faculty go either in extra columns
+      (<em>Lab</em> YES/NO, <em>Second Emp.Code</em>, <em>Second Emp.Name</em>) or on a separate
+      sheet named like <em>MCA Second Faculty</em> with <em>Time Table, Course Code, Course Name,
+      Theory Emp.Code, Lab, Second Emp.Code, Second Emp.Name, Room No</em> (list the lab sections only;
+      several Second Faculty are separated by <code>;</code>).</p>
     <p>
       <button class="btn btn-ghost" type="submit" name="action" value="check"
               id="check-submit">Check file</button>

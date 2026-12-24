@@ -588,6 +588,90 @@ def _collect_extra(extras, warnings, key, vals):
                 warnings.append(msg)
 
 
+# Separate "Second Faculty" sheet (one row per timetable / course / theory teacher,
+# not per student).  It lists only the lab sections: Lab is YES, with the Second
+# Emp.Code(s) and the lab Room No.
+SECOND_SHEET_HEADERS = {
+    'timetable': ('time table', 'timetable'),
+    'course_code': ('course code',),
+    'emp_code': ('theory emp.code', 'theory emp code', 'theory empcode', 'emp.code', 'emp code'),
+    'second_emp_code': ('second emp.code', 'second emp code', 'second empcode',
+                        'second faculty emp.code', 'second faculty code'),
+}
+SECOND_SHEET_OPTIONAL = {
+    'lab': OPTIONAL_HEADERS['lab'],
+    'second_emp_name': OPTIONAL_HEADERS['second_emp_name'],
+    'room': OPTIONAL_HEADERS['room'],
+}
+
+
+def _find_second_sheet_header(rows):
+    """Header of a Second Faculty sheet, or ``(None, {})`` (student sheets have Roll.No)."""
+    for i, row in enumerate(rows):
+        cells = [_norm_header(c) for c in row]
+        if any(c in REQUIRED_HEADERS['roll'] for c in cells):
+            return None, {}
+        cols = {}
+        for field, names in {**SECOND_SHEET_HEADERS, **SECOND_SHEET_OPTIONAL}.items():
+            for j, c in enumerate(cells):
+                if c in names:
+                    cols[field] = j
+                    break
+        if all(f in cols for f in SECOND_SHEET_HEADERS) and 'theory emp.code' in cells \
+                or all(f in cols for f in SECOND_SHEET_HEADERS) and 'lab' in cols:
+            return i, cols
+    return None, {}
+
+
+def _student_sheet_for(second_title, student_titles):
+    """The student sheet a "<name> Second Faculty" sheet belongs to."""
+    stem = re.sub(r'(?i)\bsecond\s*faculty\b', '', second_title).strip().lower()
+    if not stem:
+        return None
+    for title in student_titles:
+        low = title.lower()
+        if low == stem or low.startswith(stem + ' ') or stem.startswith(low + ' '):
+            return title
+    return None
+
+
+def _apply_second_sheets(second_sheets, student_titles, extras, warnings):
+    """Fold separate Second Faculty sheets into ``extras``.
+
+    Sessions of the matching student sheet that the Second Faculty sheet does not list
+    have no lab; the listed ones get Lab YES, the Second Emp.Code(s) and the lab room.
+    """
+    for title, rows, cols in second_sheets:
+        target = _student_sheet_for(title, student_titles)
+        if target is None:
+            warnings.append(f'Sheet "{title}" skipped: no matching student sheet '
+                            f'(its name should start with the student sheet name).')
+            continue
+        for key, ex in extras.items():            # not listed below -> no lab
+            if key[0] == target and ex['lab'] is None:
+                ex['lab'] = False
+        for r in rows:
+            if not r or all(c is None or _clean(c) == '' for c in r):
+                continue
+            vals = {f: _clean(r[j]) if j < len(r) else '' for f, j in cols.items()}
+            if not all(vals.get(f) for f in ('timetable', 'course_code', 'emp_code')):
+                continue
+            key = (target, vals['timetable'], vals['course_code'], vals['emp_code'])
+            if key not in extras:
+                warnings.append(f'{title}: {key[1]} / {key[2]} / {key[3]} is not in the '
+                                f'student sheet and was ignored.')
+                continue
+            lab = vals.get('lab', '') or 'YES'     # a listed row is a lab section
+            if lab.strip().lower() in _YES:
+                extras[key]['lab'] = True
+            elif extras[key]['lab'] is None or extras[key]['lab'] is False:
+                extras[key]['lab'] = False
+            for field, name in (('second_code', 'second_emp_code'),
+                                ('second_name', 'second_emp_name'), ('room', 'room')):
+                if vals.get(name):
+                    extras[key][field] = vals[name]
+
+
 def read_workbook(source):
     """Parse a timetable workbook (path or file-like object).
 
@@ -605,11 +689,17 @@ def read_workbook(source):
     raw, branch_names = [], {}
     report = {'sheets': [], 'skipped_rows': 0, 'warnings': [], 'extras': {}}
     extras = report['extras']          # (dept, timetable, course, emp) -> lab/room/second
+    second_sheets = []                 # (title, rows, header index, columns)
     try:
         for ws in wb:
             head = list(ws.iter_rows(min_row=1, max_row=12, values_only=True))
             hidx, cols = _find_header(head)
             if hidx is None:
+                s_idx, s_cols = _find_second_sheet_header(head)
+                if s_idx is not None:
+                    second_sheets.append((ws.title, list(ws.iter_rows(
+                        min_row=s_idx + 2, values_only=True)), s_cols))
+                    continue
                 report['warnings'].append(
                     f'Sheet "{ws.title}" skipped: no header row with '
                     f'Time Table / Course Code / Course Name / Emp.Code / '
@@ -635,6 +725,8 @@ def read_workbook(source):
                             vals['roll'].upper()))
                 count += 1
             report['sheets'].append((ws.title, count))
+        _apply_second_sheets(second_sheets, [t for t, _n in report['sheets']],
+                             extras, report['warnings'])
     finally:
         wb.close()
 

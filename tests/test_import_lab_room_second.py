@@ -167,3 +167,44 @@ def test_staff_first_import_uses_distinct_teaching_profiles_and_preserves_logins
                            FROM class_sessions cs JOIN second_faculty_assignments s ON s.session_id=cs.id
                            WHERE cs.subject_code='X101'""")
         assert [tuple(r) for r in pair] == [(profiles[0]['id'], profiles[1]['id'])]
+
+
+def _split_workbook():
+    """Student sheet with Room No only, plus a separate '<name> Second Faculty' sheet."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'TST I SEM'
+    for line in (['#VALUE!'], ['Time Table Selection List'], ['TST I Semester, Test Branch']):
+        ws.append(line)
+    ws.append(['S.No', 'Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name',
+               'Roll.No', 'Room No'])
+    for r in ROWS:
+        ws.append(list(r[:7]) + [r[10]])
+    sf = wb.create_sheet('TST Second Faculty')
+    sf.append(['S.No', 'Time Table', 'Course Code', 'Course Name', 'Theory Emp.Code', 'Lab',
+               'Second Emp.Code', 'Second Emp.Name', 'Room No'])
+    sf.append([1, 'Time Table-1', 'X101', 'Algorithms', '9001', 'YES', '9002', 'SECOND ONE', 'CB-101'])
+    sf.append([2, 'Time Table-1', 'X103', 'Networks', '9004', 'YES', None, None, 'CB-103'])
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def test_separate_second_faculty_sheet_gives_same_result_as_columns():
+    app = _app()
+    with app.app_context():
+        raw, report, stats = _run(app, _split_workbook())
+        info = summarize(raw, report)
+        assert report['warnings'] == []
+        assert (info['lab_sessions'], info['no_lab_sessions'],
+                info['second_faculty'], info['rooms']) == (2, 1, 1, 3)
+        assert stats['lab_settings'] == 3 and stats['second_faculty'] == 1
+        rows = {r['subject_code']: r for r in db.query(
+            """SELECT cs.subject_code, s.lab_status, s.room
+               FROM teacher_subject_settings s JOIN class_sessions cs ON cs.id = s.session_id""")}
+        assert rows['X101']['lab_status'] == 'available' and rows['X101']['room'] == 'CB-101'
+        assert rows['X102']['lab_status'] == 'none'
+        assert rows['X103']['lab_status'] == 'available'
+        sfa = db.query('SELECT * FROM second_faculty_assignments')
+        assert [(r['subject_code'], r['second_emp_code']) for r in sfa] == [('X101', '9002')]
