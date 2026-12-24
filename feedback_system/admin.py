@@ -3157,6 +3157,9 @@ def _delete_staff_account(conn, uid):
         'DELETE FROM hod_allocations WHERE hod_user_id=?',
         'DELETE FROM dean_hod_assignments WHERE dean_user_id=? OR hod_user_id=?',
         'DELETE FROM dean_hod_exclusions WHERE dean_user_id=? OR hod_user_id=?',
+        # this account's own tickets and its own status history have no meaning without it
+        'DELETE FROM form_tickets WHERE hod_id=?',
+        'DELETE FROM user_status_history WHERE user_id=?',
         # private question sets owned by this account (items first, so it
         # works whether or not the DB enforces ON DELETE CASCADE)
         'DELETE FROM question_set_items WHERE set_id IN '
@@ -3191,6 +3194,15 @@ def _delete_staff_account(conn, uid):
         # Who toggled it stays in the audit log (actor_label) of that action.
         ('teacher_pending_access', 'changed_by'),
         ('teacher_report_access', 'changed_by'),
+        # archiving / restoring a semester, imports, ticket reviews, replacements, status changes
+        ('semester_lifecycle', 'archived_by'),
+        ('semester_lifecycle', 'restored_by'),
+        ('historical_scores', 'imported_by'),
+        ('historical_faculty_scores', 'imported_by'),
+        ('form_tickets', 'reviewed_by'),
+        ('class_replacements', 'changed_by'),
+        ('class_replacements', 'ended_by'),
+        ('user_status_history', 'changed_by'),
     ):
         cur = conn.execute(f'UPDATE {table} SET {col}=NULL WHERE {col}=?', (uid,))
         if table == 'teacher_report_access':

@@ -237,12 +237,17 @@ def test_deleting_one_account_leaves_other_accounts_untouched(app, admin, sent, 
 
 # ------------------------------------------------------ failed delete: full rollback, safe text
 def _force_failure(app, acct):
-    """historical_scores.imported_by still points at users and the route does not detach it,
-    so the final DELETE fails *after* the route already removed credentials and notifications."""
+    """class_sessions.teacher_user_id still points at users and the route does not detach it
+    (a HOD who is also a timetable teacher), so the final DELETE fails *after* the route already
+    removed credentials and notifications."""
     with app.app_context():
-        db.execute("INSERT INTO historical_scores(program, emp_code, teacher_name, semester, "
-                   "subject, batch, imported_by) VALUES('P',?,'T',1,'S','B',?)",
-                   (acct['tag'], acct['id']))
+        sem = db.execute_returning_id("INSERT INTO semesters(number, label) VALUES(?,?)",
+                                      (91, acct['tag']))
+        tt = db.execute_returning_id(
+            "INSERT INTO timetables(branch_id, semester_id, code, name) VALUES(?,?,?,?)",
+            (acct['branch'], sem, acct['tag'], acct['tag']))
+        db.execute("INSERT INTO class_sessions(timetable_id, subject_code, subject_name, "
+                   "teacher_user_id) VALUES(?,?,?,?)", (tt, 'S', 'S', acct['id']))
 
 
 @pytest.mark.parametrize('role', ROLES)
@@ -259,7 +264,7 @@ def test_failed_delete_rolls_back_completely_with_safe_message(app, admin, sent,
 
     assert snapshot(app, acct) == before                      # nothing at all changed
     with app.app_context():
-        assert db.query("SELECT 1 FROM historical_scores WHERE imported_by=?",
+        assert db.query("SELECT 1 FROM class_sessions WHERE teacher_user_id=?",
                         (acct['id'],), one=True)
     assert 'could not be deleted' in page and 'nothing was changed' in page
     assert 'was permanently deleted' not in page
