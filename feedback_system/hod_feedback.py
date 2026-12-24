@@ -1199,53 +1199,9 @@ def api_second_create():
 
 
 # ---------------------------------------------------------------------------
-# One create screen for all three categories.  Main, Second and Lab drafts are made in
-# their own wizards ("Save as draft"); this screen publishes the chosen drafts together,
+# Publish the drafts of one guided run (Theory, Second, Lab) together,
 # with one shared deadline and one in-app notice per student.
 # ---------------------------------------------------------------------------
-
-_BATCH_LABELS = {'main': 'Main Faculty', 'second': 'Second Faculty', 'lab': 'Lab Faculty'}
-
-
-def _batch_drafts(branch_ids):
-    if not branch_ids:
-        return []
-    ph = ','.join('?' * len(branch_ids))
-    rows = db.query(f"""
-        SELECT id, title, category, subject_code, subject_name, snapshot_teacher,
-               snapshot_timetable, deadline_at
-        FROM feedback_forms
-        WHERE is_deleted=0 AND status='draft' AND branch_id IN ({ph})
-        ORDER BY CASE category WHEN 'main' THEN 0 WHEN 'second' THEN 1 ELSE 2 END, id
-    """, tuple(branch_ids))
-    out = []
-    for r in rows:
-        d = dict(r)
-        d['category_label'] = _BATCH_LABELS.get(d['category'], d['category'])
-        out.append(d)
-    return out
-
-
-@_creation_route('/batch')
-def batch_page():
-    user, branches, selected, branch_ids = _dept_scope()
-    if not branch_ids:
-        flash('No department scope assigned. Contact Admin.', 'warning')
-        return redirect(url_for('hod.dashboard'))
-    qs = '' if 'form_hod' in g or not selected else '?branch_id=%d' % selected
-    return render_template(
-        'hod_feedback/batch_create.html',
-        branches=branches,
-        **_dept_ctx(branches, selected),
-        drafts=_batch_drafts(branch_ids),
-        qs=qs,
-        main_url=_wizard_url('hod_feedback.main_create'),
-        second_url=_wizard_url('hod_feedback.second_create'),
-        lab_url=_wizard_url('hod_feedback.lab_create'),
-        api_publish=_wizard_url('hod_feedback.api_batch_publish'),
-        overview_url=_wizard_url('hod.dashboard'),
-    )
-
 
 @_creation_route('/batch/api/publish', methods=['POST'])
 def api_batch_publish():

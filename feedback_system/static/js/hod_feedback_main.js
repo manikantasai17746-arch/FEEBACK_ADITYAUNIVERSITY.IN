@@ -545,6 +545,11 @@
   window.addEventListener('pageshow', function (e) { if (e.persisted) { busy = false; setBusyUi(false, true, 0); setBusyUi(false, false, 0); } });
   function submitCreate(publish) {
     if (busy) return;
+    if (inBatch) {
+      if (stepSaved) { publishAll(); return; }
+      if (!($('hfDeadline').value || '').trim()) { alertBox('Set a deadline in the Questions step.', 'error'); return; }
+      publish = false;                          // drafts now; everything is published together at the end
+    }
     var ids = selectedIds(); if (!ids.length) { alertBox('Select at least one section.', 'error'); return; }
     if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
     var deadline = ($('hfDeadline').value || '').trim();
@@ -569,6 +574,7 @@
       busy = false; var d = res.data;
       if (!d.ok) { setBusyUi(false, publish, 0); alertBox(d.error || ((d.errors && d.errors[0] && d.errors[0].error) || 'Create failed.'), 'error'); return; }
       var n = (d.created || []).length, errs = d.errors || [];
+      if (inBatch) remember(d.created);
       if (errs.length) {
         setBusyUi(false, publish, 0);
         alertBox(n + ' form(s) ' + (publish ? 'published' : 'saved') + '; ' + errs.length + ' failed: ' + errs[0].error, 'error');
@@ -576,6 +582,11 @@
       }
       // Success: stay locked until the next page opens, so a second click cannot repeat it.
       busy = true;
+      if (inBatch) {
+        if (kind === 'lab') { stepSaved = true; busy = false; setBusyUi(false, publish, 0); publishAll(); }
+        else goNext();
+        return;
+      }
       alertBox(n + ' form(s) ' + (publish ? 'published' : 'saved as draft') + '.', 'ok');
       window.setTimeout(function () { window.location.href = publish ? withDept(overviewUrl) : formsUrl; }, 700);
     }).catch(function () { busy = false; setBusyUi(false, publish, 0); alertBox('Network error while creating forms.', 'error'); });
@@ -769,6 +780,65 @@
           renderModal();
         });
     });
+  }
+
+  /* ---- Guided run: Theory -> Second -> Lab, then publish all (?batch=1) ---- */
+  var params = new URLSearchParams(window.location.search);
+  var inBatch = params.get('batch') === '1';
+  var stepSaved = false;       // this step's drafts exist already, so a retry only publishes
+  function stored(key, fallback) {
+    try { return JSON.parse(sessionStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
+  }
+  function store(key, value) {
+    try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage off */ }
+  }
+  function stepUrl(path) {
+    var u = new URL(window.location.href);
+    u.pathname = u.pathname.replace('/' + kind + '/create', path);
+    u.searchParams.delete('session_id'); u.searchParams.delete('assignment_id'); u.searchParams.delete('start');
+    return u.pathname + u.search;
+  }
+  function goNext() { window.location.href = stepUrl(kind === 'main' ? '/second/create' : '/lab/create'); }
+  function remember(created) {
+    store('hfBatchIds', stored('hfBatchIds', []).concat((created || []).map(function (c) { return c.form_id; })));
+    if ($('hfDeadline').value) store('hfBatchDeadline', $('hfDeadline').value);
+  }
+  function publishAll() {
+    var ids = stored('hfBatchIds', []);
+    var deadline = $('hfDeadline').value || stored('hfBatchDeadline', '');
+    if (!ids.length) { alertBox('There are no forms to publish yet.', 'error'); return; }
+    busy = true; $('hfPublish').disabled = true;
+    alertBox('Publishing all forms. Please wait…', 'loading');
+    post(stepUrl('/batch/api/publish').split('?')[0], { form_ids: ids, deadline_at: deadline, branch_id: deptId })
+      .then(function (res) {
+        var d = res.data, failed = (d.failed || []).length;
+        if (!d.ok) { busy = false; $('hfPublish').disabled = false; alertBox(d.error || 'Could not publish the forms.', 'error'); return; }
+        store('hfBatchIds', []);
+        alertBox('Published ' + d.published.length + ' form(s)' + (failed ? ', ' + failed + ' could not be published. They are saved as drafts.' : '.'), failed ? 'error' : 'ok');
+        window.setTimeout(function () { window.location.href = withDept(overviewUrl); }, failed ? 4000 : 900);
+      }).catch(function () { busy = false; $('hfPublish').disabled = false; alertBox('Network error while publishing.', 'error'); });
+  }
+  if (inBatch) {
+    if (params.get('start') === '1') {          // a new run from the overview button
+      store('hfBatchIds', []); store('hfBatchDeadline', '');
+      window.history.replaceState(null, '', stepUrl('/' + kind + '/create'));
+    }
+    var last = kind === 'lab';
+    var names = { main: 'Theory Faculty', second: 'Second Faculty', lab: 'Lab Faculty' };
+    $('hfSaveDraft').style.display = 'none';
+    $('hfPublish').textContent = last ? 'Publish all forms' : 'Save & Next: ' + (kind === 'main' ? 'Second Faculty' : 'Lab Faculty');
+    var bar = document.createElement('p');
+    bar.className = 'sub';
+    bar.appendChild(document.createTextNode('Form ' + ({ main: 1, second: 2, lab: 3 })[kind] + ' of 3: ' + names[kind] +
+      '. Nothing is published until the last step. '));
+    var skip = document.createElement('a');
+    skip.href = '#'; skip.textContent = last ? 'Skip Lab and publish the saved forms' : 'Skip this form';
+    skip.addEventListener('click', function (e) {
+      e.preventDefault(); if (busy) return;
+      if (last) publishAll(); else goNext();
+    });
+    bar.appendChild(skip);
+    $('hfAlert').parentNode.insertBefore(bar, $('hfAlert'));
   }
 
   renderExtras();

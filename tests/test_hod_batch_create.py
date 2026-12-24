@@ -14,7 +14,7 @@ def test_overview_has_one_create_button_and_hides_card_buttons_on_hod_page():
     # one button text per branch (admin portal / HOD portal), both in the batch bar
     assert dash.count('>Create Form</a>') == 2
     assert 'batch-create-bar' in dash
-    assert 'hod_feedback.batch_page' in dash
+    assert 'hod_feedback.main_create' in dash
     cards = _read('templates', '_feedback_cards.html')
     assert '{% if not hide_card_create %}' in cards
     # admin department page keeps its per-card buttons
@@ -23,7 +23,7 @@ def test_overview_has_one_create_button_and_hides_card_buttons_on_hod_page():
 
 def test_batch_routes_and_publish_only_drafts_with_one_notice():
     src = _read('hod_feedback.py')
-    assert "@_creation_route('/batch')" in src
+    assert "@_creation_route('/batch')" not in src
     assert "@_creation_route('/batch/api/publish', methods=['POST'])" in src
     assert "notify_inapp=False" in src
     assert 'services.notify_batch_published(conn, published)' in src
@@ -37,7 +37,6 @@ def test_publish_many_can_skip_per_form_notice():
     assert 'def notify_batch_published' in _read('services.py')
 
 
-def test_batch_script_posts_to_batch_api():
-    js = _read('static', 'js', 'hod_batch_create.js')
-    assert "getAttribute('data-api-publish')" in js
-    assert 'deadline_at: deadline.value' in js
+def test_wizard_publishes_all_at_the_last_step():
+    js = _read('static', 'js', 'hod_feedback_main.js')
+    assert '/batch/api/publish' in js and 'Publish all forms' in js

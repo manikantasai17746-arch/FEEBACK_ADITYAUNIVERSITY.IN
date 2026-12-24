@@ -40,9 +40,9 @@
 {% set hide_card_create = true %}
 <div class="batch-create-bar" style="display:flex;justify-content:flex-end;margin:0 0 .75rem">
   {% if selection is defined %}
-  <a class="btn btn-primary" href="{{ url_for('admin.feedback_batch_page', **selection) }}">Create Form</a>
+  <a class="btn btn-primary" href="{{ url_for('admin.feedback_main_create', batch=1, start=1, **selection) }}">Create Form</a>
   {% else %}
-  <a class="btn btn-primary" href="{{ url_for('hod_feedback.batch_page', branch_id=branch_id) }}">Create Form</a>
+  <a class="btn btn-primary" href="{{ url_for('hod_feedback.main_create', branch_id=branch_id, batch=1, start=1) }}">Create Form</a>
   {% endif %}
 </div>
 {% include '_feedback_cards.html' %}
