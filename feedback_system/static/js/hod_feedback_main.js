@@ -70,7 +70,8 @@
       b.classList.toggle('is-active', String(b.getAttribute('data-step')) === String(n)); });
     root.querySelectorAll('.hf-panel').forEach(function (p) {
       var on = String(p.getAttribute('data-panel')) === String(n); p.hidden = !on; p.classList.toggle('is-active', on); });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    curStep = parseInt(n, 10) || 1; saveDraft();
+    window.scrollTo({ top: 0, behavior: restoring ? 'auto' : 'smooth' });
   }
   function post(url, body) {
     return fetch(url, {
@@ -88,6 +89,39 @@
   function withDept(url) {          // add ?branch_id= (the shared department) to a URL
     if (!deptId) return url;
     return url + (url.indexOf('?') === -1 ? '?' : '&') + 'branch_id=' + encodeURIComponent(deptId);
+  }
+
+  /* ---- Keep the place on refresh. The current step, the ticked sections and the choices made
+     in Questions/Confirm are saved in this browser tab, and put back when the page is reloaded
+     (refresh button or F5). Opening the page from a link always starts clean, so an old
+     half-finished form never comes back by surprise. Nothing is sent to the server. ---- */
+  var draftKey = 'ffDraft:' + A('data-owner') + ':' + overviewUrl + ':' + kind;
+  var reviewKey = 'ffReview:' + A('data-owner') + ':' + overviewUrl;
+  var curStep = 1, restoring = false, reviewing = false;
+  function isReload() {
+    try { var n = window.performance.getEntriesByType('navigation')[0]; return !!n && n.type === 'reload'; }
+    catch (e) { return false; }
+  }
+  function store(key, value) {
+    try { if (value === null) window.sessionStorage.removeItem(key); else window.sessionStorage.setItem(key, value); } catch (e) { /* storage blocked: refresh just starts over */ }
+  }
+  function clearDraft() { store(draftKey, null); }
+  function saveDraft() {
+    if (restoring || busy || reviewing) return;
+    var ids = selectedIds();
+    if (!ids.length) { clearDraft(); return; }
+    var val = function (id) { var el = $(id); return el ? el.value : ''; };
+    store(draftKey, JSON.stringify({
+      v: 1, ids: ids, step: curStep, deptId: deptId, semSel: semSel, activeSubject: activeSubject,
+      setId: curSet ? curSet.id : null, excluded: excluded, extras: extras,
+      phase: val('hfPhase'), title: val('hfTitle'), deadline: val('hfDeadline'),
+      instructions: val('hfInstructions'), auth: !!($('hfAuth') && $('hfAuth').checked) }));
+  }
+  var draft = null;
+  if (isReload()) {
+    try { draft = JSON.parse(window.sessionStorage.getItem(draftKey)); } catch (e) { draft = null; }
+  } else {
+    clearDraft(); store(reviewKey, null);
   }
 
   /* ------------------------------------------------------------------ Step 1 */
@@ -326,6 +360,7 @@
         if (pre) { selected[pre.sid] = pre; activeSubject = pre.subject_code; semSel = pre.semester || ''; }
         else if (rows.length) { activeSubject = rows[0].subject_code; }
         renderAll();
+        restoreDraft();
       }).catch(function () { alertBox('Network error while loading sessions.', 'error'); });
   }
 
@@ -379,7 +414,7 @@
   });
 
   /* ------------------------------------------------------------------ Step 2 */
-  function loadPreview() {
+  function loadPreview(done) {
     var ids = selectedIds(); if (!ids.length) return;
     alertBox('Loading eligible students…', 'loading');
     var idParam = kind === 'second' ? 'assignment_id' : 'session_id';
@@ -404,10 +439,10 @@
               return '<div><strong>' + esc(st.roll) + '</strong>' + nm + '</div>'; }).join('') ||
               '<div class="sub">No eligible students.</div>') + '</div></div>';
         }).join('') || '<p class="sub">No data.</p>';
-        goStep(2);
-      }).catch(function () { alertBox('Network error while loading preview.', 'error'); });
+        if (typeof done === 'function') done(); else goStep(2);
+      }).catch(function () { restoring = false; alertBox('Network error while loading preview.', 'error'); });
   }
-  $('hfToPreview').addEventListener('click', loadPreview);
+  $('hfToPreview').addEventListener('click', function () { loadPreview(); });
   $('hfGoBottom').addEventListener('click', function () {
     $('hfPreviewActions').scrollIntoView({ behavior: 'smooth', block: 'end' });
   });
@@ -591,6 +626,7 @@
         rows: previews.map(function (p, i) {
           return { id: ids[i], faculty: p.teacher_name || '', emp: p.faculty_emp_code || '', subject: p.subject_code, subjectName: p.subject_name || '', section: p.section_code || '', eligible: p.eligible_count || 0 }; }) };
       if (!writeSteps(steps)) { alertBox('Your browser is blocking temporary storage. Allow it, or open this page in a normal window.', 'error'); return; }
+      clearDraft();
       if (kind === 'second') showReview(); else goNext();
       return;
     }
@@ -604,7 +640,7 @@
         return;
       }
       // Success: stay locked until the next page opens, so a second click cannot repeat it.
-      busy = true;
+      busy = true; clearDraft();
       alertBox(n + ' form(s) published.', 'ok');
       window.setTimeout(function () { window.location.href = withDept(overviewUrl); }, 700);
     }).catch(function () { busy = false; setBusyUi(false, true, 0); alertBox('Network error while creating forms.', 'error'); });
@@ -850,7 +886,7 @@
       '<p class="hf-publish-note" id="hfAllNote" role="status" hidden>Publishing. Please wait and do not close this page.</p>';
     box.innerHTML = html;
     root.querySelectorAll('.hf-panel').forEach(function (p) { p.hidden = p !== box; });
-    box.classList.add('is-active');
+    box.classList.add('is-active'); store(reviewKey, '1'); reviewing = true; clearDraft();
     var nav = root.querySelector('.hf-steps'); if (nav) nav.hidden = true;
     alertBox('');
     $('hfPublishAll').addEventListener('click', publishAll);
@@ -889,6 +925,7 @@
         alertBox(done + ' form(s) published. Not published: ' + problems.join('; '), 'error');
         return;
       }
+      store(reviewKey, null);
       alertBox(done + ' form(s) published.', 'ok');
       window.setTimeout(function () { window.location.href = withDept(overviewUrl); }, 900);
     }).catch(function () {
@@ -902,6 +939,7 @@
       window.history.replaceState(null, '', stepUrl('/' + kind + '/create'));
     }
     var last = kind === 'second';
+    if (last && isReload() && window.sessionStorage.getItem(reviewKey) === '1' && formCount(readSteps())) { draft = null; showReview(); }
     $('hfPublish').textContent = last ? 'Preview all forms' : 'Next: ' + (kind === 'main' ? 'Lab Faculty' : 'Second Faculty');
     var bar = document.createElement('p');
     bar.className = 'sub';
@@ -920,6 +958,42 @@
     bar.appendChild(skip);
     $('hfAlert').parentNode.insertBefore(bar, $('hfAlert'));
   }
+
+  /* Put the wizard back where it was before a refresh (see "Keep the place on refresh"). */
+  function restoreDraft() {
+    var d = draft; draft = null;
+    if (!d || d.v !== 1 || (d.deptId || null) !== (deptId || null)) return;
+    var picked = (d.ids || []).map(function (id) { return rows.filter(function (r) { return r.sid === id; })[0]; });
+    if (!picked.length || picked.some(function (r) { return !r; })) return;     // the list changed: start clean
+    restoring = true;
+    picked.forEach(function (r) { selected[r.sid] = r; });
+    if (d.semSel !== undefined) semSel = d.semSel;
+    activeSubject = rows.some(function (r) { return r.subject_code === d.activeSubject; }) ? d.activeSubject : picked[0].subject_code;
+    renderAll();
+    if (d.step < 2) { restoring = false; saveDraft(); return; }
+    loadPreview(function () {
+      var phaseEl = $('hfPhase');
+      if (d.phase && phaseEl.querySelector('option[value="' + d.phase + '"]')) phaseEl.value = d.phase;
+      $('hfTitle').value = d.title || ''; $('hfTitle').hidden = phaseEl.value !== 'custom';
+      $('hfInstructions').value = d.instructions || ''; $('hfAuth').checked = !!d.auth;
+      extras = Array.isArray(d.extras) ? d.extras : []; renderExtras();
+      curSet = qsets.filter(function (x) { return x.id === d.setId; })[0] || null;
+      excluded = d.excluded || {};
+      fillQuestionSets(); syncDeadline();
+      if (!$('hfDeadline').readOnly && d.deadline) $('hfDeadline').value = d.deadline;
+      var step = d.step;
+      if (step >= 3 && !curSet) step = 3;
+      if (step >= 4 && curSet) { $('hfToConfirm').click(); if (curStep !== 4) goStep(3); }
+      else if (step >= 3) { goStep(3); }
+      else { goStep(2); }
+      restoring = false; saveDraft();
+    });
+  }
+  // Save after every click or edit inside the wizard (after the page's own handlers have run).
+  var saveSoon = function () { window.setTimeout(saveDraft, 0); };
+  root.addEventListener('click', saveSoon);
+  root.addEventListener('input', saveSoon);
+  root.addEventListener('change', saveSoon);
 
   renderExtras();
   loadSessions();
