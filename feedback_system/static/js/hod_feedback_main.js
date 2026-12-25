@@ -528,12 +528,11 @@
   function formName() {
     var p = $('hfPhase').value;
     if (p === 'custom') return ($('hfTitle').value || '').trim() || 'Default title (faculty and subject)';
-    return p === 'phase2' ? 'Phase 2' : p === 'phase1' ? 'Phase 1' : '';
+    return p === 'phase2' ? 'Phase 2' : 'Phase 1';
   }
   function cleanExtras() { return extras.filter(function (x) { return (x.text || '').trim(); }); }
   $('hfToConfirm').addEventListener('click', function () {
     if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
-    if (!$('hfPhase').value) { alertBox('Select a form name.', 'error'); return; }
     var kept = ((curSet.questions || []).filter(function (q, i) { return !excluded[i]; }).length) + cleanExtras().length;
     if (!kept) { alertBox('A form needs at least one question.', 'error'); return; }
     alertBox('');
@@ -603,7 +602,6 @@
     if (busy) return;
     var ids = selectedIds(); if (!ids.length) { alertBox('Select at least one section.', 'error'); return; }
     if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
-    if (!$('hfPhase').value) { alertBox('Select a form name in the Questions step.', 'error'); return; }
     var deadline = ($('hfDeadline').value || '').trim();
     if (!deadline) { alertBox('Set a deadline in the Questions step before publishing.', 'error'); return; }
     if (!inBatch) { busy = true; setBusyUi(true, true, ids.length); }
