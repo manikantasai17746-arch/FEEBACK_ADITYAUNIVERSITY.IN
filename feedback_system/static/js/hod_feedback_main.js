@@ -888,6 +888,7 @@
     root.querySelectorAll('.hf-panel').forEach(function (p) { p.hidden = p !== box; });
     box.classList.add('is-active'); store(reviewKey, '1'); reviewing = true; clearDraft();
     var nav = root.querySelector('.hf-steps'); if (nav) nav.hidden = true;
+    var skipLink = document.querySelector('.hf-skip'); if (skipLink) skipLink.remove();   // nothing left to skip
     alertBox('');
     $('hfPublishAll').addEventListener('click', publishAll);
     window.scrollTo(0, 0);
@@ -955,7 +956,7 @@
       var steps = readSteps(); delete steps[kind]; writeSteps(steps);
       if (last) { e.preventDefault(); e.stopPropagation(); showReview(); }
     });
-    bar.appendChild(skip);
+    if (!reviewing) bar.appendChild(skip);      // a refresh can land straight on the preview
     $('hfAlert').parentNode.insertBefore(bar, $('hfAlert'));
   }
 
