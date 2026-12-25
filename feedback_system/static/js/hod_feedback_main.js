@@ -442,7 +442,11 @@
         if (typeof done === 'function') done(); else goStep(2);
       }).catch(function () { restoring = false; alertBox('Network error while loading preview.', 'error'); });
   }
-  $('hfToPreview').addEventListener('click', function () { loadPreview(); });
+  $('hfToPreview').addEventListener('click', function () {
+    // Once the preview is requested there is nothing to skip any more.
+    var skipLink = document.querySelector('.hf-skip'); if (skipLink) skipLink.remove();
+    loadPreview();
+  });
   $('hfGoBottom').addEventListener('click', function () {
     $('hfPreviewActions').scrollIntoView({ behavior: 'smooth', block: 'end' });
   });
