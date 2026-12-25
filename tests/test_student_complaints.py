@@ -156,13 +156,14 @@ def test_complaint_only_after_finishing_a_phase_and_once_per_phase(complaint_app
     assert student.get('/student/completed/complaint').status_code == 302
     assert b'Report a College Issue' not in student.get('/student/').data
     response = _complete(app, student, last)
-    page = student.get(response.location)
+    assert response.location.endswith('/student/anonymous/submitted')
+    page = student.get('/student/anonymous/report')
     assert b'Report a College Issue' in page.data and b'issue-code' not in page.data
     # Only "Skip for now" is offered (no "and log out"), and the top bar is just Logout.
     assert b'Phase 1' in page.data and b'Skip for now' in page.data
     assert b'Skip for now and log out' not in page.data
     assert b'>My Feedback<' not in page.data and b'>Notifications<' not in page.data
-    assert b'>Security<' not in page.data and b'>Logout<' in page.data
+    assert b'>Security<' not in page.data
     assert b'STUDENT-A' not in page.data
     with app.app_context():
         assert db.query('SELECT id FROM student_complaints') == []
@@ -175,14 +176,12 @@ def test_complaint_only_after_finishing_a_phase_and_once_per_phase(complaint_app
     sent = student.post('/student/complaints', data=payload)
     # After the complaint the next page is the progress page, then the anonymous-ID logout ...
     assert sent.status_code == 302 and sent.location.endswith('/student/progress')
-    progress = student.get(sent.location)
-    assert b'Your progress' in progress.data and b'log out of anonymous ID' in progress.data
-    page2 = student.get('/student/anonymous/logout-id')
-    assert b'Log out of anonymous ID' in page2.data
+    page2 = student.get(sent.location, follow_redirects=True)
+    assert b'Log out of anonymous ID</h1>' in page2.data
     # ... and logging out of the anonymous ID opens the dashboard (still logged in).
     out = student.post('/student/anonymous/logout', data={'_csrf': get_csrf(page2.get_data(as_text=True))})
-    assert out.status_code == 302 and out.location.endswith('/student/')
-    assert student.get(out.location).status_code == 200
+    assert out.status_code == 302 and out.location.endswith('/student/progress')
+    assert b'Your progress' in student.get(out.location).data
     with student.session_transaction() as state:
         assert 'feedback_id_ok' not in state and 'feedback_code_ok' not in state
     student = _portal(app, 'student', 'STUDENT-A')
@@ -233,12 +232,13 @@ def test_finishing_without_a_complaint_to_offer_opens_the_anonymous_id_logout(co
     student = _portal(app, 'student', 'STUDENT-A')
     # A form with no phase never unlocks a complaint: finishing goes to progress, then the logout.
     response = _complete(app, student, _publish(app, 1, phase=None))
-    assert response.location.endswith('/student/progress')
-    assert b'log out of anonymous ID' in student.get(response.location).data
-    page = student.get('/student/anonymous/logout-id')
-    assert b'Log out of anonymous ID' in page.data
+    assert response.location.endswith('/student/anonymous/submitted')
+    assert b'Feedback submitted' in student.get(response.location).data
+    # No complaint to offer: Continue passes through to the progress page.
+    page = student.get('/student/anonymous/report', follow_redirects=True)
+    assert b'Log out of anonymous ID</h1>' in page.data
     out = student.post('/student/anonymous/logout', data={'_csrf': get_csrf(page.get_data(as_text=True))})
-    assert out.location.endswith('/student/') and student.get('/student/').status_code == 200
+    assert out.location.endswith('/student/progress')
 
 
 def test_skip_on_the_complaint_step_opens_progress_then_the_anonymous_id_logout_then_the_dashboard(complaint_app):
@@ -248,15 +248,14 @@ def test_skip_on_the_complaint_step_opens_progress_then_the_anonymous_id_logout_
     assert b'Skip for now' in page.data and b'Skip for now and log out' not in page.data
     token = get_csrf(page.get_data(as_text=True))
     # Skipping saves nothing and shows the progress page, then the logout page (no logout yet).
-    skipped = student.post('/student/progress', data={'_csrf': token})
-    assert skipped.status_code == 200 and b'Your progress' in skipped.data
-    assert b'log out of anonymous ID' in skipped.data
+    skipped = student.post('/student/progress', data={'_csrf': token}, follow_redirects=True)
+    assert skipped.status_code == 200 and b'Log out of anonymous ID</h1>' in skipped.data
+    assert b'Log out of anonymous ID' in skipped.data
     with app.app_context():
         assert db.query('SELECT id FROM student_complaints') == []
-    logout_page = student.get('/student/anonymous/logout-id')
-    assert b'Log out of anonymous ID' in logout_page.data
+    logout_page = skipped
     out = student.post('/student/anonymous/logout', data={'_csrf': get_csrf(logout_page.get_data(as_text=True))})
-    assert out.status_code == 302 and out.location.endswith('/student/')
+    assert out.status_code == 302 and out.location.endswith('/student/progress')
     assert student.get('/student/').status_code == 200
 
 
@@ -274,10 +273,10 @@ def test_finish_and_anonymous_logout_keep_the_student_in_while_feedback_is_pendi
     assert student.get('/student/anonymous-id').status_code == 200
     _complete(app, student, first)
     done = _complete(app, student, last)
-    # Everything is finished: leaving anonymous mode opens the dashboard, still logged in.
+    # Everything is finished: leaving anonymous mode opens progress, still logged in.
     token = get_csrf(student.get(done.location).get_data(as_text=True))
     out = student.post('/student/anonymous/logout', data={'_csrf': token})
-    assert out.status_code == 302 and out.location.endswith('/student/')
+    assert out.status_code == 302 and out.location.endswith('/student/progress')
     assert student.get('/student/').status_code == 200
 
 
@@ -584,31 +583,21 @@ def test_form_button_says_next_until_the_last_form(complaint_app):
     assert 'Submit feedback' in page and 'Next feedback form' not in page
 
 
-def test_submitted_page_is_the_complaint_form_and_logout_id_is_the_next_page(complaint_app):
-    """Page 1 is only the 'Report a College Issue' form; the 'Log out of anonymous ID' card is
-    on a separate page 2."""
+def test_submitted_page_comes_first_then_the_complaint_then_progress(complaint_app):
     student = _ready(complaint_app, 'STUDENT-A', 1)
     with student.session_transaction() as session:
         session['feedback_code_ok'] = True          # inside an anonymous ID session
     page1 = student.get('/student/anonymous/submitted').get_data(as_text=True)
-    assert 'Report a College Issue' in page1
-    assert '3 Report college issue' in page1      # the stepper shows it between 2 and 4
-    assert 'Log out of anonymous ID' not in page1
-    assert '/student/progress' in page1        # Skip leads to the progress page
-    page2 = student.get('/student/anonymous/logout-id').get_data(as_text=True)
-    assert 'Log out of anonymous ID' in page2
-    assert 'Report a College Issue' not in page2
-
-
-def test_skip_leads_to_the_progress_page_then_the_logout_id_page(complaint_app):
-    student = _ready(complaint_app, 'STUDENT-A', 1)
-    with student.session_transaction() as session:
-        session['feedback_code_ok'] = True
-    page1 = student.get('/student/anonymous/submitted').get_data(as_text=True)
-    skip = student.post('/student/progress', data={'_csrf': get_csrf(page1)})
+    assert 'Feedback submitted' in page1 and '/student/anonymous/report' in page1
+    assert 'Report a College Issue' not in page1
+    page2 = student.get('/student/anonymous/report').get_data(as_text=True)
+    assert 'Report a College Issue' in page2 and '4 Report college issue' in page2
+    assert '/student/progress' in page2        # Skip leads to the progress page
+    skip = student.post('/student/progress', data={'_csrf': get_csrf(page2)}, follow_redirects=True)
     body = skip.get_data(as_text=True)
-    assert skip.status_code == 200 and 'Your progress' in body and 'log out of anonymous ID' in body
-    assert 'Log out of anonymous ID' in student.get('/student/anonymous/logout-id').get_data(as_text=True)
+    assert skip.status_code == 200 and '5 Log out of anonymous ID' in body
+    out = student.post('/student/anonymous/logout', data={'_csrf': get_csrf(body)}, follow_redirects=True)
+    assert 'Your progress' in out.get_data(as_text=True) and '6 Your progress' in out.get_data(as_text=True)
 
 
 def test_logout_id_page_needs_an_anonymous_session(complaint_app):
@@ -616,8 +605,9 @@ def test_logout_id_page_needs_an_anonymous_session(complaint_app):
     with student.session_transaction() as state:
         state.pop('feedback_id_ok', None)
         state.pop('feedback_code_ok', None)
-    r = student.get('/student/anonymous/logout-id')
-    assert r.status_code == 302 and r.headers['Location'].endswith('/student/')
+    for path in ('/student/anonymous/submitted', '/student/anonymous/report'):
+        r = student.get(path)
+        assert r.status_code == 302 and r.headers['Location'].endswith('/student/progress')
 
 
 def test_form_has_previous_on_the_left_and_no_cancel_button(complaint_app):

@@ -5,10 +5,10 @@
 {% block body %}
 {% set step = 5 %}{% include '_anon_steps.html' %}
 <div class="card as-panel as-center">
-  <h1 class="as-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg> Feedback submitted</h1>
-  <p id="asDoneLead">Your answers were saved without your name or roll number.</p>
+  <h1 class="as-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg> Log out of anonymous ID</h1>
+  <p id="asDoneLead">This is the anonymous ID you used for this feedback.</p>
   <div class="as-tiles as-big" id="asDone" data-uid="{{ current_user.id }}"></div>
-  <p class="sub" id="asDoneNote" role="status">Log out of your anonymous ID to go back to your dashboard.</p>
+  <p class="sub" id="asDoneNote" role="status">Log out of your anonymous ID to see your progress.</p>
   <form method="post" action="{{ url_for('student.anonymous_logout') }}" data-as-logout>
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <button class="btn btn-ghost btn-block" type="submit">Log out of anonymous ID</button>
