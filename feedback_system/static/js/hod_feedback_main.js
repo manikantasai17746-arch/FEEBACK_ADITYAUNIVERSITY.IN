@@ -530,6 +530,22 @@
   $('hfTitle').addEventListener('input', syncDeadline);
   $('hfPhase').addEventListener('change', function () { $('hfTitle').hidden = $('hfPhase').value !== 'custom'; });
 
+  // Short, readable reason for the publish summary.
+  function plainReason(msg) {
+    if (/already exists/i.test(msg || '')) return 'already has a draft or open form';
+    return msg || 'could not be published';
+  }
+  // "Lab Faculty: 5 already has a draft or open form · Theory Faculty: 9 ..." (one entry per reason).
+  function summarizeProblems(list) {
+    var counts = {}, order = [];
+    list.forEach(function (p) {
+      var key = p.cat + ' — ' + p.msg;
+      if (!counts[key]) { counts[key] = 0; order.push(key); }
+      counts[key]++;
+    });
+    return order.map(function (key) { return counts[key] + ' × ' + key; }).join(' · ');
+  }
+
   function formName() {
     var p = $('hfPhase').value;
     if (p === 'custom') return ($('hfTitle').value || '').trim() || 'Default title (faculty and subject)';
@@ -917,8 +933,8 @@
         var r = d.results[k];
         var made = r.created.map(function (c) { return c.session_id || c.assignment_id; });
         done += made.length;
-        if (r.error) problems.push(names[k] + ': ' + r.error);
-        r.errors.forEach(function (e) { problems.push(names[k] + ': ' + e.error); });
+        if (r.error) problems.push({ cat: names[k], msg: plainReason(r.error) });
+        r.errors.forEach(function (e) { problems.push({ cat: names[k], msg: plainReason(e.error) }); });
         // Keep only what was not published, so a retry cannot create a form twice.
         var idKey = k === 'second' ? 'assignment_ids' : 'session_ids';
         steps[k].rows = steps[k].rows.filter(function (row) { return made.indexOf(row.id) === -1; });
@@ -929,7 +945,8 @@
       if (problems.length) {
         showReview();
         busy = false;
-        alertBox(done + ' form(s) published. Not published: ' + problems.join('; '), 'error');
+        alertBox((done ? done + ' form(s) published. ' : 'No forms were published. ') +
+          'Not published: ' + summarizeProblems(problems), 'error');
         return;
       }
       store(reviewKey, null);
