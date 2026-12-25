@@ -159,3 +159,21 @@ def test_old_photo_heading_is_still_accepted(admin):
     response = admin.post(URL, data={'_csrf': token_from(admin, URL),
                                      'workbook': (stream, 'teachers.xlsx')}, follow_redirects=True)
     assert 'Teachers created: 1' in response.text
+
+
+def test_verification_export_lists_every_imported_employee(admin):
+    upload(admin, [ROW, [2, '0072', '=cmd', None, 'Lecturer', 'second@college.edu']])
+    response = admin.get('/admin/teachers/verify.xlsx')
+    assert response.status_code == 200
+    assert 'employees_for_verification.xlsx' in response.headers['Content-Disposition']
+    sheet = openpyxl.load_workbook(io.BytesIO(response.data)).active
+    rows = list(sheet.iter_rows(values_only=True))
+    assert rows[0][:3] == ('S.No', 'Emp.Code', 'Emp.Name')
+    assert rows[0][-2:] == ('College check (Correct / Wrong)', 'Correction')
+    found = {r[1]: r for r in rows[1:]}
+    assert found['0071'][2] == 'Test Teacher' and found['0071'][3] == 'Professor'
+    assert found['0072'][2] == '=cmd'
+    assert found['0071'][4] == 'faculty@college.edu' and found['0071'][7] == 'Active'
+    assert all(not str(r[2]).startswith('=') or sheet.cell(i + 2, 3).data_type == 's'
+               for i, r in enumerate(rows[1:]))
+    assert admin.get('/admin/teachers').text.count('/admin/teachers/verify.xlsx') == 1

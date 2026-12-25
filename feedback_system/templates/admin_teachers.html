@@ -15,6 +15,7 @@
     <div class="teachers-tools">
       <a class="btn btn-sm" href="{{ url_for('people.vacancies') }}">Classes without a teacher</a>
       <a class="btn btn-sm" href="{{ url_for(request.endpoint, branch_id=branch_id, q=q or none, missing=none if missing else 'any') }}">{{ 'All teachers' if missing else 'Missing email or photo' }}</a>
+      <a class="btn btn-sm" href="{{ url_for('admin.teacher_verification_export', branch_id=branch_id, q=q or none) }}" download>Download all employees (Excel)</a>
       <a class="btn btn-sm" href="{{ url_for('faculty_directory.admin_page') }}">Faculty details (PDF / Excel)</a>
       <a class="btn btn-sm" href="{{ url_for('admin.teacher_master_import', mode='update' if missing else none) }}">{{ 'Update existing teachers' if missing else 'Import teachers' }}</a>
     </div>
