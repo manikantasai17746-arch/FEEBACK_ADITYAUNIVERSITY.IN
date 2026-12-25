@@ -1017,15 +1017,10 @@ def historical():
 @role_required('dean')
 def onboarding():
     from . import verification, mailer
-    from .auth import _pending_first_login_step, _step_url
 
     user = current_user()
     if user['onboarding_complete']:
         return redirect(url_for('dean.dashboard'))
-    pending = _pending_first_login_step(user)
-    if pending in ('photo', 'password'):
-        return redirect(_step_url(user, pending))
-
     # A Dean returning from the old HOD-selection screen already verified email.
     session.pop('dean_onboard_staging', None)
     if user['email_verified']:
@@ -1034,6 +1029,7 @@ def onboarding():
         return redirect(url_for('dean.dashboard'))
 
     step = 'verify' if request.args.get('step') == 'verify' else 'email'
+    sent_to = (session.get('dean_onboard_email') or user.get('email') or '').strip()   # where the code went
     if request.method == 'POST':
         action = request.form.get('action') or ''
         if action == 'send_code':
@@ -1047,6 +1043,8 @@ def onboarding():
                     mailer.send_email(email, subj, body, html)
                     flash('Verification code sent.', 'success')
                     step = 'verify'
+                    sent_to = email
+                    session['dean_onboard_email'] = email
                 except verification.Cooldown as cd:
                     flash(f'Wait {cd.seconds}s before resending.', 'error')
                 except Exception:
@@ -1059,12 +1057,14 @@ def onboarding():
                            'WHERE id=?', (verified, user['id']))
                 audit('dean.email_verified', 'users', user['id'])
                 audit('dean.onboarding_complete', 'users', user['id'])
-                flash('Email verified. You can now add your HODs from My HODs.', 'success')
+                flash('Email verified. Now choose a new password to replace the temporary one.'
+                      if user['must_change_password'] else
+                      'Email verified. You can now add your HODs from My HODs.', 'success')
                 return redirect(url_for('dean.dashboard'))
             flash('Invalid or expired code.', 'error')
             step = 'verify'
 
-    return render_template('dean_onboarding.html', step=step, user=user)
+    return render_template('dean_onboarding.html', step=step, user=user, sent_to=sent_to)
 
 
 # ---------------------------------------------------------------------------

@@ -1,103 +1,101 @@
-{% extends 'base.html' %}
-{% block title %}Dean Onboarding{% endblock %}
-{% block body %}
+{% from '_logout_form.html' import logout_form with context %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071E3D">
+  <meta name="robots" content="noindex">
+  <title>Dean setup — Aditya University Faculty Feedback</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-emblem.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/answer-card.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/loader.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/otp-boxes.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/onboarding-landing.css') }}">
+</head>
+<body class="landing-page ob-page">
+<header class="lp-header">
+  <div class="lp-header-inner">
+    <a class="lp-brand" href="{{ url_for('dean.onboarding') }}">
+      <img src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
+      <span>Faculty Feedback</span>
+    </a>
+    <span class="ob-who">Signed in as <b>{{ user.name or 'Dean' }}</b></span>
+    <div class="ob-logout">{{ logout_form('Log out', 'lp-btn ob-logout-btn') }}</div>
+  </div>
+</header>
 
-<style>
-  .ob{--ob-blue:#1d5fd8;--ob-navy:#0f2a6b;--ob-orange:#f5821f;--ob-line:#e3e9f4;--ob-soft:#eef3fc;--ob-ok:#12a150;
-      display:grid;grid-template-columns:300px minmax(0,1fr);gap:32px;align-items:start;padding:8px 0 24px}
-  .ob *{box-sizing:border-box}
-  /* left promo card */
-  .ob-aside{background:#fff;border-radius:22px;box-shadow:0 10px 30px rgba(20,50,120,.10);overflow:hidden;position:sticky;top:90px}
-  .ob-aside-img{height:260px;background:url("{{ url_for('static', filename='img/aditya-campus.jpg') }}") center/cover no-repeat;position:relative}
-  .ob-aside-img::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:70px;background:#fff;border-radius:60% 40% 0 0 / 100% 100% 0 0}
-  .ob-aside-body{padding:0 24px 28px;margin-top:-34px;position:relative;z-index:1}
-  .ob-aside-icon{width:60px;height:60px;border-radius:50%;background:var(--ob-soft);display:grid;place-items:center;color:var(--ob-blue);margin-bottom:14px}
-  .ob-aside h3{font-size:1.45rem;line-height:1.2;color:var(--ob-navy);margin:0 0 10px;font-weight:800}
-  .ob-aside p{color:#4b5a74;margin:0 0 18px;font-size:.98rem}
-  .ob-bar{display:flex;height:3px;width:80px}.ob-bar i{flex:1}.ob-bar i:first-child{background:var(--ob-orange)}.ob-bar i:last-child{background:var(--ob-blue)}
-  /* header row */
-  .ob-top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;flex-wrap:wrap}
-  .ob-top h1{font-size:2.3rem;font-weight:800;color:var(--ob-navy);margin:0 0 6px}
-  .ob-top p{margin:0;color:#4b5a74;font-size:1.1rem}
-  /* main card */
-  .ob-card{background:#fff;border-radius:22px;box-shadow:0 10px 30px rgba(20,50,120,.08);padding:26px}
-  .ob-head{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
-  .ob-head-ic{flex:none;width:60px;height:60px;border-radius:50%;background:var(--ob-soft);display:grid;place-items:center;color:var(--ob-blue)}
-  .ob-head-t{flex:1;min-width:200px}
-  .ob-head-t h2{margin:0;font-size:1.5rem;color:var(--ob-navy);font-weight:800}
-  .ob-head-t p{margin:2px 0 0;color:#4b5a74;font-size:.95rem}
-  .ob-btn{display:inline-flex;align-items:center;gap:10px;height:54px;padding:0 26px;border-radius:14px;font:inherit;font-weight:700;font-size:1rem;cursor:pointer;text-decoration:none!important;border:1px solid var(--ob-line);background:#fff;color:var(--ob-navy)}
-  .ob-btn:hover{background:var(--ob-soft)}
-  .ob-btn.primary{background:var(--ob-blue);border-color:var(--ob-blue);color:#fff;box-shadow:0 8px 18px rgba(29,95,216,.28)}
-  .ob-btn.primary:hover{background:#174fb5}
-  .ob-field{display:block;margin-bottom:14px;font-weight:600;color:var(--ob-navy)}
-  .ob-field input{display:block;width:100%;max-width:420px;margin-top:6px;height:50px;border:1px solid var(--ob-line);background:#f7f9fd;border-radius:14px;padding:0 14px;font:inherit}
-  .ob-card{margin-top:22px}
-  html.dark-mode .ob-aside,html.dark-mode .ob-card{background:#16213a;color:#e5ecfa}
-  html.dark-mode .ob-top h1,html.dark-mode .ob-aside h3,html.dark-mode .ob-head-t h2,html.dark-mode .ob-field{color:#e5ecfa}
-  html.dark-mode .ob-field input{background:#1e2b49;border-color:#2b3a5e;color:#e5ecfa}
-  html.dark-mode .ob-aside p,html.dark-mode .ob-top p,html.dark-mode .ob-head-t p{color:#a9b8d6}
-  /* responsive */
-  @media (max-width:980px){
-    .ob{grid-template-columns:1fr}
-    .ob-aside{position:static;display:grid;grid-template-columns:200px 1fr}
-    .ob-aside-img{height:100%;min-height:220px}.ob-aside-img::after{display:none}
-    .ob-aside-body{margin-top:0;padding-top:20px}
-  }
-  @media (max-width:640px){
-    .ob-aside{display:block}.ob-aside-img{height:180px}
-    .ob-top h1{font-size:1.8rem}
-    .ob-btn{width:100%;justify-content:center}
-  }
-</style>
-
-<div class="ob">
-
-  <!-- ============ LEFT PROMO CARD ============ -->
-  <aside class="ob-aside">
-    <div class="ob-aside-img"></div>
-    <div class="ob-aside-body">
-      <div class="ob-aside-icon">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15.5 14.3c.5-.2 1-.3 1.5-.3 2.2 0 4 1.8 4 4"/></svg>
-      </div>
-      <h3>Build a better feedback system together</h3>
-      <p>After setup, open My HODs to add the heads of department you oversee.</p>
-      <div class="ob-bar"><i></i><i></i></div>
+<main>
+<section class="hero" id="home">
+  <div class="hero-sun" aria-hidden="true">{% include 'partials/sun_anim.svg' %}</div>
+  <div class="hero-inner">
+    <div class="hero-copy">
+      <p class="ob-eyebrow">Dean · First-login setup</p>
+      <h1>Welcome, Dean.<br>Let’s verify your <span class="hl">official email.</span></h1>
+      <p class="hero-lead">
+        We send a 6-digit code to confirm it. Once you are verified, you only
+        need to replace your temporary password, then you can add the heads of
+        department you oversee.
+      </p>
+      <ol class="ob-steps" aria-label="Setup steps">
+        <li class="{{ 'done' if step == 'verify' else 'now' }}"><i>{{ '✓' if step == 'verify' else '1' }}</i>Send the code</li>
+        <li class="{{ 'now' if step == 'verify' else '' }}"><i>2</i>Enter the code</li>
+        <li><i>3</i>New password</li>
+      </ol>
+      <p class="hero-trust"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>The code works for 10 minutes and is used only to confirm this email address.</p>
     </div>
-  </aside>
 
-  <!-- ============ MAIN ============ -->
-  <section>
-    <div class="ob-top">
-      <div>
-        <h1>Welcome, Dean! 👋</h1>
-        <p>Complete your first-login setup to get started.</p>
+    <div class="answer-card-float">
+      <div class="sheet ob-sheet">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% for category, message in messages %}
+            <div class="ob-flash ob-flash-{{ category or 'info' }}" role="status">{{ message }}</div>
+          {% endfor %}
+        {% endwith %}
+
+        {% if step != 'verify' %}
+        <p class="sheet-tag">Step 1 of 2 · Official email</p>
+        <h2 class="sheet-q">Where should we send your code?</h2>
+        <form method="post" class="ob-form">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="send_code">
+          <label class="ob-label" for="ob-email">Official email</label>
+          <input class="ob-input" id="ob-email" type="email" name="email" value="{{ sent_to or '' }}"
+                 placeholder="name@adityauniversity.in" autocomplete="email" required>
+          <button type="submit" class="lp-btn lp-btn-primary lp-btn-lg ob-submit" data-busy="Sending…">Send verification code</button>
+        </form>
+        {% else %}
+        <p class="sheet-tag">Step 2 of 2 · Check your inbox</p>
+        <h2 class="sheet-q">Enter the 6-digit code we sent to {{ sent_to or 'your email' }}.</h2>
+        <form method="post" class="ob-form lp-login-form">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="verify_code">
+          <label class="ob-label" for="student-otp">6-digit code</label>
+          <input id="student-otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+                 pattern="[0-9]{6}" maxlength="6" required autofocus>
+          <button type="submit" class="lp-btn lp-btn-primary lp-btn-lg ob-submit" data-busy="Verifying…">Verify</button>
+        </form>
+        <form method="post" class="ob-resend">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="send_code">
+          <input type="hidden" name="email" value="{{ sent_to or '' }}">
+          <span>Did not get it?</span>
+          <button type="submit" class="ob-link" data-busy="Sending…">Resend code</button>
+          <span class="ob-sep">·</span>
+          <a class="ob-link" href="{{ url_for('dean.onboarding') }}">Use another email</a>
+        </form>
+        {% endif %}
+        <div class="sheet-fold" aria-hidden="true"><i></i></div>
       </div>
     </div>
-    <div class="ob-card">
-      <div class="ob-head">
-        <div class="ob-head-ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></div>
-        <div class="ob-head-t"><h2>Verify official email</h2><p>We will send a 6-digit code to confirm your email.</p></div>
-      </div>
-      <form method="post">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input type="hidden" name="action" value="send_code">
-        <label class="ob-field">Official email
-          <input type="email" name="email" value="{{ user.email or '' }}" required>
-        </label>
-        <button type="submit" class="ob-btn primary">Send verification code</button>
-      </form>
-      {% if step == 'verify' %}
-      <form method="post" style="margin-top:22px">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input type="hidden" name="action" value="verify_code">
-        <label class="ob-field">6-digit code
-          <input type="text" name="code" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" required>
-        </label>
-        <button type="submit" class="ob-btn primary">Verify</button>
-      </form>
-      {% endif %}
-    </div>
-  </section>
-</div>
-{% endblock %}
+  </div>
+</section>
+</main>
+
+<script src="{{ url_for('static', filename='js/otp-boxes.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/onboarding-busy.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/back-to-top.js') }}" defer></script>
+</body>
+</html>
