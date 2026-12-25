@@ -34,3 +34,54 @@ body:is(.role-hod,.role-admin) .nb-foot .btn { align-self: center; }
 body:is(.role-hod,.role-admin) .nb-stamp { width: 84px; height: 84px; flex: none; transform: rotate(-21deg); opacity: .88; mix-blend-mode: multiply; pointer-events: none; }
 body:is(.role-hod,.role-admin) .nb-stamp svg { width: 100%; height: 100%; display: block; overflow: visible; }
 html.dark-mode body:is(.role-hod,.role-admin) .nb-stamp { mix-blend-mode: normal; opacity: .7; }
+
+/* Compact cards: stamp beside the title, all five counts in one row. */
+body:is(.role-hod,.role-admin) .nb-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%,360px), 1fr)); }
+body:is(.role-hod,.role-admin) .nb-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+body:is(.role-hod,.role-admin) .nb-note { margin-right: 0; }
+body:is(.role-hod,.role-admin) .nb-title { margin-bottom: 0; }
+body:is(.role-hod,.role-admin) .nb-stamp { width: 66px; height: 66px; }
+body:is(.role-hod,.role-admin) .nb-card hr { margin: .8rem 0 1rem; }
+body:is(.role-hod,.role-admin) .nb-stats { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem .25rem; }
+body:is(.role-hod,.role-admin) .nb-stats div { font-size: .75rem; }
+body:is(.role-hod,.role-admin) .nb-foot { justify-content: flex-start; min-height: 0; margin-top: .9rem; }
+body:is(.role-hod,.role-admin) .nb-card { clip-path: none; padding-top: 1.2rem; padding-bottom: 1.1rem; }
+body:is(.role-hod,.role-admin) .nb-card { padding-left: 2.6rem; padding-right: 1rem; }
+body:is(.role-hod,.role-admin) .nb-stats { display: grid; grid-template-columns: repeat(5, auto); gap: 0 .2rem; }
+body:is(.role-hod,.role-admin) .nb-stats div { font-size: .7rem; }
+body:is(.role-hod,.role-admin) .nb-stats strong { box-sizing: border-box; min-width: 44px; height: 44px; }
+body:is(.role-hod,.role-admin) .nb-card { height: auto; }
+@media (max-width: 420px) {
+  body:is(.role-hod,.role-admin) .nb-card { padding-right: .8rem; }
+  body:is(.role-hod,.role-admin) .nb-stats div { font-size: .63rem; }
+  body:is(.role-hod,.role-admin) .nb-stats strong { min-width: 40px; height: 40px; }
+  body:is(.role-hod,.role-admin) .nb-title { font-size: 1.35rem; }
+}
+
+/* Animated gold university logo on each card. */
+body:is(.role-hod,.role-admin) .au-logo.nb-logo { flex: none; width: 92px; line-height: 0; cursor: default; }
+.nb-logo svg { display: block; width: 100%; height: auto; overflow: visible; }
+.nb-logo .o{transform-origin:239.80px 185.84px}
+.nb-logo .ring{transform:rotate(-90deg);transform-origin:239.80px 185.84px;stroke-dasharray:1;stroke-dashoffset:1;animation:aul-draw var(--d) cubic-bezier(.65,0,.35,1) var(--t) forwards}
+.nb-logo .orb{opacity:0;animation:aul-orbit 3.4s cubic-bezier(.16,.7,.25,1) var(--t) forwards,aul-spin var(--s) linear calc(var(--t) + 3.4s) infinite;animation-direction:normal,reverse}
+.nb-logo #aulg1{--t:1.5s;--a:55deg;--s:70s}
+.nb-logo #aulg2{--t:2.1s;--a:-70deg;--s:46s;animation-direction:normal,normal}
+.nb-logo #aulg3{--t:2.6s;--a:80deg;--s:30s}
+.nb-logo .tw{opacity:0;animation:aul-star 1.6s ease-out forwards}
+.nb-logo .core{opacity:0;animation:aul-fade 1.4s ease-out 3.1s forwards}
+.nb-logo .sun{transform-origin:239.00px 186.50px;animation:aul-sunin 3.4s cubic-bezier(.16,.7,.25,1) 3.1s both,aul-spin 40s linear 6.5s infinite}
+.nb-logo .word{opacity:0;animation:aul-rise 1.3s cubic-bezier(.2,.7,.2,1) 4.5s forwards}
+.nb-logo .word2{animation-delay:5.2s}
+@keyframes aul-draw{to{stroke-dashoffset:0}99.9%{stroke-dasharray:1}100%{stroke-dashoffset:0;stroke-dasharray:none}}
+@keyframes aul-orbit{0%{opacity:0;transform:rotate(var(--a))}20%{opacity:1}100%{opacity:1;transform:rotate(0)}}
+@keyframes aul-star{0%{opacity:0;filter:drop-shadow(0 0 0 #be9337)}45%{opacity:1;filter:drop-shadow(0 0 3px #e8c971)}100%{opacity:1;filter:none}}
+@keyframes aul-spin{to{transform:rotate(360deg)}}
+@keyframes aul-fade{to{opacity:1}}
+@keyframes aul-sunin{from{transform:rotate(-40deg) scale(.88)}to{transform:rotate(0) scale(1)}}
+@keyframes aul-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce) {
+  .nb-logo * { animation: none !important; }
+  .nb-logo .ring { stroke-dashoffset: 0 !important; stroke-dasharray: none !important; }
+  .nb-logo .core, .nb-logo .word, .nb-logo .tw, .nb-logo .orb { opacity: 1 !important; }
+}
+@media (max-width: 420px) { body:is(.role-hod,.role-admin) .au-logo.nb-logo { width: 76px; } }
