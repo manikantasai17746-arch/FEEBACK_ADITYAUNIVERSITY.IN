@@ -31,7 +31,8 @@ def _enrollment_context(user_id):
         return None
     ctx = dict(row)
     n = ctx['semester']
-    if (ctx['is_btech'] or ctx['graduated']) and 1 <= n <= 8:
+    btech = (ctx['branch'] or '').upper().startswith('BTECH')
+    if (btech or ctx['is_btech'] or ctx['graduated']) and 1 <= n <= 8:
         year = _year_from_semester(n)
         ctx['study'] = f"{'I II III IV'.split()[year-1]} Year · Semester {'I II III IV V VI VII VIII'.split()[n-1]} ({year}-{1+(n-1)%2})"
         start = (ctx['academic_year'] or '')[:4]

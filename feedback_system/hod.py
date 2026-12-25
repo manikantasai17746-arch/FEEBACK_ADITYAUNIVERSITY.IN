@@ -100,6 +100,22 @@ def _semesters_with_data(branch_ids):
             ORDER BY s.number""", tuple(branch_ids) * 2)
 
 
+def _overview_semesters(branch_ids):
+    """Overview filter: semesters with forms, plus imported semesters not yet archived
+    (so a new import is listed before its first form is created)."""
+    if not branch_ids:
+        return []
+    ph = ','.join('?' * len(branch_ids))
+    found = {s['id']: s for s in _semesters_with_data(branch_ids)}
+    for s in db.query(
+            f"""SELECT DISTINCT s.id, s.number, s.label FROM timetables t
+                JOIN semesters s ON s.id=t.semester_id
+                WHERE t.branch_id IN ({ph}) AND t.is_deleted=0
+                  AND NOT {lifecycle.archived_term_clause('t')}""", tuple(branch_ids)):
+        found[s['id']] = s
+    return sorted(found.values(), key=lambda s: s['number'])
+
+
 _PROGRESS_PHASES = {'all': 'All phases', **services.PHASE_LABELS}
 
 
@@ -336,7 +352,7 @@ def dashboard():
         return render_template(
             '_hod_recent_panel.html', stats=stats, all_branches=all_branches,
             branch_id=branch_id, semester_id=semester_id, recent_branch_id=recent_branch_id,
-            recent_semester_id=recent_semester_id, recent_semesters=_semesters_with_data(recent_ids))
+            recent_semester_id=recent_semester_id, recent_semesters=_overview_semesters(recent_ids))
 
     if branch_ids:
         ph = ','.join('?' * len(branch_ids))
@@ -441,8 +457,8 @@ def dashboard():
                        phase=_band_phase(request.args)) if result_ids else []
     # The Semester filter also narrows the overview cards, which cover every selected department,
     # so it lists semesters of those departments (not only the ones the Dean has published).
-    semesters = _semesters_with_data(branch_ids)
-    recent_semesters = semesters if recent_ids == branch_ids else _semesters_with_data(recent_ids)
+    semesters = _overview_semesters(branch_ids)
+    recent_semesters = semesters if recent_ids == branch_ids else _overview_semesters(recent_ids)
     progress, progress_filters = _progress_request(user, branches, branch_id, split_phases=True)
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
@@ -5261,7 +5277,7 @@ def import_semester():
     form = {'semester': request.form.get('semester', ''),
             'academic_year': request.form.get('academic_year') or _current_academic_year()}
     form['promote_from'] = source
-    form['btech'] = bool(source or request.form.get('btech') == '1')
+    form['btech'] = bool(source)  # BTECH_ departments are recognised by their code
     ctx = {'branches': public, 'allowed_semesters': sorted({s for b in public for s in b['semesters']}),
            'form': form, 'preview': None, 'result': None,
            'problems': []}

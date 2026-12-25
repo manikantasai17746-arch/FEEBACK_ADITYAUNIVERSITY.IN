@@ -75,8 +75,6 @@
     <p class="sub">Choose an archived class and upload its new timetable with the same roll numbers.
       The academic year changes after semesters 2, 4 and 6.</p>
     {% endif %}
-    <label class="imp-check"><input type="checkbox" name="btech" value="1" {{ 'checked' if form.btech and not result }}>
-      B.Tech · 4 years, 8 semesters</label>
     <div class="grid grid-3">
       <label>Semester
         <select name="semester" required>
@@ -355,8 +353,6 @@
   fileInput.addEventListener('change', runCheck);
   var source = form.elements.promote_from;
   if (source) {
-    var manualBtech = !source.value && form.elements.btech.checked;
-    form.elements.btech.addEventListener('change', function () { manualBtech = this.checked; });
     function setPromotion() {
       var option = source.options[source.selectedIndex];
       var promote = Boolean(option.value);
@@ -364,12 +360,10 @@
         semester.value = option.dataset.sem;
         year.value = option.dataset.year;
       }
-      form.elements.btech.checked = promote || manualBtech;
       year.readOnly = promote;
       Array.from(semester.options).forEach(function (o) {
         o.disabled = promote && o.value !== semester.value;
       });
-      form.elements.btech.disabled = promote;
     }
     setPromotion();
     source.addEventListener('change', function () { setPromotion(); runCheck(); });
