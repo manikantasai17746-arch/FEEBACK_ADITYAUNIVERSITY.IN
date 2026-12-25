@@ -39,9 +39,23 @@
   }
   // Round teacher photo beside the name; the photo route shows initials when none is uploaded.
   function facultyCell(name, code) {
-    var img = code ? '<img class="hfc-photo" src="/employee-photo/' + encodeURIComponent(code) + '" alt="" loading="lazy">' : '';
+    var img = code ? '<button type="button" class="hfc-photo-btn" data-name="' + esc(name) + '" aria-label="View photo of ' + esc(name) +
+      '"><img class="hfc-photo" src="/employee-photo/' + encodeURIComponent(code) + '" alt=""></button>' : '';
     return '<span class="hfc-faculty">' + img + '<span>' + esc(name) + '</span></span>';
   }
+  // Click a photo to see the full image; Close, Esc or a click outside closes it.
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.hfc-photo-btn'); if (!btn) return;
+    var box = document.createElement('dialog');
+    box.className = 'hfc-photo-view';
+    box.setAttribute('aria-label', 'Photo of ' + btn.getAttribute('data-name'));
+    box.innerHTML = '<img alt=""><p></p><form method="dialog"><button class="btn btn-primary">Close</button></form>';
+    box.querySelector('img').src = btn.querySelector('img').src;
+    box.querySelector('p').textContent = btn.getAttribute('data-name');
+    box.addEventListener('click', function (ev) { if (ev.target === box) box.close(); });
+    box.addEventListener('close', function () { box.remove(); });
+    document.body.appendChild(box); box.showModal();
+  });
   function alertBox(msg, kind) {
     var el = $('hfAlert'); if (!el) return;
     if (!msg) { el.hidden = true; el.textContent = ''; return; }

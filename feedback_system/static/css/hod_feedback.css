@@ -220,4 +220,9 @@ body:is(.role-hod,.role-admin) .hfc-danger:hover:not(:disabled) { background: rg
 
 /* Teacher photo in the Confirm and final preview tables. */
 .hfc-faculty { display: inline-flex; align-items: center; gap: .7rem; }
-.hfc-photo { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #e2e8f0; flex: none; }
+.hfc-photo { display: block; width: 52px; height: 52px; border-radius: 50%; object-fit: cover; background: #e2e8f0; flex: none; }
+.hfc-photo-btn { padding: 0; border: 0; background: none; border-radius: 50%; cursor: zoom-in; flex: none; line-height: 0; }
+.hfc-photo-view { border: 0; border-radius: 14px; padding: 1rem; text-align: center; max-width: 92vw; }
+.hfc-photo-view::backdrop { background: rgba(5, 15, 35, .75); }
+.hfc-photo-view img { display: block; margin: auto; width: min(360px, 80vw); height: auto; max-height: 65vh; object-fit: contain; }
+.hfc-photo-view p { margin: .7rem 0; font-weight: 700; }
