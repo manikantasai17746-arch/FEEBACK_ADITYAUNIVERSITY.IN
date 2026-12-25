@@ -26,7 +26,7 @@
     <input type="hidden" name="mode" value="{{ mode }}">
     <h2>Workbook requirements</h2>
     {% if mode != 'update' %}
-    <p>New teachers need an employee code, name, official email and photo. Designation is optional.
+    <p>New teachers need an employee code, name and official email. Photo and designation are optional.
       {% if mode == 'add' %}Existing teachers are skipped.{% endif %}</p>
     <p class="sub">Use one sheet with up to 5,000 teachers. Duplicate codes or emails stop the entire import.
       {% if config.MAX_CONTENT_LENGTH %}Upload limit {{ "%g" | format(config.MAX_CONTENT_LENGTH / 1048576) }} MB.{% endif %}</p>
@@ -34,7 +34,7 @@
     <p>Match existing staff by employee code. Unknown codes are skipped. You can use multiple sheets.</p>
     <p class="sub">No file size limit in the app for update workbooks. Valid updates can be saved even if other rows are rejected.</p>
     {% endif %}
-    <p class="sub">Keep leading zeros in Emp.Code. Insert a JPEG or PNG of {{ teacher_photo_max_kb() }} KB or less in the Photo column on the same row.</p>
+    <p class="sub">Keep leading zeros in Emp.Code. To add a photo, insert a JPEG or PNG of {{ teacher_photo_max_kb() }} KB or less in the Photo column on the same row.</p>
     {% if mode != 'add' %}
     <fieldset>
       <legend>Existing teachers</legend>

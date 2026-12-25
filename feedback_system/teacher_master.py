@@ -116,10 +116,9 @@ def import_teachers(records, actor_id, *, combined=False, overwrite=False, updat
                 raise InvalidWorkbook(f'Row {n}: a new teacher requires a name and official email.')
             if code in owners or email in emails:
                 raise InvalidWorkbook(f'Row {n}: employee ID or email belongs to another account.')
-            if not picture:
-                raise InvalidWorkbook(f'Row {n}: photo required. Insert a JPEG or PNG in the Photo column.')
             accounts.append((code, code, name, designation, email, disabled_password))
-            pictures.append((code, *picture, actor_id))
+            if picture:
+                pictures.append((code, *picture, actor_id))
         if accounts:
             conn.executemany("""INSERT INTO users(role, username, emp_code, name, designation, email,
                                  password_hash, teacher_master) VALUES('teacher', ?, ?, ?, ?, ?, ?, 1)""",

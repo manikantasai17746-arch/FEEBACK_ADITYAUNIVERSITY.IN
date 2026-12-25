@@ -92,14 +92,14 @@ def test_photo_conflict_rolls_back_teacher_creation(app, admin):
         assert db.query("SELECT data FROM employee_photos WHERE emp_code='0071'", one=True)[0] == b'old'
 
 
-def test_missing_photo_blocks_entire_batch(app, admin):
+def test_photo_is_optional_for_new_teachers(app, admin):
     rows = [ROW, [2, 72, 'Second Teacher', None, None, 'second@college.edu']]
     response = upload(admin, rows, missing_photo_row=3)
-    assert response.status_code == 422
-    assert 'Row 3: photo required' in response.text
+    assert 'Teachers created: 2' in response.text
     with app.app_context():
-        assert not db.query("SELECT id FROM users WHERE role='teacher'")
-        assert not db.query('SELECT 1 FROM employee_photos')
+        assert db.query("SELECT id FROM users WHERE emp_code='72' AND role='teacher'")
+        assert not db.query("SELECT 1 FROM employee_photos WHERE emp_code='72'")
+        assert db.query("SELECT 1 FROM employee_photos WHERE emp_code='0071'")
 
 
 def test_unified_import_modes(admin):
@@ -140,7 +140,7 @@ def test_combined_import_preserves_and_replaces(app, admin):
 def test_combined_import_rolls_back_updates(app, admin):
     upload(admin, [ROW])
     existing = [1, '0071', None, None, 'Lecturer', 'updated@college.edu']
-    invalid = [2, '0072', 'New Teacher', None, None, 'new@college.edu']
+    invalid = [2, '0072', 'New Teacher', None, None, None]   # no email
     response = upload(admin, [existing, invalid], mode='both', missing_photo_row=3, update_emails='1')
     assert response.status_code == 422 and 'No changes saved' in response.text
     with app.app_context():
