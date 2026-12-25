@@ -49,10 +49,10 @@
     var box = document.createElement('dialog');
     box.className = 'hfc-photo-view';
     box.setAttribute('aria-label', 'Photo of ' + btn.getAttribute('data-name'));
-    box.innerHTML = '<img alt=""><p></p><form method="dialog"><button class="btn btn-primary">Close</button></form>';
+    box.innerHTML = '<img alt=""><p></p><button type="button" class="btn btn-primary" data-close>Close</button>';
     box.querySelector('img').src = btn.querySelector('img').src;
     box.querySelector('p').textContent = btn.getAttribute('data-name');
-    box.addEventListener('click', function (ev) { if (ev.target === box) box.close(); });
+    box.addEventListener('click', function (ev) { if (ev.target === box || ev.target.hasAttribute('data-close')) box.close(); });
     box.addEventListener('close', function () { box.remove(); });
     document.body.appendChild(box); box.showModal();
   });
