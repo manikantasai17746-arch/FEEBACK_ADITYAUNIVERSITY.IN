@@ -1,7 +1,7 @@
 /* Anonymous session (front-end only).
    The feedback verification page remembers a random display ID in this browser tab (sessionStorage),
    tied to the logged-in student. This script then:
-     - on the feedback form and "submitted" pages, shows the code as the anonymous ID;
+     - on the feedback form and ID log-out pages, shows the code as the anonymous ID;
      - on the dashboard, blurs the student's details and counts while the ID is active;
      - "Log out of anonymous ID" clears the ID here, and the form post ends anonymous
        mode on the server. The ID itself is never sent to or stored on the server. */
@@ -44,7 +44,7 @@
     }
   }
 
-  /* ---- "feedback submitted" page: show the ID ---- */
+  /* ---- ID log-out page: show the ID ---- */
   var done = document.getElementById('asDone');
   if (done) {
     var c2 = readCode(done.getAttribute('data-uid'));

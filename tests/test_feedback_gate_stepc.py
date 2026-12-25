@@ -235,7 +235,7 @@ def test_teacher_cannot_use_the_student_code_page(app, client, teacher):
 
 
 # --------------------------------------------------------------------------- #
-# The anonymous pages: form -> submitted -> log out of anonymous ID -> progress
+# The anonymous pages: form -> college issue -> log out of anonymous ID -> progress
 # --------------------------------------------------------------------------- #
 def _answers(client, fid):
     html = client.get(f'/student/form/{fid}').get_data(as_text=True)
@@ -281,13 +281,11 @@ def test_submit_then_log_out_of_the_anonymous_id(app, admin, client, gate_setup)
         assert r.status_code == 302 and f'/student/form/{other}' in r.headers['Location']
         assert client.get(r.headers['Location']).status_code == 200
         r = client.post(f'/student/form/{other}/submit', data=_answers(client, other))
-        # Nothing left to fill in: the "submitted" page is shown.
-        assert r.status_code == 302 and r.headers['Location'].endswith('/student/anonymous/submitted')
-        done = client.get(r.headers['Location']).get_data(as_text=True)
-        assert 'Feedback submitted' in done and 'Continue' in done
-        assert gate_setup['roll'] not in done and 'class="topnav"' not in done
-        # No complaint to offer, so Continue passes on to the logout page.
-        progress = client.get('/student/anonymous/report', follow_redirects=True).get_data(as_text=True)
+        # Nothing left to fill in: the college-issue step opens.
+        assert r.status_code == 302 and r.headers['Location'].endswith('/student/anonymous/report')
+        # No complaint to offer, so it passes on to the logout page.
+        progress = client.get(r.headers['Location'], follow_redirects=True).get_data(as_text=True)
+        assert gate_setup['roll'] not in progress and 'class="topnav"' not in progress
         assert 'Log out of anonymous ID' in progress
         tok = token_from(client, '/student/anonymous/logout-id')
         r = client.post('/student/anonymous/logout', data={'_csrf': tok})
@@ -303,7 +301,7 @@ def test_submit_then_log_out_of_the_anonymous_id(app, admin, client, gate_setup)
         third = _open_form(app, admin2, gate_setup['sid'], 'Anon third')
         again = client.get(f'/student/form/{third}')
         assert again.status_code == 302 and 'verify-code' in again.headers['Location']
-        assert client.get('/student/anonymous/submitted').status_code == 302
+        assert client.get('/student/anonymous/report').status_code == 302
     finally:
         with app.app_context():
             for i in leftovers:

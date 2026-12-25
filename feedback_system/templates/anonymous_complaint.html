@@ -3,7 +3,7 @@
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/anonymous_session.css') }}">{% endblock %}
 {% block topbar %}{% include '_anon_topbar.html' %}{% endblock %}
 {% block body %}
-{% set step = 4 %}{% include '_anon_steps.html' %}
+{% set step = 3 %}{% include '_anon_steps.html' %}
 {# The optional complaint. Your progress (with the anonymous-ID logout) follows. #}
 {% include 'partials/student_issue_form.html' %}
 {% endblock %}

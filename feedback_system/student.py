@@ -344,7 +344,7 @@ def view_form(form_id):
             if pending:
                 forward_url = url_for('student.view_form', form_id=pending[0]['id'], from_feedback=1)
             elif anon:
-                forward_url = url_for('student.anonymous_submitted')
+                forward_url = url_for('student.anonymous_complaint')
             else:
                 forward_url = url_for('student.dashboard')
     # Every open form is anonymous now (the ID is shown first), so hide the name and roll number
@@ -386,15 +386,15 @@ def submit(form_id):
             if pending:
                 return redirect(url_for('student.view_form', form_id=pending[0]['id'],
                                         from_feedback=1))
-            # Nothing left to fill in: show the "submitted" page with the Log out option.
-            return redirect(url_for('student.anonymous_submitted'))
+            # Nothing left to fill in: go to the college-issue step.
+            return redirect(url_for('student.anonymous_complaint'))
         if pending:
             flash(message, 'success')
             flash('Opening your next pending form…', 'info')
             return redirect(url_for('student.view_form', form_id=pending[0]['id'], from_feedback=1))
         if session.get(ID_SEEN_KEY) and not any(
                 f['status'] == 'open' and not f['submission_id'] for f in forms):
-            return redirect(url_for('student.anonymous_submitted'))
+            return redirect(url_for('student.anonymous_complaint'))
         if session.get('final_complaint_key'):
             flash(message, 'success')
             return redirect(url_for('student.completed_complaint'))
@@ -509,9 +509,9 @@ def _after_phase_submit(user, anon, message):
     if anon:
         if waiting:
             return redirect(url_for('student.progress'))
-        return redirect(url_for('student.anonymous_submitted'))
+        return redirect(url_for('student.anonymous_complaint'))
     if session.get(ID_SEEN_KEY) and not waiting:
-        return redirect(url_for('student.anonymous_submitted'))
+        return redirect(url_for('student.anonymous_complaint'))
     if session.get('final_complaint_key'):
         flash(message, 'success')
         return redirect(url_for('student.completed_complaint'))
@@ -522,22 +522,10 @@ def _after_phase_submit(user, anon, message):
     return redirect(url_for('student.dashboard'))
 
 
-@bp.route('/anonymous/submitted')
-@role_required('student')
-def anonymous_submitted():
-    """First page after the last form: "Feedback submitted" with the anonymous ID.
-
-    Holds no student, form or answer details.
-    """
-    if not (session.get(FEEDBACK_CODE_KEY) or session.get(ID_SEEN_KEY)):
-        return redirect(url_for('student.progress'))
-    return render_template('anonymous_submitted.html')
-
-
 @bp.route('/anonymous/report')
 @role_required('student')
 def anonymous_complaint():
-    """Second page: the optional college-issue complaint. With none to offer, go to progress."""
+    """First page after the last form: the optional college-issue complaint. With none to offer, go to progress."""
     if not (session.get(FEEDBACK_CODE_KEY) or session.get(ID_SEEN_KEY)):
         return redirect(url_for('student.progress'))
     report = complaints.final_report(current_user()['id'])
