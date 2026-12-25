@@ -1034,6 +1034,7 @@ def onboarding():
         return redirect(url_for('dean.dashboard'))
 
     step = 'verify' if request.args.get('step') == 'verify' else 'email'
+    sent_to = (session.get('dean_onboard_email') or user.get('email') or '').strip()   # where the code went
     if request.method == 'POST':
         action = request.form.get('action') or ''
         if action == 'send_code':
@@ -1047,6 +1048,8 @@ def onboarding():
                     mailer.send_email(email, subj, body, html)
                     flash('Verification code sent.', 'success')
                     step = 'verify'
+                    sent_to = email
+                    session['dean_onboard_email'] = email
                 except verification.Cooldown as cd:
                     flash(f'Wait {cd.seconds}s before resending.', 'error')
                 except Exception:
@@ -1064,7 +1067,7 @@ def onboarding():
             flash('Invalid or expired code.', 'error')
             step = 'verify'
 
-    return render_template('dean_onboarding.html', step=step, user=user)
+    return render_template('dean_onboarding.html', step=step, user=user, sent_to=sent_to)
 
 
 # ---------------------------------------------------------------------------

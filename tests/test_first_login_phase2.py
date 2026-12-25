@@ -386,7 +386,10 @@ def test_dean_finishes_onboarding_without_assigning_hods(app, client, box, fresh
         response = client.get(path + '?step=hods')
     else:
         page = _post(client, path, action='confirm')
-        assert b'Verify official email' in page.data and b'Select HODs' not in page.data
+        assert b'Where should we send your code?' in page.data and b'Select HODs' not in page.data
+        # built from the landing page parts (header, sun, paper sheet), not the in-app navigation
+        assert b'landing-page' in page.data and b'onboarding-landing.css' in page.data
+        assert b'class="sheet ob-sheet"' in page.data and b'nav-logout' not in page.data
         assert _loc(client.get('/dean/hods')).endswith(path)
         _post(client, path, action='send_code', email='dean@example.edu')
         code = box[-1]['code']
@@ -443,3 +446,4 @@ def test_students_and_admin_have_no_photo_step(app, client, fresh_account):
     assert login_student(client, '25B11CS015').status_code == 302
     assert client.get('/setup/photo').status_code in (302, 403)
     assert '/setup/photo' not in _loc(client.get('/student/'))
+

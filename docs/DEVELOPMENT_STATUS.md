@@ -1,5 +1,9 @@
 # Development Status
 
+## Dean first-login setup page: landing-page look
+
+/dean/onboarding (verify official email) no longer uses the in-app layout. It is a standalone page built from the landing page parts: the landing header (logo, "Faculty Feedback", signed-in name, Log out), the pale hero with the orange sun, a large headline with the orange highlight, a 3-step progress row, and the paper "answer sheet" card (OMR marks, folded corner) holding the form: Step 1 email + "Send verification code"; Step 2 six-box code entry (otp-boxes.js) with Verify, Resend code and Use another email. Buttons lock and show "Sending..." / "Verifying..." while a request runs. Behaviour is unchanged (same actions, flash messages shown on the sheet); the address the code went to is remembered in the session (dean_onboard_email) so step 2 can show it. New: static/css/onboarding-landing.css, static/js/onboarding-busy.js; changed: templates/dean_onboarding.html, dean.py (sent_to), tests/test_first_login_phase2.py. The HOD onboarding page still has the old look. No migration.
+
 ## HOD Create Form: Back button follows the guided order
 
 The "Back to list" button on the three create screens now reads "Back to overview" on Theory Faculty, "Back to Theory Faculty" on Lab and "Back to Lab Faculty" on Second Faculty, keeping ?batch=1 in a guided run (hod_feedback.py _back_link; main_create.html, _create_wizard.html). The Admin copies of these screens follow the same order. No migration.
