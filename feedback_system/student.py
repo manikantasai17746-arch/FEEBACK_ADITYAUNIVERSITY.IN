@@ -475,7 +475,10 @@ def submit_phase(phase_key):
             flash(f'{_form_name(f)}: {error}', 'error')
             return _render_phase(user, phase_key, items, form_data=request.form, start=index)
     done, message = [], ''
-    for f in items:
+    # Shown as Theory, Lab, ..., Second Faculty last, but saved as Theory, Second, Lab:
+    # the lock rule (services.feedback_locked) only opens a Lab after its Second Faculty form.
+    save_order = {'second': 1, 'lab': 2}
+    for f in sorted(items, key=lambda form: save_order.get(form.get('category'), 0)):
         ok, message = services.submit_feedback(user['id'], f['id'], request.form)
         if not ok:
             if done:
