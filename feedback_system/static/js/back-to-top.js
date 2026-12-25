@@ -1,4 +1,4 @@
-/* Back-to-top / to-bottom button: an orange ring with a chevron, bottom-right.  At the top
+/* Back-to-top / to-bottom button: a gold ring with a chevron, bottom-right.  At the top
    of a page it points down and jumps to the bottom; once the page has scrolled it points up
    and takes the reader back to the top.  Adds itself to any page that loads this file (no
    markup needed) and does nothing when the page does not scroll. */
@@ -9,14 +9,14 @@
   var css = document.createElement('style');
   css.textContent =
     '.btt{position:fixed;right:22px;bottom:22px;z-index:60;width:48px;height:48px;padding:0;' +
-    'border-radius:50%;border:2px solid #f26f21;background:rgba(11,23,38,.92);color:#f26f21;' +
+    'border-radius:50%;border:2px solid #d4a017;background:rgba(11,23,38,.92);color:#e6b422;' +
     'display:flex;align-items:center;justify-content:center;cursor:pointer;' +
     'box-shadow:0 6px 18px rgba(0,0,0,.28);opacity:0;visibility:hidden;transform:translateY(10px);' +
     'transition:opacity .2s,transform .2s,visibility .2s,background .15s,color .15s}' +
     '.btt.show{opacity:1;visibility:visible;transform:none}' +
     '.btt svg{transition:transform .25s}.btt.down svg{transform:rotate(180deg)}' +
-    '.btt:hover,.btt:focus-visible{background:#f26f21;color:#fff;outline:none}' +
-    '.btt:focus-visible{box-shadow:0 0 0 3px rgba(242,111,33,.4)}' +
+    '.btt:hover,.btt:focus-visible{background:#d4a017;color:#0b1726;outline:none}' +
+    '.btt:focus-visible{box-shadow:0 0 0 3px rgba(212,160,23,.45)}' +
     '.btt svg{width:22px;height:22px;display:block}' +
     '@media (max-width:560px){.btt{right:14px;bottom:14px;width:44px;height:44px}}' +
     '@media print{.btt{display:none}}';
