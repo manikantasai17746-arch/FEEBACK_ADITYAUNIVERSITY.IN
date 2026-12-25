@@ -2059,3 +2059,7 @@ Update (2026-12-25): the employee verification Excel now also embeds each employ
 
 ## Add one Dean from a form (2026-12-25)
 Admin > HOD & Dean accounts > Import tab now has "Add one Dean" (`POST /admin/accounts/hod-dean/add-dean`). It builds a one-row CSV and runs it through `run_account_import`, so validation, temporary password and e-mail are the same as the CSV import. No migration. Tests: `tests/test_dean_school_import.py`.
+
+## 2026-12-25 — Dean "Add one HOD": study years per department
+- Each department row now has its own Year 1–4 ticks (previously one shared block applied to every department), so one HOD can have e.g. BCA Year 1 and MCA Year 2. The page JS writes them into a hidden `department_years` field per row; the server turns them into `allowed_years` as `CODE:1|2;CODE2:3` (`department_years.parse_by_code`). The plain `2|3|4` CSV value still applies to every code. Without JavaScript the form cannot set years (the Add department button is JS-only already).
+- Tests: `tests/test_department_years.py`, `test_dean_add_one_hod.py`, `test_dean_school_import.py` pass (incl. 2 new). Not exercised in a real browser; full suite not run. `test_dean_removed_hod_departments.py` has 2 failures that also occur without this change.

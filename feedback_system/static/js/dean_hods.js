@@ -3,6 +3,15 @@
 
   var departments = document.getElementById('hod-departments');
   var add = document.getElementById('add-department');
+  function syncYears(row) {
+    var hidden = row.querySelector('input[name=department_years]');
+    if (!hidden) return;
+    hidden.value = Array.prototype.map.call(
+      row.querySelectorAll('[data-dept-year]:checked'), function (c) { return c.value; }).join('|');
+  }
+  if (departments) departments.addEventListener('change', function (e) {
+    if (e.target.matches('[data-dept-year]')) syncYears(e.target.closest('.hod-department'));
+  });
   if (departments && add) {
     var template = departments.firstElementChild.cloneNode(true);
     add.hidden = false;

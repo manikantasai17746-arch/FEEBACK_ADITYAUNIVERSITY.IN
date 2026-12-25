@@ -9,6 +9,24 @@ def parse(value):
     return sorted({int(x) for x in values})
 
 
+def parse_by_code(value, codes):
+    """{code: [years]}.  "2|3" applies to every code; "BCA:1;MCA:2|3" is per department."""
+    value = (value or '').strip()
+    if ':' not in value:
+        years = parse(value)
+        return {c: years for c in codes}
+    result = {c: [] for c in codes}
+    for part in value.split(';'):
+        if not part.strip():
+            continue
+        code, _, ys = part.partition(':')
+        code = code.strip().upper()
+        if code not in result:
+            raise ValueError(f'Years given for {code}, which is not one of the departments.')
+        result[code] = parse(ys)
+    return result
+
+
 def reserve(conn, code, name, school, uid, years):
     """Caller holds lifecycle lock. Never attach a second school to an existing scope."""
     root = conn.execute('SELECT id, name FROM branches WHERE code=?', (code,)).fetchone()

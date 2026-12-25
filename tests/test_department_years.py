@@ -210,3 +210,23 @@ def test_admin_shows_public_codes_and_edits_correct_hod(monkeypatch):
         assert db.query('SELECT name FROM users WHERE id=?', (hid,), one=True)['name'] == 'Renamed Hod'
         assert [r['branch_id'] for r in db.query(
             'SELECT branch_id FROM user_department_scopes WHERE user_id=?', (hid,))] == [bid]
+
+
+def test_each_department_row_can_have_its_own_years(monkeypatch):
+    app = _setup(monkeypatch)
+    a = _dean_client(app, 'SD001')
+    _form(a, department_codes=['CSE', 'ECE'], department_names=['Computer Science', 'Electronics'],
+          department_years=['1', '2'])
+    with app.app_context():
+        rows = db.query("""SELECT r.code, y.study_year FROM department_years y
+                           JOIN branches r ON r.id=y.root_id ORDER BY r.code""")
+        assert [(r['code'], r['study_year']) for r in rows] == [('CSE', 1), ('ECE', 2)]
+
+
+def test_per_department_years_text_is_checked():
+    import pytest
+    from feedback_system import department_years as dy
+    assert dy.parse_by_code('1|2', ['A', 'B']) == {'A': [1, 2], 'B': [1, 2]}
+    assert dy.parse_by_code('A:1;B:2|3', ['A', 'B']) == {'A': [1], 'B': [2, 3]}
+    with pytest.raises(ValueError):
+        dy.parse_by_code('C:1', ['A', 'B'])

@@ -2680,7 +2680,8 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         is_active = 1 if active_raw in ('1', 'true', 'yes', '') else 0
         dept_codes = [c.strip().upper() for c in dept_raw.replace(',', '|').split('|') if c.strip()]
         try:
-            years = department_years.parse(cell(row, 'allowed_years'))
+            years_by = department_years.parse_by_code(cell(row, 'allowed_years'), dept_codes)
+            years = any(years_by.values())
         except ValueError as exc:
             errors.append(f'Row {i}: {exc}')
             continue
@@ -2717,7 +2718,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                 bad = []
                 my_school_name = school['name']
                 for c in dept_codes:
-                    if years:
+                    if years_by.get(c):
                         if not _re.fullmatch(r'[A-Z0-9][A-Z0-9&_().\-]{0,29}', c):
                             bad.append(f'{c} (not a valid department code)')
                         continue
@@ -2749,7 +2750,7 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
             'designation': (designation[:80] if designation else None),
             'dept_codes': dept_codes, 'is_active': is_active,
             'school_code': item_school_code, 'school_name': item_school_name,
-            'dept_names': dept_names, 'years': years, 'reuse_id': reuse_id, 'teacher_id': teacher_id,
+            'dept_names': dept_names, 'years': years, 'years_by': years_by, 'reuse_id': reuse_id, 'teacher_id': teacher_id,
         })
 
     if mode == 'preview':           # same checks as the import; nothing is saved
@@ -2774,9 +2775,9 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
         for idx, code in enumerate(item['dept_codes']):
             bid = branches.get(code)
             if school:
-                if item['years']:
+                if item['years_by'].get(code):
                     bid = department_years.reserve(conn, code, item['dept_names'].get(code),
-                                                   school, uid, item['years'])
+                                                   school, uid, item['years_by'][code])
                 elif bid is None:
                     found = conn.execute('SELECT id FROM branches WHERE code=?',
                                          (code,)).fetchone()

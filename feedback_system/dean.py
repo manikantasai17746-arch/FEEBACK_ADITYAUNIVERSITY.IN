@@ -1218,11 +1218,13 @@ def add_one_hod():
     fields = ['employee_id', 'full_name', 'official_email', 'designation',
               'department_codes', 'department_names', 'active', 'allowed_years']
     values = {k: (request.form.get(k) or '').strip() for k in fields}
+    row_years = request.form.getlist('department_years')   # one entry per department row
     values['allowed_years'] = '|'.join(request.form.getlist('allowed_years'))
     # Keep optional names aligned with their codes, including unnamed middle rows.
     codes = request.form.getlist('department_codes')
     names = request.form.getlist('department_names')
     departments = {}
+    per_code_years = {}
     for index, raw_codes in enumerate(codes):
         row_codes = [c.strip().upper() for c in re.split(r'[,|]', raw_codes) if c.strip()]
         raw_names = names[index] if index < len(names) else ''
@@ -1236,6 +1238,10 @@ def add_one_hod():
                 flash(f'Enter only one name for department {code}.', 'error')
                 return redirect(url_for('dean.my_hods'))
             departments[code] = name or departments.get(code, '')
+            if index < len(row_years) and row_years[index].strip():
+                per_code_years[code] = row_years[index].strip()
+    if per_code_years:
+        values['allowed_years'] = ';'.join(f'{c}:{y}' for c, y in per_code_years.items())
     values['department_codes'] = '|'.join(departments)
     values['department_names'] = '|'.join(departments.values())
     if not values['active']:
