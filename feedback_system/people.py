@@ -88,6 +88,8 @@ def deactivate(uid):
         plan = {}
         for session_id in _int_list('session_id'):
             mode = request.form.get(f'mode_{session_id}', '')
+            if not mode and status == 'on_leave':
+                mode = 'keep'       # temporary leave: an untouched class stays as it is
             if mode == 'replace':
                 code = request.form.get(f'emp_{session_id}', '')
                 target = ps.teacher_by_code(code.split(' ')[0] if code else '')

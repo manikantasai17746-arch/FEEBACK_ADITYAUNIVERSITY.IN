@@ -8,6 +8,7 @@ session is closed (``is_deleted=1``) and the replacement gets its own session.
 from datetime import date, datetime
 
 from . import db
+from .semester_lifecycle import archived_term_clause
 
 TEACHER_STATUSES = {'active': 'Active', 'on_leave': 'On leave', 'left': 'Left'}
 STUDENT_STATUSES = {'active': 'Active', 'tc': 'TC issued', 'removed': 'Removed'}
@@ -128,8 +129,9 @@ _CLASS_SQL = """SELECT cs.id, cs.timetable_id, cs.subject_code, cs.subject_name,
 
 
 def teacher_classes(teacher_id):
-    """The classes this teacher currently teaches."""
-    return db.query(_CLASS_SQL + """ WHERE cs.teacher_user_id=? AND cs.is_deleted=0
+    """The classes this teacher currently teaches. Archived semesters are left alone."""
+    return db.query(_CLASS_SQL + f""" WHERE cs.teacher_user_id=? AND cs.is_deleted=0
+        AND NOT {archived_term_clause('t')}
         ORDER BY ay.name DESC, s.number DESC, b.code, t.code, cs.subject_code""", (teacher_id,))
 
 
@@ -166,11 +168,12 @@ def class_extras(session_ids):
 
 def second_faculty_roles(teacher_id):
     return db.query(
-        """SELECT sfa.id, sfa.subject_code, sfa.subject_name, t.code AS timetable
+        f"""SELECT sfa.id, sfa.subject_code, sfa.subject_name, t.code AS timetable
            FROM second_faculty_assignments sfa
            JOIN class_sessions cs ON cs.id=sfa.session_id AND cs.is_deleted=0
            JOIN timetables t ON t.id=cs.timetable_id
            WHERE sfa.second_teacher_user_id=? AND sfa.status='confirmed'
+             AND NOT {archived_term_clause('t')}
            ORDER BY t.code, sfa.subject_code""", (teacher_id,))
 
 
@@ -343,7 +346,8 @@ def deactivate_teacher(teacher_id, status, when, reason, plan, actor_id):
             "UPDATE second_faculty_assignments SET status='rejected', "
             'removed_at=CURRENT_TIMESTAMP, removed_by=?, updated_at=CURRENT_TIMESTAMP '
             "WHERE second_teacher_user_id=? AND status='confirmed' AND session_id IN "
-            '(SELECT id FROM class_sessions WHERE is_deleted=0)', (actor_id, teacher_id))
+            '(SELECT cs.id FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id '
+            f"WHERE cs.is_deleted=0 AND NOT {archived_term_clause('t')})", (actor_id, teacher_id))
         return {'replaced': moved, 'vacant': vacant}
     return _transaction(work)
 

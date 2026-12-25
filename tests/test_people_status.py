@@ -269,3 +269,28 @@ def test_replacement_photo_choices(env):
     assert 'data-photo="/employee-photo/T1"' not in page
     assert 'class="ts-match" role="status" hidden' in page
     assert client.get('/employee-photo/T2').mimetype == 'image/svg+xml'
+
+
+def test_leave_allows_untouched_classes_but_left_does_not(env):
+    client = _admin(env)
+    t1, old = uid('T1'), sessions()['T1'][0]
+    url = f'/admin/people/teachers/{t1}/deactivate'
+    data = {'_csrf': 't', 'session_id': str(old), f'mode_{old}': '', 'confirm': '1'}
+    client.post(url, data={**data, 'status': 'left'})
+    assert ps.get_person(t1, 'teacher')['status'] == 'active'
+    client.post(url, data={**data, 'status': 'on_leave'})
+    assert ps.get_person(t1, 'teacher')['status'] == 'on_leave'
+    assert sessions()['T1'] == (old, 0)
+
+
+def test_archived_semester_classes_are_not_asked_about(env):
+    t1, old = uid('T1'), sessions()['T1'][0]
+    term = db.query('SELECT t.academic_year_id AS ay, t.semester_id AS sem, t.branch_id AS br '
+                    'FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id '
+                    'WHERE cs.id=?', (old,), one=True)
+    assert [c['id'] for c in ps.teacher_classes(t1)] == [old]
+    db.execute('INSERT INTO semester_lifecycle(academic_year_id, semester_id, branch_id, status) '
+               "VALUES(?,?,?,'archived')", (term['ay'], term['sem'], term['br']))
+    assert not ps.teacher_classes(t1)
+    ps.deactivate_teacher(t1, 'left', '2026-12-25', '', {}, None)
+    assert sessions()['T1'] == (old, 0)
