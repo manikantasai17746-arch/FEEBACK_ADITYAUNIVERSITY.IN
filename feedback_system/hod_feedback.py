@@ -510,6 +510,7 @@ def api_preview():
             'subject_name': sc.get('subject_name'),
             'section_code': sess.get('timetable') or sess.get('code'),
             'teacher_name': sc.get('faculty_name'),
+            'faculty_emp_code': sc.get('faculty_emp_code'),
             'eligible_count': eligible_count(sc),
             'students': students,
         })
@@ -823,6 +824,7 @@ def api_lab_preview():
             'subject_name': sc.get('subject_name'),
             'section_code': sess.get('timetable') or sess.get('code'),
             'teacher_name': sc.get('faculty_name'),
+            'faculty_emp_code': sc.get('faculty_emp_code'),
             'eligible_count': eligible_count(sc),
             'students': students,
         })

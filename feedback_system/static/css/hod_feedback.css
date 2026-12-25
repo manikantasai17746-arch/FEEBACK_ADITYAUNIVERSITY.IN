@@ -217,3 +217,7 @@ body:is(.role-hod,.role-admin) .hfc-danger:hover:not(:disabled) { background: rg
 .hf-skip { display: inline-block; margin-left: .35rem; padding: .22rem .8rem; border-radius: 999px;
   background: #f26f21; color: #fff !important; font-weight: 700; text-decoration: none; }
 .hf-skip:hover, .hf-skip:focus-visible { background: #d85d12; color: #fff; text-decoration: none; }
+
+/* Teacher photo in the Confirm and final preview tables. */
+.hfc-faculty { display: inline-flex; align-items: center; gap: .7rem; }
+.hfc-photo { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #e2e8f0; flex: none; }
