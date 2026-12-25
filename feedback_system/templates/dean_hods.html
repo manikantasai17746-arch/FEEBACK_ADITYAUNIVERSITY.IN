@@ -71,17 +71,17 @@
               {% for y in range(1, max_study_years + 1) %}
               <label {% if y > 4 %}hidden data-extra-year{% endif %}><input type="checkbox" style="width:auto" data-dept-year value="{{ y }}"> Year {{ y }}</label>
               {% endfor %}
-              {% if max_study_years > 4 %}<button type="button" class="btn btn-sm" data-add-year hidden>+ Add year</button>{% endif %}
+              {% if max_study_years > 4 %}<button type="button" class="btn btn-ghost btn-sm" data-add-year hidden>+ Add year</button>{% endif %}
             </div>
             {% endif %}
-            <button type="button" class="btn" data-remove-department hidden>Remove department</button>
+            <button type="button" class="btn btn-danger btn-sm" data-remove-department hidden>Remove department</button>
           </div>
         </div>
         <button type="button" class="btn" id="add-department" hidden>+ Add department</button>
         <noscript>Separate multiple codes and matching names with |.</noscript>
       </fieldset>
       <input type="hidden" name="active" value="1">
-      <button type="submit" class="btn btn-accent">Add HOD</button>
+      <div class="hod-submit-row"><button type="submit" class="btn btn-accent">Add HOD</button></div>
     </form>
   </div>
 
@@ -101,7 +101,7 @@
               {% for y in range(1, max_study_years + 1) %}
               <label {% if y > 4 and y not in b.years %}hidden data-extra-year{% endif %}><input type="checkbox" style="width:auto" name="allowed_years" value="{{ y }}" {% if y in b.years or (not b.years and y <= 4) %}checked{% endif %}> Year {{ y }}</label>
               {% endfor %}
-              {% if max_study_years > 4 and b.years|select('gt', 4)|list|length < max_study_years - 4 %}<button type="button" class="btn btn-sm" data-add-year hidden>+ Add year</button>{% endif %}
+              {% if max_study_years > 4 and b.years|select('gt', 4)|list|length < max_study_years - 4 %}<button type="button" class="btn btn-ghost btn-sm" data-add-year hidden>+ Add year</button>{% endif %}
               <p class="sub">Archive active semesters before removing their year. Archived feedback stays with this HOD.</p>
               <button class="btn btn-sm" type="submit">Save years</button>
             </form>

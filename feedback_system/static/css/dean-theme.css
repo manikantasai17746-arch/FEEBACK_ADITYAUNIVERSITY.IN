@@ -925,3 +925,9 @@ body.role-dean .hod-create .hod-dept-years label input {
   display: inline-block; width: auto; margin: 0;
 }
 body.role-dean .hod-create [hidden], body.role-dean .hod-dept-years [hidden] { display: none !important; }
+/* Three different buttons in the form: + Add year (outline), Remove department (red), + Add department (blue). */
+body.role-dean .hod-create .hod-department [data-remove-department] {
+  background: #fff; color: #b42318; border: 1.5px solid #b42318; box-shadow: none;
+}
+body.role-dean .hod-create .hod-department [data-remove-department]:hover { background: #fef3f2; color: #b42318; }
+body.role-dean .hod-create .hod-submit-row { display: flex; justify-content: flex-end; }
