@@ -93,7 +93,7 @@ def test_filtered_template_round_trip():
         assert {c.value for c in download(query).active['B'][1:]} == expected
     book = download('any')
     sheet = book.active
-    assert tuple(sheet.values)[0] == ('S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email')
+    assert tuple(sheet.values)[0] == ('S.No', 'Emp.Code', 'Emp.Name', 'Photo (optional)', 'Designation', 'Email')
     assert all(c.fill.fgColor.rgb.endswith('04529B') and c.font.bold for c in sheet[1])
     assert sheet.sheet_format.defaultRowHeight == 15
     codes = {c.value: c.row for c in sheet['B'][1:]}

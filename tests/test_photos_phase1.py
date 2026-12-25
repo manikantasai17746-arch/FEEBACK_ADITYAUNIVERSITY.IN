@@ -304,7 +304,7 @@ def test_admin_photo_templates_are_blank_and_excel_round_trips(admin):
 
     page = admin.get('/admin/photos/import').get_data(as_text=True)
     base = '/admin/photos/import/template.'
-    headers = ['S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email']
+    headers = ['S.No', 'Emp.Code', 'Emp.Name', 'Photo (optional)', 'Designation', 'Email']
     for ext in ('xlsx', 'csv'):
         assert f'href="{base}{ext}"' in page
         response = admin.get(base + ext)

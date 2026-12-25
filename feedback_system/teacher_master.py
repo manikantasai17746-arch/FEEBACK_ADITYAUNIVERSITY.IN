@@ -23,7 +23,9 @@ def read_teachers(raw, *, combined=False):
     sheet = book.worksheets[0]
     if sheet.max_row > 5001 or sheet.max_column > 6:
         raise InvalidWorkbook('Use the six template columns and up to 5,000 teacher rows.')
-    if tuple(c.value for c in sheet[1]) != photos.EMPLOYEE_COLUMNS:
+    # Sheets downloaded before the heading said "(optional)" still use plain "Photo".
+    headings = tuple('Photo (optional)' if c.value == 'Photo' else c.value for c in sheet[1])
+    if headings != photos.EMPLOYEE_COLUMNS:
         raise InvalidWorkbook('Use the column headings from the downloaded template.')
     images = photos._incell_images(raw).get(sheet.title, {})
     for image in sheet._images:

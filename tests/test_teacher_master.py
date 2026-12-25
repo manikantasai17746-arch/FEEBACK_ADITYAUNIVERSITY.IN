@@ -147,3 +147,15 @@ def test_combined_import_rolls_back_updates(app, admin):
         t = db.query("SELECT * FROM users WHERE emp_code='0071'", one=True)
         assert t['email'] == ROW[5] and t['designation'] == ROW[4]
         assert not db.query("SELECT id FROM users WHERE emp_code='0072'")
+
+
+def test_old_photo_heading_is_still_accepted(admin):
+    book = openpyxl.Workbook()
+    book.active.append(['S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email'])
+    book.active.append(ROW)
+    stream = io.BytesIO()
+    book.save(stream)
+    stream.seek(0)
+    response = admin.post(URL, data={'_csrf': token_from(admin, URL),
+                                     'workbook': (stream, 'teachers.xlsx')}, follow_redirects=True)
+    assert 'Teachers created: 1' in response.text

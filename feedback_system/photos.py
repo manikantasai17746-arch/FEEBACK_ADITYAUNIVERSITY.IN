@@ -217,7 +217,7 @@ def delete_photo(emp_code):
 # --------------------------------------------------------------------------- #
 # College Excel (photo sheet) -> photos
 # --------------------------------------------------------------------------- #
-EMPLOYEE_COLUMNS = ('S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email')
+EMPLOYEE_COLUMNS = ('S.No', 'Emp.Code', 'Emp.Name', 'Photo (optional)', 'Designation', 'Email')
 _CODE_HEADERS = {'empcode', 'employeecode', 'empid', 'employeeid'}
 _NAME_HEADERS = {'empname', 'employeename', 'facultyname', 'name'}
 _DESIGNATION_HEADERS = {'designation', 'desig'}
