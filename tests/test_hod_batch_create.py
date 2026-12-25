@@ -37,13 +37,11 @@ def test_publish_many_can_skip_per_form_notice():
     assert 'def notify_batch_published' in _read('services.py')
 
 
-def test_wizard_publishes_each_step_and_has_no_drafts():
+def test_wizard_publishes_once_from_preview_and_has_no_drafts():
     js = _read('static', 'js', 'hod_feedback_main.js')
-    assert 'publish: true' in js and 'publish: !!publish' not in js
-    assert '/batch/api/publish' not in js and 'hfSaveDraft' not in js
-    assert 'Publish & Next: ' in js and "kind === 'main' ? '/lab/create' : '/second/create'" in js
-    # The skip link is a real link, so loader.js shows the loading screen while it opens.
-    assert "skip.href = last ? withDept(overviewUrl)" in js and 'e.preventDefault(); if (busy)' not in js
+    assert '/batch/api/create-publish' in js and 'Publish all ' in js
+    assert 'Publish & Next' not in js and 'hfSaveDraft' not in js
+    assert "@_creation_route('/batch/api/create-publish'" in _read('hod_feedback.py')
     for name in ('main_create.html', '_create_wizard.html'):
         html = _read('templates', 'hod_feedback', name)
-        assert 'Save as draft' not in html and 'id="hfPublish"' in html
+        assert 'Save as draft' not in html and 'data-owner=' in html

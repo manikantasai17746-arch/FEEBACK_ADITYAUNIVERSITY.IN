@@ -546,8 +546,8 @@
     if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
     var deadline = ($('hfDeadline').value || '').trim();
     if (!deadline) { alertBox('Set a deadline in the Questions step before publishing.', 'error'); return; }
-    busy = true; setBusyUi(true, true, ids.length);
-    alertBox('Publishing…', 'loading');
+    if (!inBatch) { busy = true; setBusyUi(true, true, ids.length); }
+    if (!inBatch) alertBox('Publishing…', 'loading');
     var phase = $('hfPhase').value;
     var payload = {
       question_set_id: curSet.id,
@@ -562,6 +562,15 @@
     };
     if (kind === 'second') payload.assignment_ids = ids; else payload.session_ids = ids;
     if (deptId) payload.branch_id = deptId;
+    if (inBatch) {               // nothing is sent yet: remember this step and move on
+      var steps = readSteps();
+      steps[kind] = { payload: payload, set: setLabel(curSet), name: formName(), deadline: deadline,
+        rows: previews.map(function (p, i) {
+          return { id: ids[i], faculty: p.teacher_name || '', subject: p.subject_code, section: p.section_code || '', eligible: p.eligible_count || 0 }; }) };
+      if (!writeSteps(steps)) { alertBox('Your browser is blocking temporary storage. Allow it, or open this page in a normal window.', 'error'); return; }
+      if (kind === 'second') showReview(); else goNext();
+      return;
+    }
     post(apiCreate, payload).then(function (res) {
       busy = false; var d = res.data;
       if (!d.ok) { setBusyUi(false, true, 0); alertBox(d.error || ((d.errors && d.errors[0] && d.errors[0].error) || 'Create failed.'), 'error'); return; }
@@ -573,7 +582,6 @@
       }
       // Success: stay locked until the next page opens, so a second click cannot repeat it.
       busy = true;
-      if (inBatch && kind !== 'second') { goNext(); return; }
       alertBox(n + ' form(s) published.', 'ok');
       window.setTimeout(function () { window.location.href = withDept(overviewUrl); }, 700);
     }).catch(function () { busy = false; setBusyUi(false, true, 0); alertBox('Network error while creating forms.', 'error'); });
@@ -772,9 +780,19 @@
     });
   }
 
-  /* ---- Guided run: Theory -> Lab -> Second (?batch=1); each step publishes its own forms ---- */
+  /* ---- Guided run: Theory -> Lab -> Second (?batch=1). Selections stay in this browser tab;
+     nothing is created until Publish all on the final preview. ---- */
   var params = new URLSearchParams(window.location.search);
   var inBatch = params.get('batch') === '1';
+  var KINDS = ['main', 'lab', 'second'];
+  var names = { main: 'Theory Faculty', lab: 'Lab Faculty', second: 'Second Faculty' };
+  var storeKey = 'ffBatch:' + A('data-owner') + ':' + overviewUrl;
+  function readSteps() {
+    try { return JSON.parse(window.sessionStorage.getItem(storeKey)) || {}; } catch (e) { return {}; }
+  }
+  function writeSteps(s) {
+    try { window.sessionStorage.setItem(storeKey, JSON.stringify(s)); return true; } catch (e) { return false; }
+  }
   function stepUrl(path) {
     var u = new URL(window.location.href);
     u.pathname = u.pathname.replace('/' + kind + '/create', path);
@@ -782,21 +800,100 @@
     return u.pathname + u.search;
   }
   function goNext() { window.location.href = stepUrl(kind === 'main' ? '/lab/create' : '/second/create'); }
+  function formCount(s) {
+    return KINDS.reduce(function (n, k) { return n + (s[k] ? s[k].rows.length : 0); }, 0);
+  }
+
+  function showReview() {
+    var steps = readSteps(), total = formCount(steps), box = $('hfReview');
+    if (!box) {
+      box = document.createElement('section');
+      box.id = 'hfReview'; box.className = 'hf-panel hfc-card';
+      root.appendChild(box);
+    }
+    var html = '<h2 class="hfc-h">Preview of all forms (' + total + ')</h2>';
+    KINDS.forEach(function (k) {
+      var st = steps[k];
+      html += '<h3>' + names[k] + '</h3>';
+      if (!st) { html += '<p class="sub">Skipped. No forms.</p>'; return; }
+      html += '<p class="sub">' + esc(st.name) + ' · ' + esc(st.set) + ' · Deadline ' + esc(st.deadline.replace('T', ' ')) + '</p>' +
+        '<div class="hfc-table-wrap"><table class="hfc-table"><thead><tr><th>Faculty</th><th>Subject</th><th>Section</th><th>Eligible</th></tr></thead><tbody>' +
+        st.rows.map(function (r) {
+          return '<tr><td>' + esc(r.faculty) + '</td><td>' + esc(r.subject) + '</td><td>' + esc(r.section) + '</td><td>' + r.eligible + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    });
+    html += '<div class="hf-panel-actions"><a class="btn btn-primary" href="' + esc(stepUrl('/main/create')) + '">Change selections</a>' +
+      '<button type="button" class="btn btn-primary" id="hfPublishAll"' + (total ? '' : ' disabled') + '>Publish all ' + total + ' forms</button></div>' +
+      '<p class="hf-publish-note" id="hfAllNote" role="status" hidden>Publishing. Please wait and do not close this page.</p>';
+    box.innerHTML = html;
+    root.querySelectorAll('.hf-panel').forEach(function (p) { p.hidden = p !== box; });
+    box.classList.add('is-active');
+    var nav = root.querySelector('.hf-steps'); if (nav) nav.hidden = true;
+    alertBox('');
+    $('hfPublishAll').addEventListener('click', publishAll);
+    window.scrollTo(0, 0);
+  }
+
+  function publishAll() {
+    if (busy) return;
+    var steps = readSteps(), payloads = {}, btn = $('hfPublishAll');
+    KINDS.forEach(function (k) { if (steps[k]) payloads[k] = steps[k].payload; });
+    busy = true; btn.disabled = true; btn.textContent = 'Publishing…'; $('hfAllNote').hidden = false;
+    function stop(msg) {
+      busy = false; btn.disabled = false; btn.textContent = 'Publish all ' + formCount(readSteps()) + ' forms';
+      $('hfAllNote').hidden = true; alertBox(msg, 'error'); window.scrollTo(0, 0);
+    }
+    post(stepUrl('/batch/api/create-publish'), { steps: payloads }).then(function (res) {
+      var d = res.data;
+      if (!d.results) { stop(d.error || 'Publishing failed.'); return; }
+      var done = 0, problems = [];
+      Object.keys(d.results).forEach(function (k) {
+        var r = d.results[k];
+        var made = r.created.map(function (c) { return c.session_id || c.assignment_id; });
+        done += made.length;
+        if (r.error) problems.push(names[k] + ': ' + r.error);
+        r.errors.forEach(function (e) { problems.push(names[k] + ': ' + e.error); });
+        // Keep only what was not published, so a retry cannot create a form twice.
+        var idKey = k === 'second' ? 'assignment_ids' : 'session_ids';
+        steps[k].rows = steps[k].rows.filter(function (row) { return made.indexOf(row.id) === -1; });
+        steps[k].payload[idKey] = steps[k].rows.map(function (row) { return row.id; });
+        if (!steps[k].rows.length) delete steps[k];
+      });
+      writeSteps(steps);
+      if (problems.length) {
+        showReview();
+        busy = false;
+        alertBox(done + ' form(s) published. Not published: ' + problems.join('; '), 'error');
+        return;
+      }
+      alertBox(done + ' form(s) published.', 'ok');
+      window.setTimeout(function () { window.location.href = withDept(overviewUrl); }, 900);
+    }).catch(function () {
+      stop('Connection problem. Check the overview before publishing again; some forms may already be published.');
+    });
+  }
+
   if (inBatch) {
-    if (params.get('start') === '1') window.history.replaceState(null, '', stepUrl('/' + kind + '/create'));
+    if (params.get('start') === '1') {
+      writeSteps({});
+      window.history.replaceState(null, '', stepUrl('/' + kind + '/create'));
+    }
     var last = kind === 'second';
-    var names = { main: 'Theory Faculty', lab: 'Lab Faculty', second: 'Second Faculty' };
-    $('hfPublish').textContent = last ? 'Publish' : 'Publish & Next: ' + (kind === 'main' ? 'Lab Faculty' : 'Second Faculty');
+    $('hfPublish').textContent = last ? 'Preview all forms' : 'Next: ' + (kind === 'main' ? 'Lab Faculty' : 'Second Faculty');
     var bar = document.createElement('p');
     bar.className = 'sub';
-    bar.appendChild(document.createTextNode('Form ' + ({ main: 1, lab: 2, second: 3 })[kind] + ' of 3: ' + names[kind] +
-      '. Forms are published as soon as you publish each step. '));
+    bar.appendChild(document.createTextNode('Step ' + (KINDS.indexOf(kind) + 1) + ' of 3: ' + names[kind] +
+      '. Nothing is published until you press Publish all on the final preview. '));
     var skip = document.createElement('a');
     skip.className = 'hf-skip';
     // A real link, so the site's loading screen (the university logo) shows while it opens.
-    skip.href = last ? withDept(overviewUrl) : stepUrl(kind === 'main' ? '/lab/create' : '/second/create');
-    skip.textContent = last ? 'Skip Second Faculty and finish' : 'Skip this form';
-    skip.addEventListener('click', function (e) { if (busy) e.preventDefault(); });
+    skip.href = last ? '#' : stepUrl(kind === 'main' ? '/lab/create' : '/second/create');
+    skip.textContent = last ? 'Skip Second Faculty and preview all forms' : 'Skip this form';
+    skip.addEventListener('click', function (e) {
+      if (busy) { e.preventDefault(); return; }
+      var steps = readSteps(); delete steps[kind]; writeSteps(steps);
+      if (last) { e.preventDefault(); e.stopPropagation(); showReview(); }
+    });
     bar.appendChild(skip);
     $('hfAlert').parentNode.insertBefore(bar, $('hfAlert'));
   }

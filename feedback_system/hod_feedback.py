@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from flask import (Blueprint, abort, flash, g, jsonify, redirect, render_template,
+from flask import (current_app, Blueprint, abort, flash, g, jsonify, redirect, render_template,
                    request, url_for)
 
 from . import category_forms, db, dean_requests, form_open_mail, services
@@ -518,7 +518,7 @@ def api_preview():
 
 @_creation_route('/main/api/create', methods=['POST'])
 def api_create():
-    data = request.get_json(silent=True) or {}
+    data = g.get('batch_data') or request.get_json(silent=True) or {}
     user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
     raw_ids = data.get('session_ids') or data.get('session_id') or []
     if not isinstance(raw_ids, list):
@@ -607,7 +607,9 @@ def api_create():
 
     status = 200 if created and not errors else (207 if created else 409)
     # Forms are committed; tell their students once (counts only, never raises).
-    mail = form_open_mail.notify_opened([c['form_id'] for c in created if c['published']])
+    # In a combined publish the caller sends one e-mail for all the forms.
+    mail = None if g.get('batch_data') else form_open_mail.notify_opened(
+        [c['form_id'] for c in created if c['published']])
     return jsonify(ok=bool(created), created=created, errors=errors, mail=mail), status
 
 
@@ -830,7 +832,7 @@ def api_lab_preview():
 @_creation_route('/lab/api/create', methods=['POST'])
 def api_lab_create():
     """Create/publish Lab forms (category=lab, assignment_id=session_id)."""
-    data = request.get_json(silent=True) or {}
+    data = g.get('batch_data') or request.get_json(silent=True) or {}
     user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
     raw_ids = data.get('session_ids') or data.get('session_id') or []
     if not isinstance(raw_ids, list):
@@ -904,7 +906,9 @@ def api_lab_create():
 
     status = 200 if created and not errors else (207 if created else 409)
     # Forms are committed; tell their students once (counts only, never raises).
-    mail = form_open_mail.notify_opened([c['form_id'] for c in created if c['published']])
+    # In a combined publish the caller sends one e-mail for all the forms.
+    mail = None if g.get('batch_data') else form_open_mail.notify_opened(
+        [c['form_id'] for c in created if c['published']])
     return jsonify(ok=bool(created), created=created, errors=errors, mail=mail), status
 
 
@@ -1125,7 +1129,7 @@ def api_second_preview():
 @_creation_route('/second/api/create', methods=['POST'])
 def api_second_create():
     """Create/publish Second Faculty forms (category=second, assignment_id=SFA id)."""
-    data = request.get_json(silent=True) or {}
+    data = g.get('batch_data') or request.get_json(silent=True) or {}
     user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
     branch_ids = [b['id'] for b in branches]
     raw_ids = data.get('assignment_ids') or data.get('assignment_id') or []
@@ -1208,7 +1212,9 @@ def api_second_create():
 
     status = 200 if created and not errors else (207 if created else 409)
     # Forms are committed; tell their students once (counts only, never raises).
-    mail = form_open_mail.notify_opened([c['form_id'] for c in created if c['published']])
+    # In a combined publish the caller sends one e-mail for all the forms.
+    mail = None if g.get('batch_data') else form_open_mail.notify_opened(
+        [c['form_id'] for c in created if c['published']])
     return jsonify(ok=bool(created), created=created, errors=errors, mail=mail), status
 
 
@@ -1276,3 +1282,30 @@ def api_batch_publish():
     status = 200 if published and not failed else (207 if published else 422)
     return jsonify(ok=bool(published), published=published, failed=failed,
                    skipped=skipped, mail=mail), status
+
+
+# ---------------------------------------------------------------------------
+# Guided run: nothing is saved until the HOD presses Publish on the preview,
+# then Theory, Lab and Second Faculty are all created and published here.
+# ---------------------------------------------------------------------------
+@_creation_route('/batch/api/create-publish', methods=['POST'])
+def api_batch_create_publish():
+    steps = (request.get_json(silent=True) or {}).get('steps')
+    creators = {'main': api_create, 'lab': api_lab_create, 'second': api_second_create}
+    if not isinstance(steps, dict) or not steps or not all(
+            k in creators and isinstance(v, dict) and v for k, v in steps.items()):
+        return jsonify(ok=False, error='Nothing to publish.'), 400
+    results, form_ids = {}, []
+    for kind in ('main', 'lab', 'second'):
+        if kind not in steps:
+            continue
+        g.batch_data = dict(steps[kind], publish=True)
+        # __wrapped__: the route's own role check has already passed (HOD or Admin).
+        response = current_app.make_response(creators[kind].__wrapped__())
+        body = response.get_json()
+        results[kind] = {'created': body.get('created') or [], 'errors': body.get('errors') or [],
+                         'error': body.get('error')}
+        form_ids += [c['form_id'] for c in results[kind]['created'] if c['published']]
+    g.pop('batch_data', None)
+    mail = form_open_mail.notify_opened(form_ids)
+    return jsonify(ok=bool(form_ids), results=results, mail=mail)

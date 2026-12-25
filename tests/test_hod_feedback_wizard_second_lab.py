@@ -316,3 +316,22 @@ def test_back_buttons_walk_the_guided_order(app, client):
     assert '>Back to overview</a>' in main and 'Back to list' not in main
     assert 'href="/hod/feedback/main/create?batch=1">Back to Theory Faculty</a>' in lab
     assert 'href="/hod/feedback/lab/create?batch=1">Back to Lab Faculty</a>' in sec
+
+
+def test_combined_publish_creates_and_opens_forms_in_one_request(app, client):
+    seed = _seed_lab_hod(app)
+    sess = _session_with_lab(app, seed['branch_id'], 'available')
+    if not sess:
+        pytest.skip('no session')
+    sid = sess['id']
+    _wipe(app, 'lab', session_id=sid)
+    c = _login_lab_hod(client)
+    csrf = _csrf(c.get('/hod/feedback/lab/create').get_data(as_text=True))
+    step = {'session_ids': [sid], 'question_set_id': _set_id(app, seed['hod_id']),
+            'phase': 'phase1', 'deadline_at': '2099-01-01T10:00'}
+    r = c.post('/hod/feedback/batch/api/create-publish', headers={'X-CSRF-Token': csrf},
+               json={'steps': {'lab': step}})
+    body = r.get_json()
+    assert body['ok'], body
+    made = body['results']['lab']['created']
+    assert made and made[0]['published']

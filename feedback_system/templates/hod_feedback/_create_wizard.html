@@ -2,6 +2,7 @@
 {# Shared Select → Preview → Questions → Confirm wizard for Second and Lab feedback.
    Driven by hod_feedback_main.js through data-kind; the Main page keeps its own template. #}
 <div class="hf" id="hfCreate"
+     data-owner="{{ (g.form_hod or current_user).id }}"
      data-api-sessions="{{ api_sessions }}"
      data-api-preview="{{ api_preview }}"
      data-api-create="{{ api_create }}"

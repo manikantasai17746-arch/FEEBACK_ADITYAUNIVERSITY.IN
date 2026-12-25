@@ -6,6 +6,7 @@
 {% block body %}
 {% from 'hod_feedback/_dept_block.html' import dept_block, dept_create_button %}
 <div class="hf" id="hfCreate"
+     data-owner="{{ (g.form_hod or current_user).id }}"
      data-api-sessions="{{ api_sessions }}"
      data-api-preview="{{ api_preview }}"
      data-api-create="{{ api_create }}"
