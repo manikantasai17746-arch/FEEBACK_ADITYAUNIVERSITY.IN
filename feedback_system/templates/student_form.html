@@ -41,7 +41,6 @@
     <a class="btn btn-ghost" href="{{ url_for('student.dashboard') }}">Back to my feedback</a>
   </div>
 {% else %}
-{% if form.deadline_at %}<div class="flash flash-info">Due <strong>{{ form.deadline_at|deadline }}</strong></div>{% endif %}
 <form method="post" action="{{ url_for('student.submit', form_id=form.id) }}" data-feedback-submit>
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   {% if review %}

@@ -41,7 +41,6 @@
   <section class="phase-panel" data-phase-panel data-kind="{{ p.form.category_label }}"{% if not loop.first %} hidden{% endif %}>
     {% with form=p.form, teacher_has_photo=p.has_photo, questions=p.questions %}
       {% include 'partials/student_form_teacher_card.html' %}
-      {% if form.deadline_at %}<div class="flash flash-info">Due <strong>{{ form.deadline_at|deadline }}</strong></div>{% endif %}
       {% if form.instructions and form.instructions|trim not in (default_instructions, 'Your responses are anonymous.') %}
       <div class="card card-tight" style="margin-bottom:1rem"><p style="margin:0">{{ form.instructions }}</p></div>
       {% endif %}
