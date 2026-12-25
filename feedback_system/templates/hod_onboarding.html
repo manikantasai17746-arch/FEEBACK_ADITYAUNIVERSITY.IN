@@ -1,211 +1,101 @@
-{% extends 'base.html' %}
-{% block title %}HOD Onboarding{% endblock %}
-{% block body %}
-<div class="container page">
-  <div class="page-header">
-    <h1>HOD first-login setup</h1>
-    <p class="muted">Verify your official email and claim exclusive department/semester/timetable scopes.</p>
+{% from '_logout_form.html' import logout_form with context %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071E3D">
+  <meta name="robots" content="noindex">
+  <title>HOD setup — Aditya University Faculty Feedback</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-emblem.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/answer-card.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/loader.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/otp-boxes.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/onboarding-landing.css') }}">
+</head>
+<body class="landing-page ob-page">
+<header class="lp-header">
+  <div class="lp-header-inner">
+    <a class="lp-brand" href="{{ url_for('hod.onboarding') }}">
+      <img src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
+      <span>Faculty Feedback</span>
+    </a>
+    <span class="ob-who">Signed in as <b>{{ user.name or 'HOD' }}</b></span>
+    <div class="ob-logout">{{ logout_form('Log out', 'lp-btn ob-logout-btn') }}</div>
   </div>
+</header>
 
-  <div class="wizard-steps" style="display:flex;gap:1rem;margin-bottom:1.5rem;flex-wrap:wrap">
-    <span class="badge {{ 'primary' if step in ['email','verify'] else '' }}">1. Email</span>
-    <span class="badge {{ 'primary' if step == 'scopes' else '' }}">2. Scopes</span>
-    <span class="badge {{ 'primary' if step == 'preview' else '' }}">3. Preview</span>
-    <span class="badge">4. Confirm</span>
-  </div>
+<main>
+<section class="hero" id="home">
+  <div class="hero-sun" aria-hidden="true">{% include 'partials/sun_anim.svg' %}</div>
+  <div class="hero-inner">
+    <div class="hero-copy">
+      <p class="ob-eyebrow">HOD · First-login setup</p>
+      <h1>Welcome, HOD.<br>Let’s verify your <span class="hl">official email.</span></h1>
+      <p class="hero-lead">
+        We send a 6-digit code to confirm it. Once you are verified, you only
+        need to replace your temporary password, then import your department
+        timetables from the <b>Import</b> page.
+      </p>
+      <ol class="ob-steps" aria-label="Setup steps">
+        <li class="{{ 'done' if step == 'verify' else 'now' }}"><i>{{ '✓' if step == 'verify' else '1' }}</i>Send the code</li>
+        <li class="{{ 'now' if step == 'verify' else '' }}"><i>2</i>Enter the code</li>
+        <li><i>3</i>New password</li>
+      </ol>
+      <p class="hero-trust"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>The code works for 10 minutes and is used only to confirm this email address.</p>
+    </div>
 
-  {% if step in ['email', 'verify'] %}
-  <div class="card">
-    <h2>Verify official email</h2>
-    {% if not email_verified %}
-    <form method="post">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <input type="hidden" name="action" value="send_code">
-      <label>Official email
-        <input type="email" name="email" value="{{ user.email or '' }}" required>
-      </label>
-      <button type="submit" class="btn primary">Send verification code</button>
-    </form>
-    {% if step == 'verify' %}
-    <form method="post" style="margin-top:1rem">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <input type="hidden" name="action" value="verify_code">
-      <label>6-digit code
-        <input type="text" name="code" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code">
-      </label>
-      <button type="submit" class="btn primary">Verify</button>
-    </form>
-    {% endif %}
-    {% else %}
-    <p class="success">Email verified. Continue to scope selection.</p>
-    <a class="btn primary" href="{{ url_for('hod.onboarding', step='scopes') }}">Continue</a>
-    {% endif %}
-  </div>
-  {% endif %}
-
-  {% if step == 'scopes' and email_verified %}
-  <div class="card">
-    <h2>Claim exclusive allocations</h2>
-    <p class="muted">Each combination of academic year + department + semester + timetable can be owned by only one HOD.</p>
-    <form method="post" id="multiScopeForm">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <input type="hidden" name="action" value="add_scopes">
-
-      {% set avail = options | selectattr('status', 'equalto', 'available') | list %}
-      {% if options %}
-      <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin:.75rem 0">
-        <label style="display:flex;gap:.4rem;align-items:center;margin:0;font-weight:600">
-          <input type="checkbox" id="selAll" {{ 'disabled' if not avail }}> Select all available
-        </label>
-        <span class="muted" id="selCount">0 selected</span>
-      </div>
-
-      <div style="max-height:380px;overflow:auto;border:1px solid #d9e0ea;border-radius:10px">
-        <table class="data-table" style="width:100%;border-collapse:collapse">
-          <thead>
-            <tr style="text-align:left;position:sticky;top:0;background:#f1f5fb">
-              <th style="padding:.5rem .6rem;width:2rem"></th>
-              <th style="padding:.5rem .6rem">Year</th>
-              <th style="padding:.5rem .6rem">Dept</th>
-              <th style="padding:.5rem .6rem">Sem</th>
-              <th style="padding:.5rem .6rem">Timetable</th>
-              <th style="padding:.5rem .6rem">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-          {% for o in options %}
-            <tr style="border-top:1px solid #e6ebf3{{ ';opacity:.6' if o.status != 'available' }}">
-              <td style="padding:.5rem .6rem">
-                <input type="checkbox" class="scope-cb" name="timetable_ids" value="{{ o.id }}"
-                       id="tt{{ o.id }}" {{ 'disabled' if o.status != 'available' }}>
-              </td>
-              <td style="padding:.5rem .6rem"><label for="tt{{ o.id }}" style="margin:0">{{ o.year }}</label></td>
-              <td style="padding:.5rem .6rem">{{ o.branch }}</td>
-              <td style="padding:.5rem .6rem">{{ o.semester }}</td>
-              <td style="padding:.5rem .6rem">{{ o.code }} — {{ o.name }}</td>
-              <td style="padding:.5rem .6rem">
-                {% if o.status == 'available' %}<span class="muted">Available</span>
-                {% elif o.status == 'added' %}<span class="success">Added</span>
-                {% elif o.status == 'taken' %}<span style="color:#b42318">Owned by another HOD</span>
-                {% else %}<span class="muted">No academic year set</span>{% endif %}
-              </td>
-            </tr>
+    <div class="answer-card-float">
+      <div class="sheet ob-sheet">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% for category, message in messages %}
+            <div class="ob-flash ob-flash-{{ category or 'info' }}" role="status">{{ message }}</div>
           {% endfor %}
-          </tbody>
-        </table>
+        {% endwith %}
+
+        {% if step != 'verify' %}
+        <p class="sheet-tag">Step 1 of 2 · Official email</p>
+        <h2 class="sheet-q">Where should we send your code?</h2>
+        <form method="post" class="ob-form">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="send_code">
+          <label class="ob-label" for="ob-email">Official email</label>
+          <input class="ob-input" id="ob-email" type="email" name="email" value="{{ sent_to or '' }}"
+                 placeholder="name@adityauniversity.in" autocomplete="email" required>
+          <button type="submit" class="lp-btn lp-btn-primary lp-btn-lg ob-submit" data-busy="Sending…">Send verification code</button>
+        </form>
+        {% else %}
+        <p class="sheet-tag">Step 2 of 2 · Check your inbox</p>
+        <h2 class="sheet-q">Enter the 6-digit code we sent to {{ sent_to or 'your email' }}.</h2>
+        <form method="post" class="ob-form lp-login-form">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="verify_code">
+          <label class="ob-label" for="student-otp">6-digit code</label>
+          <input id="student-otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+                 pattern="[0-9]{6}" maxlength="6" required autofocus>
+          <button type="submit" class="lp-btn lp-btn-primary lp-btn-lg ob-submit" data-busy="Verifying…">Verify</button>
+        </form>
+        <form method="post" class="ob-resend">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="send_code">
+          <input type="hidden" name="email" value="{{ sent_to or '' }}">
+          <span>Did not get it?</span>
+          <button type="submit" class="ob-link" data-busy="Sending…">Resend code</button>
+          <span class="ob-sep">·</span>
+          <a class="ob-link" href="{{ url_for('hod.onboarding') }}">Use another email</a>
+        </form>
+        {% endif %}
+        <div class="sheet-fold" aria-hidden="true"><i></i></div>
       </div>
-
-      <button type="submit" class="btn primary" id="addSelectedBtn" style="margin-top:.9rem" disabled>
-        Add selected
-      </button>
-      {% else %}
-      <p class="muted">No timetables are available for your departments yet.</p>
-      {% endif %}
-    </form>
-
-    <script>
-    (function(){
-      var cbs = Array.prototype.slice.call(document.querySelectorAll('.scope-cb:not([disabled])'));
-      var all = document.getElementById('selAll');
-      var count = document.getElementById('selCount');
-      var btn = document.getElementById('addSelectedBtn');
-      function refresh(){
-        var n = cbs.filter(function(c){return c.checked;}).length;
-        if (count) count.textContent = n + ' selected';
-        if (btn) { btn.disabled = n === 0; btn.textContent = n ? 'Add selected (' + n + ')' : 'Add selected'; }
-        if (all) all.checked = cbs.length > 0 && n === cbs.length;
-      }
-      cbs.forEach(function(c){ c.addEventListener('change', refresh); });
-      if (all) all.addEventListener('change', function(){
-        cbs.forEach(function(c){ c.checked = all.checked; });
-        refresh();
-      });
-      refresh();
-    })();
-    </script>
-
-    <h3 style="margin-top:1.5rem">Selected allocations</h3>
-    {% if display_scopes %}
-    <div style="border:1px solid #d9e0ea;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.06)">
-      <table class="data-table" style="width:100%;border-collapse:collapse">
-        <thead>
-          <tr style="background:#f1f5fb;text-align:left">
-            <th style="padding:.7rem .9rem;border-right:1px solid #e1e7f0">Year</th>
-            <th style="padding:.7rem .9rem;border-right:1px solid #e1e7f0">Dept</th>
-            <th style="padding:.7rem .9rem;border-right:1px solid #e1e7f0">Sem</th>
-            <th style="padding:.7rem .9rem;border-right:1px solid #e1e7f0">Timetable</th>
-            <th style="padding:.7rem .9rem;text-align:center">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for s in display_scopes %}
-          <tr style="border-top:1px solid #e1e7f0">
-            <td style="padding:.65rem .9rem;border-right:1px solid #e1e7f0">{{ s.academic_year }}</td>
-            <td style="padding:.65rem .9rem;border-right:1px solid #e1e7f0">{{ s.branch_code }}</td>
-            <td style="padding:.65rem .9rem;border-right:1px solid #e1e7f0">{{ s.semester_label }}</td>
-            <td style="padding:.65rem .9rem;border-right:1px solid #e1e7f0">{{ s.timetable_code }}</td>
-            <td style="padding:.65rem .9rem;text-align:center">
-              <form method="post" style="display:inline">
-                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                <input type="hidden" name="action" value="remove_scope">
-                <input type="hidden" name="index" value="{{ loop.index0 }}">
-                <button type="submit" class="btn small" style="border-radius:8px">Remove</button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
     </div>
-    <form method="post" style="margin-top:1rem">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <input type="hidden" name="action" value="preview">
-      <button type="submit" class="btn primary">Preview data</button>
-    </form>
-    {% else %}
-    <p class="muted">No allocations selected yet.</p>
-    {% endif %}
   </div>
-  {% endif %}
+</section>
+</main>
 
-  {% if step == 'preview' %}
-  <div class="card">
-    <h2>Data preview (read-only)</h2>
-    {% if preview %}
-    <p class="muted" style="margin-bottom:1rem">
-      Totals for the {{ display_scopes | length }} allocation(s) you selected. Check them, then confirm.
-    </p>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem">
-      <div style="border:1px solid #d9e0ea;border-radius:14px;padding:1.1rem 1.2rem;background:#f5f8ff;box-shadow:0 1px 3px rgba(16,24,40,.06)">
-        <div class="muted" style="font-size:.85rem;font-weight:600;letter-spacing:.02em">CLASS SESSIONS</div>
-        <div style="font-size:2rem;font-weight:700;color:#0b3a8f;margin-top:.2rem">{{ preview.sessions }}</div>
-      </div>
-      <div style="border:1px solid #d9e0ea;border-radius:14px;padding:1.1rem 1.2rem;background:#f1fbf5;box-shadow:0 1px 3px rgba(16,24,40,.06)">
-        <div class="muted" style="font-size:.85rem;font-weight:600;letter-spacing:.02em">ELIGIBLE STUDENTS</div>
-        <div style="font-size:2rem;font-weight:700;color:#12713a;margin-top:.2rem">{{ preview.students }}</div>
-      </div>
-      <div style="border:1px solid #d9e0ea;border-radius:14px;padding:1.1rem 1.2rem;background:#fff7ed;box-shadow:0 1px 3px rgba(16,24,40,.06)">
-        <div class="muted" style="font-size:.85rem;font-weight:600;letter-spacing:.02em">TEACHERS</div>
-        <div style="font-size:2rem;font-weight:700;color:#b45309;margin-top:.2rem">{{ preview.teachers }}</div>
-      </div>
-      <div style="border:1px solid #d9e0ea;border-radius:14px;padding:1.1rem 1.2rem;background:#f6f4ff;box-shadow:0 1px 3px rgba(16,24,40,.06)">
-        <div class="muted" style="font-size:.85rem;font-weight:600;letter-spacing:.02em">FEEDBACK FORMS</div>
-        <div style="font-size:2rem;font-weight:700;color:#5b34c9;margin-top:.2rem">{{ preview.forms }}</div>
-      </div>
-    </div>
-
-    <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;margin-top:1.5rem">
-      <form method="post" style="margin:0">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input type="hidden" name="action" value="confirm">
-        <button type="submit" class="btn primary" style="border-radius:10px">Confirm and complete onboarding</button>
-      </form>
-      <a class="btn" href="{{ url_for('hod.onboarding', step='scopes') }}" style="border-radius:10px">Back to scopes</a>
-    </div>
-    {% else %}
-    <p class="muted">Nothing to preview.</p>
-    {% endif %}
-  </div>
-  {% endif %}
-</div>
-{% endblock %}
+<script src="{{ url_for('static', filename='js/otp-boxes.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/onboarding-busy.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/back-to-top.js') }}" defer></script>
+</body>
+</html>

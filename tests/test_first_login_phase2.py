@@ -342,7 +342,9 @@ def test_hod_and_dean_verify_email_first_then_replace_the_temporary_password(
     assert f'/{role}/onboarding' in _loc(client.get(f'/{role}/'))
     assert f'/{role}/onboarding' in _loc(client.get('/change-password'))
     assert f'/{role}/onboarding' in _loc(client.get('/setup/authenticator'))
-    assert client.get(f'/{role}/onboarding').status_code == 200
+    page = client.get(f'/{role}/onboarding')
+    assert page.status_code == 200
+    assert b'landing-page' in page.data and b'class="sheet ob-sheet"' in page.data   # landing look
     assert '/setup/photo' not in _loc(client.get('/setup/photo'))
 
     # 2. once the e-mail is verified, the only thing left is the temporary password

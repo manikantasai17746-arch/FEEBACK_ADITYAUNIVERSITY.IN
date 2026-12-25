@@ -1,5 +1,9 @@
 # Development Status
 
+## HOD first-login setup page: landing-page look
+
+/hod/onboarding now matches the Dean setup page (landing header, sun hero, paper sheet with the e-mail form and six-box code entry, 3-step row ending in "New password"). Same behaviour as before; the old scope-claim and preview blocks were never reachable (verifying the e-mail completes onboarding) and are removed from the template. hod.py adds sent_to (the address the code went to, kept in the session). Test: test_first_login_phase2.py. No migration.
+
 ## HOD and Dean first login: verify e-mail first, then the new password
 
 A new HOD or Dean now verifies the official e-mail first and then replaces the temporary password; there is no photo step for them any more (they can add a photo from Profile). Teachers keep photo, password, e-mail. auth.py: _pending_first_login_step returns 'email' until onboarding is complete, then 'password' while must_change_password is set; _photo_step_pending is teacher-only; _step_label shows "Step 2 of 2" (3 with the authenticator); /change-password and /setup/authenticator send an un-verified HOD/Dean back to the e-mail page. hod.onboarding and dean.onboarding no longer bounce to the photo/password steps, and the Dean's verified message says to choose a new password. The Dean setup page's progress row now reads Send the code, Enter the code, New password. Tests: test_first_login_phase2.py and test_admin_init_login.py follow the new order. No migration.

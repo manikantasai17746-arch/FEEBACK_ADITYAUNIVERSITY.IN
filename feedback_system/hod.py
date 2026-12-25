@@ -3185,6 +3185,8 @@ def onboarding():
         audit('hod.onboarding_complete', 'users', user['id'], 'Email verified; timetables via Import')
         return redirect(url_for('hod.dashboard'))
     step = request.args.get('step', 'email')
+    from flask import session as _session
+    sent_to = (_session.get('hod_onboard_email') or user.get('email') or '').strip()   # where the code went
 
     years = db.query('SELECT id, name, is_active FROM academic_years ORDER BY name DESC')
     branches = db.query(
@@ -3228,6 +3230,8 @@ def onboarding():
                     mailer.send_email(email, subj, body, html)
                     flash('Verification code sent. Check your inbox.', 'success')
                     step = 'verify'
+                    sent_to = email
+                    _session['hod_onboard_email'] = email
                 except verification.Cooldown as cd:
                     flash(f'Please wait {cd.seconds}s before requesting another code.', 'error')
                 except Exception:
@@ -3242,7 +3246,9 @@ def onboarding():
                 audit('hod.email_verified', 'users', user['id'])
                 db.execute('UPDATE users SET onboarding_complete=1 WHERE id=?', (user['id'],))
                 audit('hod.onboarding_complete', 'users', user['id'], 'Email verified; timetables via Import')
-                flash('Email verified. Import your timetable from the Import page.', 'success')
+                flash('Email verified. Now choose a new password to replace the temporary one.'
+                      if user.get('must_change_password') else
+                      'Email verified. Import your timetable from the Import page.', 'success')
                 return redirect(url_for('hod.dashboard'))
             else:
                 flash('Invalid or expired code.', 'error')
@@ -3394,7 +3400,7 @@ def onboarding():
 
     return render_template(
         'hod_onboarding.html',
-        step=step, email_verified=email_verified, user=user,
+        step=step, email_verified=email_verified, user=user, sent_to=sent_to,
         years=years, branches=branches, semesters=semesters,
         timetables=timetables, options=options, display_scopes=display_scopes,
         preview=preview, conflicts=conflicts)
