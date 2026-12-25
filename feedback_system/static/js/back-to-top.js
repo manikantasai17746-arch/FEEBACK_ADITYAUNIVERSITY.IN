@@ -1,6 +1,7 @@
-/* Back-to-top button: an orange ring with a chevron, bottom-right.  It appears once the
-   page has scrolled and takes the reader back to the top.  Adds itself to any page that
-   loads this file (no markup needed) and does nothing when the page does not scroll. */
+/* Back-to-top / to-bottom button: an orange ring with a chevron, bottom-right.  At the top
+   of a page it points down and jumps to the bottom; once the page has scrolled it points up
+   and takes the reader back to the top.  Adds itself to any page that loads this file (no
+   markup needed) and does nothing when the page does not scroll. */
 (function () {
   if (window.__backToTop) return;
   window.__backToTop = true;
@@ -13,6 +14,7 @@
     'box-shadow:0 6px 18px rgba(0,0,0,.28);opacity:0;visibility:hidden;transform:translateY(10px);' +
     'transition:opacity .2s,transform .2s,visibility .2s,background .15s,color .15s}' +
     '.btt.show{opacity:1;visibility:visible;transform:none}' +
+    '.btt svg{transition:transform .25s}.btt.down svg{transform:rotate(180deg)}' +
     '.btt:hover,.btt:focus-visible{background:#f26f21;color:#fff;outline:none}' +
     '.btt:focus-visible{box-shadow:0 0 0 3px rgba(242,111,33,.4)}' +
     '.btt svg{width:22px;height:22px;display:block}' +
@@ -25,6 +27,7 @@
   btn.className = 'btt';
   btn.setAttribute('aria-label', 'Back to top');
   btn.title = 'Back to top';
+  var goingDown = false;
   btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
 
@@ -33,11 +36,17 @@
   }
   function update() {
     var scrolls = document.documentElement.scrollHeight > window.innerHeight * 1.4;
-    btn.classList.toggle('show', scrolls && scrollTop() > 320);
+    goingDown = scrollTop() <= 320;           // at the top: the button leads to the bottom
+    btn.classList.toggle('show', scrolls);
+    btn.classList.toggle('down', goingDown);
+    var label = goingDown ? 'Go to bottom' : 'Back to top';
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
   }
   btn.addEventListener('click', function () {
     var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
+    var bottom = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+    window.scrollTo({ top: goingDown ? bottom : 0, behavior: calm ? 'auto' : 'smooth' });
   });
   window.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);

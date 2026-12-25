@@ -2,7 +2,7 @@
 
 ## Back-to-top button on scrolling pages
 
-New static/js/back-to-top.js adds an orange ring-and-chevron button (bottom-right) that appears after the page has scrolled and smooth-scrolls back to the top (instant with reduced-motion; hidden when printing; no markup needed, it injects its own style and button). It is loaded from base.html (every logged-in page), landing.html and dev_desk.html. The one-time email-copy page is left out because its Content-Security-Policy forbids inline styles. Test: tests/test_back_to_top.py. No migration.
+New static/js/back-to-top.js adds an orange ring-and-chevron button (bottom-right) that shows on every page that scrolls: pointing down at the top of the page (jumps to the bottom), pointing up once scrolled (smooth-scrolls back to the top; instant with reduced-motion; hidden when printing; no markup needed, it injects its own style and button). It is loaded from base.html (every logged-in page), landing.html and dev_desk.html. The one-time email-copy page is left out because its Content-Security-Policy forbids inline styles. Test: tests/test_back_to_top.py. No migration.
 
 ## HOD overview and Create Form: Theory, then Lab, then Second Faculty
 
