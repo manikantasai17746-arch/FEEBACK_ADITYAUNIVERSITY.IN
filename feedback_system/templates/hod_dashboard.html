@@ -106,7 +106,7 @@
     <label>Category
       <select id="bandCategory" name="category">
         <option value="all" {{ 'selected' if not category }}>All</option>
-        {% for key, label in [('main', 'Theory Faculty'), ('second', 'Second Faculty'), ('lab', 'Lab Faculty')] %}
+        {% for key, label in [('main', 'Theory Faculty'), ('lab', 'Lab Faculty'), ('second', 'Second Faculty')] %}
         <option value="{{ key }}" {{ 'selected' if category == key }}>{{ label }}</option>
         {% endfor %}
       </select>

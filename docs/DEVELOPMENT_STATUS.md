@@ -1,5 +1,9 @@
 # Development Status
 
+## HOD overview and Create Form: Theory, then Lab, then Second Faculty
+
+The three category cards on the HOD (and Admin department) overview, the guided Create Form run, and the category dropdowns / tabs on the HOD and Admin pages (HOD results, performance bands, comparison, Dashboard band filter, pending list, Admin results) now run Theory, Lab, Second Faculty instead of Theory, Second, Lab. The guided run is Theory (1 of 3), Lab (2 of 3), Second Faculty (3 of 3); the last step publishes all forms and its skip link reads "Skip Second Faculty and publish the saved forms". The step URLs, form categories and data are unchanged. Dean pages and the student pages keep their current order. No migration. Deploy hod.py, hod_feedback_main.js and the templates together.
+
 ## Timetable import: separate "Second Faculty" sheet
 
 The HOD/Admin timetable import now also reads the college's two-sheet layout: the student sheet (Time Table, Course Code, Course Name, Emp.Code, Emp.Name, Roll.No, Room No) plus a sheet named like "MCA Second Faculty" (Time Table, Course Code, Course Name, Theory Emp.Code, Lab, Second Emp.Code, Second Emp.Name, Room No) that lists only the lab sections, one row per timetable/course/theory teacher; several Second Faculty are separated by ";". The sheet is matched to the student sheet whose name starts with its name (MCA -> "MCA I SEM"). Sessions it does not list get Lab = NO; listed rows get Lab YES, the Second Faculty and the lab room. Unmatched rows are reported as warnings. The older layout (Lab / Second Emp.Code / Second Emp.Name columns inside the student sheet) still works and gives the same result. Change: import_data.py (read_workbook), hod_import.html help text, tests/test_import_lab_room_second.py. No migration.

@@ -782,7 +782,7 @@
     });
   }
 
-  /* ---- Guided run: Theory -> Second -> Lab, then publish all (?batch=1) ---- */
+  /* ---- Guided run: Theory -> Lab -> Second, then publish all (?batch=1) ---- */
   var params = new URLSearchParams(window.location.search);
   var inBatch = params.get('batch') === '1';
   var stepSaved = false;       // this step's drafts exist already, so a retry only publishes
@@ -798,7 +798,7 @@
     u.searchParams.delete('session_id'); u.searchParams.delete('assignment_id'); u.searchParams.delete('start');
     return u.pathname + u.search;
   }
-  function goNext() { window.location.href = stepUrl(kind === 'main' ? '/second/create' : '/lab/create'); }
+  function goNext() { window.location.href = stepUrl(kind === 'main' ? '/lab/create' : '/second/create'); }
   function remember(created) {
     store('hfBatchIds', stored('hfBatchIds', []).concat((created || []).map(function (c) { return c.form_id; })));
     if ($('hfDeadline').value) store('hfBatchDeadline', $('hfDeadline').value);
@@ -823,16 +823,16 @@
       store('hfBatchIds', []); store('hfBatchDeadline', '');
       window.history.replaceState(null, '', stepUrl('/' + kind + '/create'));
     }
-    var last = kind === 'lab';
+    var last = kind === 'second';
     var names = { main: 'Theory Faculty', second: 'Second Faculty', lab: 'Lab Faculty' };
     $('hfSaveDraft').style.display = 'none';
-    $('hfPublish').textContent = last ? 'Publish all forms' : 'Save & Next: ' + (kind === 'main' ? 'Second Faculty' : 'Lab Faculty');
+    $('hfPublish').textContent = last ? 'Publish all forms' : 'Save & Next: ' + (kind === 'main' ? 'Lab Faculty' : 'Second Faculty');
     var bar = document.createElement('p');
     bar.className = 'sub';
-    bar.appendChild(document.createTextNode('Form ' + ({ main: 1, second: 2, lab: 3 })[kind] + ' of 3: ' + names[kind] +
+    bar.appendChild(document.createTextNode('Form ' + ({ main: 1, lab: 2, second: 3 })[kind] + ' of 3: ' + names[kind] +
       '. Nothing is published until the last step. '));
     var skip = document.createElement('a');
-    skip.href = '#'; skip.textContent = last ? 'Skip Lab and publish the saved forms' : 'Skip this form';
+    skip.href = '#'; skip.textContent = last ? 'Skip Second Faculty and publish the saved forms' : 'Skip this form';
     skip.addEventListener('click', function (e) {
       e.preventDefault(); if (busy) return;
       if (last) publishAll(); else goNext();

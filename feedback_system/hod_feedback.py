@@ -1199,7 +1199,7 @@ def api_second_create():
 
 
 # ---------------------------------------------------------------------------
-# Publish the drafts of one guided run (Theory, Second, Lab) together,
+# Publish the drafts of one guided run (Theory, Lab, Second) together,
 # with one shared deadline and one in-app notice per student.
 # ---------------------------------------------------------------------------
 

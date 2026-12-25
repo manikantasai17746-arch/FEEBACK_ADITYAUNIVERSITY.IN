@@ -61,8 +61,8 @@
     <div class="sbp-cats">
       <a class="sbp-cat{% if not category %} on{% endif %}" href="{{ url_for('hod.performance_bands', **base) }}">All</a>
       <a class="sbp-cat{% if category == 'main' %} on{% endif %}" href="{{ url_for('hod.performance_bands', category='main', **base) }}">Theory Faculty</a>
-      <a class="sbp-cat{% if category == 'second' %} on{% endif %}" href="{{ url_for('hod.performance_bands', category='second', **base) }}">Second Faculty</a>
       <a class="sbp-cat{% if category == 'lab' %} on{% endif %}" href="{{ url_for('hod.performance_bands', category='lab', **base) }}">Lab Faculty</a>
+      <a class="sbp-cat{% if category == 'second' %} on{% endif %}" href="{{ url_for('hod.performance_bands', category='second', **base) }}">Second Faculty</a>
     </div>
     {% include '_no_active_semester.html' %}
     <form method="get" action="{{ url_for('hod.performance_bands') }}" class="sbp-filters" id="sbp-filter-form">

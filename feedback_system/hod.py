@@ -552,8 +552,8 @@ def _category_overview(branch_ids, timetable_ids=None):
     out = []
     for key, label, assign in (
         ('main', 'Theory Faculty', main_assign),
-        ('second', 'Second Faculty', second_assign),
         ('lab', 'Lab Faculty', lab_assign),
+        ('second', 'Second Faculty', second_assign),
     ):
         fs = form_stats(key)
         out.append({
@@ -1536,8 +1536,8 @@ def _hod_active_scores(*args, **kwargs):
 # the public /teacher-pending link with Emp ID + default access code
 # --------------------------------------------------------------------------- #
 _PENDING_GROUPS = (('main', 'Theory Faculty Feedback'),
-                   ('second', 'Second Faculty Feedback'),
-                   ('lab', 'Lab Faculty Feedback'))
+                   ('lab', 'Lab Faculty Feedback'),
+                   ('second', 'Second Faculty Feedback'))
 
 
 def _deadline_text(form):
