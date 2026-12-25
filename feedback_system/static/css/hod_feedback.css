@@ -212,3 +212,8 @@ body:is(.role-hod,.role-admin) .hfc-danger:hover:not(:disabled) { background: rg
 .hf-publish-note { margin: .75rem 0 0; padding: .6rem .9rem; border-radius: 8px; background: #fff4e6; border: 1px solid #ffd8a8; color: #7a4a00; text-align: right; }
 .hf-publish-note[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .hf-spin { animation-duration: 2.4s; } }
+
+/* Guided run: the "Skip this form" link is a visible orange pill, not plain text. */
+.hf-skip { display: inline-block; margin-left: .35rem; padding: .22rem .8rem; border-radius: 999px;
+  background: #f26f21; color: #fff !important; font-weight: 700; text-decoration: none; }
+.hf-skip:hover, .hf-skip:focus-visible { background: #d85d12; color: #fff; text-decoration: none; }

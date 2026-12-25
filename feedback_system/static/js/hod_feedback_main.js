@@ -832,6 +832,7 @@
     bar.appendChild(document.createTextNode('Form ' + ({ main: 1, lab: 2, second: 3 })[kind] + ' of 3: ' + names[kind] +
       '. Nothing is published until the last step. '));
     var skip = document.createElement('a');
+    skip.className = 'hf-skip';
     skip.href = '#'; skip.textContent = last ? 'Skip Second Faculty and publish the saved forms' : 'Skip this form';
     skip.addEventListener('click', function (e) {
       e.preventDefault(); if (busy) return;
