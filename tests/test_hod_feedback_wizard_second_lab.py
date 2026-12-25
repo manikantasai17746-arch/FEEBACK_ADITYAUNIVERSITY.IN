@@ -335,3 +335,13 @@ def test_combined_publish_creates_and_opens_forms_in_one_request(app, client):
     assert body['ok'], body
     made = body['results']['lab']['created']
     assert made and made[0]['published']
+
+
+def test_create_pages_have_show_list_and_list_pages_have_back(app, client):
+    _seed_lab_hod(app)
+    c = _login_lab_hod(client)
+    for kind in ('main', 'lab', 'second'):
+        create = c.get(f'/hod/feedback/{kind}/create').get_data(as_text=True)
+        assert f'href="/hod/feedback/{kind}">Show list</a>' in create, kind
+        lst = c.get(f'/hod/feedback/{kind}').get_data(as_text=True)
+        assert f'href="/hod/feedback/{kind}/create">&larr; Back</a>' in lst, kind

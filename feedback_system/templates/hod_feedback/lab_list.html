@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
 {% block body %}
-{% from 'hod_feedback/_dept_block.html' import dept_block, dept_create_button %}
+{% from 'hod_feedback/_dept_block.html' import dept_block, dept_create_button, dept_back_button %}
 <div class="hf" id="hfLabList">
   <div class="hf-head">
     <div>
@@ -13,6 +13,7 @@
       <p class="sub">Only subjects marked <strong>Lab Available</strong>. No Lab and unconfigured subjects are excluded.</p>
     </div>
     <div class="hf-head-actions">
+      {{ dept_back_button('hod_feedback.lab_create', dept_branches, dept_selected) }}
       {{ dept_create_button('hod_feedback.lab_create', 'Create Lab form', dept_branches, dept_selected) }}
     </div>
   </div>

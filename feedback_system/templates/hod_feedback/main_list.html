@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
 {% block body %}
-{% from 'hod_feedback/_dept_block.html' import dept_block, dept_create_button %}
+{% from 'hod_feedback/_dept_block.html' import dept_block, dept_create_button, dept_back_button %}
 <div class="hf" id="hfMainList">
   <div class="hf-head">
     <div>
@@ -13,6 +13,7 @@
       <p class="sub">Subjects and sections in your department. Create Theory feedback forms for selected teaching sessions.</p>
     </div>
     <div class="hf-head-actions">
+      {{ dept_back_button('hod_feedback.main_create', dept_branches, dept_selected) }}
       {{ dept_create_button('hod_feedback.main_create', 'Create Theory form', dept_branches, dept_selected) }}
     </div>
   </div>

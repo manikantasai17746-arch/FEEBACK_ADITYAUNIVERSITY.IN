@@ -37,6 +37,9 @@
 {% endif %}
 {% endmacro %}
 
+{% macro dept_back_button(endpoint, branches, selected) %}
+<a class="btn" href="{{ url_for(endpoint, branch_id=selected) if branches|length > 1 and selected else url_for(endpoint) }}">&larr; Back</a>
+{% endmacro %}
 {% macro dept_create_button(endpoint, label, branches, selected) %}
 {% if branches|length > 1 and selected %}
 <a class="btn btn-primary" href="{{ url_for(endpoint, branch_id=selected) }}">{{ label }}</a>

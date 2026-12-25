@@ -1,5 +1,9 @@
 # Development Status
 
+## HOD feedback screens: "Show list" and "Back"
+
+Each HOD create screen (Theory, Lab, Second Faculty) now has a "Show list" button next to its back button that opens that category's list screen; each list screen has a "Back" button (before "Create ... form") that returns to the create screen, keeping the chosen department. Admin's copies of the create screens have no list screens, so they do not get "Show list". Change: hod_feedback/main_create.html, _create_wizard.html, the three *_list.html, _dept_block.html (dept_back_button macro), tests. No migration.
+
 ## HOD Create Form: Back button follows the guided order
 
 The "Back to list" button on the three create screens now reads "Back to overview" on Theory Faculty, "Back to Theory Faculty" on Lab and "Back to Lab Faculty" on Second Faculty, keeping ?batch=1 in a guided run (hod_feedback.py _back_link; main_create.html, _create_wizard.html). The Admin copies of these screens follow the same order. No migration.
