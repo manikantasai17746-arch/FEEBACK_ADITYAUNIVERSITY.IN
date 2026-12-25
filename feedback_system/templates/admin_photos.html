@@ -34,7 +34,7 @@
           <td class="wrap">{{ r.name }}</td>
           <td>{{ r.role|title }}</td>
           <td>{{ 'Photo added' if r.has_photo else 'No photo' }}</td>
-          <td class="btn-row">
+          <td><div class="btn-row" style="margin:0;flex-wrap:nowrap">
             <a class="btn btn-ghost btn-sm"
                href="{{ url_for('photos.manage', emp_code=r.emp_code, next=url_for('photos.admin_list')) }}">{{ 'Replace' if r.has_photo else 'Add' }}</a>
             {% if r.has_photo %}
@@ -44,7 +44,7 @@
               <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
             </form>
             {% endif %}
-          </td>
+          </div></td>
         </tr>
         {% else %}<tr><td colspan="6">No employees match.</td></tr>{% endfor %}
       </tbody>
