@@ -56,6 +56,10 @@
     box.addEventListener('close', function () { box.remove(); });
     document.body.appendChild(box); box.showModal();
   });
+  // Subject name with its code in small text below; just the code when there is no name.
+  function subjectCell(name, code) {
+    return name && name !== code ? esc(name) + '<small class="hfc-code">' + esc(code) + '</small>' : esc(code);
+  }
   function alertBox(msg, kind) {
     var el = $('hfAlert'); if (!el) return;
     if (!msg) { el.hidden = true; el.textContent = ''; return; }
@@ -499,11 +503,11 @@
     alertBox('');
     var total = 0;
     var html = '<p><strong>' + selectedIds().length + '</strong> section(s) selected.</p>' +
-      '<div class="hfc-table-wrap"><table class="hfc-table"><thead><tr><th>S.No</th><th>Faculty</th><th>Subject code</th>' +
+      '<div class="hfc-table-wrap"><table class="hfc-table"><thead><tr><th>S.No</th><th>Faculty</th><th>Subject name</th>' +
       '<th>Section</th><th>Eligible students</th></tr></thead><tbody>';
     previews.forEach(function (p, i) {
       total += p.eligible_count || 0;
-      html += '<tr><td>' + (i + 1) + '</td><td>' + facultyCell(p.teacher_name || '', p.faculty_emp_code) + '</td><td>' + esc(p.subject_code) +
+      html += '<tr><td>' + (i + 1) + '</td><td>' + facultyCell(p.teacher_name || '', p.faculty_emp_code) + '</td><td>' + subjectCell(p.subject_name, p.subject_code) +
         '</td><td>' + esc(p.section_code || '') + '</td><td>' + (p.eligible_count || 0) + '</td></tr>'; });
     html += '<tr><td colspan="4"><strong>Total</strong></td><td><strong>' + total + '</strong></td></tr></tbody></table></div>';
     html += '<p>Question set: <strong>' + esc(setLabel(curSet)) + '</strong></p>' +
@@ -585,7 +589,7 @@
       var steps = readSteps();
       steps[kind] = { payload: payload, set: setLabel(curSet), name: formName(), deadline: deadline,
         rows: previews.map(function (p, i) {
-          return { id: ids[i], faculty: p.teacher_name || '', emp: p.faculty_emp_code || '', subject: p.subject_code, section: p.section_code || '', eligible: p.eligible_count || 0 }; }) };
+          return { id: ids[i], faculty: p.teacher_name || '', emp: p.faculty_emp_code || '', subject: p.subject_code, subjectName: p.subject_name || '', section: p.section_code || '', eligible: p.eligible_count || 0 }; }) };
       if (!writeSteps(steps)) { alertBox('Your browser is blocking temporary storage. Allow it, or open this page in a normal window.', 'error'); return; }
       if (kind === 'second') showReview(); else goNext();
       return;
@@ -838,7 +842,7 @@
       html += '<p class="sub">' + esc(st.name) + ' · ' + esc(st.set) + ' · Deadline ' + esc(st.deadline.replace('T', ' ')) + '</p>' +
         '<div class="hfc-table-wrap"><table class="hfc-table"><thead><tr><th>Faculty</th><th>Subject</th><th>Section</th><th>Eligible</th></tr></thead><tbody>' +
         st.rows.map(function (r) {
-          return '<tr><td>' + facultyCell(r.faculty, r.emp) + '</td><td>' + esc(r.subject) + '</td><td>' + esc(r.section) + '</td><td>' + r.eligible + '</td></tr>';
+          return '<tr><td>' + facultyCell(r.faculty, r.emp) + '</td><td>' + subjectCell(r.subjectName, r.subject) + '</td><td>' + esc(r.section) + '</td><td>' + r.eligible + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     });
     html += '<div class="hf-panel-actions"><a class="btn btn-primary" href="' + esc(stepUrl('/main/create')) + '">Change selections</a>' +

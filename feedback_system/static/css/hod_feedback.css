@@ -226,3 +226,4 @@ body:is(.role-hod,.role-admin) .hfc-danger:hover:not(:disabled) { background: rg
 .hfc-photo-view::backdrop { background: rgba(5, 15, 35, .75); }
 .hfc-photo-view img { display: block; margin: auto; width: min(360px, 80vw); height: auto; max-height: 65vh; object-fit: contain; }
 .hfc-photo-view p { margin: .7rem 0; font-weight: 700; }
+.hfc-code { display: block; color: #5b6b85; font-size: .8rem; }
