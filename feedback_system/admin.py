@@ -307,25 +307,33 @@ def teacher_verification_export():
     book = Workbook()
     sheet = book.active
     sheet.title = 'Employees'
-    head = ['S.No', 'Emp.Code', 'Emp.Name', 'Designation', 'Email', 'Email status',
-            'Photo', 'Account', 'Classes', 'Subjects', 'College check (Correct / Wrong)',
+    head = ['S.No', 'Emp.Code', 'Emp.Name', 'Photo', 'Designation', 'Email', 'Email status',
+            'Photo on file', 'Account', 'Classes', 'Subjects', 'College check (Correct / Wrong)',
             'Correction']
     sheet.append(head)
-    for cell, width in zip(sheet[1], (7, 14, 32, 28, 34, 18, 9, 11, 9, 9, 22, 30)):
+    for cell, width in zip(sheet[1], (7, 14, 32, 19, 28, 34, 18, 9, 11, 9, 9, 22, 30)):
         sheet.column_dimensions[cell.column_letter].width = width
         cell.font = Font(bold=True, color='FFFFFF')
         cell.fill = PatternFill('solid', fgColor='04529B')
         cell.alignment = Alignment(vertical='center', horizontal='center', wrap_text=True)
     sheet.freeze_panes = 'A2'
+    positions = {}
     for number, t in enumerate(teachers, 1):
-        sheet.append([number, str(t['emp_code'] or ''), t['name'] or '', t['designation'] or '',
-                      t['email'] or '', photos.teacher_email_status(t['email']),
-                      'Yes' if photos.normalize_emp(t['emp_code']) in codes else 'No',
+        code = photos.normalize_emp(t['emp_code'])
+        sheet.append([number, str(t['emp_code'] or ''), t['name'] or '', None,
+                      t['designation'] or '', t['email'] or '',
+                      photos.teacher_email_status(t['email']),
+                      'Yes' if code in codes else 'No',
                       'Active' if t['is_active'] else 'Inactive',
                       t['sessions'], t['subjects'], None, None])
+        if code and code in codes:
+            positions[code] = number + 1
         for cell in sheet[number + 1]:
+            cell.alignment = Alignment(vertical='center', wrap_text=True)
             if isinstance(cell.value, str):
                 cell.data_type = 's'      # never let a cell run as a formula
+    if positions:
+        photos._add_template_photos(sheet, positions)   # pictures go in column D
     sheet.auto_filter.ref = sheet.dimensions
     out = io.BytesIO()
     book.save(out)

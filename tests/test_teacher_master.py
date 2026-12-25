@@ -171,9 +171,10 @@ def test_verification_export_lists_every_imported_employee(admin):
     assert rows[0][:3] == ('S.No', 'Emp.Code', 'Emp.Name')
     assert rows[0][-2:] == ('College check (Correct / Wrong)', 'Correction')
     found = {r[1]: r for r in rows[1:]}
-    assert found['0071'][2] == 'Test Teacher' and found['0071'][3] == 'Professor'
+    assert found['0071'][2] == 'Test Teacher' and found['0071'][4] == 'Professor'
     assert found['0072'][2] == '=cmd'
-    assert found['0071'][4] == 'faculty@college.edu' and found['0071'][7] == 'Active'
+    assert found['0071'][5] == 'faculty@college.edu' and found['0071'][8] == 'Active'
+    assert found['0071'][7] == 'Yes' and len(sheet._images) == 2   # one picture per employee
     assert all(not str(r[2]).startswith('=') or sheet.cell(i + 2, 3).data_type == 's'
                for i, r in enumerate(rows[1:]))
     assert admin.get('/admin/teachers').text.count('/admin/teachers/verify.xlsx') == 1
