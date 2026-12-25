@@ -23,6 +23,7 @@
            href="{{ url_for('admin.feedback_' ~ c.key ~ '_create', **selection) if selection is defined else url_for('hod_feedback.' ~ c.key ~ '_create', branch_id=branch_id) }}">Create Form</a>
       </div>{% endif %}
     </div>
+    <div class="nb-fold" aria-hidden="true"><i></i></div>
   </div>
   {% endfor %}
 </div>

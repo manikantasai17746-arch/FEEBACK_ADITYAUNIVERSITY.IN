@@ -85,3 +85,7 @@ body:is(.role-hod,.role-admin) .au-logo.nb-logo { flex: none; width: 92px; line-
   .nb-logo .core, .nb-logo .word, .nb-logo .tw, .nb-logo .orb { opacity: 1 !important; }
 }
 @media (max-width: 420px) { body:is(.role-hod,.role-admin) .au-logo.nb-logo { width: 76px; } }
+
+/* Folded page corner; the logo sits clear of it. */
+body:is(.role-hod,.role-admin) .nb-card { clip-path: polygon(0 0, calc(100% - var(--nb-cut)) 0, 100% var(--nb-cut), 100% 100%, 0 100%); }
+body:is(.role-hod,.role-admin) .nb-head { padding-right: 1.6rem; }
