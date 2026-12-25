@@ -789,11 +789,10 @@
       '. Forms are published as soon as you publish each step. '));
     var skip = document.createElement('a');
     skip.className = 'hf-skip';
-    skip.href = '#'; skip.textContent = last ? 'Skip Second Faculty and finish' : 'Skip this form';
-    skip.addEventListener('click', function (e) {
-      e.preventDefault(); if (busy) return;
-      if (last) window.location.href = withDept(overviewUrl); else goNext();
-    });
+    // A real link, so the site's loading screen (the university logo) shows while it opens.
+    skip.href = last ? withDept(overviewUrl) : stepUrl(kind === 'main' ? '/lab/create' : '/second/create');
+    skip.textContent = last ? 'Skip Second Faculty and finish' : 'Skip this form';
+    skip.addEventListener('click', function (e) { if (busy) e.preventDefault(); });
     bar.appendChild(skip);
     $('hfAlert').parentNode.insertBefore(bar, $('hfAlert'));
   }

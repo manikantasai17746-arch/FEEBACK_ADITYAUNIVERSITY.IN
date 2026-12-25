@@ -42,6 +42,8 @@ def test_wizard_publishes_each_step_and_has_no_drafts():
     assert 'publish: true' in js and 'publish: !!publish' not in js
     assert '/batch/api/publish' not in js and 'hfSaveDraft' not in js
     assert 'Publish & Next: ' in js and "kind === 'main' ? '/lab/create' : '/second/create'" in js
+    # The skip link is a real link, so loader.js shows the loading screen while it opens.
+    assert "skip.href = last ? withDept(overviewUrl)" in js and 'e.preventDefault(); if (busy)' not in js
     for name in ('main_create.html', '_create_wizard.html'):
         html = _read('templates', 'hod_feedback', name)
         assert 'Save as draft' not in html and 'id="hfPublish"' in html
