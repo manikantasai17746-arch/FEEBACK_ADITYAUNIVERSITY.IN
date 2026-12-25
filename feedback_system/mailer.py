@@ -44,6 +44,10 @@ _LOCAL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$")
 _LABEL_RE = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$')
 
 
+# Invisible characters that come along when an address is copied and pasted.
+_HIDDEN_RE = re.compile(r'[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]')
+
+
 def clean_email(value):
     """Return the trimmed, lower-cased address, or '' when it is not valid.
 
@@ -51,7 +55,7 @@ def clean_email(value):
     a college domain, internationalised domains...).  Rejects spaces, missing
     parts, display-name tricks and header-injection characters.
     """
-    addr = (value or '').strip()
+    addr = _HIDDEN_RE.sub('', value or '').strip()
     if not addr or len(addr) > 254 or any(c in addr for c in ' \t\r\n<>,;"()'):
         return ''
     local, sep, domain = addr.rpartition('@')
