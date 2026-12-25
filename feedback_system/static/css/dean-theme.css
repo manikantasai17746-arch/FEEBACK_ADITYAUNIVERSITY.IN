@@ -910,3 +910,17 @@ body.role-dean .dz-dl-all a.dz-btn:hover { background: #1e40af; border-color: #1
 body.role-dean .dz-dl-all a.dz-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
 
 @media (max-width: 600px) { body.role-dean .dz-dl-all a.dz-btn { width: 100%; justify-content: center; text-align: center; } }
+/* My HODs: the study-year ticks sit in one tidy line under each department. */
+body.role-dean .hod-create .hod-department {
+  padding: 14px; border: 1px solid var(--dz-line, #d9e0ea); border-radius: 12px;
+}
+body.role-dean .hod-create .hod-dept-years {
+  flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;
+}
+body.role-dean .hod-create .hod-dept-years > .sub { flex: 1 1 100%; margin: 0; font-weight: 600; }
+body.role-dean .hod-create .hod-dept-years label {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap;
+}
+body.role-dean .hod-create .hod-dept-years label input {
+  display: inline-block; width: auto; margin: 0;
+}
