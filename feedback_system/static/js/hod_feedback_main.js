@@ -457,10 +457,10 @@
   function setLabel(s) { return s.name + (s.shared ? ' (shared)' : '') + (s.customised ? ' (customised)' : ''); }
   function fillQuestionSets() {
     var sel = $('hfQSet');
-    if (!curSet || qsets.indexOf(curSet) === -1) {
-      curSet = qsets[0] || null;
-    }
-    sel.innerHTML = qsets.length ? qsets.map(function (s, i) {
+    // Nothing is picked by default: the HOD chooses the question set explicitly.
+    if (curSet && qsets.indexOf(curSet) === -1) curSet = null;
+    var placeholder = '<option value=""' + (curSet ? '' : ' selected') + ' disabled>Select a question set…</option>';
+    sel.innerHTML = qsets.length ? placeholder + qsets.map(function (s, i) {
       if (s.is_common && !s.questions.length && s !== curSet) return '';
       return '<option value="' + i + '"' + (s === curSet ? ' selected' : '') + '>' + esc(setLabel(s)) + '</option>';
     }).join('') : '<option value="">No question sets available</option>';
@@ -468,7 +468,8 @@
   }
   function showQPreview() {
     var box = $('hfQPreview');
-    var qs = (curSet && curSet.questions) || [];
+    if (!curSet) { box.innerHTML = '<p class="sub">Select a question set to see its questions.</p>'; return; }
+    var qs = curSet.questions || [];
     if (!qs.length) { box.innerHTML = '<p class="sub">No questions in this set.</p>'; return; }
     var used = qs.filter(function (q, i) { return !excluded[i]; }).length;
     box.innerHTML = '<div class="hfc-qhead"><strong>' + used + ' of ' + qs.length + ' question(s) used in this form</strong>' +
