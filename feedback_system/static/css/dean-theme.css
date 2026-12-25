@@ -924,3 +924,4 @@ body.role-dean .hod-create .hod-dept-years label {
 body.role-dean .hod-create .hod-dept-years label input {
   display: inline-block; width: auto; margin: 0;
 }
+body.role-dean .hod-create [hidden], body.role-dean .hod-dept-years [hidden] { display: none !important; }
