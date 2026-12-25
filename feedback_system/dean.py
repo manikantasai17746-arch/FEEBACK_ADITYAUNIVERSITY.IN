@@ -1033,7 +1033,8 @@ def onboarding():
     if request.method == 'POST':
         action = request.form.get('action') or ''
         if action == 'send_code':
-            email = (request.form.get('email') or user.get('email') or '').strip().lower()
+            # The address on record is fixed; it can only be typed when none is on file.
+            email = ((user.get('email') or '').strip() or request.form.get('email') or '').strip().lower()
             if not email or '@' not in email:
                 flash('Enter a valid official email.', 'error')
             else:

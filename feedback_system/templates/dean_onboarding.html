@@ -1,4 +1,6 @@
 {% from '_logout_form.html' import logout_form with context %}
+{% set role_label = role_label or 'Dean' %}
+{% set ob_url = ob_url or url_for('dean.onboarding') %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,7 +8,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#071E3D">
   <meta name="robots" content="noindex">
-  <title>Dean setup — Aditya University Faculty Feedback</title>
+  <title>{{ role_label }} setup — Aditya University Faculty Feedback</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-emblem.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
@@ -18,11 +20,11 @@
 <body class="landing-page ob-page">
 <header class="lp-header">
   <div class="lp-header-inner">
-    <a class="lp-brand" href="{{ url_for('dean.onboarding') }}">
+    <a class="lp-brand" href="{{ ob_url }}">
       <img src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
       <span>Faculty Feedback</span>
     </a>
-    <span class="ob-who">Signed in as <b>{{ user.name or 'Dean' }}</b></span>
+    <span class="ob-who">Signed in as <b>{{ user.name or role_label }}</b></span>
     <div class="ob-logout">{{ logout_form('Log out', 'lp-btn ob-logout-btn') }}</div>
   </div>
 </header>
@@ -32,12 +34,12 @@
   <div class="hero-sun" aria-hidden="true">{% include 'partials/sun_anim.svg' %}</div>
   <div class="hero-inner">
     <div class="hero-copy">
-      <p class="ob-eyebrow">Dean · First-login setup</p>
-      <h1>Welcome, Dean.<br>Let’s verify your <span class="hl">official email.</span></h1>
+      <p class="ob-eyebrow">{{ role_label }} · First-login setup</p>
+      <h1>Welcome, {{ role_label }}.<br>Let’s verify your <span class="hl">official email.</span></h1>
       <p class="hero-lead">
         We send a 6-digit code to confirm it. Once you are verified, you only
-        need to replace your temporary password, then you can add the heads of
-        department you oversee.
+        need to replace your temporary password, {% if role_label == 'Dean' %}then you can add the heads of
+        department you oversee.{% else %}then you can start working with your department's forms and results.{% endif %}
       </p>
       <ol class="ob-steps" aria-label="Setup steps">
         <li class="{{ 'done' if step == 'verify' else 'now' }}"><i>{{ '✓' if step == 'verify' else '1' }}</i>Send the code</li>
@@ -63,7 +65,8 @@
           <input type="hidden" name="action" value="send_code">
           <label class="ob-label" for="ob-email">Official email</label>
           <input class="ob-input" id="ob-email" type="email" name="email" value="{{ sent_to or '' }}"
-                 placeholder="name@adityauniversity.in" autocomplete="email" required>
+                 placeholder="name@adityauniversity.in" autocomplete="email" required
+                 {% if user.email %}readonly aria-readonly="true"{% endif %}>
           <button type="submit" class="lp-btn lp-btn-primary lp-btn-lg ob-submit" data-busy="Sending…">Send verification code</button>
         </form>
         {% else %}
@@ -83,8 +86,6 @@
           <input type="hidden" name="email" value="{{ sent_to or '' }}">
           <span>Did not get it?</span>
           <button type="submit" class="ob-link" data-busy="Sending…">Resend code</button>
-          <span class="ob-sep">·</span>
-          <a class="ob-link" href="{{ url_for('dean.onboarding') }}">Use another email</a>
         </form>
         {% endif %}
         <div class="sheet-fold" aria-hidden="true"><i></i></div>

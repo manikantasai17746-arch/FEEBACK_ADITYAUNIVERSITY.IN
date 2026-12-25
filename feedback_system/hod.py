@@ -3217,7 +3217,8 @@ def onboarding():
     if request.method == 'POST':
         action = request.form.get('action') or ''
         if action == 'send_code':
-            email = (request.form.get('email') or user.get('email') or '').strip().lower()
+            # The address on record is fixed; it can only be typed when none is on file.
+            email = ((user.get('email') or '').strip() or request.form.get('email') or '').strip().lower()
             if not email or '@' not in email:
                 flash('Enter a valid official email address.', 'error')
             else:
@@ -3228,6 +3229,7 @@ def onboarding():
                     mailer.send_email(email, subj, body, html)
                     flash('Verification code sent. Check your inbox.', 'success')
                     step = 'verify'
+                    _session['hod_onboard_email'] = email
                 except verification.Cooldown as cd:
                     flash(f'Please wait {cd.seconds}s before requesting another code.', 'error')
                 except Exception:
@@ -3388,6 +3390,12 @@ def onboarding():
             'semester_label': sem['label'] if sem else '?',
             'timetable_code': tt['code'] if tt else '?',
         })
+
+    if step not in ('scopes', 'preview'):
+        sent_to = (_session.get('hod_onboard_email') or user.get('email') or '').strip()
+        return render_template('dean_onboarding.html', step='verify' if step == 'verify' else 'email',
+                               user=user, sent_to=sent_to, role_label='HOD',
+                               ob_url=url_for('hod.onboarding'))
 
     if step == 'preview' and preview is None:
         preview = _build_hod_preview(staging)

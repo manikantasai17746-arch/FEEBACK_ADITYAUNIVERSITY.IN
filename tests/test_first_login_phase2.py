@@ -442,3 +442,39 @@ def test_students_and_admin_have_no_photo_step(app, client, fresh_account):
     assert client.get('/setup/photo').status_code in (302, 403)
     assert '/setup/photo' not in _loc(client.get('/student/'))
 
+
+
+def test_hod_setup_page_has_the_landing_look_like_the_dean_page(app, client, fresh_account):
+    ident = fresh_account('hod')
+    login(client, '/hod/login', {'emp_code': ident, 'password': TEMP_PW})
+    page = client.get('/hod/onboarding').get_data(as_text=True)
+    assert 'landing-page ob-page' in page and 'hero-sun' in page and 'ob-sheet' in page
+    assert 'HOD · First-login setup' in page and 'New password' in page
+
+
+@pytest.mark.parametrize('role', ['hod', 'dean'])
+def test_code_step_has_no_use_another_email_link(app, client, fresh_account, role):
+    ident = fresh_account(role)
+    login(client, f'/{role}/login', {'emp_code': ident, 'password': TEMP_PW})
+    page = client.get(f'/{role}/onboarding?step=verify').get_data(as_text=True)
+    assert 'Resend code' in page and 'Use another email' not in page
+
+
+@pytest.mark.parametrize('role', ['hod', 'dean'])
+def test_email_on_record_cannot_be_changed_during_setup(app, client, fresh_account, role):
+    ident = fresh_account(role)
+    with app.app_context():
+        db.execute("UPDATE users SET email='fixed@adityauniversity.in' WHERE username=?", (ident,))
+    login(client, f'/{role}/login', {'emp_code': ident, 'password': TEMP_PW})
+    page = client.get(f'/{role}/onboarding').get_data(as_text=True)
+    assert 'readonly' in page
+    sent = []
+    import feedback_system.mailer as mailer
+    orig = mailer.send_email
+    mailer.send_email = lambda to, *a, **k: sent.append(to)
+    try:
+        client.post(f'/{role}/onboarding', data={'_csrf': get_csrf(page), 'action': 'send_code',
+                                                 'email': 'other@adityauniversity.in'})
+    finally:
+        mailer.send_email = orig
+    assert sent == ['fixed@adityauniversity.in']
