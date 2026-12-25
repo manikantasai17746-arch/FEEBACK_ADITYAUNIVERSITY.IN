@@ -1216,4 +1216,11 @@ MIGRATIONS = [
             suggestion_id INTEGER NOT NULL REFERENCES dev_suggestions(id) ON DELETE CASCADE,
             data BLOB NOT NULL)""",
     ]),
+    (61, "Remove HOD draft forms: forms are published when created", [
+        # The HOD screens no longer have drafts.  Drafts the HODs left behind are soft
+        # deleted (never shown, never published); they held no student answers.
+        """UPDATE feedback_forms SET is_deleted=1, deleted_at=CURRENT_TIMESTAMP
+           WHERE status='draft' AND is_deleted=0
+             AND created_by IN (SELECT id FROM users WHERE role='hod')""",
+    ]),
 ]

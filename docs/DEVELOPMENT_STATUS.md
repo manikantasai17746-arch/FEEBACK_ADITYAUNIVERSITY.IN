@@ -1,5 +1,9 @@
 # Development Status
 
+## HOD: no drafts, forms are published when created
+
+The HOD Create Form screens (Theory, Lab, Second Faculty) no longer have "Save as draft": Publish creates and publishes the forms at once and needs a deadline. The guided run (Theory, Lab, Second) publishes each step as you go ("Publish & Next: ..."); the old save-three-drafts-then-"Publish all forms" step is gone (students now get the opening mail per category instead of one mail for the run). The Draft chip on Recent Forms, the "drafts" count on the three category cards and the draft count in the overview tile ("Forms (open / closed)") are removed. Migration v61 soft-deletes the draft forms HOD accounts had left (is_deleted=1; admin-created drafts are untouched). The server create APIs still accept publish=false (Admin screens and tests use it); /batch/api/publish is kept but no longer called by the HOD wizard. Change: hod_feedback_main.js, the two wizard templates, _hod_recent_forms.html, _feedback_cards.html, hod_dashboard.html, schema.py, tests/test_hod_drafts_removed.py. Deploy together; the migration runs on first start.
+
 ## Back-to-top button on scrolling pages
 
 New static/js/back-to-top.js adds an orange ring-and-chevron button (bottom-right) that shows on every page that scrolls: pointing down at the top of the page (jumps to the bottom), pointing up once scrolled (smooth-scrolls back to the top; instant with reduced-motion; hidden when printing; no markup needed, it injects its own style and button). It is loaded from base.html (every logged-in page), landing.html and dev_desk.html. The one-time email-copy page is left out because its Content-Security-Policy forbids inline styles. Test: tests/test_back_to_top.py. No migration.

@@ -37,6 +37,11 @@ def test_publish_many_can_skip_per_form_notice():
     assert 'def notify_batch_published' in _read('services.py')
 
 
-def test_wizard_publishes_all_at_the_last_step():
+def test_wizard_publishes_each_step_and_has_no_drafts():
     js = _read('static', 'js', 'hod_feedback_main.js')
-    assert '/batch/api/publish' in js and 'Publish all forms' in js
+    assert 'publish: true' in js and 'publish: !!publish' not in js
+    assert '/batch/api/publish' not in js and 'hfSaveDraft' not in js
+    assert 'Publish & Next: ' in js and "kind === 'main' ? '/lab/create' : '/second/create'" in js
+    for name in ('main_create.html', '_create_wizard.html'):
+        html = _read('templates', 'hod_feedback', name)
+        assert 'Save as draft' not in html and 'id="hfPublish"' in html

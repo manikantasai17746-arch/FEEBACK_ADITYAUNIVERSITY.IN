@@ -51,7 +51,6 @@
       <div class="rf-chips" role="group" aria-label="Filter forms by status">
         {% set n_all = forms|length %}
         <button type="button" class="rf-chip" data-flt="all" data-lbl="All" aria-pressed="true">All ({{ n_all }})</button>
-        <button type="button" class="rf-chip" data-flt="draft" data-lbl="Draft" aria-pressed="false">Draft ({{ forms|selectattr('status','equalto','draft')|list|length }})</button>
         <button type="button" class="rf-chip" data-flt="open" data-lbl="Open" aria-pressed="false">Open ({{ forms|selectattr('status','equalto','open')|list|length }})</button>
         <button type="button" class="rf-chip" data-flt="closed" data-lbl="Closed" aria-pressed="false">Closed ({{ forms|selectattr('status','equalto','closed')|list|length }})</button>
       </div>

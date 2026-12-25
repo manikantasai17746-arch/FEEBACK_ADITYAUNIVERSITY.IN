@@ -165,10 +165,10 @@ def test_selection_is_marked_and_banner_counts_follow_it(app, world):
     html = _page(c, f"/hod/?branch_id={world['CSE']}")
     assert re.search(r'<option value="%d"\s+selected' % world['CSE'], html)
     # Banner: forms draft/open/closed = 0 / 1 / 0 for the one department picked.
-    assert re.search(r'id="rfTile">\s*0 / 1 / 0', html)
+    assert re.search(r'id="rfTile">\s*1 / 0', html)
     assert 'S-TM' not in _page(c, '/hod/')
     both = _page(c, '/hod/?branch_id=')
-    assert re.search(r'id="rfTile">\s*0 / 2 / 0', both)
+    assert re.search(r'id="rfTile">\s*2 / 0', both)
 
 
 def test_other_departments_id_in_the_url_never_opens_its_data(app, world):

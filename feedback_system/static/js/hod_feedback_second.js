@@ -114,10 +114,13 @@
     var dl = ($('hfDeadline').value || '').trim(); html += '<p>Deadline: <strong>' + esc(dl || 'None') + '</strong></p>';
     $('hfSummary').innerHTML = html;
   }
-  function submitCreate(publish) {
+  function submitCreate() {
+    var publish = true;       // forms are always published on creation
     var ids = selectedIds(); if (!ids.length) { alertBox('Select at least one assignment.', 'error'); return; }
     var qsid = parseInt(($('hfQSet') || {}).value, 10); if (!qsid) { alertBox('Choose a question set.', 'error'); return; }
-    alertBox(publish ? 'Publishing…' : 'Saving draft…', 'loading');
+    var dlv = ($('hfDeadline').value || '').trim();
+    if (!dlv) { alertBox('Set a deadline before publishing.', 'error'); return; }
+    alertBox('Publishing…', 'loading');
     fetch(apiCreate, {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': csrf },
@@ -133,7 +136,7 @@
         var d = res.data;
         if (!d.ok) { alertBox(d.error || ((d.errors && d.errors[0] && d.errors[0].error) || 'Create failed.'), 'error'); return; }
         var n = (d.created || []).length; var errn = (d.errors || []).length;
-        alertBox(n + ' form(s) ' + (publish ? 'published' : 'saved as draft') + (errn ? ('; ' + errn + ' failed') : '') + '.', errn ? 'error' : 'ok');
+        alertBox(n + ' form(s) published' + (errn ? ('; ' + errn + ' failed') : '') + '.', errn ? 'error' : 'ok');
         if (n && !errn) window.setTimeout(function () { window.location.href = '/hod/#sec-recent'; }, 900);
       }).catch(function () { alertBox('Network error while creating forms.', 'error'); });
   }
@@ -149,8 +152,7 @@
     if (!(parseInt(($('hfQSet') || {}).value, 10))) { alertBox('Choose a question set.', 'error'); return; }
     alertBox(''); buildSummary(); goStep(4);
   });
-  ($('hfSaveDraft') || {}).addEventListener('click', function () { submitCreate(false); });
-  ($('hfPublish') || {}).addEventListener('click', function () { submitCreate(true); });
+  ($('hfPublish') || {}).addEventListener('click', function () { submitCreate(); });
   root.querySelectorAll('[data-back]').forEach(function (b) { b.addEventListener('click', function () { goStep(b.getAttribute('data-back')); }); });
   try {
     var pre = new URLSearchParams(window.location.search).get('assignment_id');
