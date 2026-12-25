@@ -941,6 +941,9 @@
     }
     var last = kind === 'second';
     if (last && isReload() && window.sessionStorage.getItem(reviewKey) === '1' && formCount(readSteps())) { draft = null; showReview(); }
+    // Coming back through "Change selections": put this form's earlier choices back.
+    var kept = !draft && !reviewing && readSteps()[kind];
+    if (kept) draft = draftFromStep(kept.payload);
     $('hfPublish').textContent = last ? 'Preview all forms' : 'Next: ' + (kind === 'main' ? 'Lab Faculty' : 'Second Faculty');
     var bar = document.createElement('p');
     bar.className = 'sub';
@@ -960,6 +963,15 @@
     $('hfAlert').parentNode.insertBefore(bar, $('hfAlert'));
   }
 
+  function draftFromStep(p) {
+    var off = {};
+    (p.exclude_questions || []).forEach(function (i) { off[i] = true; });
+    return { v: 1, ids: p.assignment_ids || p.session_ids || [], step: 4, deptId: deptId,
+      setId: p.question_set_id, excluded: off, extras: p.extra_questions || [],
+      phase: p.phase || 'custom', title: p.title || '', deadline: p.deadline_at || '',
+      instructions: p.instructions || '', auth: !!p.auth_required };
+  }
+
   /* Put the wizard back where it was before a refresh (see "Keep the place on refresh"). */
   function restoreDraft() {
     var d = draft; draft = null;
@@ -968,7 +980,7 @@
     if (!picked.length || picked.some(function (r) { return !r; })) return;     // the list changed: start clean
     restoring = true;
     picked.forEach(function (r) { selected[r.sid] = r; });
-    if (d.semSel !== undefined) semSel = d.semSel;
+    semSel = d.semSel !== undefined ? d.semSel : picked[0].semester || '';
     activeSubject = rows.some(function (r) { return r.subject_code === d.activeSubject; }) ? d.activeSubject : picked[0].subject_code;
     renderAll();
     if (d.step < 2) { restoring = false; saveDraft(); return; }
