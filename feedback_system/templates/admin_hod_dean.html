@@ -177,6 +177,20 @@
   .acc .dean-add input::placeholder{color:#9aa8c2}
   .acc .dean-add input:focus{outline:2px solid #bcd0f5;border-color:var(--a-blue)}
   .acc .dean-add .da-foot{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:4px}
+  .acc .dean-add{position:relative}
+  .acc .dean-add .da-btn{display:inline-flex;align-items:center;gap:8px;transition:transform .15s ease,box-shadow .15s ease}
+  .acc .dean-add .da-btn:hover:not(:disabled){transform:translateY(-1px)}
+  .acc .dean-add .da-btn:active:not(:disabled){transform:scale(.97)}
+  .acc .dean-add .da-spin{display:none;width:15px;height:15px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:da-rot .7s linear infinite}
+  .acc .dean-add.is-busy .da-spin{display:inline-block}
+  .acc .dean-add.is-busy .da-btn{opacity:.9;cursor:progress}
+  .acc .dean-add.is-busy input{opacity:.65;pointer-events:none}
+  .acc .dean-add .da-bar{display:none;position:absolute;left:0;right:0;bottom:-18px;height:3px;overflow:hidden;border-radius:3px;background:#e6eefc}
+  .acc .dean-add.is-busy .da-bar{display:block}
+  .acc .dean-add .da-bar::after{content:"";position:absolute;top:0;bottom:0;width:35%;background:var(--a-blue);border-radius:3px;animation:da-slide 1.1s ease-in-out infinite}
+  @keyframes da-rot{to{transform:rotate(360deg)}}
+  @keyframes da-slide{0%{left:-35%}100%{left:100%}}
+  @media (prefers-reduced-motion:reduce){.acc .dean-add .da-spin,.acc .dean-add .da-bar::after{animation-duration:2.4s}.acc .dean-add .da-btn{transition:none}}
   @media (max-width:860px){.acc .dean-add{grid-template-columns:repeat(2,minmax(0,1fr))}.acc .dean-add .da-wide{grid-column:1/-1}}
   @media (max-width:520px){.acc .dean-add{grid-template-columns:1fr}}
   .acc .acc-import{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px}
@@ -394,9 +408,28 @@
         <datalist id="school-codes">{% for d in deans if d.school_code %}<option value="{{ d.school_code }}">{{ d.school_name }}</option>{% endfor %}</datalist>
         <div class="da-foot">
           <span class="muted">* required. The Dean gets a temporary password by email and must change it on first login.</span>
-          <button type="submit" class="btn primary">Add Dean</button>
+          <button type="submit" class="btn primary da-btn"><span class="da-spin" aria-hidden="true"></span><span class="da-txt">Add Dean</span></button>
         </div>
+        <div class="da-bar" aria-hidden="true"></div>
       </form>
+      <script nonce="{{ csp_nonce }}">
+      (function () {
+        var f = document.querySelector('form.dean-add');
+        if (!f) return;
+        f.addEventListener('submit', function () {
+          if (f.classList.contains('is-busy')) return;
+          f.classList.add('is-busy');
+          f.querySelector('.da-txt').textContent = 'Adding Dean\u2026';
+          var b = f.querySelector('.da-btn');
+          b.setAttribute('aria-busy', 'true');
+          setTimeout(function () { b.disabled = true; }, 0);   // after the form has been sent
+        });
+        window.addEventListener('pageshow', function (e) {       // back button: reset the form
+          if (e.persisted) { f.classList.remove('is-busy'); f.querySelector('.da-btn').disabled = false;
+            f.querySelector('.da-txt').textContent = 'Add Dean'; }
+        });
+      })();
+      </script>
     </div>
     <div class="acc-card">
       <h2>Import Dean accounts from CSV</h2>
