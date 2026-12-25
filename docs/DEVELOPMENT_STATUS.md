@@ -1,5 +1,9 @@
 # Development Status
 
+## Back-to-top button on scrolling pages
+
+New static/js/back-to-top.js adds an orange ring-and-chevron button (bottom-right) that appears after the page has scrolled and smooth-scrolls back to the top (instant with reduced-motion; hidden when printing; no markup needed, it injects its own style and button). It is loaded from base.html (every logged-in page), landing.html and dev_desk.html. The one-time email-copy page is left out because its Content-Security-Policy forbids inline styles. Test: tests/test_back_to_top.py. No migration.
+
 ## HOD overview and Create Form: Theory, then Lab, then Second Faculty
 
 The three category cards on the HOD (and Admin department) overview, the guided Create Form run, and the category dropdowns / tabs on the HOD and Admin pages (HOD results, performance bands, comparison, Dashboard band filter, pending list, Admin results) now run Theory, Lab, Second Faculty instead of Theory, Second, Lab. The guided run is Theory (1 of 3), Lab (2 of 3), Second Faculty (3 of 3); the last step publishes all forms and its skip link reads "Skip Second Faculty and publish the saved forms". The step URLs, form categories and data are unchanged. Dean pages and the student pages keep their current order. No migration. Deploy hod.py, hod_feedback_main.js and the templates together.
