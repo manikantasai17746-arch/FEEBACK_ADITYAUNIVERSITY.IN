@@ -533,6 +533,7 @@
   }
   function cleanExtras() { return extras.filter(function (x) { return (x.text || '').trim(); }); }
   $('hfToConfirm').addEventListener('click', function () {
+    if (!$('hfPhase').value) { alertBox('Choose a form name.', 'error'); return; }
     if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
     var kept = ((curSet.questions || []).filter(function (q, i) { return !excluded[i]; }).length) + cleanExtras().length;
     if (!kept) { alertBox('A form needs at least one question.', 'error'); return; }
