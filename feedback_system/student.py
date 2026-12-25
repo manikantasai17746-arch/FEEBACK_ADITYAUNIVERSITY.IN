@@ -98,16 +98,33 @@ def _phase_of(form):
 
 
 def _phase_forms(student_id, phase_key, forms=None):
-    """Open, unanswered forms of one phase in answering order: Main, Second Faculty, then Lab.
+    """Open, unanswered forms of one phase in answering order.
 
-    The sort is stable, so inside a category the timetable order of student_forms() is kept.
+    Each subject's theory (Main) form is followed straight away by its Lab form, subject by
+    subject in timetable order. Second Faculty forms come last, after every theory and lab form.
+    Anything else keeps the timetable order of student_forms().
     """
     forms = services.student_forms(student_id) if forms is None else forms
-    rank = {k: i for i, k in enumerate(services.CATEGORY_ORDER)}
     items = [f for f in forms if f['status'] == 'open' and not f['submission_id']
              and _phase_of(f) == phase_key]
-    items.sort(key=lambda f: rank.get(f['category_key'], len(rank)))
-    return items
+
+    def subject_key(f):
+        return (f.get('timetable'), f.get('subject_code'))
+
+    subject_no = {}
+    for f in items:
+        if f.get('category_key') in ('main', 'lab'):
+            subject_no.setdefault(subject_key(f), len(subject_no))
+
+    def sort_key(pair):
+        pos, f = pair
+        cat = f.get('category_key')
+        if cat == 'second':
+            return (1, pos, 0)
+        side = 0 if cat == 'main' else 1
+        return (0, subject_no.get(subject_key(f), len(subject_no)), side, pos)
+
+    return [f for _, f in sorted(enumerate(items), key=sort_key)]
 
 
 def _phase_groups(pending):
