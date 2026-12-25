@@ -1028,7 +1028,8 @@
   function validateSelection() {
     var errors = [];
     var ps = document.getElementById('phase');
-    if ((!ps || ps.value === 'custom') && !document.getElementById('title').value.trim())
+    if (ps && !ps.value) errors.push('Select a form name.');
+    else if ((!ps || ps.value === 'custom') && !document.getElementById('title').value.trim())
       errors.push('Type a custom form name, or pick Phase 1 / Phase 2.');
     if (!val('academic_year_id')) errors.push('Select an academic year.');
     if (!val('semester_id')) errors.push('Select a semester.');
