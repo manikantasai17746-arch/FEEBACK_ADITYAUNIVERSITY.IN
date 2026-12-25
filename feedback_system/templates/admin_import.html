@@ -69,7 +69,7 @@
       <label>Semester
         <select name="semester" required>
           <option value="">Select…</option>
-          {% for n in range(1, 9) %}
+          {% for n in range(1, 13) %}
           <option value="{{ n }}" {{ 'selected' if form.semester|string == n|string }}>Semester {{ n }}</option>
           {% endfor %}
         </select></label>

@@ -1,11 +1,21 @@
 """Study-year ownership. Each cohort keeps an independent branch permission boundary."""
 from . import db, semester_lifecycle
 
+MAX_STUDY_YEARS = 6          # programmes of 4, 5 or 6 years; Deans tick the years they need
+_YEARS = tuple(str(n) for n in range(1, MAX_STUDY_YEARS + 1))
+
+
+def last_semester(branch_id):
+    """Final semester a class in this department can reach (8 unless it has later years)."""
+    row = db.query('SELECT MAX(study_year) AS m FROM department_years WHERE branch_id=?',
+                   (branch_id,), one=True)
+    return max(8, 2 * (row['m'] or 0)) if row else 8
+
 
 def parse(value):
     values = value.replace(',', '|').split('|') if value else []
-    if any(x.strip() not in ('1', '2', '3', '4') for x in values):
-        raise ValueError('Choose years 1 to 4, separated by |.')
+    if any(x.strip() not in _YEARS for x in values):
+        raise ValueError(f'Choose years 1 to {MAX_STUDY_YEARS}, separated by |.')
     return sorted({int(x) for x in values})
 
 
@@ -123,7 +133,7 @@ def describe(branches):
     for b in branches:
         public, storage, years = info.get(b['id'], (b['code'], b['code'], []))
         result.append(dict(dict(b), storage=storage, code=public, years=years,
-                           semesters=[s for s in range(1,9) if not years or (s+1)//2 in years]))
+                           semesters=[s for s in range(1, 2 * MAX_STUDY_YEARS + 1) if not years or (s+1)//2 in years]))
     return result
 
 

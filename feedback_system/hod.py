@@ -6,6 +6,7 @@ from flask import (Blueprint, abort, current_app, flash, g, jsonify, redirect,
 
 from . import category_forms, db, dean_requests, form_open_mail, hod_release, services
 from . import semester_lifecycle as lifecycle
+from . import department_years
 from . import unarchive_requests
 from .feedback_categories import ScopeError
 from .security import (audit, current_user, role_required, require_branch_access,
@@ -5009,7 +5010,8 @@ def _term_archive_state(user, term):
              'archived': term['status'] == lifecycle.ARCHIVED, 'can': False, 'reasons': []}
     if state['archived']:
         state['graduated'] = term.get('graduated')
-        state['next_term'] = _next_term(term['semester'], term['academic_year'])
+        state['next_term'] = _next_term(term['semester'], term['academic_year'],
+                                        department_years.last_semester(term['branch_id']))
         return state
     reasons = state['reasons']
     if not p1:
@@ -5220,8 +5222,8 @@ def import_template(branch_id):
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
-def _next_term(number, year):
-    if not year or not year[:4].isdigit() or not 1 <= number < 8:
+def _next_term(number, year, last=8):
+    if not year or not year[:4].isdigit() or not 1 <= number < last:
         return None
     start = int(year[:4]) + (number % 2 == 0)
     return number + 1, f'{start:04d}-{(start + 1) % 100:02d}'
@@ -5248,7 +5250,8 @@ def _check_promotion(user, branches, token, raw, semester, year):
             JOIN academic_years ay ON ay.id=t.academic_year_id
             WHERE t.academic_year_id=? AND t.semester_id=? AND t.branch_id=?
               AND e.is_deleted=0 AND t.is_deleted=0{scope}""", (*key, *args))
-    if not rows or _next_term(rows[0]['number'], rows[0]['name']) != (semester, year):
+    if not rows or _next_term(rows[0]['number'], rows[0]['name'],
+                                      department_years.last_semester(key[2])) != (semester, year):
         raise ImportErrorReport(['Select the next semester and academic year for this class.'])
     if any(not r['is_active'] for r in rows):
         raise ImportErrorReport(['The archived class includes inactive students. Contact Admin.'])

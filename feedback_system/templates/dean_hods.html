@@ -68,7 +68,7 @@
             <div class="hod-dept-years" role="group" aria-label="Study years for this department">
               <span class="sub">Study years for this department</span>
               <input type="hidden" name="department_years" value="">
-              {% for y in range(1,5) %}
+              {% for y in range(1, max_study_years + 1) %}
               <label><input type="checkbox" style="width:auto" data-dept-year value="{{ y }}"> Year {{ y }}</label>
               {% endfor %}
             </div>
@@ -97,7 +97,7 @@
           <details><summary>{{ b.code }} · {{ 'Years ' ~ (b.years|join(', ')) if b.years else 'All years' }}</summary>
             <form method="post" action="{{ url_for('dean.set_hod_years', hod_id=h.id, branch_id=b.id) }}">
               <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-              {% for y in range(1,5) %}
+              {% for y in range(1, max_study_years + 1) %}
               <label><input type="checkbox" style="width:auto" name="allowed_years" value="{{ y }}" {% if not b.years or y in b.years %}checked{% endif %}> Year {{ y }}</label>
               {% endfor %}
               <p class="sub">Archive active semesters before removing their year. Archived feedback stays with this HOD.</p>

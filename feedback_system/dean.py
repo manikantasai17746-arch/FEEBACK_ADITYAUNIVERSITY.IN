@@ -1389,7 +1389,8 @@ def my_hods():
             h['year_scopes'] = department_years.describe(db.query(
                 'SELECT b.id, b.code FROM branches b JOIN user_department_scopes s '
                 'ON s.branch_id=b.id WHERE s.user_id=? ORDER BY b.code', (h['id'],)))
-    return render_template('dean_hods.html', user=user,
+    from .department_years import MAX_STUDY_YEARS
+    return render_template('dean_hods.html', user=user, max_study_years=MAX_STUDY_YEARS,
                            import_creds=session.pop('dean_hod_creds', None),
                            codes=sorted(_importable_branches(user)),
                            school=({'code': user['school_code'], 'name': user['school_name']}

@@ -54,7 +54,8 @@ def _branch_name(title, row3):
 
 def ensure_reference_data(conn, semester_number, academic_year_name):
     conn.execute('INSERT OR IGNORE INTO academic_years(name) VALUES(?)', (academic_year_name,))
-    for n in range(1, 9):
+    # Semesters 1-8 always exist; later ones (5- and 6-year programmes) are created when used.
+    for n in sorted(set(range(1, 9)) | {int(semester_number)}):
         conn.execute('INSERT OR IGNORE INTO semesters(number, label) VALUES(?,?)',
                      (n, f'Semester {n}'))
     ay = conn.execute('SELECT id FROM academic_years WHERE name=?',
@@ -768,9 +769,9 @@ def validate_semester_year(semester_number, academic_year):
     try:
         semester_number = int(semester_number)
     except (TypeError, ValueError):
-        raise ImportErrorReport(['Semester must be a number from 1 to 8.'])
-    if not 1 <= semester_number <= 8:
-        raise ImportErrorReport(['Semester must be a number from 1 to 8.'])
+        raise ImportErrorReport(['Semester must be a number from 1 to 12.'])
+    if not 1 <= semester_number <= 12:
+        raise ImportErrorReport(['Semester must be a number from 1 to 12.'])
     academic_year = (academic_year or '').strip()
     if not ACADEMIC_YEAR_RE.match(academic_year):
         raise ImportErrorReport(['Academic year must look like 2025-26.'])

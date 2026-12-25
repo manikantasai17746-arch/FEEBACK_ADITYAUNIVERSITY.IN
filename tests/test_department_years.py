@@ -230,3 +230,16 @@ def test_per_department_years_text_is_checked():
     assert dy.parse_by_code('A:1;B:2|3', ['A', 'B']) == {'A': [1], 'B': [2, 3]}
     with pytest.raises(ValueError):
         dy.parse_by_code('C:1', ['A', 'B'])
+
+
+def test_years_beyond_four_are_allowed_when_the_dean_ticks_them(monkeypatch):
+    from feedback_system import department_years as dy
+    assert dy.parse('5|6') == [5, 6] and dy.MAX_STUDY_YEARS >= 6
+    app = _setup(monkeypatch)
+    a = _dean_client(app, 'SD001')
+    _form(a, department_codes=['BBA'], department_names=['Business Administration'],
+          department_years=['1|2|3|4|5'])
+    with app.app_context():
+        branch = db.query("SELECT branch_id FROM department_years LIMIT 1")[0]['branch_id']
+        assert dy.last_semester(branch) == 10
+        assert dy.last_semester(10**6) == 8

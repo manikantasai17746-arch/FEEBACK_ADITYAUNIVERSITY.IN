@@ -140,8 +140,8 @@ def read_scores(data):
                 continue
             row['batch'] = normalize_batch(row['batch'])
             semester = _text(cell['semester'])
-            if semester not in {str(n) for n in range(1, 9)}:
-                problems.append(f'{where}: semester must be 1 to 8.')
+            if semester not in {str(n) for n in range(1, 13)}:
+                problems.append(f'{where}: semester must be 1 to 12.')
                 continue
             row['semester'] = int(semester)
             bad = False

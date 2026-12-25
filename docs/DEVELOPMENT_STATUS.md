@@ -2063,3 +2063,9 @@ Admin > HOD & Dean accounts > Import tab now has "Add one Dean" (`POST /admin/ac
 ## 2026-12-25 — Dean "Add one HOD": study years per department
 - Each department row now has its own Year 1–4 ticks (previously one shared block applied to every department), so one HOD can have e.g. BCA Year 1 and MCA Year 2. The page JS writes them into a hidden `department_years` field per row; the server turns them into `allowed_years` as `CODE:1|2;CODE2:3` (`department_years.parse_by_code`). The plain `2|3|4` CSV value still applies to every code. Without JavaScript the form cannot set years (the Add department button is JS-only already).
 - Tests: `tests/test_department_years.py`, `test_dean_add_one_hod.py`, `test_dean_school_import.py` pass (incl. 2 new). Not exercised in a real browser; full suite not run. `test_dean_removed_hod_departments.py` has 2 failures that also occur without this change.
+
+## 2026-12-25 — Study years up to 6 (5- and 6-year programmes)
+- Dean ticks decide: the Add one HOD form and the My HODs year editor now offer Year 1–6 (`department_years.MAX_STUDY_YEARS`); semesters 9–12 are created when first imported (timetable and history import accept semester 1–12; the Admin import dropdown lists 1–12). Departments nobody ticks beyond Year 4 behave as before.
+- Migration 62 rebuilds `department_years` without the 1–4 CHECK (SQLite path run in tests; **PostgreSQL migration not run**).
+- HOD "promote to next semester" now continues past Semester 8 only for departments that have Year 5+ assigned (`department_years.last_semester`). B.Tech graduation stays Semester 8 only.
+- Tests: `test_department_years.py` (new test for Year 5), `test_dean_add_one_hod.py`, `test_dean_school_import.py` pass. `test_app.py` (19) and `test_hod_semester_import.py` (1) fail the same with and without this change; full suite not run; not tried in a browser.

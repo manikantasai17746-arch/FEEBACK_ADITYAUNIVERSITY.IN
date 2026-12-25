@@ -1223,4 +1223,26 @@ MIGRATIONS = [
            WHERE status='draft' AND is_deleted=0
              AND created_by IN (SELECT id FROM users WHERE role='hod')""",
     ]),
+    (62, "Study years up to 6 for longer programmes", [
+        # The year limit lived in a CHECK constraint, so the table is rebuilt without it.
+        "DROP VIEW IF EXISTS department_labels",
+        """CREATE TABLE department_years_new(
+            root_id INTEGER NOT NULL REFERENCES branches(id),
+            study_year INTEGER NOT NULL CHECK(study_year BETWEEN 1 AND 12),
+            branch_id INTEGER NOT NULL REFERENCES branches(id),
+            dean_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            hod_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            PRIMARY KEY(root_id, study_year))""",
+        "INSERT INTO department_years_new(root_id, study_year, branch_id, dean_id, hod_id) "
+        "SELECT root_id, study_year, branch_id, dean_id, hod_id FROM department_years",
+        "DROP TABLE department_years",
+        "ALTER TABLE department_years_new RENAME TO department_years",
+        "CREATE INDEX IF NOT EXISTS ix_department_year_branch ON department_years(branch_id)",
+        "CREATE INDEX IF NOT EXISTS ix_department_year_hod ON department_years(hod_id)",
+        """CREATE VIEW department_labels AS
+           SELECT b.id, COALESCE(root.code, b.code) AS code, b.name
+           FROM branches b
+           LEFT JOIN (SELECT DISTINCT branch_id, root_id FROM department_years) y ON y.branch_id=b.id
+           LEFT JOIN branches root ON root.id=y.root_id""",
+    ]),
 ]
