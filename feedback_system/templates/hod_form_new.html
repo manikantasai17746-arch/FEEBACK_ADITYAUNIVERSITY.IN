@@ -8,7 +8,6 @@
       <a href="{{ url_for('hod.dashboard') }}">Dashboard</a>
       <a href="{{ url_for('hod.dashboard', _anchor='sec-recent') }}">Recent Forms</a>
       <a href="{{ url_for('hod.form_new') }}" class="active">New form</a>
-      <a href="{{ url_for('hod.question_sets') }}">Question sets</a>
       <a href="{{ url_for('hod.results') }}">Results</a>
     </nav>
   </div>
@@ -141,15 +140,13 @@
       <div class="field"><label>1. Open a question set</label>
         <div class="btn-row" id="set-buttons"></div></div>
       <div id="set-empty" class="hint" style="display:none">
-        You have no question sets yet.
-        <a href="{{ url_for('hod.question_sets') }}">Create a set</a> first, then come back here.</div>
+        No question set is available yet. Ask the administrator to publish the shared sets.</div>
       <div id="set-checklist" style="display:none">
         <div class="field"><label>2. Tick the questions to use from
             <strong id="set-name"></strong></label>
           <div class="btn-row" style="margin-bottom:8px">
             <button type="button" class="btn btn-ghost btn-sm" id="pick-all">Select all</button>
             <button type="button" class="btn btn-ghost btn-sm" id="pick-none">Clear</button>
-           <a href="{{ url_for('hod.question_sets') }}" class="btn btn-sm btn-edit-sets">&#9998; Edit sets</a>
           </div>
           <div id="set-items"></div></div>
       </div>

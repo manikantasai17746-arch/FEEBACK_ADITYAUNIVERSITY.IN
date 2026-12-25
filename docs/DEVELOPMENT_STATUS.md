@@ -1,5 +1,9 @@
 # Development Status
 
+## HOD: no "Edit sets"; HODs add extra questions per form
+
+The HOD Create Form screens (Theory, Lab, Second Faculty) no longer have the "Edit sets" button or its dialog; the hint now reads "Pick a shared question set, then add your own extra questions below". HODs still add extra rating / written questions to the form they are creating (the "+ Add a question" and "+ Add written/suggestion question" buttons), which apply to that form only. The older New form page also drops its "Edit sets" and "Question sets" links. The /hod/question-sets pages and their APIs are not linked from the HOD screens any more but are still served. Change: main_create.html, _create_wizard.html, hod_form_new.html, hod_feedback_main.js (dialog wiring is skipped when the dialog is absent), tests. No migration.
+
 ## HOD: no drafts, forms are published when created
 
 The HOD Create Form screens (Theory, Lab, Second Faculty) no longer have "Save as draft": Publish creates and publishes the forms at once and needs a deadline. The guided run (Theory, Lab, Second) publishes each step as you go ("Publish & Next: ..."); the old save-three-drafts-then-"Publish all forms" step is gone (students now get the opening mail per category instead of one mail for the run). The Draft chip on Recent Forms, the "drafts" count on the three category cards and the draft count in the overview tile ("Forms (open / closed)") are removed. Migration v61 soft-deletes the draft forms HOD accounts had left (is_deleted=1; admin-created drafts are untouched). The server create APIs still accept publish=false (Admin screens and tests use it); /batch/api/publish is kept but no longer called by the HOD wizard. Change: hod_feedback_main.js, the two wizard templates, _hod_recent_forms.html, _feedback_cards.html, hod_dashboard.html, schema.py, tests/test_hod_drafts_removed.py. Deploy together; the migration runs on first start.

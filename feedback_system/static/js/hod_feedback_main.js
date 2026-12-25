@@ -582,9 +582,11 @@
 
   /* ------------------------------------------------------------- Edit sets modal */
   var modal = $('hfModal'), activeSet = null, saveTimers = [];
+  // HODs no longer edit question sets (the dialog is not on the page); they add extra
+  // questions to a form instead.  The dialog code below only wires up when it exists.
   // The page content sits in a stacking context below the site header; the dialog must
   // live on <body> so its backdrop dims the header too.
-  document.body.appendChild(modal);
+  if (modal) document.body.appendChild(modal);
   function isPhase(s) { return !!(s.shared || s.base_key); }
   function openModal() {
     activeSet = curSet || qsets[0] || null;
@@ -595,10 +597,12 @@
     excluded = {}; fillQuestionSets();
   }
   if ($('hfEditSets')) $('hfEditSets').addEventListener('click', openModal);
-  $('hfModalDone').addEventListener('click', closeModal);
-  $('hfModalX').addEventListener('click', closeModal);
-  modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+  if (modal) {
+    $('hfModalDone').addEventListener('click', closeModal);
+    $('hfModalX').addEventListener('click', closeModal);
+    modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+  }
 
   function renderModal() {
     var phase = qsets.filter(isPhase), mine = qsets.filter(function (s) { return !isPhase(s); });

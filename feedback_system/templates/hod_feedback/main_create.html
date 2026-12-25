@@ -95,8 +95,7 @@
     <a href="{{ url_for('admin.question_sets') }}" target="_blank" rel="noopener">Manage shared sets</a>
     <p class="sub">Reload this page to use newly published sets.</p>
     {% else %}
-    <button type="button" class="btn btn-primary hfc-wide" id="hfEditSets">&#9998; Edit sets</button>
-    <div class="sub hfc-note">Add a new set or edit the shared phase sets.</div>
+    <div class="sub hfc-note">Pick a shared question set, then add your own extra questions below.</div>
     {% endif %}
     <div id="hfQPreview" class="hfc-qlist"></div>
 
@@ -142,17 +141,6 @@
   </section>
 </div>
 
-<div class="hfc-modal" id="hfModal" hidden role="dialog" aria-modal="true" aria-labelledby="hfModalTitle">
-  <div class="hfc-modal-card">
-    <div class="hfc-modal-head"><h2 id="hfModalTitle">Edit question sets</h2>
-      <button type="button" class="hfc-x" id="hfModalX" aria-label="Close">×</button></div>
-    <div class="hfc-modal-body">
-      <nav class="hfc-setnav" id="hfSetNav"></nav>
-      <div class="hfc-seteditor" id="hfSetEditor"></div>
-    </div>
-    <div class="hfc-modal-foot"><button type="button" class="btn btn-primary" id="hfModalDone">Done</button></div>
-  </div>
-</div>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/hod_feedback_main.js') }}" defer></script>
