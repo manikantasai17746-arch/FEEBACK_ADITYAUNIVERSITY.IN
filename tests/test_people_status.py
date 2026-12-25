@@ -294,3 +294,18 @@ def test_archived_semester_classes_are_not_asked_about(env):
     assert not ps.teacher_classes(t1)
     ps.deactivate_teacher(t1, 'left', '2026-12-25', '', {}, None)
     assert sessions()['T1'] == (old, 0)
+
+
+def test_new_semester_import_brings_leave_teacher_back(env):
+    replace('on_leave')
+    import_timetable(env, raw_data=DATA, progress=lambda *_: None)     # same term again
+    assert ps.get_person(uid('T1'), 'teacher')['status'] == 'on_leave'
+    import_timetable(env, semester_number=4, raw_data=DATA, progress=lambda *_: None)
+    assert ps.get_person(uid('T1'), 'teacher')['status'] == 'active'
+    assert ps.history(uid('T1'))
+
+
+def test_new_semester_import_leaves_left_teacher_inactive(env):
+    replace('left')
+    import_timetable(env, semester_number=4, raw_data=DATA, progress=lambda *_: None)
+    assert ps.get_person(uid('T1'), 'teacher')['status'] == 'left'

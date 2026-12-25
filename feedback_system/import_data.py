@@ -11,6 +11,7 @@ Everything is idempotent: re-running only inserts what is missing.
 import hashlib
 import json
 import os
+from datetime import date
 import re
 import secrets
 import time
@@ -1034,6 +1035,28 @@ def _import_timetable(app, semester_number, academic_year, progress,
             'SELECT id FROM timetables WHERE branch_id=? AND semester_id=? AND '
             'academic_year_id=? AND code=?', (branch_id[dept], sem_id, ay_id, tt)).fetchone()[0]
     progress(f'Timetables: {len(timetable_id)}')
+
+    # A teacher still marked "on leave" who is named in a NEW semester's file is back.
+    # Re-importing a term that already has classes changes nobody's status, and a
+    # teacher marked "left" is never reactivated here.
+    new_depts = {dept for dept, bid in branch_id.items() if not conn.execute(
+        'SELECT 1 FROM class_sessions cs JOIN timetables t ON t.id=cs.timetable_id '
+        'WHERE t.academic_year_id=? AND t.semester_id=? AND t.branch_id=? LIMIT 1',
+        (ay_id, sem_id, bid)).fetchone()}
+    named = {r[4] for r in raw if r[0] in new_depts}
+    returning = [(r[0], r[1]) for r in conn.execute(
+        "SELECT id, emp_code FROM users WHERE role='teacher' AND status='on_leave'")
+        if r[1] in named]
+    for uid, _emp in returning:
+        conn.execute('UPDATE users SET status=NULL, status_date=?, is_active=1 WHERE id=?',
+                     (date.today().isoformat(), uid))
+        conn.execute(
+            'INSERT INTO user_status_history(user_id, old_status, new_status, effective_date, '
+            "reason, changed_by) VALUES(?, 'on_leave', 'active', ?, ?, NULL)",
+            (uid, date.today().isoformat(), 'Named in the new semester import'))
+    if returning:
+        progress(f'Teacher(s) back from leave, marked active: '
+                 f'{", ".join(sorted(emp for _, emp in returning)[:20])}')
 
     # 3f. class sessions (timetable + subject + teacher) with a stable period
     sess_period, sess_names = {}, {}
