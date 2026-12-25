@@ -35,13 +35,14 @@
       <p class="ob-eyebrow">Dean · First-login setup</p>
       <h1>Welcome, Dean.<br>Let’s verify your <span class="hl">official email.</span></h1>
       <p class="hero-lead">
-        We send a 6-digit code to confirm it. Once you are verified, open
-        <b>My HODs</b> to add the heads of department you oversee.
+        We send a 6-digit code to confirm it. Once you are verified, you only
+        need to replace your temporary password, then you can add the heads of
+        department you oversee.
       </p>
       <ol class="ob-steps" aria-label="Setup steps">
         <li class="{{ 'done' if step == 'verify' else 'now' }}"><i>{{ '✓' if step == 'verify' else '1' }}</i>Send the code</li>
         <li class="{{ 'now' if step == 'verify' else '' }}"><i>2</i>Enter the code</li>
-        <li><i>3</i>Add your HODs</li>
+        <li><i>3</i>New password</li>
       </ol>
       <p class="hero-trust"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>The code works for 10 minutes and is used only to confirm this email address.</p>
     </div>

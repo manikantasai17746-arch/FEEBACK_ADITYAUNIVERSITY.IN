@@ -332,39 +332,34 @@ def fresh_account(app):
 
 
 @pytest.mark.parametrize('role', ['hod', 'dean'])
-def test_hod_and_dean_start_with_the_photo_then_password_then_email_onboarding(
+def test_hod_and_dean_verify_email_first_then_replace_the_temporary_password(
         app, client, fresh_account, role):
     ident = fresh_account(role)
     assert login(client, f'/{role}/login', {'emp_code': ident, 'password': TEMP_PW}).status_code == 302
 
-    # 1. photo first; nothing later can be reached by typing its address
-    assert '/setup/photo' in _loc(client.get(f'/{role}/'))
-    assert '/setup/photo' in _loc(client.get('/change-password'))
-    assert '/setup/photo' in _loc(client.get(f'/{role}/onboarding'))
-    assert '/setup/photo' in _loc(client.get('/setup/authenticator'))
-    page = client.get('/setup/photo').get_data(as_text=True)
-    assert 'Step 1 of 3' in page and 'photoInput' not in page
-    r = _post(client, '/setup/photo', action='continue')
-    assert r.status_code == 302
+    # 1. the official e-mail first; nothing later can be reached by typing its address,
+    #    and there is no photo step
+    assert f'/{role}/onboarding' in _loc(client.get(f'/{role}/'))
+    assert f'/{role}/onboarding' in _loc(client.get('/change-password'))
+    assert f'/{role}/onboarding' in _loc(client.get('/setup/authenticator'))
+    assert client.get(f'/{role}/onboarding').status_code == 200
+    assert '/setup/photo' not in _loc(client.get('/setup/photo'))
 
-    # 2. then the temporary password, before the e-mail onboarding
+    # 2. once the e-mail is verified, the only thing left is the temporary password
+    with app.app_context():
+        db.execute('UPDATE users SET email_verified=1, onboarding_complete=1 WHERE username=?',
+                   (ident,))
     assert '/change-password' in _loc(client.get(f'/{role}/'))
-    assert '/change-password' in _loc(client.get(f'/{role}/onboarding'))
     page = client.get('/change-password').get_data(as_text=True)
-    assert 'Step 2 of 3' in page and 'temporary password' in page
+    assert 'Step 2 of 2' in page and 'temporary password' in page
     tok = get_csrf(page)
     r = client.post('/change-password', data={'current_password': TEMP_PW, '_csrf': tok,
                                               'new_password': 'MyNewPass#9',
                                               'confirm_password': 'MyNewPass#9'})
     assert r.status_code == 302
 
-    # 3. then the e-mail onboarding page
-    assert f'/{role}/onboarding' in _loc(client.get(f'/{role}/'))
-    assert client.get(f'/{role}/onboarding').status_code == 200
-    with app.app_context():
-        assert db.query('SELECT first_login_complete f FROM users WHERE username=?',
-                        (ident,), one=True)['f'] == 1
-    assert '/setup/photo' not in _loc(client.get(f'/{role}/'))     # the photo step is not repeated
+    # 3. done: the portal opens, with no photo or e-mail step left
+    assert client.get(f'/{role}/').status_code == 200
 
 
 @pytest.mark.parametrize('already_verified', [False, True])
@@ -406,25 +401,25 @@ def test_dean_finishes_onboarding_without_assigning_hods(app, client, box, fresh
 
 
 @pytest.mark.parametrize('role', ['hod', 'dean'])
-def test_hod_and_dean_authenticator_comes_after_onboarding(app, client, fresh_account, role):
+def test_hod_and_dean_authenticator_comes_after_email_and_password(app, client, fresh_account, role):
     ident = fresh_account(role)
     saved = app.config.get('AUTHENTICATOR_ENFORCE_ROLES')
     app.config['AUTHENTICATOR_ENFORCE_ROLES'] = f'student,{role}'
     try:
         login(client, f'/{role}/login', {'emp_code': ident, 'password': TEMP_PW})
-        assert 'Step 1 of 4' in client.get('/setup/photo').get_data(as_text=True)
-        _post(client, '/setup/photo', action='continue')
-        # photo and password done, onboarding open: the app is not offered yet
-        with app.app_context():
-            db.execute("UPDATE users SET must_change_password=0 WHERE username=?", (ident,))
+        # e-mail open: the app is not offered yet
         assert f'/{role}/onboarding' in _loc(client.get(f'/{role}/'))
         assert f'/{role}/onboarding' in _loc(client.get('/setup/authenticator'))
-        # onboarding finished -> now the authenticator app
+        # e-mail verified, temporary password still set: the password comes next
         with app.app_context():
             db.execute("UPDATE users SET onboarding_complete=1, email_verified=1 WHERE username=?",
                        (ident,))
+        assert '/change-password' in _loc(client.get(f'/{role}/'))
+        # password replaced -> now the authenticator app
+        with app.app_context():
+            db.execute("UPDATE users SET must_change_password=0 WHERE username=?", (ident,))
         assert '/setup/authenticator' in _loc(client.get(f'/{role}/'))
-        assert 'Step 4 of 4' in client.get('/setup/authenticator').get_data(as_text=True)
+        assert 'Step 3 of 3' in client.get('/setup/authenticator').get_data(as_text=True)
     finally:
         app.config['AUTHENTICATOR_ENFORCE_ROLES'] = saved
 

@@ -3176,12 +3176,7 @@ def onboarding():
         (user['id'],), one=True)
     if row and row['onboarding_complete']:
         return redirect(url_for('hod.dashboard'))
-    # One-time order: photo and the new password come before e-mail onboarding.
-    from .auth import _pending_first_login_step, _step_url
-    _step = _pending_first_login_step(user)
-    if _step in ('photo', 'password'):
-        return redirect(_step_url(user, _step))
-
+    # One-time order for HOD and Dean: verify the e-mail here first; the new password follows.
     email_verified = bool(row and row['email_verified'])
     if email_verified:
         # Timetables come from the HOD's own Import page, which claims them automatically,

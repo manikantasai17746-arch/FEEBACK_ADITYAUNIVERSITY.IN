@@ -1017,15 +1017,10 @@ def historical():
 @role_required('dean')
 def onboarding():
     from . import verification, mailer
-    from .auth import _pending_first_login_step, _step_url
 
     user = current_user()
     if user['onboarding_complete']:
         return redirect(url_for('dean.dashboard'))
-    pending = _pending_first_login_step(user)
-    if pending in ('photo', 'password'):
-        return redirect(_step_url(user, pending))
-
     # A Dean returning from the old HOD-selection screen already verified email.
     session.pop('dean_onboard_staging', None)
     if user['email_verified']:
@@ -1062,7 +1057,9 @@ def onboarding():
                            'WHERE id=?', (verified, user['id']))
                 audit('dean.email_verified', 'users', user['id'])
                 audit('dean.onboarding_complete', 'users', user['id'])
-                flash('Email verified. You can now add your HODs from My HODs.', 'success')
+                flash('Email verified. Now choose a new password to replace the temporary one.'
+                      if user['must_change_password'] else
+                      'Email verified. You can now add your HODs from My HODs.', 'success')
                 return redirect(url_for('dean.dashboard'))
             flash('Invalid or expired code.', 'error')
             step = 'verify'

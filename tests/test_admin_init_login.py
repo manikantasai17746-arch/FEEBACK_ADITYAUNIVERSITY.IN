@@ -181,7 +181,7 @@ def test_hod_login_after_csv_import_full(app_factory, monkeypatch):
     assert r2.status_code == 302, f'HOD login failed: {r2.status_code} {r2.data[:200]!r}'
 
     r3 = client.get('/hod/', follow_redirects=False)
-    assert 'change-password' in (r3.headers.get('Location') or '')
+    assert 'onboarding' in (r3.headers.get('Location') or '')   # verify the e-mail first, then the password
 
 
 def test_dean_login_after_csv_import_full(app_factory, monkeypatch):
@@ -229,4 +229,4 @@ def test_dean_login_after_csv_import_full(app_factory, monkeypatch):
     assert r2.status_code == 302
 
     r3 = client.get('/dean/', follow_redirects=False)
-    assert 'change-password' in (r3.headers.get('Location') or '')
+    assert 'onboarding' in (r3.headers.get('Location') or '')   # verify the e-mail first, then the password

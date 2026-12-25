@@ -136,22 +136,26 @@ def _setup_on():
 def _photo_step_pending(user):
     """The photo step has not been done yet.
 
-    ``first_login_complete`` now means "photo step done" for all three roles. HOD/Dean
-    accounts that already finished onboarding were never flagged, so they count as done.
+    Only teachers have a photo step.  HOD and Dean first login is e-mail, then the new
+    password; they add a photo from Profile whenever they like.
     """
-    role = user.get('role')
-    if role == 'teacher':
+    if user.get('role') == 'teacher':
         return not user.get('first_login_complete')
-    if role in ('hod', 'dean'):
-        return not user.get('first_login_complete') and not user.get('onboarding_complete')
     return False
 
 
 def _pending_first_login_step(user):
-    """First unfinished one-time step before the authenticator: photo, password, email."""
+    """First unfinished one-time step before the authenticator.
+
+    Teacher: photo, password, e-mail.  HOD and Dean: verify the official e-mail first, then
+    replace the temporary password (nothing else)."""
     role = user.get('role')
     if role not in _FIRST_LOGIN_ROLES:
         return None
+    if role in ('hod', 'dean'):
+        if not user.get('onboarding_complete'):
+            return 'email'
+        return 'password' if user.get('must_change_password') else None
     setup_on = _setup_on()
     if setup_on and _photo_step_pending(user):
         return 'photo'
@@ -179,7 +183,7 @@ def _step_label(user, step):
     """'Step 2 of 5 · One-time setup' for a first-login page, or None."""
     if user.get('role') not in _FIRST_LOGIN_ROLES:
         return None
-    steps = ['photo', 'password', 'email']
+    steps = ['email', 'password'] if user['role'] in ('hod', 'dean') else ['photo', 'password', 'email']
     state, _until = authenticator.enforcement_state(user['role'], current_app.config)
     if state != 'off':
         steps.append('authenticator')
@@ -255,9 +259,10 @@ def _enforce_account_setup():
     if not user or user['role'] not in ('student', 'teacher', 'hod', 'dean'):
         return None
 
-    # Teacher / HOD / Dean follow one fixed order: photo -> new password -> confirm
-    # e-mail (HOD/Dean: their onboarding page) -> authenticator -> (teachers) Teacher
-    # Assignment Setup. Photo and e-mail are only enforced while account setup is on.
+    # Teacher: photo -> new password -> confirm e-mail -> authenticator -> Teacher
+    # Assignment Setup (photo and e-mail only while account setup is on).
+    # HOD / Dean: verify the official e-mail (their onboarding page) -> new password
+    # -> authenticator.
     if role in _FIRST_LOGIN_ROLES:
         step = _pending_first_login_step(user)
         if step:
@@ -534,8 +539,8 @@ def setup_authenticator():
     if authenticator.is_active(user['id']):
         return redirect(url_for('account_security.index'))
     step = _pending_first_login_step(user)
-    if step == 'photo':
-        return redirect(_step_url(user, step))          # the photo step always comes first
+    if step == 'photo' or (step == 'email' and role in ('hod', 'dean')):
+        return redirect(_step_url(user, step))          # photo (teachers) / e-mail (HOD, Dean) first
     if _on_temporary_password(user):
         flash('Change your temporary password first, then set up the authenticator app.', 'warning')
         return redirect(url_for('auth.change_password'))
@@ -1518,6 +1523,9 @@ def change_password():
         return redirect(url_for('account_security.index'))
     if user['role'] in _FIRST_LOGIN_ROLES and _setup_on() and _photo_step_pending(user):
         return redirect(_step_url(user, 'photo'))      # the photo step comes first
+    if (user['role'] in ('hod', 'dean') and not user.get('onboarding_complete')
+            and user.get('must_change_password')):
+        return redirect(_step_url(user, 'email'))      # HOD / Dean: verify the e-mail first
     if request.method == 'POST':
         from_profile = request.form.get('from') == 'profile' and user['role'] in (
             'teacher', 'hod', 'dean')
