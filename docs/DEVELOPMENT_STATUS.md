@@ -2044,3 +2044,6 @@ Verification: reproduced and fixed in headless Chromium against the HOD Second F
 Admin > Teachers > "Download all employees (Excel)" (`/admin/teachers/verify.xlsx`) lists every imported employee (code, name, designation, email, email status, photo, account active, classes, subjects) with blank "College check" and "Correction" columns. It follows the page's search and department filter. Read-only, no migration, audit entry written. Tests: `tests/test_teacher_master.py` (passes with the related teacher tests). Not run against PostgreSQL.
 
 Update (2026-12-25): the employee verification Excel now also embeds each employee's photo in column D (same picture embedding as the photo template). Test: `tests/test_teacher_master.py`.
+
+## Add one Dean from a form (2026-12-25)
+Admin > HOD & Dean accounts > Import tab now has "Add one Dean" (`POST /admin/accounts/hod-dean/add-dean`). It builds a one-row CSV and runs it through `run_account_import`, so validation, temporary password and e-mail are the same as the CSV import. No migration. Tests: `tests/test_dean_school_import.py`.

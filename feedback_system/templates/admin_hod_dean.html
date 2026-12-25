@@ -361,6 +361,21 @@
   {# ================= IMPORT ================= #}
   <section class="acc-pane" data-pane="import">
     <div class="acc-card">
+      <h2>Add one Dean</h2>
+      <p class="acc-sub">No Excel or CSV needed for a single Dean. The same checks apply, and the temporary password is e-mailed to the official email.</p>
+      <form method="post" action="{{ url_for('admin.hod_dean_add_one') }}" class="acc-import" style="align-items:flex-end">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <label>Employee ID<br><input name="employee_id" required maxlength="40" autocomplete="off"></label>
+        <label>Full name<br><input name="full_name" required maxlength="120" autocomplete="off"></label>
+        <label>Official email<br><input type="email" name="official_email" required maxlength="160" autocomplete="off"></label>
+        <label>Designation<br><input name="designation" value="Dean" maxlength="80"></label>
+        <label>School code<br><input name="school_code" required maxlength="20" placeholder="SOC" list="school-codes" autocomplete="off"></label>
+        <label>School name<br><input name="school_name" required maxlength="120" placeholder="School of Computing" autocomplete="off"></label>
+        <datalist id="school-codes">{% for d in deans if d.school_code %}<option value="{{ d.school_code }}">{{ d.school_name }}</option>{% endfor %}</datalist>
+        <button type="submit" class="btn primary">Add Dean</button>
+      </form>
+    </div>
+    <div class="acc-card">
       <h2>Import Dean accounts from CSV</h2>
       <p class="acc-sub">For existing faculty, use their employee ID and official email. They get a separate Dean password and keep their teaching assignments.</p>
       <div class="imp-steps">

@@ -2496,6 +2496,36 @@ def hod_dean_import():
                               'hod_dean_import_creds', preview_page=_hod_dean_page)
 
 
+@bp.route('/accounts/hod-dean/add-dean', methods=['POST'])
+@role_required('admin')
+def hod_dean_add_one():
+    """Add one Dean from a form. It becomes a one-row CSV and goes through the same
+    checks, temporary password and e-mail as the CSV import, so the rules cannot differ."""
+    import csv
+    import io
+    back = url_for('admin.hod_dean_accounts') + '#import'
+    fields = {k: (request.form.get(k) or '').strip()
+              for k in ('employee_id', 'full_name', 'official_email', 'designation',
+                        'school_code', 'school_name')}
+    fields['designation'] = fields['designation'] or 'Dean'
+    if not all(fields[k] for k in ('employee_id', 'full_name', 'official_email',
+                                   'school_code', 'school_name')):
+        flash('Fill in employee ID, name, official email, school code and school name.', 'error')
+        return redirect(back)
+    if any(any(c in v for c in '\r\n') for v in fields.values()):
+        flash('Fields must be on one line.', 'error')
+        return redirect(back)
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator='\n')
+    writer.writerow(['role', 'employee_id', 'full_name', 'official_email', 'designation',
+                     'school_code', 'school_name', 'active'])
+    writer.writerow(['dean', fields['employee_id'], fields['full_name'], fields['official_email'],
+                     fields['designation'], fields['school_code'], fields['school_name'], '1'])
+    branches = {r['code'].upper(): r['id'] for r in db.query('SELECT id, code FROM branches')}
+    return run_account_import('dean', branches, back, 'hod_dean_import_creds',
+                              preview_page=_hod_dean_page, csv_text=out.getvalue())
+
+
 def run_account_import(want_role, branches, back, creds_key, preview_page=None, after_create=None,
                        school=None, csv_text=None, reuse_existing=None):
     """Secure CSV import for accounts of one role, limited to ``branches``.

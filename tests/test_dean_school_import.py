@@ -185,3 +185,41 @@ def test_school_imports_send_separate_outlook_and_gmail_messages(monkeypatch):
         assert m['Date'] and not m['Cc'] and not m['Bcc']
         text = m.get_body(preferencelist=('plain',)).get_content()
         assert emp in text and text.count('Temporary password') == 1
+
+
+ADD_URL = '/admin/accounts/hod-dean/add-dean'
+
+
+def _add_one(client, **over):
+    data = {'employee_id': 'SD010', 'full_name': 'Single Dean', 'official_email': 'sd10@college.edu',
+            'designation': '', 'school_code': 'SOC', 'school_name': 'School of Computing'}
+    data.update(over)
+    tok = get_csrf(client.get('/admin/accounts/hod-dean').get_data(as_text=True))
+    return client.post(ADD_URL, data={'_csrf': tok, **data})
+
+
+def test_admin_adds_one_dean_from_the_form(monkeypatch):
+    sent = []
+    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: sent.append(a) or True)
+    app = _app()
+    admin = _admin(app)
+    assert _add_one(admin).status_code == 302
+    with app.app_context():
+        d = db.query("SELECT role, name, designation, school_code, is_active FROM users "
+                     "WHERE emp_code='SD010'", one=True)
+        assert (d['role'], d['name'], d['designation'], d['school_code'], d['is_active']) == \
+            ('dean', 'Single Dean', 'Dean', 'SOC', 1)
+    assert sent                                         # temporary password was e-mailed
+    _add_one(admin)                                     # same ID again: rejected, no duplicate
+    _add_one(admin, employee_id='SD011', official_email='sd11@college.edu',
+             school_name='A Different Name')            # school code already used: rejected
+    _add_one(admin, employee_id='SD012,x\nrole', official_email='sd12@college.edu')
+    with app.app_context():
+        assert db.query("SELECT COUNT(*) AS n FROM users WHERE emp_code='SD010'",
+                        one=True)['n'] == 1
+        assert not db.query("SELECT 1 FROM users WHERE emp_code IN ('SD011') OR emp_code LIKE 'SD012%'")
+
+
+def test_add_one_dean_needs_admin_login():
+    client = _app().test_client()
+    assert client.post(ADD_URL, data={'employee_id': 'X'}).status_code in (302, 400, 401, 403)
