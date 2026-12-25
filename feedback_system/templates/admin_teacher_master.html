@@ -49,6 +49,21 @@
       <input id="workbook" name="workbook" type="file" accept=".xlsx" required></div>
     <button class="btn" type="submit">{{ dict(modes)[mode] }}</button>
   </form>
+  {% if mode == 'update' %}
+  <div class="card" id="folder-import" data-url="{{ url_for('photos.admin_import_folder') }}">
+    <h2>Photos from a folder</h2>
+    <p>Keep the Excel for details only (Photo column blank). Put the photos in one folder, each named with the employee code, for example <strong>12354.jpg</strong>. JPEG or PNG, {{ teacher_photo_max_kb() }} KB or less each.</p>
+    <label><input type="checkbox" id="fi-overwrite"> Replace existing photos</label>
+    <div class="field"><label for="fi-files">Choose the folder</label>
+      <input id="fi-files" type="file" webkitdirectory directory multiple accept="image/jpeg,image/png"></div>
+    <div class="field"><label for="fi-files2">Or choose photos</label>
+      <input id="fi-files2" type="file" multiple accept="image/jpeg,image/png"></div>
+    <button class="btn" type="button" id="fi-go">Upload photos</button>
+    <p class="sub" id="fi-status" role="status"></p>
+    <div class="table-wrap" id="fi-problems" hidden><table class="data"><thead><tr><th>File</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <script src="{{ url_for('static', filename='js/photo_folder_import.js') }}" defer></script>
+  {% endif %}
   <p class="sub">Need a <a href="{{ url_for('photos.admin_import_template', ext='csv') }}" download>CSV header</a>? Save as .xlsx before inserting photos or uploading.</p>
 </section>
 {% if result and not result.problems %}

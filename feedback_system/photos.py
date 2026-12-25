@@ -995,6 +995,38 @@ def update_from_workbook():
                            missing=missing), status
 
 
+@bp.route('/admin/photos/import/folder', methods=['POST'])
+@role_required('admin')
+def admin_import_folder():
+    """Photos supplied as separate files named after the employee code
+    (12354.jpg).  The browser sends them in small batches; JSON per file."""
+    user = current_user()
+    overwrite = request.form.get('overwrite') == '1'
+    results = []
+    for f in request.files.getlist('photos'):
+        name = os.path.basename((f.filename or '').replace('\\', '/'))
+        stem = os.path.splitext(name)[0].strip()
+        item = {'file': name, 'emp_code': None}
+        raw = f.read()
+        code = normalize_emp(stem)
+        emp = find_employee(code) if code else None
+        if not code or not emp:
+            item.update(status='unmatched', message='No staff member with this code.')
+        elif has_any_photo(code) and not overwrite:
+            item.update(status='skipped', emp_code=code, name=emp['name'],
+                        message='Already has a photo.')
+        else:
+            had = has_any_photo(code)
+            ok, msg = save_photo(code, raw, user['id'], employee=emp)
+            item.update(emp_code=code, name=emp['name'], message=msg,
+                        status=('replaced' if had else 'saved') if ok else 'invalid')
+        results.append(item)
+    saved = sum(r['status'] in ('saved', 'replaced') for r in results)
+    if saved:
+        audit('photo.import.folder', 'employee', None, f'saved={saved} of {len(results)}')
+    return {'results': results}
+
+
 @bp.route('/admin/photos/<emp_code>/delete', methods=['POST'])
 @role_required('admin')
 def admin_delete(emp_code):
