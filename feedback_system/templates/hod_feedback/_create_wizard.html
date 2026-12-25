@@ -21,7 +21,7 @@
       <h1>{{ wiz_title }}</h1>
       <p class="sub">Select sections, preview eligible students, choose a question set, then publish.</p>
     </div>
-    <a class="btn btn-primary" data-dept-link href="{% if g.form_hod %}{{ overview_url }}{% else %}{{ wiz_list_url }}{{ '?branch_id=%d' % dept_selected if dept_selected else '' }}{% endif %}">Back to list</a>
+    <a class="btn btn-primary" data-dept-link href="{{ back_url }}">{{ back_label }}</a>
   </div>
   {% if not g.form_hod %}{{ dept_block(dept_branches, dept_selected) }}{% endif %}
   <div id="hfAlert" class="hf-alert" role="status" aria-live="polite" hidden></div>

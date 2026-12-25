@@ -49,6 +49,18 @@ def _wizard_url(endpoint, **kwargs):
     return url_for(endpoint, **kwargs)
 
 
+def _back_link(kind):
+    """(label, url) of the "Back" button on a create screen: Theory goes back to the
+    overview, Lab to the Theory screen, Second Faculty to the Lab screen (a guided run
+    keeps its ?batch=1)."""
+    extra = {'batch': 1} if request.args.get('batch') == '1' else {}
+    if kind == 'lab':
+        return 'Back to Theory Faculty', _wizard_url('hod_feedback.main_create', **extra)
+    if kind == 'second':
+        return 'Back to Lab Faculty', _wizard_url('hod_feedback.lab_create', **extra)
+    return 'Back to overview', _wizard_url('hod.dashboard')
+
+
 def _hod_or_abort():
     if 'form_hod' in g:
         return g.form_hod, [g.form_department], [g.form_department['id']]
@@ -327,6 +339,7 @@ def _wizard_context(user, category, **extra):
         api_qsets_list=_wizard_url('hod_feedback.api_question_sets', category=category),
         overview_url=_wizard_url('hod.dashboard'),
         forms_url=_wizard_url('hod.dashboard', _anchor='sec-recent'),
+        back_label=_back_link(category)[0], back_url=_back_link(category)[1],
     )
     ctx.update(extra)
     return ctx
@@ -432,6 +445,7 @@ def main_create():
         api_qsets_list=_wizard_url('hod_feedback.api_question_sets'),
         overview_url=_wizard_url('hod.dashboard'),
         forms_url=_wizard_url('hod.dashboard', _anchor='sec-recent'),
+        back_label=_back_link(MAIN)[0], back_url=_back_link(MAIN)[1],
     )
 
 

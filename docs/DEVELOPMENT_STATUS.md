@@ -1,5 +1,9 @@
 # Development Status
 
+## HOD Create Form: Back button follows the guided order
+
+The "Back to list" button on the three create screens now reads "Back to overview" on Theory Faculty, "Back to Theory Faculty" on Lab and "Back to Lab Faculty" on Second Faculty, keeping ?batch=1 in a guided run (hod_feedback.py _back_link; main_create.html, _create_wizard.html). The Admin copies of these screens follow the same order. No migration.
+
 ## HOD: no "Edit sets"; HODs add extra questions per form
 
 The HOD Create Form screens (Theory, Lab, Second Faculty) no longer have the "Edit sets" button or its dialog; the hint now reads "Pick a shared question set, then add your own extra questions below". HODs still add extra rating / written questions to the form they are creating (the "+ Add a question" and "+ Add written/suggestion question" buttons), which apply to that form only. The older New form page also drops its "Edit sets" and "Question sets" links. The /hod/question-sets pages and their APIs are not linked from the HOD screens any more but are still served. Change: main_create.html, _create_wizard.html, hod_form_new.html, hod_feedback_main.js (dialog wiring is skipped when the dialog is absent), tests. No migration.

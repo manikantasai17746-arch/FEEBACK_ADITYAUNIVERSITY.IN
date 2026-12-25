@@ -293,3 +293,26 @@ def test_dean_deadline_is_inherited_and_locked(app, client, kind):
         replacement = services.parse_deadline_input('2099-01-20T16:05')
         dean_requests.record(1, hod, 'phase1', ay, sem, 'sent', '2099-01-12', replacement)
         assert services.get_form(fid)['deadline_at'] == replacement
+
+
+def test_back_buttons_walk_one_step_back_and_never_say_list(app, client):
+    _seed_lab_hod(app)
+    c = _login_lab_hod(client)
+    main = c.get('/hod/feedback/main/create').get_data(as_text=True)
+    lab = c.get('/hod/feedback/lab/create?batch=1').get_data(as_text=True)
+    second = c.get('/hod/feedback/second/create?batch=1').get_data(as_text=True)
+    assert 'Back to overview' in main and 'Back to list' not in main
+    assert 'Back to Theory Faculty' in lab and 'href="/hod/feedback/main/create?batch=1"' in lab
+    assert 'Back to Lab Faculty' in second and 'href="/hod/feedback/lab/create?batch=1"' in second
+    assert 'Back to list' not in lab and 'Back to list' not in second
+
+
+def test_back_buttons_walk_the_guided_order(app, client):
+    _seed_lab_hod(app)
+    c = _login_lab_hod(client)
+    main = c.get('/hod/feedback/main/create?batch=1').get_data(as_text=True)
+    lab = c.get('/hod/feedback/lab/create?batch=1').get_data(as_text=True)
+    sec = c.get('/hod/feedback/second/create?batch=1').get_data(as_text=True)
+    assert '>Back to overview</a>' in main and 'Back to list' not in main
+    assert 'href="/hod/feedback/main/create?batch=1">Back to Theory Faculty</a>' in lab
+    assert 'href="/hod/feedback/lab/create?batch=1">Back to Lab Faculty</a>' in sec
