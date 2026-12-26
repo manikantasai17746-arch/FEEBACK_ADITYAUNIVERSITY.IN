@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+{% block title %}Faculty performance | Dean{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-insights.css') }}">{% endblock %}
+{% block bodyclass %}insights-page{% endblock %}
+{% block body %}
+<div id="insights">
+{% if data.records %}
+<div class="row intro">
+<div>
+<small>DEAN OVERVIEW　 /　 PERFORMANCE</small>
+<h1>Faculty performance</h1>
+<p>Select a score band, then choose a teacher to explore their history.</p>
+</div>
+<div id=controls>
+<button class=blue id=toggle aria-expanded="false" aria-controls="map">▦　Department heatmap</button>
+<select id=dept aria-label="Department">
+</select>
+<select id=year aria-label="Academic year">
+</select>
+<select id=phase aria-label="Phase">
+<option>Both phases</option>
+<option>Phase 1</option>
+<option>Phase 2</option>
+</select>
+</div>
+</div>
+<article id=map hidden>
+<div class=row>
+<h2>Department averages</h2>
+<button>Close ×</button>
+</div>
+<p>Choose a department to view its faculty.</p>
+<div class=list id=grid>
+</div>
+</article>
+<section id=cards>
+</section>
+<aside>
+<article>
+<div class=row>
+<h2 id=title>
+</h2>
+<button id=clear>Reset filters</button>
+</div>
+<div class=filters>
+<input type=search placeholder="Name or employee ID" aria-label="Name or employee ID" id=q>
+<select id=course aria-label="Subject">
+</select>
+<select id=role aria-label="Faculty type">
+<option value="">All types</option>
+<option value="main">Theory</option>
+<option value="lab">Lab</option>
+<option value="second">Second</option>
+</select>
+<select id=trend aria-label="Trend">
+<option value="">All trends</option>
+<option>Improved</option>
+<option>Declined</option>
+<option>Unchanged</option>
+</select>
+</div>
+<div class=list id=roster tabindex=0 role=region aria-label="Scrollable teacher list">
+<table id=faculty>
+</table>
+</div>
+<div class=row id=page>
+</div>
+</article>
+<article id=chart hidden>
+<div class=row>
+<small id=mode>
+</small>
+<button id=single>Clear comparison</button>
+</div>
+<h2 id=graphTitle>
+</h2>
+<p id=caption>
+</p>
+<div id=summary>
+</div>
+<div id=plot>
+</div>
+<div class=list id=history>
+</div>
+<p id=hint>
+</p>
+</article>
+</aside>
+<p class="note">Each teacher's score averages the available form scores for the selected year, phase, subject and faculty type. Changes are in percentage points from the previous academic year. Department averages give each teacher equal weight.</p>
+<script type="application/json" id="insights-data" nonce="{{ csp_nonce }}">{{ data|tojson }}</script>
+{% else %}
+<article><h1>Faculty performance</h1><p>No scored feedback is available for your departments yet.</p></article>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/dean_insights.js') }}"></script>{% endblock %}

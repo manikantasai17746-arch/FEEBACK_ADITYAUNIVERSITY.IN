@@ -1,0 +1,67 @@
+body.role-dean.insights-page main.container {max-width:1300px}
+#insights {padding:24px 0;color:var(--tt-ink);font-size:.92rem}
+#insights [hidden] {display:none!important}
+#insights :is(.row,#controls,#summary) {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#insights .row {justify-content:space-between}
+#insights h1 {font-size:2rem;margin:4px 0;letter-spacing:-.03em;padding:0;border:0}
+#insights h2 {font-size:1.35rem;margin:0;overflow-wrap:anywhere}
+#insights :is(p,#page,td small,#cards small) {color:var(--tt-muted);margin:5px 0 0;line-height:1.5}
+#insights :is(.intro small,#mode) {color:var(--tt-orange);font-weight:700;letter-spacing:.1em}
+#insights :is(button,select,input) {font:inherit;min-width:0;width:auto;margin:0;color:inherit;cursor:pointer}
+#insights :is(select,input) {padding:10px;border:1px solid var(--tt-line);background:var(--tt-card);border-radius:9px}
+#insights input[type=search] {cursor:text}
+#insights input[type=checkbox] {width:16px;height:16px;padding:0;accent-color:#095dcc}
+#insights button {background:transparent;border:0;border-radius:9px;font-weight:650;padding:8px;color:var(--tt-link)}
+#insights button:hover {box-shadow:inset 0 0 0 2px #83a4cd}
+#insights button.blue {color:white;background:#0556a3;padding:11px 14px}
+#insights #dept {background:#fff0e3;color:#9e4200;font-weight:700}
+#insights #cards {display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0;gap:14px}
+#insights article,#insights #cards button {background:var(--tt-card);border-radius:16px;border:1px solid var(--tt-line);padding:18px;min-width:0;color:inherit}
+#insights #cards button {display:flex;align-items:center;gap:14px;text-align:left}
+#insights #cards [aria-pressed=true] {box-shadow:inset 0 0 0 2px #3182df}
+#insights #cards button:first-child[aria-pressed=true] {color:white;background:#092342;box-shadow:none}
+#insights #cards button:first-child[aria-pressed=true] em {color:#ff954f}
+#insights #cards button:first-child[aria-pressed=true] small {color:#cfdef2}
+#insights em {font:700 2rem var(--tt-text)}
+#insights :is(.high,.gain) {color:#047c65}
+#insights :is(.low,.loss) {color:#bb382a}
+#insights .mid {color:#b65300}
+#insights aside {display:grid;grid-template-columns:1.45fr 1fr;gap:18px;align-items:start}
+#insights .filters {display:grid;grid-template-columns:1.7fr 1fr 1fr 1fr;gap:8px;margin:16px 0}
+#insights .list {overflow:auto}
+#insights #roster {max-height:min(430px,55vh);scrollbar-gutter:stable}
+#insights #roster th {position:sticky;top:0;z-index:1}
+#insights table {border-collapse:collapse;width:100%;font-size:.87rem;margin:0}
+#insights :is(th,td) {padding:10px 6px;text-align:left;border-bottom:1px solid var(--tt-line);white-space:normal}
+#insights th {color:var(--tt-muted);background:var(--tt-paper);font-size:.79rem}
+#insights #faculty {min-width:540px}
+#insights :is(.chosen,tbody tr:hover) {background:#498bff18}
+#insights td button {padding:0;text-align:left}
+#insights :is(td small,#cards small) {display:block;font-weight:400;font-size:.78rem}
+#insights :is(td:last-child,th:last-child) {text-align:right;white-space:nowrap}
+#insights #grid {max-height:350px;margin-top:12px}
+#insights #grid td button {padding:9px;width:100%;text-align:center}
+#insights #grid button.high {background:#a7e7cf;color:#075946}
+#insights #grid button.mid {background:#ffe6bc;color:#783600}
+#insights #grid button.low {background:#ffdad4;color:#822111}
+#insights #summary {margin:12px 0}
+#insights #summary strong {font-size:1.8rem;color:var(--tt-link)}
+#insights #summary button {background:#eef4fd}
+#insights #plot svg {width:100%;display:block;font-size:13px;fill:var(--tt-muted)}
+#insights #history {margin:14px 0}
+#insights :is(.note,#hint,#page) {font-size:.85rem;margin-top:14px}
+#insights #map {margin-top:16px}
+html.dark-mode #insights :is(.gain,em.high) {color:#72e8c7}
+html.dark-mode #insights :is(.loss,em.low) {color:#ff998c}
+html.dark-mode #insights em.mid {color:#ffd384}
+@media(max-width:1100px){
+  #insights aside {grid-template-columns:1fr}
+  #insights #cards button {flex-wrap:wrap;padding:12px;gap:6px}
+}
+@media(max-width:760px){
+  #insights :is(.filters,#cards) {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #insights article {padding:12px}
+  #insights .filters :is(input,select:last-child) {grid-column:1/-1}
+  #insights #controls select {max-width:100%}
+  #insights h1 {font-size:1.65rem}
+}

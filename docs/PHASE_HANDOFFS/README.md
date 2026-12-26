@@ -1,5 +1,12 @@
 # Phase Handoffs and Verification Reports
 
+## Dean performance insights
+
+The Dean navigation opens Performance after Comparison at `/dean/performance/insights`. Each teacher counts once per filtered department and year, using the arithmetic mean of matching form scores. Existing Dean scope and archived semester exclusions apply. No migration required.
+
+- `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_insights.py tests/test_dean_recent_forms_page.py tests/test_dean_hides_archived_performance.py tests/test_dean_performance_interactions.py` ran against temporary SQLite databases. 42 passed, 2 failed. Both failures also reproduced on unchanged HEAD using `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_performance_interactions.py -k 'apply_shows_summary or requires_all_choices'` (2 failed, 33 deselected). The existing page tests expect band markup and a selection prompt.
+- `node --check feedback_system/static/js/dean_insights.js` and a synthetic DOM smoke test passed for search, heatmap, comparison limit, score bands and missing phase data. Browser layout and production data were not verified.
+
 ## Combined local verification
 
 12 checks passed for role scope, deletion approvals, CSRF, session revocation, OTP replay, lockout, archive rollback, cookie and header defaults, audit records and temporary SQLite backup restoration. Local pip check found no broken requirements. Live alerts, Vercel settings, dependency advisories and production PostgreSQL recovery remain unverified. Only tests and documentation changed.

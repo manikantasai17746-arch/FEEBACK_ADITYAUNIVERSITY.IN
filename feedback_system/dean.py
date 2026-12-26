@@ -2347,6 +2347,37 @@ def _hod_owns(hod, row):
             row.get('semester_id')) in hod['triples']
 
 
+@bp.get('/performance/insights')
+@role_required('dean')
+def performance_insights():
+    """Annual teacher trends across accessible years, excluding archived terms."""
+    from .hod import SCORE_BANDS
+
+    user = current_user()
+    departments = {b['id']: b['code'] or b['name'] for b in _dean_branches(user)}
+    owners = _band_hods(user)
+    restricted = _dean_manages_hods(user)
+    if restricted:
+        active = {h['id'] for h in _dean_hods(user, list(departments))} if departments else set()
+        owners = [h for h in owners if h['id'] in active]
+    years = {r['id']: r['name'] for r in db.query('SELECT id, name FROM academic_years')}
+    records = []
+    for row in _active_scores(list(departments), min_responses=1):
+        if not row['teacher_user_id'] or row['overall_score'] is None:
+            continue
+        if restricted and not any(_hod_owns(h, row) for h in owners):
+            continue
+        records.append(dict(
+            dept=row['branch_id'], year=years.get(row['academic_year_id'], 'Undated'),
+            teacher=row['teacher_user_id'], name=row['teacher_name'] or 'Unknown',
+            code=row['teacher_emp_code'] or '', type=row['category'] or 'main',
+            subject=' - '.join(filter(None, (row['subject_code'], row['subject_name']))) or 'Unspecified',
+            phase=row['phase'], score=float(row['overall_score'])))
+    return render_template('dean_insights.html', user=user, data=dict(
+        departments=departments, records=records,
+        bands={key: upper for key, _, _, upper in SCORE_BANDS}))
+
+
 def _dean_band_data(user, branch_id, hod_id, academic_year_id, semester_id, category, phase=None,
                     branch_ids=None):
     """Score bands for the Dean. Each row carries teacher email, department, HOD name(s)."""
