@@ -55,14 +55,18 @@ def test_preview_rooms_and_photos(app, monkeypatch):
     assert seen == ['9001', '9002']
     pages = PdfReader(BytesIO(response.data)).pages
     assert len(pages) > 1
-    assert all('NOT YET PUBLISHED' in page.extract_text() and page.images for page in pages)
-    assert any(len(page.images) >= 2 for page in pages)
-    for page in pages:
+    assert '36 forms' in pages[0].extract_text()
+    assert any(page.images for page in list(pages)[1:])
+    for number, page in enumerate(pages, 1):
+        content = page.extract_text()
+        assert ('Feedback forms preview' in content) == (number == 1)
+        assert 'NOT YET PUBLISHED' not in content and 'Phase 1' not in content
+        assert f'Page {number}' in content
         assert abs(float(page.mediabox.width) - 595.28) < 0.1
         assert abs(float(page.mediabox.height) - 841.89) < 0.1
         assert 'Emp. Code' in page.extract_text()
         images = [item.image for item in page.images]
-        assert any(img.width > img.height for img in images)
+        assert any(img.width > img.height for img in images) == (number == 1)
         for img in images:
             assert any(r != g or g != b for r, g, b in img.convert('RGB').getdata())
     text = ' '.join(page.extract_text() for page in pages)

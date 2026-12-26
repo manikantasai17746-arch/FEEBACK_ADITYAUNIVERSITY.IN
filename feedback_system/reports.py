@@ -334,7 +334,7 @@ def _faculty_pdf(groups, *, assignments):
     heading = 'Active teacher assignments' if assignments else 'Feedback forms preview'
     unit = 'assignment' if assignments else 'form'
     doc = SimpleDocTemplate(out, pagesize=(width, height), title=heading,
-                            leftMargin=margin, rightMargin=margin, topMargin=30*mm, bottomMargin=16*mm)
+                            leftMargin=margin, rightMargin=margin, topMargin=(30 if assignments else 10)*mm, bottomMargin=16*mm)
     total = sum(len(g['rows']) for g in groups)
     portraits = {}
 
@@ -374,13 +374,21 @@ def _faculty_pdf(groups, *, assignments):
         canvas.drawCentredString(width/2, height-15*mm, heading)
         canvas.setFont('Helvetica', 10)
         canvas.drawCentredString(width/2, height-21*mm, f'{total} {unit}' + ('s' if total != 1 else ''))
-        canvas.rect(right-46*mm, height-21*mm, 46*mm, 10*mm, fill=0, stroke=1)
-        canvas.setFont('Helvetica-Bold', 9)
-        canvas.drawCentredString(right-23*mm, height-17*mm, 'ACTIVE SEMESTERS' if assignments else 'NOT YET PUBLISHED')
+        if assignments:
+            canvas.rect(right-46*mm, height-21*mm, 46*mm, 10*mm, fill=0, stroke=1)
+            canvas.setFont('Helvetica-Bold', 9)
+            canvas.drawCentredString(right-23*mm, height-17*mm, 'ACTIVE SEMESTERS')
         canvas.setLineWidth(1.5)
         canvas.line(margin, height-27*mm, right, height-27*mm)
+        canvas.restoreState()
+        footer(canvas, doc)
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        right = width - margin
         canvas.setFont('Helvetica', 8)
-        canvas.drawString(margin, 9*mm, 'ADITYA UNIVERSITY   /   FACULTY FEEDBACK')
+        if assignments:
+            canvas.drawString(margin, 9*mm, 'ADITYA UNIVERSITY   /   FACULTY FEEDBACK')
         canvas.drawRightString(right, 9*mm, f'Page {doc.page}')
         canvas.restoreState()
 
@@ -394,13 +402,10 @@ def _faculty_pdf(groups, *, assignments):
 
     # Preserve the first appearance of each employee and every individual form.
     teachers = {}
-    story = []
+    # Reserve the preview header space only on the first page.
+    story = [] if assignments else [Spacer(1, 20*mm)]
     for group in groups:
         title = group.get('title')
-        if not assignments:
-            story.append(text(title, 9, True))
-            story.append(text(group.get('info'), 8))
-            story.append(Spacer(1, 4))
         for row in group['rows']:
             code = str(row.get('emp') or '').strip().upper()
             key = code or ('uncoded', id(row))
@@ -449,7 +454,7 @@ def _faculty_pdf(groups, *, assignments):
         _, height_needed = table.wrap(doc.width, doc.height)
         fits_page = height_needed <= doc.height - 12  # default frame padding
         story.append(KeepTogether([table]) if fits_page and index else table)
-    doc.build(story, onFirstPage=header, onLaterPages=header)
+    doc.build(story, onFirstPage=header, onLaterPages=header if assignments else footer)
     return out.getvalue()
 
 

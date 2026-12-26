@@ -14,6 +14,10 @@ SQLite tests passed after seeding missing timetable fixtures. Ran python -m pyte
 
 ## Feedback forms preview PDF
 
+Only the first preview page shows the university logo, title and total. The preview omits the publication badge, question-set and deadline summary, and footer branding. Page numbers remain. The active assignments export keeps its own layout. No migration.
+
+Six checks passed with python -m pytest -q tests/test_batch_preview_pdf.py tests/test_hod_batch_create.py --tb=short tests/test_hod_import_listing.py -k "preview or assignment_download or semester_counts". Inspected both rendered pages of a synthetic 27-form preview.
+
 The shared HOD and Admin preview uses A4 portrait pages with employee codes beneath faculty names. It uses black text and rules, a full-color Aditya University logo and employee photos in their original colors. Each employee code groups all roles and sections under one identity. Continuation pages repeat the identity and column headings. Room and employee codes come from scoped assignment lists. Missing images or rooms display a dash. No migration or changes to publishing.
 
 Eight checks passed with python -m pytest -q tests/test_batch_preview_pdf.py tests/test_hod_batch_create.py --tb=short. The HOD test uses synthetic assignments and a stand-in image. Inspected the first page of a 27-row sample. Live employee photos and the Admin browser workflow remain unverified.
