@@ -1,5 +1,12 @@
 # Phase Handoffs and Verification Reports
 
+## Combined local verification
+
+12 checks passed for role scope, deletion approvals, CSRF, session revocation, OTP replay, lockout, archive rollback, cookie and header defaults, audit records and temporary SQLite backup restoration. Local pip check found no broken requirements. Live alerts, Vercel settings, dependency advisories and production PostgreSQL recovery remain unverified. Only tests and documentation changed.
+
+    python -m pip check
+    python -m pytest -n 4 --dist loadfile -o addopts="-p no:cacheprovider" -q --tb=short tests/test_local_readiness.py tests/test_dean_recent_forms_page.py tests/test_dean_hod_scope.py::test_non_dean_roles_are_refused tests/test_dean_hod_scope.py::test_out_of_scope_records_are_not_reachable tests/test_student_microsoft_login.py::test_logout_requires_csrf_and_revokes_one_session tests/test_login_lockout_atomic.py::test_lock_engages_at_exactly_the_threshold tests/test_authenticator_core.py::test_verify_second_factor_accepts_once_then_rejects_replay tests/test_semester_lifecycle.py::test_archive_is_all_or_nothing
+
 ## Phase 1 security test readiness
 
 The local SQLite security selection finished with 171 passed, 15 skipped and zero failures or errors. Of the original 46 unsuccessful cases, 45 passed and one reached an existing teacher portal skip. Fourteen skips reflect disabled teacher access and one reflects missing Playwright. An overlapping import and form management run passed 11 checks. Generated test data and current workflow assertions only. No application, migration or deployment changes. Production and PostgreSQL were not tested.

@@ -1,5 +1,9 @@
 # Development Status
 
+## Combined local verification
+
+12 checks passed for role scope, deletion approvals, CSRF, session revocation, OTP replay, lockout, archive rollback, cookie and header defaults, audit records and temporary SQLite backup restoration. Local pip check found no broken requirements. Live alerts, Vercel settings, dependency advisories and production PostgreSQL recovery remain unverified. Only tests and documentation changed.
+
 ## Phase 1 security test readiness
 
 The local SQLite security selection finished with 171 passed, 15 skipped and zero failures or errors. Of the original 46 unsuccessful cases, 45 passed and one reached an existing teacher portal skip. Fourteen skips reflect disabled teacher access and one reflects missing Playwright. An overlapping import and form management run passed 11 checks. Generated test data and current workflow assertions only. No application, migration or deployment changes. Production and PostgreSQL were not tested.
