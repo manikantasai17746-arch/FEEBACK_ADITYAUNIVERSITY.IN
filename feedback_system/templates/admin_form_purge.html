@@ -3,8 +3,12 @@
 {% block body %}
 <section class="card" style="max-width:640px;margin:2rem auto;overflow-wrap:anywhere">
   <a href="{{ back }}">← Deleted forms</a>
-  <h1 style="font-size:1.7rem;margin:1rem 0">Delete form permanently?</h1>
-  <h2 style="font-size:1.15rem">#{{ state.id }} · {{ state.title }}</h2>
+  <h1 style="font-size:1.7rem;margin:1rem 0">Delete {{ state.forms|length }} form{{ 's' if state.forms|length != 1 }} permanently?</h1>
+  <ul style="max-height:16rem;overflow:auto">
+    {% for item in state.forms %}
+    <li>#{{ item.id }} · {{ item.title }}{% if teachers.get(item.id) %} · {{ teachers[item.id]|join(", ") }}{% endif %} — {{ item.submissions }} submission{{ 's' if item.submissions != 1 }}</li>
+    {% endfor %}
+  </ul>
   <p>This removes <strong>{{ state.submissions }} submission{{ '' if state.submissions == 1 else 's' }}</strong>, answers, questions, student drafts, results and linked form tickets.</p>
   <p><strong>This cannot be undone.</strong> Other forms and classes stay unchanged.</p>
   {% if configured %}

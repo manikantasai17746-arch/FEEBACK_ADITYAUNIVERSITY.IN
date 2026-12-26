@@ -76,7 +76,14 @@
         </select></div>
     </div>
 
-    {% if not filters.deleted_only %}
+    {% if filters.deleted_only %}
+    <form class="rf-bar" id="bulk-purge" method="get" action="{{ url_for('admin.form_purge') }}">
+      <label><input type="checkbox" id="purge-all"> Select all shown</label>
+      <span id="purge-count" aria-live="polite">0 selected</span>
+      <span class="rf-sp"></span>
+      <button class="btn btn-sm btn-danger" type="submit" disabled>Permanently delete selected</button>
+    </form>
+    {% else %}
     <div class="rf-bar">
       <label><input type="checkbox" id="select-all-forms" aria-label="Select all forms shown"> Select all shown</label>
       <span class="rf-sp"></span>
@@ -86,7 +93,7 @@
     {% endif %}
     <div class="rf-wrap" style="max-height:32rem;overflow:auto">
       <table class="rf-tbl">
-        <thead><tr>{% if not filters.deleted_only %}<th aria-label="Select"></th>{% endif %}<th>Form</th><th>Type</th><th>Sections</th><th>Status</th><th class="rf-act">Action</th></tr></thead>
+        <thead><tr><th aria-label="Select"></th><th>Form</th><th>Type</th><th>Sections</th><th>Status</th><th class="rf-act">Action</th></tr></thead>
         <tbody>
         {% for f in rows %}
         {% set code = f.snapshot_subject_code or f.subject_code or '' %}
@@ -95,7 +102,9 @@
         {% set description = ([f.branch or '', code, f.title]|select|join(' · ')) %}
         <tr data-status="{{ f.status }}" data-sem="{{ f.semester or '' }}" data-cat="{{ f.category or 'main' }}" data-name="{{ (f.title or '')|trim }}" data-tt="{{ f.timetable or '' }}" data-fid="{{ f.id }}" data-department="{{ f.branch or '' }}"
             data-q="{{ ([f.title or '', code, sname, f.teachers|join(' '), f.teacher_name or '', f.teacher_emp or '']|join(' '))|lower }}">
-          {% if not f.is_deleted %}<td><input type="checkbox" name="form_ids" value="{{ f.id }}" form="bulk-delete-forms" class="form-select" aria-label="Select form {{ f.id }}"></td>{% endif %}
+          {% if filters.deleted_only %}
+          <td><input type="checkbox" form="bulk-purge" name="form_ids" value="{{ f.id }}" aria-label="Select deleted form {{ f.id }} {{ code }} {{ teacher_line }}"></td>
+          {% elif not f.is_deleted %}<td><input type="checkbox" name="form_ids" value="{{ f.id }}" form="bulk-delete-forms" class="form-select" aria-label="Select form {{ f.id }}"></td>{% endif %}
           <td><span class="rf-t">{{ f.branch or '—' }} · {{ f.title }}</span>
             <span class="rf-s rf-sub">{{ code or '—' }}{% if sname %} {{ sname }}{% endif %} · {{ teacher_line }}</span></td>
           <td>{{ 'Theory' if (f.category or 'main') == 'main' else f.category|capitalize }}</td>
@@ -203,7 +212,41 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/hod_overview.js') }}"></script>
-{% if not filters.deleted_only %}
+{% if filters.deleted_only %}
+<script>
+  (() => {
+    const form = document.getElementById('bulk-purge');
+    if (!form) return;
+    const all = document.getElementById('purge-all');
+    const boxes = Array.from(document.querySelectorAll('input[form="bulk-purge"]'));
+    const sync = () => {
+      let shown = 0, count = 0;
+      boxes.forEach(box => {
+        box.disabled = box.closest('tr').hidden;
+        if (box.disabled) { box.checked = false; return; }
+        shown++;
+        if (box.checked) count++;
+      });
+      all.disabled = !shown;
+      all.checked = shown > 0 && shown === count;
+      all.indeterminate = count > 0 && count < shown;
+      document.getElementById('purge-count').textContent = count + ' selected';
+      form.querySelector('button').disabled = !count;
+      return count;
+    };
+    all.addEventListener('change', () => {
+      boxes.forEach(box => { box.checked = all.checked && !box.closest('tr').hidden; });
+      sync();
+    });
+    boxes.forEach(box => box.addEventListener('change', sync));
+    form.addEventListener('submit', event => { if (!sync()) event.preventDefault(); });
+    const observer = new MutationObserver(sync);
+    boxes.forEach(box => observer.observe(box.closest('tr'), {attributeFilter: ['hidden']}));
+    window.addEventListener('pageshow', sync);
+    sync();
+  })();
+</script>
+{% else %}
 <script>
   const selectAllForms = document.getElementById('select-all-forms');
   const formSelections = () => Array.from(document.querySelectorAll('.form-select'));

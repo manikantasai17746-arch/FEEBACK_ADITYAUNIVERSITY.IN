@@ -1,8 +1,14 @@
 # Phase Handoffs and Verification Reports
 
+## Admin bulk permanent deletion
+
+Deleted forms now supports individual selection and Select all shown. Filtering clears hidden selections. The Admin review page lists the selected forms, faculty and submission counts. One mailbox OTP covers the exact reviewed set. The service rechecks all rows under lock and purges them in one transaction with per-form audit entries. No migration.
+
+Seven temporary SQLite tests passed with python -m pytest -q tests/test_admin_deleted_forms.py tests/test_admin_forms_recent_style.py --tb=short after replacing a missing sample session in the layout fixture. PostgreSQL and browser interaction remain unverified.
+
 ## Lab-only feedback for separately selected Second Faculty
 
-HOD and Admin select each confirmed Second Faculty assignment separately. For L courses with Lab available, the wizard previews and uses the Lab step questions and edits, or the effective default Lab set when that step is skipped. Only mixed or non-L selections require a regular Second Faculty set. Student labels distinguish Main and Second Faculty. Existing questions and responses are unchanged. No migration.
+HOD and Admin select each confirmed Second Faculty assignment separately. For L courses with Lab available, the wizard previews and uses the Lab step questions and edits, or the effective default Lab set when that step is skipped. Only mixed or non-L selections require a regular Second Faculty set. The wizard, lists, default titles and student labels use Theory Faculty and Second Faculty. Both roles still receive only Lab questions for L courses. Existing questions and responses are unchanged. No migration.
 
 Python compilation, JavaScript syntax, Jinja compilation and git diff checks passed. No runtime tests run.
 

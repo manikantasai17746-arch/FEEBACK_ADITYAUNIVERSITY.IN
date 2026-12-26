@@ -1127,27 +1127,46 @@ def form_delete_resend():
     return _request_form_deletion(ids)
 
 
+@bp.route('/forms/permanent-delete', methods=['GET', 'POST'])
 @bp.route('/forms/<int:fid>/permanent-delete', methods=['GET', 'POST'])
 @admin_only
-def form_purge(fid):
+def form_purge(fid=None):
     from html import escape
     admin = current_user()
     uid = admin['id']
-    state = services.deleted_form_review(fid) or abort(404)
-    here = url_for('admin.form_purge', fid=fid)
     back = url_for('admin.forms', include_deleted=1)
+    if fid is None:
+        try:
+            ids = sorted({int(value) for value in request.args.getlist('form_ids')})
+        except ValueError:
+            abort(400)
+        if not ids or ids[0] <= 0 or ids[-1] > 2**63 - 1:
+            abort(400)
+        here = url_for('admin.form_purge', form_ids=ids)
+    else:
+        ids = [fid]
+        here = url_for('admin.form_purge', fid=fid)
+    state = services.deleted_forms_review(ids)
+    if not state:
+        if fid is not None:
+            abort(404)
+        flash('Some selected forms are no longer in Deleted forms. Nothing was deleted.', 'error')
+        return redirect(back)
+    label = (f"form #{ids[0]} ({state['forms'][0]['title']})" if len(ids) == 1 else
+             f"{len(ids)} forms (IDs {', '.join(map(str, ids))})")
     recipients = _delete_otp_recipients()
     configured = bool(recipients and all(mailer.clean_email(r) for r in recipients)
                       and (current_app.testing or mailer.is_configured()))
     purpose = 'purge_form:' + state['digest']
     pending = session.get('form_purge') == [uid, purpose] and verification.pending(uid, purpose)
     if request.method == 'GET':
-        return render_template('admin_form_purge.html', user=admin, state=state, back=back,
+        teachers = services.form_teachers_map(ids)
+        return render_template('admin_form_purge.html', user=admin, state=state, back=back, teachers=teachers,
                                configured=configured, pending=bool(pending))
     if not configured:
         abort(403)
     if request.form.get('digest') != state['digest']:
-        flash('The form changed. Review it again before deleting.', 'error')
+        flash('The selection changed. Review it again before deleting.', 'error')
         return redirect(here)
     action = request.form.get('action')
     address = ', '.join(recipients)
@@ -1158,8 +1177,8 @@ def form_purge(fid):
             flash(f'Wait {exc.seconds} seconds before requesting another code.', 'error')
             return redirect(here)
         subject = 'Approve permanent feedback form deletion'
-        text = (f"Admin {admin['username']} requested permanent deletion of form #{fid} "
-                f"({state['title']}) and {state['submissions']} submissions. This cannot be undone.")
+        text = (f"Admin {admin['username']} requested permanent deletion of {label} "
+                f"and {state['submissions']} submissions. This cannot be undone.")
         minutes = verification.CODE_TTL_SECONDS // 60
         html = mailer.card(subject, mailer.para(escape(text)) +
                            mailer.code_box(code, danger=True, minutes=minutes), danger=True)
@@ -1169,7 +1188,7 @@ def form_purge(fid):
             flash('OTP delivery failed. Nothing was deleted.', 'error')
         else:
             session['form_purge'] = [uid, purpose]
-            audit('admin.form_purge_requested', 'feedback_forms', fid)
+            audit('admin.form_purge_requested', 'feedback_forms', fid, f'{len(ids)} form(s)')
             flash('OTP sent to the deletion approval mailbox.', 'success')
         return redirect(here)
     if action != 'delete' or not pending:
@@ -1179,11 +1198,11 @@ def form_purge(fid):
         return redirect(here)
     session.pop('form_purge', None)
     try:
-        services.purge_deleted_form(fid, state['digest'], admin)
+        services.purge_deleted_forms(ids, state['digest'], admin)
     except lifecycle.LifecycleError as exc:
         flash(str(exc), 'error')
     else:
-        flash(f'Form #{fid} permanently deleted.', 'success')
+        flash(f'Form #{fid} permanently deleted.' if fid else f'{len(ids)} form(s) permanently deleted.', 'success')
     return redirect(back)
 
 

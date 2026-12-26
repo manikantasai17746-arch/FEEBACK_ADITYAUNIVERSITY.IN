@@ -1216,41 +1216,56 @@ def bulk_soft_delete_forms(form_ids):
     return changed
 
 
-def deleted_form_review(fid, *, lock=False):
-    """Snapshot the individual soft deletion and its response count."""
+def deleted_forms_review(ids, *, lock=False):
+    """Bind approval to the exact deleted rows and their submission counts."""
     import hashlib
-    conn = db.get_db()
-    if lock:
-        lifecycle.lock_lifecycle(conn)
-    suffix = ' FOR UPDATE' if lock and db.using_postgres() else ''
-    row = db.query('SELECT id, title, deleted_at, updated_at FROM feedback_forms '
-                   'WHERE id=? AND is_deleted=1' + suffix, (fid,), one=True)
-    if not row:
+    ids = sorted(set(ids))
+    if not ids:
         return None
-    state = dict(row)
-    state['submissions'] = db.query('SELECT COUNT(*) AS n FROM submissions WHERE form_id=?',
-                                    (fid,), one=True)['n']
-    state['digest'] = hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode()).hexdigest()
-    return state
+    if lock:
+        lifecycle.lock_lifecycle(db.get_db())
+    suffix = ' FOR UPDATE' if lock and db.using_postgres() else ''
+    marks = ','.join('?' for _ in ids)
+    rows = db.query(f'SELECT id, title, deleted_at, updated_at FROM feedback_forms '
+                    f'WHERE id IN ({marks}) AND is_deleted=1 ORDER BY id' + suffix, tuple(ids))
+    if len(rows) != len(ids):
+        return None
+    counts = {r['form_id']: r['n'] for r in db.query(
+        f'SELECT form_id, COUNT(*) AS n FROM submissions WHERE form_id IN ({marks}) GROUP BY form_id',
+        tuple(ids))}
+    forms = [dict(r, submissions=counts.get(r['id'], 0)) for r in rows]
+    digest = hashlib.sha256(json.dumps(forms, sort_keys=True, default=str).encode()).hexdigest()
+    return dict(forms=forms, submissions=sum(counts.values()), digest=digest)
+
+
+def deleted_form_review(fid, *, lock=False):
+    state = deleted_forms_review([fid], lock=lock)
+    return dict(state['forms'][0], digest=state['digest']) if state else None
 
 
 def purge_deleted_form(fid, digest, admin):
+    purge_deleted_forms([fid], digest, admin)
+
+
+def purge_deleted_forms(ids, digest, admin):
     from .security import insert_audit
     conn = db.get_db()
     try:
-        state = deleted_form_review(fid, lock=True)
-        if not state or state['digest'] != digest:
-            raise lifecycle.LifecycleError('The form changed. Review it again before deleting.')
-        conn.execute('UPDATE feedback_requirements SET matched_form_id=NULL WHERE matched_form_id=?', (fid,))
-        conn.execute('UPDATE improvement_actions SET form_id=NULL WHERE form_id=?', (fid,))
-        # Answers cascade with submissions. Remove responses before their questions.
-        for table in ('feedback_responses', 'submissions', 'result_publications', 'form_drafts',
-                      'form_eligible_students', 'form_sessions'):
-            conn.execute(f'DELETE FROM {table} WHERE form_id=?', (fid,))
-        if conn.execute('DELETE FROM feedback_forms WHERE id=? AND is_deleted=1', (fid,)).rowcount != 1:
-            raise lifecycle.LifecycleError('Form is no longer in the deleted list.')
-        insert_audit(conn, 'admin.form_purged', 'feedback_forms', fid,
-                     f"Permanently deleted with {state['submissions']} submissions", actor=admin)
+        review = deleted_forms_review(ids, lock=True)
+        if not review or review['digest'] != digest:
+            raise lifecycle.LifecycleError('The selection changed. Review it again before deleting.')
+        for state in review['forms']:
+            fid = state['id']
+            conn.execute('UPDATE feedback_requirements SET matched_form_id=NULL WHERE matched_form_id=?', (fid,))
+            conn.execute('UPDATE improvement_actions SET form_id=NULL WHERE form_id=?', (fid,))
+            # Answers cascade with submissions. Remove responses before their questions.
+            for table in ('feedback_responses', 'submissions', 'result_publications', 'form_drafts',
+                          'form_eligible_students', 'form_sessions'):
+                conn.execute(f'DELETE FROM {table} WHERE form_id=?', (fid,))
+            if conn.execute('DELETE FROM feedback_forms WHERE id=? AND is_deleted=1', (fid,)).rowcount != 1:
+                raise lifecycle.LifecycleError('Form is no longer in the deleted list.')
+            insert_audit(conn, 'admin.form_purged', 'feedback_forms', fid,
+                         f"Permanently deleted with {state['submissions']} submissions", actor=admin)
         conn.commit()
     except Exception:
         conn.rollback()
@@ -1418,7 +1433,7 @@ def annotate_student_forms(student_user_id, rows):
             r['category_label'] = CATEGORY_LABELS[cat]
             r['category_hint'] = CATEGORY_HINTS[cat]
             if r.get('course_type') == 'L' and cat in ('lab', 'second'):
-                role = 'Second Faculty' if cat == 'second' else 'Main Faculty'
+                role = 'Second Faculty' if cat == 'second' else 'Theory Faculty'
                 r['category_label'] = 'Lab Feedback - ' + role
                 r['category_hint'] = 'Lab teaching by the ' + role
             if cat == 'second' and r.get('second_faculty_assignment_id') in second:

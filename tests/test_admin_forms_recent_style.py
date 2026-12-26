@@ -2,11 +2,13 @@
 import re
 
 from feedback_system import services
-from helpers import find_session, make_form, set_status
+from helpers import make_form, set_status
+from test_semester_lifecycle import app, load, session_of
 
 
 def _session(app):
-    return find_session(app, '6817', '2501IT07')
+    load(app, 1, '2026-27', [('A', 'MATH', 'T1', 'R1')])
+    return session_of(app, 1, '2026-27')
 
 
 def _row(html, fid):
@@ -55,7 +57,7 @@ def test_deleted_forms_hidden_until_requested_then_restorable(admin, app):
     html = admin.get('/admin/forms?include_deleted=1').get_data(as_text=True)
     row = _row(html, fid)
     assert 'Deleted' in row and f'/admin/forms/{fid}/restore' in row
-    assert 'type="checkbox"' not in row                    # a deleted form cannot be selected
+    assert 'form="bulk-purge"' in row and 'form="bulk-delete-forms"' not in row
     assert 'Hide deleted forms' in html
 
 

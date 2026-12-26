@@ -71,3 +71,35 @@ def test_permanent_delete_requires_matching_otp(app, monkeypatch):
                       'form_eligible_students', 'form_questions'):
             column = 'id' if table == 'feedback_forms' else 'form_id'
             assert not db.query(f'SELECT 1 FROM {table} WHERE {column}=?', (fid,))
+
+
+def test_bulk_purge_binds_otp_to_exact_deleted_selection(app, monkeypatch):
+    from feedback_system import mailer
+    load(app, 1, '2026-27', [('A', 'MATH', 'T1', 'R1')])
+    sid = session_of(app, 1, '2026-27')
+    a, b, other = [make_form(app, sid, status='draft', title=name)
+                   for name in ('First', 'Second', 'Keep')]
+    client = app.test_client()
+    login_as_test_user(client, 'admin', 'admin@college.edu')
+    with app.app_context():
+        services.bulk_soft_delete_forms([a, b])
+    path = f'/admin/forms/permanent-delete?form_ids={b}&form_ids={a}&form_ids={a}'
+    assert client.get(path + f'&form_ids={other}').status_code == 302
+    monkeypatch.setenv('DELETE_OTP_EMAIL', 'approval@example.org')
+    messages = []
+    monkeypatch.setattr(mailer, 'send_email', lambda *args: messages.append(args[2]) or True)
+    page = client.get(path).text
+    assert 'Delete 2 forms permanently?' in page and 'First' in page and 'Second' in page
+    with app.app_context():
+        digest = services.deleted_forms_review([a, b])['digest']
+    data = dict(_csrf=get_csrf(page), action='send', digest=digest)
+    assert client.post(path, data=data).status_code == 302
+    data.update(action='delete', code=messages[0].splitlines()[-2])
+    assert client.post(path + f'&form_ids={other}', data=data).status_code == 302
+    assert client.post(path, data=dict(data, code='bad')).status_code == 302
+    with app.app_context():
+        assert services.deleted_forms_review([a, b])
+    assert client.post(path, data=data).status_code == 302
+    with app.app_context():
+        assert not services.deleted_form_review(a) and not services.deleted_form_review(b)
+        assert services.get_form(other)
