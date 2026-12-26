@@ -8,7 +8,7 @@
     <div class="eyebrow">Lost device recovery</div>
     <h2>{{ 'Enter recovery code' if role == 'student' else 'Enter code &amp; new password' }}</h2>
     <p class="sub" style="margin-bottom:1.2rem">Recovering <strong>{{ ident }}</strong>. The 6-digit code we emailed
-      expires in 10 minutes. This removes your old authenticator app and all backup codes.
+      expires in 10 minutes. This removes your old authenticator app.
       {% if role == 'student' %}You will sign in with your college e-mail code or Microsoft; no password is changed.{% endif %}</p>
     <form method="post" autocomplete="off" class="card">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

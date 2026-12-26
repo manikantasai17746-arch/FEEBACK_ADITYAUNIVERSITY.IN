@@ -648,6 +648,10 @@ def setup_authenticator_confirm():
         # for a fresh code from the app (student.verify_code), even right after setup.
         audit('user.authenticator_enrolled', 'users', user['id'], 'Authenticator app set up')
         _notify_authenticator(user, 'added')
+        if user['role'] == 'student':
+            # Students recover with an e-mailed code, so there are no codes to save.
+            flash('Your authenticator app is set up.', 'success')
+            return redirect(url_for('student.dashboard'))
         try:
             codes = authenticator.regenerate_backup_codes(user['id'])
         except Exception:

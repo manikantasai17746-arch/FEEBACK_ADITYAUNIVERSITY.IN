@@ -7,7 +7,7 @@
     <h2>{{ 'Finish lost-device recovery' if role == 'student' else 'Choose a new password' }}</h2>
     <p class="sub" style="margin-bottom:1.2rem">Your {{ provider }} sign-in confirmed it is you, <strong>{{ ident }}</strong>.
       {% if role == 'student' %}
-      This removes your old authenticator app and all backup codes. Sign in with your college e-mail code or Microsoft
+      This removes your old authenticator app. Sign in with your college e-mail code or Microsoft
       to set up a new app. No password is needed or changed.
       {% else %}
       Choose a new password to remove your old authenticator app and all backup codes. Next time you sign in you will

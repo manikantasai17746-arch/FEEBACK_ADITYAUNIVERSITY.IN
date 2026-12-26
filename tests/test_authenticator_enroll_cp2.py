@@ -149,6 +149,12 @@ def test_policy_roles_grace_and_guards():
 def test_enrollment_works_for_every_role_and_shows_ten_codes_once(app, client, acct, sent):
     _sign_in(client, acct)
     secret, r = _enroll(client, app, acct, sent)
+    if acct['role'] == 'student':       # no backup codes to save: e-mail recovery instead
+        assert r.status_code == 302 and '/student/' in r.headers['Location']
+        with app.app_context():
+            assert auth.is_active(acct['uid']) and auth.backup_codes_remaining(acct['uid']) == 0
+        assert 'backup' not in client.get('/account/security').get_data(as_text=True).lower()
+        return
     assert r.status_code == 200
     html = r.get_data(as_text=True)
     codes = _codes_in(html)
@@ -284,7 +290,11 @@ def test_security_page_shows_status_and_the_count(app, client, acct, sent):
     assert 'Set up authenticator app' in html
     secret, codes = _enrolled_after_signin(client, app, acct, sent)
     html = client.get('/account/security').get_data(as_text=True)
-    assert 'is <strong>set up' in html and '10 of 10' in html
+    assert 'is <strong>set up' in html
+    if acct['role'] == 'student':
+        assert not codes and 'backup' not in html.lower()
+        return
+    assert '10 of 10' in html
     with app.app_context():
         assert auth.consume_backup_code(acct['uid'], codes[0])
     assert '9 of 10' in client.get('/account/security').get_data(as_text=True)

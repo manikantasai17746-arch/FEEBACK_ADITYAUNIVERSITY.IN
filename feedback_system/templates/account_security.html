@@ -8,6 +8,7 @@
 
     {% if active %}
     <p class="sub" style="margin-bottom:1rem">Your authenticator app is <strong>set up</strong>.</p>
+    {% if role != 'student' %}
     <div class="card" style="margin-bottom:1rem">
       <div class="sub">Unused backup codes</div>
       <div id="backup-count" style="font-size:1.6rem;font-weight:700">{{ remaining }} of {{ total }}</div>
@@ -28,11 +29,12 @@
       <button class="btn btn-block" type="submit"{% if locked %} disabled{% endif %}>Create new backup codes</button>
       {% if locked %}<p class="sub">Too many incorrect codes. Try again in {{ [1, locked // 60]|max }} minutes.</p>{% endif %}
     </form>
+    {% endif %}
     {% if role == 'student' %}
     <form method="post" action="{{ url_for('auth.replace_student_authenticator') }}" autocomplete="off" class="card" style="margin-top:1rem">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <h3 style="margin-top:0">Change authenticator app</h3>
-      <p class="sub">Enter a code from your current app to remove it and its backup codes. You will set up a new app next.</p>
+      <p class="sub">Enter a code from your current app to remove it. You will set up a new app next.</p>
       <div class="field">
         <label for="replacement-code">Current 6-digit code</label>
         <input type="text" id="replacement-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
@@ -44,10 +46,14 @@
     {% endif %}
     {% if role in ('student', 'hod', 'dean') %}
     <div class="flash flash-info" style="margin-top:1rem">
-      <p style="margin:0 0 .75rem"><strong>Lost your phone?</strong> No backup code is needed. We email a 6-digit code to your registered address, then you can set up the authenticator again.</p>
+      <p style="margin:0 0 .75rem"><strong>Lost your phone?</strong> We email a 6-digit code to your registered address, then you can set up the authenticator again.</p>
       <a class="btn btn-block" href="{{ url_for('lost_device.lost_phone_no_codes', role=role) }}">Email me a recovery code</a>
     </div>
+    {% if role == 'student' %}
+    <p class="sub">Changing your password does not remove this authenticator.</p>
+    {% else %}
     <p class="sub">Have a backup code? <a href="{{ url_for('lost_device.lost_phone') }}">Use it instead</a>. Changing your password does not remove this authenticator.</p>
+    {% endif %}
     {% else %}
     <p class="sub" style="margin-top:1rem">Lost your phone? Use
       <a href="{{ url_for('lost_device.lost_phone') }}">Lost device recovery</a> with a backup code, or ask an administrator. Changing your password does not remove this authenticator.</p>

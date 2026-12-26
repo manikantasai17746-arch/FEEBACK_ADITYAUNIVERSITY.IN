@@ -1,12 +1,12 @@
 {% extends 'base.html' %}
-{% block title %}No phone, no backup codes — Faculty Feedback{% endblock %}
+{% block title %}Recover by email — Faculty Feedback{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/recovery-theme.css') }}">{% endblock %}
 {% block bodyclass %}recovery{% endblock %}
 {% block body %}
 <div class="auth-page">
   <div class="auth-card">
     <div class="eyebrow">Lost device recovery</div>
-    <h2>No phone and no backup codes</h2>
+    <h2>Lost your phone?</h2>
     <p class="sub" style="margin-bottom:1.2rem">We will email a <strong>6-digit code</strong> to the address on your
       account. Students use this code to recover without setting a password; staff enter a new password as part of
       recovery. Next time you sign in, you will set up a new authenticator app and confirm it with a code.</p>
@@ -26,7 +26,7 @@
       </div>
       <button class="btn btn-block" type="submit">Email me a code</button>
     </form>
-    <p class="sub mt">Have a backup code? <a href="{{ url_for('lost_device.lost_phone') }}">Use it instead</a>.
+    <p class="sub mt">HOD or Dean with a backup code? <a href="{{ url_for('lost_device.lost_phone') }}">Use it instead</a>.
       Still stuck? Ask an administrator to reset your authenticator.</p>
     <p class="sub"><a href="{{ url_for('auth.student_login') }}">← Back to login</a></p>
   </div>

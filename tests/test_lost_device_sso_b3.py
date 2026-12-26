@@ -236,9 +236,9 @@ def test_full_recovery_with_microsoft_then_new_setup_with_confirmation(app, clie
         _secret, resp = _enroll(c2, app, acct2, sent)             # confirmation code step
     finally:
         app.config.update(saved)
-    assert len(_codes_in(resp.get_data(as_text=True))) == 10
+    assert len(_codes_in(resp.get_data(as_text=True))) == (0 if acct['role'] == 'student' else 10)
     row, remaining, _ = _state(app, acct['uid'])
-    assert row['status'] == 'active' and remaining == 10
+    assert row['status'] == 'active' and remaining == (0 if acct['role'] == 'student' else 10)
     _restore_pw(app, acct)
 
 

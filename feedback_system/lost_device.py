@@ -252,8 +252,7 @@ def _finish_recovery(user, new, method):
 def _recovery_done(role):
     if role == 'student':
         return ('Recovery complete. Sign in with your college e-mail code or Microsoft, then '
-                'set up a new authenticator app and enter its code to confirm it. You will '
-                'get new backup codes.')
+                'set up a new authenticator app and enter its code to confirm it.')
     return ('Recovery complete. Sign in with your new password, then set up a new '
             'authenticator app and enter its code to confirm it. You will get new backup '
             'codes.')

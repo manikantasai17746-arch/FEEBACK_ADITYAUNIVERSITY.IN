@@ -133,10 +133,9 @@ def test_full_recovery_then_new_setup_with_confirmation_code(app, client, acct, 
         secret, resp = _enroll(c2, app, acct2, sent)
     finally:
         app.config.update(saved)
-    codes = _codes_in(resp.get_data(as_text=True))
-    assert len(codes) == 10                                        # new backup codes
+    assert len(_codes_in(resp.get_data(as_text=True))) == (0 if acct['role'] == 'student' else 10)
     row, remaining, _ = _state(app, acct['uid'])
-    assert row['status'] == 'active' and remaining == 10
+    assert row['status'] == 'active' and remaining == (0 if acct['role'] == 'student' else 10)
     _restore_pw(app, acct)
 
 
