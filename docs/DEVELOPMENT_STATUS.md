@@ -1,5 +1,9 @@
 # Development Status
 
+## Preserve guided skip when returning from assignment lists
+
+HOD list-page Back and Create links now keep `batch=1` along with the selected department for Theory, Lab and Second Faculty. Returning to a wizard from Show list therefore remains in the guided run and restores “Skip this form.” The wizard also keeps Skip visible if student preview fails, removing it only after a valid preview. Python, JavaScript and Jinja checks passed; tests were not run.
+
 ## Incremental student timetable imports
 
 Re-importing a semester now filters existing timetable enrollments and subject eligibility pairs before writing. Only newly appearing student accounts, timetable enrollments and session eligibility rows are inserted; existing enrollment rows and feedback submissions remain untouched. Admin and HOD import results show the new-row counts separately from the file totals. Python and Jinja compilation passed; tests were not run.

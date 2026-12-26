@@ -26,8 +26,8 @@
       <a class="btn" href="{{ url_for(create_endpoint, **create_args) }}">&larr; Back</a>
       <a class="btn btn-primary" href="{{ url_for(create_endpoint, **create_args) }}">Create Second form</a>
       {% else %}
-      {{ dept_back_button('hod_feedback.second_create', dept_branches, dept_selected) }}
-      {{ dept_create_button('hod_feedback.second_create', 'Create Second form', dept_branches, dept_selected) }}
+      {{ dept_back_button('hod_feedback.second_create', dept_branches, dept_selected, request.args.get('batch')) }}
+      {{ dept_create_button('hod_feedback.second_create', 'Create Second form', dept_branches, dept_selected, request.args.get('batch')) }}
       {% endif %}
     </div>
   </div>

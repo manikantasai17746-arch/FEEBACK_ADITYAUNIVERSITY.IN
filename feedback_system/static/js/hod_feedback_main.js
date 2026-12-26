@@ -423,6 +423,8 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.ok) { alertBox(d.error || 'Preview failed.', 'error'); return; }
+        // Keep Skip available when preview fails; remove it only after a valid preview.
+        var skipLink = document.querySelector('.hf-skip'); if (skipLink) skipLink.remove();
         alertBox(''); previews = d.previews || [];
         // Same order as the ids we sent; fill labels from the selected row if the API omits them.
         previews.forEach(function (p, i) {
@@ -443,8 +445,6 @@
       }).catch(function () { restoring = false; alertBox('Network error while loading preview.', 'error'); });
   }
   $('hfToPreview').addEventListener('click', function () {
-    // Once the preview is requested there is nothing to skip any more.
-    var skipLink = document.querySelector('.hf-skip'); if (skipLink) skipLink.remove();
     loadPreview();
   });
   $('hfGoBottom').addEventListener('click', function () {

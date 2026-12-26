@@ -37,13 +37,13 @@
 {% endif %}
 {% endmacro %}
 
-{% macro dept_back_button(endpoint, branches, selected) %}
-<a class="btn" href="{{ url_for(endpoint, branch_id=selected) if branches|length > 1 and selected else url_for(endpoint) }}">&larr; Back</a>
+{% macro dept_back_button(endpoint, branches, selected, batch=none) %}
+{% set args = {'branch_id': selected} if branches|length > 1 and selected else {} %}
+{% if batch == '1' %}{% set _ = args.update({'batch': 1}) %}{% endif %}
+<a class="btn" href="{{ url_for(endpoint, **args) }}">&larr; Back</a>
 {% endmacro %}
-{% macro dept_create_button(endpoint, label, branches, selected) %}
-{% if branches|length > 1 and selected %}
-<a class="btn btn-primary" href="{{ url_for(endpoint, branch_id=selected) }}">{{ label }}</a>
-{% else %}
-<a class="btn btn-primary" href="{{ url_for(endpoint) }}">{{ label }}</a>
-{% endif %}
+{% macro dept_create_button(endpoint, label, branches, selected, batch=none) %}
+{% set args = {'branch_id': selected} if branches|length > 1 and selected else {} %}
+{% if batch == '1' %}{% set _ = args.update({'batch': 1}) %}{% endif %}
+<a class="btn btn-primary" href="{{ url_for(endpoint, **args) }}">{{ label }}</a>
 {% endmacro %}
