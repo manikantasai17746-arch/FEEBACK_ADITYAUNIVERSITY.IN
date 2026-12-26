@@ -37,19 +37,6 @@ html.dark-mode body:is(.role-hod,.role-admin) .nb-stamp { mix-blend-mode: normal
 
 /* Compact cards: stamp beside the title, all five counts in one row. */
 body:is(.role-hod,.role-admin) .nb-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%,360px), 1fr)); }
-body.role-admin .admin-department-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-body.role-admin .admin-department-actions { display: flex; justify-content: flex-end; margin: 1rem 0 0; }
-body.role-admin .admin-department-actions form { display: flex; align-items: center; gap: .65rem; }
-body.role-admin .admin-department-actions label { color: var(--ink); font-weight: 600; }
-body.role-admin .admin-department-actions select { min-width: 190px; }
-@media (max-width: 980px) {
-  body.role-admin .admin-department-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 640px) {
-  body.role-admin .admin-department-cards { grid-template-columns: minmax(0, 1fr); }
-  body.role-admin .admin-department-actions form { width: 100%; flex-wrap: wrap; }
-  body.role-admin .admin-department-actions select { flex: 1; min-width: 0; }
-}
 body:is(.role-hod,.role-admin) .nb-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
 body:is(.role-hod,.role-admin) .nb-note { margin-right: 0; }
 body:is(.role-hod,.role-admin) .nb-title { margin-bottom: 0; }

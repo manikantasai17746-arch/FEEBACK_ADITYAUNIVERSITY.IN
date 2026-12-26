@@ -688,10 +688,6 @@ GET /admin/question-sets?key=new opens the editor. Admin-only POST /admin/questi
 - python -m pytest -o addopts= -q tests/test_admin_department_forms.py tests/test_hod_feedback_department.py tests/test_admin_shared_questions.py tests/test_admin_dashboard_filter.py tests/test_form_auth_stepd.py::test_new_form_page_starts_with_department_selection tests/test_admin_students_ui.py --tb=short -rs — 52 passed on SQLite before final styling and HOD link cleanup. No skips, errors or failures.
 - node --check feedback_system/static/js/hod_feedback_main.js and git diff --check passed. Full suite, browser rendering and live deployment untested. Local Python Playwright was unavailable.
 
-### Admin department form cards and create action
-
-The Admin department form page shows its three category status cards in three columns on wide screens, collapsing to two and then one at smaller widths. Per-card Create Form links are replaced by one right-aligned feedback-type selector and Create Form button. The new Admin dispatch route validates the Dean/HOD/department scope, then redirects to the existing shared HOD creation wizard for Theory, Lab or Second Faculty. No migration. Tests were not run for this UI change.
-
 ### Admin teacher status layout
 
 /admin/people/teachers/<uid> uses responsive class cards and status history, with replacement input enabled and required when Replace is selected. Existing Admin authorization, confirmation, CSRF, leave and reassignment handlers remain unchanged. Deploy admin_person_teacher.html and css/admin_teacher_status.css together. No schema change.

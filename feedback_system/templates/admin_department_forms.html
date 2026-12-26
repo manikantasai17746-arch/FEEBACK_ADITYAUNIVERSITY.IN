@@ -26,21 +26,6 @@
     {% endfor %}
     <noscript><button class="btn">Continue</button></noscript>
   </form>
-  {% if selection.department_id %}
-  <div class="admin-department-actions">
-    <form method="get" action="{{ url_for('admin.feedback_create', dean_id=selection.dean_id, hod_id=selection.hod_id, department_id=selection.department_id) }}">
-      <label for="feedback-category">Feedback type</label>
-      <select id="feedback-category" name="category">
-        <option value="main">Theory Faculty</option>
-        <option value="lab">Lab Faculty</option>
-        <option value="second">Second Faculty</option>
-      </select>
-      <button class="btn btn-primary" type="submit">Create Form</button>
-    </form>
-  </div>
-  {% endif %}
-  {% set cards_class = 'admin-department-cards' %}
-  {% set hide_card_create = true %}
   {% include '_feedback_cards.html' %}
 </div>
 {% endblock %}
