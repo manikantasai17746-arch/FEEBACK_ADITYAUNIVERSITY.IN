@@ -66,6 +66,40 @@
       var t = el.getAttribute('data-orig'), i = term ? t.toLowerCase().indexOf(term) : -1;
       el.innerHTML = i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + term.length)) + '</mark>' + esc(t.slice(i + term.length));
     }
+    var deleteForm = $('#rfDelete');
+    function syncDeletion() {
+      if (!deleteForm) return;
+      var visible = 0, selected = 0;
+      $$('input[form="rfDelete"]', rf).forEach(function (box) {
+        box.disabled = box.closest('tr').hidden;
+        if (box.disabled) box.checked = false;
+        else visible++;
+        if (box.checked) selected++;
+      });
+      var all = $('#rfDeleteAll'), button = $('button', deleteForm);
+      all.disabled = !visible;
+      all.checked = visible > 0 && visible === selected;
+      all.indeterminate = selected > 0 && selected < visible;
+      button.disabled = !selected;
+      button.textContent = 'Delete selected (' + selected + ')';
+      return selected;
+    }
+    if (deleteForm) {
+      syncDeletion();
+      var picks = $$('input[form="rfDelete"]', rf);
+      picks.forEach(function (box) { box.addEventListener('change', syncDeletion); });
+      $('#rfDeleteAll').addEventListener('change', function () {
+        var checked = this.checked;
+        picks.forEach(function (box) { box.checked = checked && !box.disabled; });
+        syncDeletion();
+      });
+      deleteForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var count = syncDeletion();
+        if (count) ask('Delete selected forms?', 'Request one approval code for ' + count +
+          ' selected form(s)? Responses will be preserved.', function () { deleteForm.submit(); });
+      });
+    }
     var syncTickets;
     var ticketForm = $('#rfTickets'), results = $('#rfResults');
     if (ticketForm) {
@@ -123,6 +157,7 @@
         emptyMsg.textContent = term ? 'No forms match \u201c' + qBox.value.trim() + '\u201d. Try an employee ID or a subject code or name.'
           : (sem || tt || cat || fname || (department && department.value)) ? 'No forms match these filters in this status.' : 'No forms in this status.';
       }
+      syncDeletion();
       if (syncTickets) {
         ticketForm.style.display = shown ? '' : 'none';
         syncTickets();

@@ -54,3 +54,40 @@ def test_dean_delete_requires_approval(app, world, monkeypatch):
     with app.app_context():
         assert services.get_form(fid, include_deleted=True)['is_deleted']
         assert services.response_count(fid) == before
+
+
+def test_dean_bulk_delete_exact_selection(app, world, monkeypatch):
+    import re
+    from helpers import token_from
+    from feedback_system import mailer, services
+
+    manager = _login(app, 'PDEAN1')
+    recent = '/dean/recent-forms'
+    path = '/dean/forms/delete-selected'
+    page = manager.get(recent).text
+    assert path in page and 'Select all visible' in page and 'Delete selected (0)' in page
+    token = token_from(manager, recent)
+    sent = []
+    monkeypatch.setenv('DELETE_OTP_EMAIL', 'approval@example.com')
+    monkeypatch.setattr(mailer, 'send_email', lambda to, subject, text, html: sent.append(text) or True)
+    a, b, other = (world['forms'][key] for key in ('TA3', 'TB1', 'TM1'))
+
+    def submit(ids, **fields):
+        return manager.post(path, data={'_csrf': token, 'form_ids': ids, **fields})
+
+    assert submit([]).status_code == 400
+    assert submit([a, other]).status_code == 403
+    assert not sent
+    review = submit([a, b, a])
+    assert review.status_code == 200 and 'soft-delete 2' in review.text
+    assert len(sent) == 1 and all(f'#{i}' in sent[0] for i in [a, b])
+    code = re.search(r'\b(\d{6})\b', sent[0].split('Confirmation code:')[1]).group(1)
+    submit([a], code=code)
+    with app.app_context():
+        assert services.get_form(a) and services.get_form(b)
+        before = [services.response_count(i) for i in (a, b)]
+    assert submit([b, a], code=code).location.endswith(recent)
+    with app.app_context():
+        assert not services.get_form(a) and not services.get_form(b)
+        assert services.get_form(other) and services.get_form(world['lab'])
+        assert before == [services.response_count(i) for i in (a, b)]

@@ -2,7 +2,7 @@
 
 ## Dean form deletion
 
-Recent Forms supports deleting one managed form at a time. The Dean enters the code sent to DELETE_OTP_EMAIL. The server checks scope again before soft deletion and preserves submissions. Admin handles restoration and permanent deletion. See tests/test_dean_recent_forms_page.py.
+Dean Recent Forms supports individual and multiple deletion. Select all visible follows the filters. One approval code covers exactly the selected forms. The Dean enters the code sent to DELETE_OTP_EMAIL. The server checks scope again before soft deletion and preserves submissions. Admin handles restoration and permanent deletion. See tests/test_dean_recent_forms_page.py.
 
 ## Score band letters
 

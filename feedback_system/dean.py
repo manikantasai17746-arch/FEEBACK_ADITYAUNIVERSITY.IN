@@ -168,6 +168,7 @@ def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=No
     return [f for f in map(dict, rows) if not owners or any(_hod_owns(h, f) for h in owners)]
 
 
+@bp.post('/forms/delete-selected', defaults={'fid': None})
 @bp.route('/forms/<int:fid>/delete', methods=['GET', 'POST'])
 @role_required('dean')
 def delete_form(fid):
@@ -176,34 +177,53 @@ def delete_form(fid):
     from .admin import _delete_otp_recipients, _mask_email
 
     user = current_user()
-    rows = _managed_forms(user, _dean_branches(user), fid=fid)
-    if not rows or getattr(g, 'report_period', None):
+    bulk = fid is None
+    if bulk:
+        from hashlib import sha256
+        values = request.form.getlist('form_ids')
+        if not values or any(not re.fullmatch(r'[1-9][0-9]{0,18}', v) for v in values):
+            abort(400)
+        ids = sorted({int(v) for v in values})
+        # Bind approval to the exact set, including across tabs and resends.
+        purpose = 'dean_bulk:' + sha256(','.join(map(str, ids)).encode()).hexdigest()[:32]
+    else:
+        ids = [fid]
+        purpose = f'dean_delete_form:{fid}'
+    allowed = {r['id']: r for r in _managed_forms(user, _dean_branches(user), fid=fid)}
+    if not all(i in allowed for i in ids) or getattr(g, 'report_period', None):
         abort(403)
     if request.form.get('scope') not in (None, 'current'):
         abort(400)
-    form = rows[0]
-    purpose = f'dean_delete_form:{fid}'
     uid = user['id']
     back = url_for('dean.recent_forms_page', **_recent_filters())
     confirm = url_for('dean.delete_form', fid=fid, **_recent_filters())
-    description = ' / '.join(str(v) for v in (form['department'], form['title'],
-                            form['snapshot_subject_code'], form['timetable'], f'#{fid}') if v)
-    if request.method == 'GET':
+    descriptions = [' / '.join(str(v) for v in (form['department'], form['title'],
+                    form['snapshot_subject_code'], form['timetable'], f"#{form['id']}") if v)
+                    for form in (allowed[i] for i in ids)]
+    description = ' | '.join(descriptions)
+
+    def confirmation():
+        if not bulk and request.method == 'POST':
+            return redirect(confirm)
         pending = verification.pending(uid, purpose)
         if not pending:
             flash('Request a new deletion code from Recent Forms.', 'warning')
             return redirect(back)
         masked = ', '.join(_mask_email(e.strip()) for e in pending['email'].split(','))
-        return render_template('admin_forms_delete.html', count=1, masked=masked, user=user,
-                               dean_form=description, confirm_url=confirm, back_url=back)
+        return render_template('admin_forms_delete.html', count=len(ids), masked=masked, user=user,
+                               dean_form=description, confirm_url=confirm, back_url=back,
+                               selected_ids=ids if bulk else [], descriptions=descriptions)
+
+    if request.method == 'GET':
+        return confirmation()
 
     if 'code' in request.form:
         if not verification.check(uid, purpose, request.form['code']):
             audit('dean.form_delete_failed', 'feedback_forms', fid, 'Wrong or expired code')
             flash('Wrong or expired confirmation code.', 'error')
-            return redirect(confirm)
-        services.soft_delete_form(fid)
-        flash('Form deleted. Responses are preserved and Admin can restore the form.', 'success')
+            return confirmation()
+        deleted = services.bulk_soft_delete_forms(ids)
+        flash(f'{deleted} form(s) deleted. Responses are preserved and Admin can restore the forms.', 'success')
         return redirect(back)
 
     recipients = _delete_otp_recipients()
@@ -214,16 +234,16 @@ def delete_form(fid):
         code = verification.issue(uid, purpose, ', '.join(recipients))
     except verification.Cooldown as wait:
         flash(f'Use the existing code or wait {wait.seconds}s to resend.', 'warning')
-        return redirect(confirm)
+        return confirmation()
     subject, text, html = mailer.delete_forms_code_email(
-        code, 1, user['email'] or user['username'], verification.CODE_TTL_SECONDS // 60,
+        code, len(ids), user['email'] or user['username'], verification.CODE_TTL_SECONDS // 60,
         dean_form=description)
     if not all(mailer.send_email(address, subject, text, html) for address in recipients):
         verification.discard(uid, purpose)
         flash('Could not send the deletion code. Please try again.', 'error')
         return redirect(back)
-    audit('dean.form_delete_requested', 'feedback_forms', fid, 'Deletion code sent')
-    return redirect(confirm)
+    audit('dean.form_delete_requested', 'feedback_forms', fid, f'Deletion code sent for {len(ids)} form(s)')
+    return confirmation()
 
 
 @bp.post('/forms/<int:fid>/<action>')
