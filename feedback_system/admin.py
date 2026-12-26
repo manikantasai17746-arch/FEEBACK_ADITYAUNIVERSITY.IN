@@ -286,6 +286,15 @@ def _teacher_directory():
                 continue
         rows.append(dict(teacher, initials=photos.initials(teacher['name']),
                          has_photo=has_photo, email_status=email_status))
+    if q:
+        # "1" also matches 5910 or 6714: put that exact employee code first,
+        # then codes that start with it. The sort keeps name order otherwise.
+        want = q.upper()
+
+        def rank(row):
+            code = (row['emp_code'] or '').strip().upper()
+            return 0 if code == want else 1 if code.startswith(want) else 2
+        rows.sort(key=rank)
     return rows, q, branch_id, missing
 
 

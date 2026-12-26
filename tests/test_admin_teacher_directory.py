@@ -121,3 +121,14 @@ def test_filtered_template_round_trip():
         result = photos.import_photo_workbook(output.getvalue(), None, overwrite=False)
         assert not result['problems'] and photos.has_any_photo('002')
         assert db.query("SELECT email FROM users WHERE emp_code='001'", one=True)['email'] == 'one@college.edu'
+
+
+def test_exact_employee_code_is_listed_first():
+    app = _app()
+    client = _admin(app)
+    with app.app_context():
+        for code, name in [('5910', 'Aaa Teacher'), ('14', 'Bbb Teacher'), ('1', 'Zzz Teacher')]:
+            db.execute("INSERT INTO users(role, username, emp_code, name, password_hash) "
+                       "VALUES('teacher',?,?,?,'x')", (code, code, name))
+    page = client.get('/admin/teachers?q=1').text
+    assert page.index('Zzz Teacher') < page.index('Bbb Teacher') < page.index('Aaa Teacher')
