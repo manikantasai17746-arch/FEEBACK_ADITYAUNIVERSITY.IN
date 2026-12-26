@@ -19,3 +19,38 @@ def test_recent_forms_page_renders_the_forms_table(app, world):
     assert 'id="rfForm"' in html
     assert 'js/hod_overview.js' in html
     assert 'href="/dean/"' in html  # back link to the dashboard
+
+
+def test_dean_delete_requires_approval(app, world, monkeypatch):
+    import re
+    from helpers import token_from
+    from feedback_system import mailer, services
+
+    manager = _login(app, 'PDEAN1')
+    sent = []
+    monkeypatch.setenv('DELETE_OTP_EMAIL', 'approval@example.com')
+    monkeypatch.setattr(mailer, 'send_email', lambda to, subject, text, html: sent.append(text) or True)
+    fid = world['forms']['TA1']
+    path = f'/dean/forms/{fid}/delete'
+    recent = '/dean/recent-forms'
+    assert path in manager.get(recent).text
+    token = token_from(manager, recent)
+    with app.app_context():
+        before = services.response_count(fid)
+        assert before > 0
+    other = world['forms']['TM1']
+    assert manager.post(f'/dean/forms/{other}/delete', data={'_csrf': token}).status_code == 403
+    assert manager.post(path, data={'_csrf': token, 'scope': 'phase'}).status_code == 400
+    assert not sent
+    assert manager.post(path, data={'_csrf': token, 'scope': 'current'}).status_code == 302
+    assert f'#{fid}' in sent[0] and 'Dean' in sent[0]
+    code = re.search(r'\b(\d{6})\b', sent[0].split('Confirmation code:')[1]).group(1)
+    assert 'Confirm feedback-form deletion' in manager.get(path).text
+    assert manager.post(path, data={'_csrf': token, 'code': 'wrong'}).status_code == 302
+    with app.app_context():
+        assert services.get_form(fid)
+    assert manager.post(path, data={'_csrf': token, 'code': code}).location.endswith(recent)
+    assert path not in manager.get(recent).text
+    with app.app_context():
+        assert services.get_form(fid, include_deleted=True)['is_deleted']
+        assert services.response_count(fid) == before

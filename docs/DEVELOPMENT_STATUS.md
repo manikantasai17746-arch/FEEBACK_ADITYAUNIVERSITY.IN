@@ -1,5 +1,9 @@
 # Development Status
 
+## Dean form deletion
+
+Recent Forms supports deleting one managed form at a time. The Dean enters the code sent to DELETE_OTP_EMAIL. The server checks scope again before soft deletion and preserves submissions. Admin handles restoration and permanent deletion. See tests/test_dean_recent_forms_page.py.
+
 ## Score band letters
 
 HOD improvement letters include a 31.5 x 40.5 mm faculty photo when available and space for both signatures in preview, PDF and Word. The shared A4 preview has page navigation and download controls. Dean appreciation and HOD improvement requests with no results now show phase guidance and a link back to filters. A separate message covers an empty score band when other scores exist. Role restrictions still apply. Run tests/test_band_appreciation_letters.py with pytest.

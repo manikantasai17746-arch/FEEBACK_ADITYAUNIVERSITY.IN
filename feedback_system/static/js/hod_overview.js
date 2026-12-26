@@ -242,7 +242,9 @@
         var scope = ((st === 'closed' || reopen) && ph) ? { label: b.getAttribute('data-phase-label') || ph,
           hint: reopen ? 'Only closed forms that are still before their deadline are reopened. Forms past their deadline need a new deadline first (Change deadline).'
                        : 'Only published forms before their deadline are closed. Drafts and closed forms are not changed.' } : null;
-        ask(label, label + ' \u2014 ' + b.getAttribute('data-title') + '?', function () {
+        var message = label + ' \u2014 ' + b.getAttribute('data-title') + '?';
+        if (st === 'delete') message += ' Confirm to send a deletion approval code. Responses will be preserved.';
+        ask(label, message, function () {
           var f = $('#rfStatusForm'), all = scope && scopeVal() === 'phase';
           f.action = b.getAttribute('data-url') || '/hod/forms/' + fid + '/status';
           $('#rfStatusVal').value = st; $('#rfStatusPhase').value = all ? 'phase' : 'current'; f.submit();

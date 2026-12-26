@@ -179,6 +179,9 @@
                       data-title="{{ description }}" data-status="{{ f.status }}"
                       data-phase="{{ f.phase if f.academic_year_id and f.semester_id and f.phase else '' }}" data-phase-label="{{ {'phase1': 'Phase 1', 'phase2': 'Phase 2'}.get(f.phase, '') }}"
                       data-val="{{ f.deadline_at|deadline_input if f.deadline_at else '' }}">&#128339; Change deadline</button></div>
+              <button type="button" class="btn btn-danger btn-sm" style="margin-top:6px" data-act="delete"
+                      data-url="{{ url_for('dean.delete_form', fid=f.id, **recent_filters) }}"
+                      data-fid="{{ f.id }}" data-title="{{ description }} / {{ f.timetable or '' }} #{{ f.id }}">Delete</button>
             {% endif %}
           </td>
           {% endif %}

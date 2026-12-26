@@ -479,17 +479,20 @@ def delete_code_email(code, role, emp_id, name, requested_by, minutes):
     return subject, text, html
 
 
-def delete_forms_code_email(code, count, requested_by, minutes):
+def delete_forms_code_email(code, count, requested_by, minutes, *, dean_form=None):
     """Return (subject, text, html) for feedback-form deletion confirmation."""
     from html import escape
+    if dean_form:
+        requested_by = f'{requested_by} / {dean_form}'
+    actor = 'A Dean' if dean_form else 'An administrator'
     subject = f'Confirm deletion of {count} feedback form(s)'
-    text = (f'An administrator ({requested_by}) asked to SOFT-DELETE {count} feedback form(s).\n\n'
+    text = (f'{actor} ({requested_by}) asked to SOFT-DELETE {count} feedback form(s).\n\n'
             f'Confirmation code:\n\n    {code}\n\n'
             f'The code expires in {minutes} minutes. If you did not expect this, do not share '
             'the code - the forms will not be deleted.\n\n'
             '- Aditya University - Faculty Feedback System')
     html = card('Confirm feedback-form deletion',
-                para(f'An administrator (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
+                para(f'{actor} (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
                      f'<b style="color:#0A1F3D">soft-delete {count} feedback form(s)</b>.')
                 + code_box(code, danger=True, minutes=minutes)
                 + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
