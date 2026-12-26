@@ -3,7 +3,8 @@ from io import BytesIO
 from PIL import Image
 
 from feedback_system import db
-from feedback_system.photos import has_any_photo
+from feedback_system.photos import find_employee, get_photo, has_any_photo, save_photo
+from feedback_system.teacher_master import import_teachers
 from test_photo_import_no_limit import _admin, _app
 from helpers import get_csrf
 
@@ -30,10 +31,12 @@ def test_folder_photos_match_by_file_name_and_report_each_file():
     r = c.post('/admin/photos/import/folder', data={
         '_csrf': tok,
         'photos': [(BytesIO(_jpg()), 'sub/12354.jpg'), (BytesIO(_jpg()), '99999.jpg'),
-                   (BytesIO(b'junk'), 'abc.jpg')]},
+                   (BytesIO(b'junk'), 'abc.jpg'),
+                   (BytesIO(_jpg()), 'bad name!.jpg')]},
         content_type='multipart/form-data')
     res = {x['file']: x['status'] for x in r.get_json()['results']}
-    assert res == {'12354.jpg': 'saved', '99999.jpg': 'unmatched', 'abc.jpg': 'unmatched'}
+    assert res == {'12354.jpg': 'saved', '99999.jpg': 'waiting', 'abc.jpg': 'invalid',
+                   'bad name!.jpg': 'invalid'}
     with app.app_context():
         assert has_any_photo('12354')
 
@@ -43,3 +46,17 @@ def test_folder_photos_match_by_file_name_and_report_each_file():
             content_type='multipart/form-data').get_json()['results'][0]['status']
     assert again({}) == 'skipped'
     assert again({'overwrite': '1'}) == 'replaced'
+
+
+def test_waiting_photo_connects_when_the_teacher_is_added_from_excel():
+    app = _app()
+    with app.app_context():
+        save_photo('555', _jpg(), None)
+        before = get_photo('555')['data']
+        picture = ('employee_photos/555.jpg', 'image/jpeg', b'other', 5)
+        # A row that carries its own picture must not fail or overwrite by default.
+        added, _, _ = import_teachers(
+            [(2, '555', 'New Teacher', '', 'new555@x.edu', picture)], None)
+        assert added == 1
+        assert find_employee('555')['name'] == 'New Teacher'
+        assert get_photo('555')['data'] == before

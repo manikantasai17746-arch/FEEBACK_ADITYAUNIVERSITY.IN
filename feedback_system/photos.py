@@ -1010,18 +1010,24 @@ def admin_import_folder():
         raw = f.read()
         code = normalize_emp(stem)
         emp = find_employee(code) if code else None
-        if not code or not emp:
-            item.update(status='unmatched', message='No staff member with this code.')
-        elif has_any_photo(code) and not overwrite:
-            item.update(status='skipped', emp_code=code, name=emp['name'],
-                        message='Already has a photo.')
+        if not code:
+            item.update(status='invalid', message='Name the file with the employee code.')
         else:
+            # Photos are stored by employee code, so one uploaded before the
+            # teacher is added shows on their account as soon as they are.
+            item.update(emp_code=code, name=emp['name'] if emp else None)
             had = has_any_photo(code)
-            ok, msg = save_photo(code, raw, user['id'], employee=emp)
-            item.update(emp_code=code, name=emp['name'], message=msg,
-                        status=('replaced' if had else 'saved') if ok else 'invalid')
+            if had and not overwrite:
+                item.update(status='skipped', message='Already has a photo.')
+            else:
+                ok, msg = save_photo(code, raw, user['id'],
+                                     employee=emp or {'is_teacher': True})
+                status = 'replaced' if had else ('saved' if emp else 'waiting')
+                if ok and not emp:
+                    msg = 'Stored. It will show when this employee code is added.'
+                item.update(status=status if ok else 'invalid', message=msg)
         results.append(item)
-    saved = sum(r['status'] in ('saved', 'replaced') for r in results)
+    saved = sum(r['status'] in ('saved', 'replaced', 'waiting') for r in results)
     if saved:
         audit('photo.import.folder', 'employee', None, f'saved={saved} of {len(results)}')
     return {'results': results}

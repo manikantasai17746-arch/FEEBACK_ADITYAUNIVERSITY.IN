@@ -82,13 +82,13 @@ def test_only_admin_with_csrf(app, admin):
     assert admin.post(URL).status_code == 400
 
 
-def test_photo_conflict_rolls_back_teacher_creation(app, admin):
+def test_waiting_photo_is_kept_for_the_new_teacher(app, admin):
     with app.app_context():
         db.execute("""INSERT INTO employee_photos(emp_code, filename, mime, data, size_bytes)
                       VALUES('0071', 'saved.png', 'image/png', ?, 3)""", (b'old',))
-    assert upload(admin, [ROW]).status_code == 422
+    assert upload(admin, [ROW]).status_code == 200
     with app.app_context():
-        assert not db.query("SELECT id FROM users WHERE role='teacher'")
+        assert db.query("SELECT id FROM users WHERE emp_code='0071' AND role='teacher'")
         assert db.query("SELECT data FROM employee_photos WHERE emp_code='0071'", one=True)[0] == b'old'
 
 

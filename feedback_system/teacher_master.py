@@ -102,6 +102,7 @@ def import_teachers(records, actor_id, *, combined=False, overwrite=False, updat
                     owners.add(key.strip().upper())
             if u['email']:
                 emails.add(u['email'].strip().lower())
+        stored = {row['emp_code'] for row in conn.execute('SELECT emp_code FROM employee_photos')}
         # Faculty password sign-in is retired. Do not issue a shared password.
         disabled_password = hash_password(secrets.token_urlsafe(32))
         for record in records:
@@ -119,8 +120,10 @@ def import_teachers(records, actor_id, *, combined=False, overwrite=False, updat
             if code in owners or email in emails:
                 raise InvalidWorkbook(f'Row {n}: employee ID or email belongs to another account.')
             accounts.append((code, code, name, designation, email, disabled_password))
-            if picture:
+            if picture and code not in stored:
                 pictures.append((code, *picture, actor_id))
+            elif picture and overwrite:
+                photos.store_validated_photo(conn, code, picture, actor_id)
         if accounts:
             conn.executemany("""INSERT INTO users(role, username, emp_code, name, designation, email,
                                  password_hash, teacher_master) VALUES('teacher', ?, ?, ?, ?, ?, ?, 1)""",

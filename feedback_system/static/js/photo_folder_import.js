@@ -5,8 +5,9 @@
   var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
   var go = document.getElementById('fi-go');
   var status = document.getElementById('fi-status');
-  var probBox = document.getElementById('fi-problems');
-  var probBody = probBox.querySelector('tbody');
+  var lists = document.getElementById('fi-lists');
+  var GROUPS = [['replaced', 'Replaced'], ['skipped', 'Skipped'], ['invalid', 'Rejected'],
+    ['failed', 'Not uploaded'], ['waiting', 'Stored for teachers not added yet'], ['saved', 'Added']];
   var MAX_BYTES = 3 * 1024 * 1024, MAX_FILES = 40;
 
   function pick() {
@@ -35,32 +36,50 @@
     return fetch(url, { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf }, credentials: 'same-origin' })
       .then(function (r) { if (!r.ok) throw new Error('Server answered ' + r.status); return r.json(); });
   }
-  function addProblem(file, text) {
-    var tr = document.createElement('tr');
-    [file, text].forEach(function (t) { var td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
-    probBody.appendChild(tr); probBox.hidden = false;
+  function cell(tag, tr, text) {
+    var el = document.createElement(tag); el.textContent = text; tr.appendChild(el);
+  }
+  // One headed table per outcome, so each list can be read on its own.
+  function showLists(rows) {
+    lists.textContent = '';
+    GROUPS.forEach(function (group) {
+      var found = rows.filter(function (r) { return r.status === group[0]; });
+      if (!found.length) return;
+      var title = document.createElement('h3');
+      title.textContent = group[1] + ' (' + found.length + ')';
+      var wrap = document.createElement('div'); wrap.className = 'table-wrap';
+      var table = document.createElement('table'); table.className = 'data';
+      var head = table.createTHead().insertRow();
+      ['File', 'Teacher', 'Details'].forEach(function (t) { cell('th', head, t); });
+      var body = table.createTBody();
+      found.forEach(function (r) {
+        var tr = body.insertRow();
+        [r.file, r.name || '-', r.message].forEach(function (t) { cell('td', tr, t); });
+      });
+      wrap.appendChild(table); lists.appendChild(title); lists.appendChild(wrap);
+    });
   }
 
   go.addEventListener('click', function () {
     var files = pick();
     if (!files.length) { status.textContent = 'Choose a folder or photos first.'; return; }
-    var list = batches(files), done = 0, c = { saved: 0, replaced: 0, skipped: 0, unmatched: 0, invalid: 0 };
-    probBody.innerHTML = ''; probBox.hidden = true; go.disabled = true;
+    var list = batches(files), done = 0, rows = [];
+    lists.textContent = ''; go.disabled = true;
     (function next(i) {
       if (i >= list.length) {
-        status.textContent = 'Finished: ' + c.saved + ' added, ' + c.replaced + ' replaced, ' + c.skipped +
-          ' skipped, ' + c.unmatched + ' not matched, ' + c.invalid + ' rejected.';
+        var n = function (s) { return rows.filter(function (r) { return r.status === s; }).length; };
+        status.textContent = 'Finished: ' + n('saved') + ' added, ' + n('waiting') + ' stored for later, ' +
+          n('replaced') + ' replaced, ' + n('skipped') + ' skipped, ' + n('invalid') + ' rejected' +
+          (n('failed') ? ', ' + n('failed') + ' not uploaded.' : '.');
+        showLists(rows);
         go.disabled = false; return;
       }
       status.textContent = 'Uploading ' + done + ' of ' + files.length + '…';
       send(list[i]).then(function (data) {
-        data.results.forEach(function (r) {
-          c[r.status] = (c[r.status] || 0) + 1;
-          if (r.status !== 'saved' && r.status !== 'replaced') addProblem(r.file, r.status + ': ' + r.message);
-        });
+        rows = rows.concat(data.results);
         done += list[i].length; next(i + 1);
       }).catch(function (e) {
-        list[i].forEach(function (f) { addProblem(f.name, 'not uploaded (' + e.message + ')'); });
+        list[i].forEach(function (f) { rows.push({ file: f.name, status: 'failed', message: e.message }); });
         done += list[i].length; next(i + 1);
       });
     })(0);
