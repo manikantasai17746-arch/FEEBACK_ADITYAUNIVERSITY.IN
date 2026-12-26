@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Faculty performance | Dean{% endblock %}
+{% block title %}Faculty analytics | Dean{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-insights.css') }}">{% endblock %}
 {% block bodyclass %}insights-page{% endblock %}
 {% block body %}
@@ -7,8 +7,8 @@
 {% if data.records %}
 <div class="row intro">
 <div>
-<small>DEAN OVERVIEW　 /　 PERFORMANCE</small>
-<h1>Faculty performance</h1>
+<small>DEAN OVERVIEW　 /　 ANALYTICS</small>
+<h1>Faculty analytics</h1>
 <p>Select a score band, then choose a teacher to explore their history.</p>
 </div>
 <div id=controls>
@@ -89,7 +89,7 @@
 <p class="note">Each teacher's score averages the available form scores for the selected year, phase, subject and faculty type. Changes are in percentage points from the previous academic year. Department averages give each teacher equal weight.</p>
 <script type="application/json" id="insights-data" nonce="{{ csp_nonce }}">{{ data|tojson }}</script>
 {% else %}
-<article><h1>Faculty performance</h1><p>No scored feedback is available for your departments yet.</p></article>
+<article><h1>Faculty analytics</h1><p>No scored feedback is available for your departments yet.</p></article>
 {% endif %}
 </div>
 {% endblock %}

@@ -1,4 +1,9 @@
-body.role-dean.insights-page main.container {max-width:1300px}
+body.role-dean.insights-page :is(main.container,.topbar-inner) {
+  width:100%;
+  max-width:none;
+  box-sizing:border-box;
+  padding-inline:clamp(14px,2vw,40px);
+}
 #insights {padding:24px 0;color:var(--tt-ink);font-size:.92rem}
 #insights [hidden] {display:none!important}
 #insights :is(.row,#controls,#summary) {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -29,7 +34,7 @@ body.role-dean.insights-page main.container {max-width:1300px}
 #insights aside {display:grid;grid-template-columns:1.45fr 1fr;gap:18px;align-items:start}
 #insights .filters {display:grid;grid-template-columns:1.7fr 1fr 1fr 1fr;gap:8px;margin:16px 0}
 #insights .list {overflow:auto}
-#insights #roster {max-height:min(430px,55vh);scrollbar-gutter:stable}
+#insights #roster {max-height:clamp(360px,52vh,760px);scrollbar-gutter:stable}
 #insights #roster th {position:sticky;top:0;z-index:1}
 #insights table {border-collapse:collapse;width:100%;font-size:.87rem;margin:0}
 #insights :is(th,td) {padding:10px 6px;text-align:left;border-bottom:1px solid var(--tt-line);white-space:normal}

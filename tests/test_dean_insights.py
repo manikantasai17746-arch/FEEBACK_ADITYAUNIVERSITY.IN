@@ -13,7 +13,7 @@ def test_scoped_scores_and_navigation(app, world):
         page = _login(app, dean).get(URL)
         assert page.status_code == 200
         html = page.text
-        assert html.index('>Comparison</a>') < html.index('>Performance</a>') < html.index('>Actions</a>')
+        assert html.index('>Comparison</a>') < html.index('>Analytics</a>') < html.index('>Actions</a>')
         payload = json.loads(re.search(r'id="insights-data"[^>]*>(.*?)</script>', html, re.S)[1])
         assert {r['code'] for r in payload['records']} == expected
         assert all(r['year'] == '2026-27' and r['score'] is not None for r in payload['records'])
