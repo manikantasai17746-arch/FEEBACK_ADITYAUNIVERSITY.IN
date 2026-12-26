@@ -67,6 +67,7 @@
     el.hidden = false; el.className = 'hf-alert' + (kind ? ' is-' + kind : ''); el.textContent = msg;
   }
   function goStep(n) {
+    clearReviewError();
     root.querySelectorAll('.hf-step').forEach(function (b) {
       b.classList.toggle('is-active', String(b.getAttribute('data-step')) === String(n)); });
     root.querySelectorAll('.hf-panel').forEach(function (p) {
@@ -593,14 +594,28 @@
     return p === 'phase2' ? 'Phase 2' : 'Phase 1';
   }
   function cleanExtras() { return extras.filter(function (x) { return (x.text || '').trim(); }); }
+  function clearReviewError() {
+    var error = $('hfReviewError');
+    error.hidden = true;
+    error.textContent = '';
+  }
+  function reviewError(message) {
+    alertBox('');
+    var error = $('hfReviewError');
+    error.hidden = false;
+    error.textContent = message;
+    error.parentElement.scrollIntoView({ block: 'nearest' });
+  }
+  $('hfPhase').addEventListener('change', clearReviewError);
+  $('hfQSet').addEventListener('change', clearReviewError);
   $('hfToConfirm').addEventListener('click', function () {
-    if (!$('hfPhase').value) { alertBox('Choose a form name.', 'error'); return; }
+    if (!$('hfPhase').value) { reviewError('Choose a form name.'); return; }
     if (kind === 'second' && !$('hfLabQuestions').hidden && !labSet) {
-      alertBox('Revisit the Lab step to choose Lab questions.', 'error'); return;
+      reviewError('Revisit the Lab step to choose Lab questions.'); return;
     }
-    if (!labOnlySelection && !curSet) { alertBox('Choose a question set.', 'error'); return; }
+    if (!labOnlySelection && !curSet) { reviewError('Choose a question set.'); return; }
     var kept = labOnlySelection || curSet.questions.some(function (_, i) { return !excluded[i]; }) || cleanExtras().length;
-    if (!kept) { alertBox('A form needs at least one question.', 'error'); return; }
+    if (!kept) { reviewError('A form needs at least one question.'); return; }
     alertBox('');
     var total = 0;
     var html = '<p><strong>' + selectedIds().length + '</strong> section(s) selected.</p>' +

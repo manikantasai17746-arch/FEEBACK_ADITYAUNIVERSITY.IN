@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Form review validation
+
+Theory, Lab and Second Faculty creation show review errors above Back and Review and confirm. The message clears when the form name, question set or wizard step changes. No migration.
+
+Three tests passed with python -m pytest -q tests/test_hod_feedback_wizard_second_lab.py -k wizard_page --tb=short. node --check feedback_system/static/js/hod_feedback_main.js and a Node check of the validation handlers with simulated controls passed. Browser layout remains unverified.
+
 ## Optional extra questions for HODs
 
 Migration 64 creates question_permissions with HOD extras disabled. Normal startup applies it. Admins use the CSRF-protected control on Shared question sets to allow or disable per-form rating and written additions for all HODs. Admin creation retains both controls. Theory, Lab and Second Faculty creation check permissions on submission, including Lab edits on L courses and a preflight before batch publishing. Existing forms and question sets are unchanged.
