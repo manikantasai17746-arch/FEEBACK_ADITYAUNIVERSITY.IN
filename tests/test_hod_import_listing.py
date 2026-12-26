@@ -48,6 +48,36 @@ def test_semester_counts_shared_faculty_once_and_respects_allocations(app):  # n
     page = client.get('/hod/import').get_data(as_text=True)
     assert '<b>1</b> Subjects' in page and '<b>1</b> Students' in page
     assert '>T1</th>' in page and '>T2</th>' not in page
+    path = '/hod/import/teacher-assignments.xlsx'
+    assert path in page
+    response = client.get(path)
+    assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
+    sheet = openpyxl.load_workbook(BytesIO(response.data)).active
+    assert sheet.max_row == 2 and sheet.freeze_panes == 'E2'
+    assert sheet['D2'].value == 'T1' and sheet['H2'].value == '9001'
+    assert sheet['J2'].value == 'YES' and sheet['L2'].value == '9002'
+    assert sheet['M2'].value == 'Second'
+    _, other = _hod(app, code='OTHER', dept='ECE')
+    assert other.get(path).status_code == 302
+
+
+def test_assignment_download_multiple_second_faculty(app):
+    _, client = _hod(app)
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = 'CSE'
+    sheet.append(['Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name',
+                  'Roll.No', 'Lab', 'Course Type', 'Second Emp.Code', 'Second Emp.Name'])
+    sheet.append(['T1', 'C1', 'Coding', '9001', 'Teacher', '26A001', 'YES', 'L',
+                  '9002;9003', 'Alpha;Beta'])
+    buf = BytesIO()
+    book.save(buf)
+    assert b'Import complete' in _send(client, buf.getvalue()).data
+    response = client.get('/hod/import/teacher-assignments.xlsx')
+    result = openpyxl.load_workbook(BytesIO(response.data)).active
+    assert result.max_row == 2 and result['K2'].value == 'L'
+    assert result['L2'].value == '9002; 9003' and result['M2'].value == 'Alpha; Beta'
+    assert b'26A001' not in str(list(result.values)).encode()
 
 
 def test_listing_shows_archived_badge_and_stays_in_department(app):  # noqa: F811
@@ -61,6 +91,8 @@ def test_listing_shows_archived_badge_and_stays_in_department(app):  # noqa: F81
                    "status) VALUES(?,?,?, 'archived')", (row['ay'], row['sem'], row['br']))
     page = client.get('/hod/import').data.decode()
     assert 'imp-archived' in page and 'imp-active' not in page
+    assert '/hod/import/teacher-assignments.xlsx' not in page
+    assert client.get('/hod/import/teacher-assignments.xlsx').status_code == 302
 
     # A second HOD from another department sees none of it.
     _uid2, other = _hod(app, code='HOD2', dept='ECE')

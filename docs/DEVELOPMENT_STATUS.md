@@ -1,5 +1,11 @@
 # Development Status
 
+## HOD active teacher assignment download
+
+Import & Archive Sem offers a filtered Excel workbook under Imported data. GET /hod/import/teacher-assignments.xlsx reads active teachers and non-deleted sessions from all unarchived terms in the HOD's department and timetable scope. Each session lists confirmed active Second Faculty when Lab is available. No student records or migration are involved.
+
+Seven tests passed with python -m pytest tests/test_hod_import_listing.py -q --tb=short. The broader run with python -m pytest -q tests/test_hod_import_listing.py tests/test_hod_semester_import.py --tb=short found two failures. Both reproduced on unchanged 455a112 with python -m pytest -q tests/test_hod_semester_import.py -k "blank_template_is_scoped or student_fresh_phase" --tb=short (template column count and student academic year markup). Browser and PostgreSQL checks were not run.
+
 ## Admin bulk permanent deletion
 
 Deleted forms now supports individual selection and Select all shown. Filtering clears hidden selections. The Admin review page lists the selected forms, faculty and submission counts. One mailbox OTP covers the exact reviewed set. The service rechecks all rows under lock and purges them in one transaction with per-form audit entries. No migration.

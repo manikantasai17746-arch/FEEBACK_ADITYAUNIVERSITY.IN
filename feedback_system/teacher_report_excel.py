@@ -165,6 +165,40 @@ def build_reports_xlsx(reports, with_average=False):
     return _bytes(wb)
 
 
+def build_assignments_xlsx(rows):
+    """One row per session, keeping multiple Second Faculty codes and names aligned."""
+    from itertools import groupby
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Active assignments'
+    sheet.append(['Academic year', 'Department', 'Semester', 'Timetable', 'Period',
+                  'Course code', 'Course name', 'Theory Faculty ID', 'Theory Faculty name',
+                  'Lab', 'Course type', 'Second Faculty IDs', 'Second Faculty names', 'Room'])
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor='00549F')
+    sheet.row_dimensions[1].height = 24
+    for i, width in enumerate((19, 18, 14, 20, 12, 18, 42, 22, 32, 20, 16, 25, 48, 16), 1):
+        sheet.column_dimensions[get_column_letter(i)].width = width
+    for row_number, (_, group) in enumerate(groupby(rows, key=lambda r: r['id']), 2):
+        session = list(group)
+        r = session[0]
+        second = {s['second_code']: s['second_name'] or '' for s in session if s['second_code']}
+        lab = {'available': 'YES', 'none': 'NO'}.get(r['lab_status'], 'Not configured')
+        values = [r['academic_year'], r['department'], r['semester'], r['timetable'],
+                  r['period_no'], r['subject_code'], r['subject_name'], r['emp_code'],
+                  r['teacher'], lab, r['course_type'], '; '.join(second),
+                  '; '.join(second.values()), r['room']]
+        for column, value in enumerate(values, 1):
+            _put(sheet, row_number, column, value)
+    sheet.freeze_panes = 'E2'
+    sheet.auto_filter.ref = sheet.dimensions
+    output = BytesIO()
+    book.save(output)
+    return output.getvalue()
+
+
 def xlsx_response(data, name):
     from flask import Response
     safe = re.sub(r'[^A-Za-z0-9_-]+', '_', name) or 'teacher_reports'

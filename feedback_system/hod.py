@@ -5170,6 +5170,45 @@ def delete_import_term():
     return redirect(url_for('hod.import_semester'))
 
 
+@bp.get('/import/teacher-assignments.xlsx')
+@role_required('hod')
+def active_teacher_assignments():
+    """Export the current assignments across the HOD's visible active terms."""
+    from . import teacher_report_excel
+
+    user = current_user()
+    ids = [b['id'] for b in _hod_branches(user)]
+    if not ids:
+        abort(403)
+    scope, args = timetable_scope_sql(user, 't.id')
+    rows = db.query(
+        f"""SELECT cs.id, ay.name AS academic_year, b.code AS department, sem.number AS semester,
+                   t.code AS timetable, cs.period_no, cs.subject_code, cs.subject_name,
+                   u.emp_code, u.name AS teacher, ts.lab_status, cs.course_type, ts.room,
+                   su.emp_code AS second_code, su.name AS second_name
+            FROM timetables t
+            JOIN department_labels b ON b.id=t.branch_id
+            JOIN semesters sem ON sem.id=t.semester_id
+            LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
+            JOIN class_sessions cs ON cs.timetable_id=t.id AND cs.is_deleted=0
+            JOIN users u ON u.id=cs.teacher_user_id AND u.is_active=1
+            LEFT JOIN teacher_subject_settings ts ON ts.session_id=cs.id AND ts.teacher_user_id=u.id
+            LEFT JOIN second_faculty_assignments sf ON sf.session_id=cs.id AND sf.timetable_id=t.id
+                 AND sf.status='confirmed' AND sf.removed_at IS NULL AND ts.lab_status='available'
+            LEFT JOIN users su ON su.id=sf.second_teacher_user_id AND su.is_active=1
+            WHERE t.is_deleted=0 AND t.branch_id IN ({','.join('?' * len(ids))}){scope}
+              AND NOT {lifecycle.archived_term_clause('t')}
+            ORDER BY ay.name DESC, sem.number DESC, b.code, t.code, cs.subject_code, cs.id, sf.id""",
+        (*ids, *args))
+    if not rows:
+        flash('No active teacher assignments are available to download.', 'warning')
+        return redirect(url_for('hod.import_semester'))
+    data = teacher_report_excel.build_assignments_xlsx(rows)
+    audit('hod.assignments.download', 'class_sessions', None,
+          f'Active teaching sessions: {len({r["id"] for r in rows})}')
+    return teacher_report_excel.xlsx_response(data, 'active-teacher-assignments')
+
+
 @bp.get('/import/template/<int:branch_id>.xlsx')
 @role_required('hod')
 def import_template(branch_id):
