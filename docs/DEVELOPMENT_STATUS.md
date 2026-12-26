@@ -2,6 +2,8 @@
 
 ## HOD student roll numbers
 
+The roll list Close form uses data-no-loader to dismiss the dialog without the page loading overlay. The rendered markup check passed with python -m pytest -q tests/test_hod_import_listing.py -k roll_lists --tb=short. Browser interaction remains unverified.
+
 Semester and timetable student counts in Imported data open a searchable list. GET /hod/import/student-rolls/<semester> uses the same distinct student IDs, enrollment rules, department and timetable scope as the counts. Only roll numbers (username fallback) are sent on demand with private, no-store caching. No migration.
 
 All eight tests passed with python -m pytest tests/test_hod_import_listing.py -q --tb=short, including shared enrollments and restricted access. The new script passed node --check. Browser and PostgreSQL checks were not run.

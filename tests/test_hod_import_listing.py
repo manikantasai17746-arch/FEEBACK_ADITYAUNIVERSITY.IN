@@ -74,6 +74,8 @@ def test_roll_lists_match_enrollments_and_timetable_scope(app):
     url = '/hod/import/student-rolls/4?year=2026-27'
     page = client.get('/hod/import').text
     assert url in page and '26A001' not in page
+    dialog = page.split('<dialog id="imp-rolls"', 1)[1].split('</dialog>', 1)[0]
+    assert '<form method="dialog" data-no-loader>' in dialog
     response = client.get(url)
     assert response.json == {'rolls': ['26A001', '26A002', '26A003']}
     assert response.cache_control.no_store
