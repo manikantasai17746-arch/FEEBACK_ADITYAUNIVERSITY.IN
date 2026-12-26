@@ -1354,48 +1354,37 @@ def api_batch_create_publish():
 def api_batch_preview_pdf():
     """PDF of the unpublished preview, for checking. Creates and saves nothing."""
     from io import BytesIO
-    from xml.sax.saxutils import escape
-
     from flask import send_file
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.lib.units import mm
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from .reports import batch_preview_pdf
 
     groups = (request.get_json(silent=True) or {}).get('groups')
     if (not isinstance(groups, list) or not 0 < len(groups) <= 3
             or not all(isinstance(g_, dict) and isinstance(g_.get('rows'), list) for g_ in groups)
             or sum(len(g_['rows']) for g_ in groups) > 2000):
         return jsonify(ok=False, error='Nothing to preview.'), 400
-    styles = getSampleStyleSheet()
-
-    def para(value, style='BodyText'):
-        return Paragraph(escape(str('' if value is None else value)[:300]), styles[style])
-
-    total = sum(len(g_['rows']) for g_ in groups)
-    story = [para(f'Preview of all forms ({total}) - NOT YET PUBLISHED', 'Title')]
+    # Look up room and photo identity from the authorized assignment lists only.
+    _, _, _, branches = _dept_scope()
+    sources = {
+        'Theory Faculty': (_list_main_sessions, 'session_id', 'teacher_emp_code'),
+        'Lab Faculty': (_list_lab_sessions, 'session_id', 'teacher_emp_code'),
+        'Second Faculty': (_list_second_assignments, 'assignment_id', 'second_emp_code'),
+    }
     for group in groups:
-        story += [para(group.get('title'), 'Heading2'), para(group.get('info'))]
         if not group['rows']:
             continue
-        data = [['S.No', 'Faculty', 'Emp. Code', 'Subject', 'Section', 'Eligible']]
-        for number, row in enumerate(group['rows'], start=1):
-            row = row if isinstance(row, dict) else {}
-            subject = ' - '.join(str(v) for v in (row.get('subject'), row.get('subjectName')) if v)
-            data.append([number, para(row.get('faculty')), para(row.get('emp')), para(subject),
-                         para(row.get('section')), para(row.get('eligible'))])
-        table = Table(data, repeatRows=1,
-                      colWidths=[14 * mm, 66 * mm, 25 * mm, 100 * mm, 38 * mm, 20 * mm])
-        table.setStyle(TableStyle([
-            ('GRID', (0, 0), (-1, -1), 0.4, colors.grey),
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#E8EEF7')),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
-        story += [Spacer(1, 3 * mm), table]
-    output = BytesIO()
-    SimpleDocTemplate(output, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm,
-                      title='Feedback forms preview').build(story)
-    output.seek(0)
-    return send_file(output, mimetype='application/pdf', as_attachment=True,
-                     download_name='feedback-forms-preview.pdf')
+        if not isinstance(group.get('title'), str) or group['title'] not in sources:
+            return jsonify(ok=False, error='Unknown faculty group.'), 400
+        load_rows, key, code = sources[group['title']]
+        assignments = {str(r[key]): r for r in load_rows(branches)}
+        for row in group['rows']:
+            if not isinstance(row, dict):
+                return jsonify(ok=False, error='Invalid preview row.'), 400
+            assignment = assignments.get(str(row.get('id')))
+            if 'id' in row and (not assignment or str(assignment[code]) != str(row.get('emp'))):
+                return jsonify(ok=False, error='Assignment changed. Refresh your selection.'), 409
+            row['photo_code'] = assignment[code] if assignment else None
+            row['room'] = assignment['room'] if assignment else None
+    response = send_file(BytesIO(batch_preview_pdf(groups)), mimetype='application/pdf',
+                         as_attachment=True, download_name='feedback-forms-preview.pdf')
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response

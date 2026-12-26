@@ -1,5 +1,11 @@
 # Development Status
 
+## Feedback forms preview PDF
+
+The shared HOD and Admin preview uses A4 portrait pages with employee codes beneath faculty names. It uses black text and rules, a full-color Aditya University logo and grayscale employee thumbnails. Room and employee codes come from scoped assignment lists. Missing images or rooms display a dash. No migration or changes to publishing.
+
+Seven checks passed with python -m pytest -q tests/test_batch_preview_pdf.py tests/test_hod_batch_create.py --tb=short. The HOD test uses synthetic assignments and a stand-in image. Inspected the first page of a 27-row sample. Live employee photos and the Admin browser workflow remain unverified.
+
 ## HOD student roll numbers
 
 The roll list Close form uses data-no-loader to dismiss the dialog without the page loading overlay. The rendered markup check passed with python -m pytest -q tests/test_hod_import_listing.py -k roll_lists --tb=short. Browser interaction remains unverified.

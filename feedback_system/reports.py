@@ -290,6 +290,112 @@ def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name='',
     return buffer.getvalue()
 
 
+def batch_preview_pdf(groups):
+    """A4 portrait checking copy for the shared Admin and HOD creation wizard."""
+    from io import BytesIO
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, TableStyle
+    from reportlab.platypus import Image
+    from PIL import Image as Raster
+    from . import photos
+
+    out = BytesIO()
+    width, height = A4
+    margin = 10 * mm
+    doc = SimpleDocTemplate(out, pagesize=(width, height), title='Feedback forms preview',
+                            leftMargin=margin, rightMargin=margin, topMargin=30*mm, bottomMargin=16*mm)
+    total = sum(len(g['rows']) for g in groups)
+    portraits = {}
+
+    def monochrome(source, bounds):
+        # Flatten transparent areas onto paper before embedding a grayscale image.
+        with Raster.open(source) as original:
+            original.thumbnail(bounds)
+            rgba = original.convert('RGBA')
+            gray = Raster.new('L', rgba.size, 255)
+            gray.paste(rgba.convert('L'), mask=rgba.getchannel('A'))
+            stream = BytesIO()
+            gray.save(stream, format='PNG')
+            return stream.getvalue()
+
+    logo = ImageReader(_PENDING_LOGO)
+    w, h = logo.getSize()
+
+    def portrait(code):
+        if not code:
+            return None
+        if code not in portraits:
+            found = photos.get_photo(code)
+            try:
+                portraits[code] = monochrome(BytesIO(found['data']), (140, 154)) if found else None
+            except (OSError, ValueError, Raster.DecompressionBombError):
+                portraits[code] = None
+        data = portraits[code]
+        return Image(BytesIO(data), width=10*mm, height=11*mm, kind='proportional') if data else None
+
+    def header(canvas, doc):
+        canvas.saveState()
+        right = width - margin
+        canvas.drawImage(logo, margin, height-23*mm, width=42*mm, height=42*mm*h/w, mask='auto')
+        canvas.setFillGray(0)
+        canvas.setStrokeGray(0)
+        canvas.setFont('Helvetica-Bold', 17)
+        canvas.drawCentredString(width/2, height-15*mm, 'Feedback forms preview')
+        canvas.setFont('Helvetica', 10)
+        canvas.drawCentredString(width/2, height-21*mm, f'{total} forms')
+        canvas.rect(right-46*mm, height-21*mm, 46*mm, 10*mm, fill=0, stroke=1)
+        canvas.setFont('Helvetica-Bold', 9)
+        canvas.drawCentredString(right-23*mm, height-17*mm, 'NOT YET PUBLISHED')
+        canvas.setLineWidth(1.5)
+        canvas.line(margin, height-27*mm, right, height-27*mm)
+        canvas.setFont('Helvetica', 8)
+        canvas.drawString(margin, 9*mm, 'ADITYA UNIVERSITY   /   FACULTY FEEDBACK')
+        canvas.drawRightString(right, 9*mm, f'Page {doc.page}')
+        canvas.restoreState()
+
+    def text(value, size=9, bold=False, center=False):
+        style = ParagraphStyle('cell', fontName='Helvetica-Bold' if bold else 'Helvetica',
+                               fontSize=size, leading=size+2, textColor=colors.black,
+                               alignment=1 if center else 0)
+        return Paragraph(escape(str(value if value not in (None, '') else '—')[:300]), style)
+
+    story = []
+    for group in groups:
+        rows = group['rows']
+        caption = [text(group.get('title'), 12, True), text(group.get('info'), 9)]
+        data = [[caption] + ['']*6]
+        if rows:
+            labels = ['S.No', 'Photo', 'Faculty', 'Subject', 'Section', 'Room No.', 'Eligible']
+            data.append([text(label, 8.5, True, i not in (2, 3))
+                         for i, label in enumerate(labels)])
+        for number, row in enumerate(rows, 1):
+            photo = portrait(row['photo_code'])
+            subject = [text(row.get('subject'), 9, True), text(row.get('subjectName'))]
+            data.append([text(number, center=True), photo or text(None, center=True),
+                         [text(row.get('faculty'), bold=True), text('Emp. Code ' + str(row.get('emp') or '—'), 8)],
+                         subject, text(row.get('section'), center=True),
+                         text(row.get('room'), center=True), text(row.get('eligible'), center=True)])
+        table = LongTable(data, colWidths=[n*mm for n in (11, 14, 47, 54, 24, 20, 15)],
+                          repeatRows=2 if rows else 0, spaceAfter=10)
+        rules = [('SPAN', (0, 0), (-1, 0)), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                 ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+                 ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4)]
+        if rows:
+            rules.extend([('LINEABOVE', (0, 1), (-1, 1), .75, colors.black),
+                          ('ALIGN', (1, 2), (1, -1), 'CENTER'),
+                          ('LINEBELOW', (0, 1), (-1, 1), .75, colors.black),
+                          ('LINEBELOW', (0, 2), (-1, -1), .25, colors.black)])
+        table.setStyle(TableStyle(rules))
+        story.append(table)
+    doc.build(story, onFirstPage=header, onLaterPages=header)
+    return out.getvalue()
+
+
 def build_pending_rolls_pdf(teacher_name, emp_code, form_title, subjects, sections,
                             deadline_text, rolls, generated_at='', hod_name=''):
     """One teacher's pending list as a PDF: roll numbers ONLY (no names)."""
