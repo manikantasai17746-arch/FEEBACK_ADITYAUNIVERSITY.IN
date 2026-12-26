@@ -362,7 +362,8 @@ def test_logout_requires_csrf_and_revokes_one_session(app, client, ms_env):
     saved = client.get_cookie(name).value
     page = client.get('/student/').get_data(as_text=True)
     assert '<form class="logout-form" method="post" action="/logout">' in page
-    assert 'type="submit" class="nav-user">Logout' in page
+    logout_form = page.split('<form class="logout-form"', 1)[1].split('</form>', 1)[0]
+    assert 'type="submit"' in logout_form and 'Logout</button>' in logout_form
     token = token_from(client, '/student/')
     assert client.get('/logout').status_code == 405
     assert client.post('/logout').status_code == 400

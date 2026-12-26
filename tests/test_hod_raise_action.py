@@ -9,7 +9,7 @@ from feedback_system import create_app
 from feedback_system import db as db_module
 from feedback_system import hod as hod_module
 from feedback_system.security import hash_password
-from helpers import get_csrf, login
+from helpers import sample_timetable, get_csrf, login
 
 
 @pytest.fixture(scope='module')
@@ -20,7 +20,7 @@ def app():
         'DATABASE': os.path.join(tmpdir, 'test.db'),
         'DATABASE_URL': None,
         'SECRET_KEY': 'test-secret-key-hod-raise',
-        'AUTO_IMPORT': True,
+        'AUTO_IMPORT': True, 'XLSX_PATH': sample_timetable(tmpdir),
         'ADMIN_EMAIL': 'admin@college.edu',
         'ADMIN_PASSWORD': 'admin123',
         'DEFAULT_TEACHER_PASSWORD': 'teacher@123',

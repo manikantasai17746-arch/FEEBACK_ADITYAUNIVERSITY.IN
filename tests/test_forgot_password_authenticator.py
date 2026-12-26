@@ -14,7 +14,7 @@ from feedback_system import authenticator as auth
 from feedback_system import db
 from feedback_system.security import hash_password
 
-from test_authenticator_enroll_cp2 import _post, acct, sent  # noqa: F401
+from test_authenticator_enroll_cp2 import _enroll, _sign_in, _post, acct, sent  # noqa: F401
 from test_authenticator_lost_device_cp3 import _enrolled, _state
 
 def _next(secret):
@@ -104,7 +104,9 @@ def test_wrong_code_changes_nothing_and_the_emailed_route_is_closed(app, client,
 
 @pytest.mark.parametrize('acct', ['student'], indirect=True)
 def test_a_used_app_code_cannot_be_replayed(app, client, acct, sent):
-    secret, _ = _enrolled(client, app, acct, sent)
+    _sign_in(client, acct)
+    secret, response = _enroll(client, app, acct, sent)
+    assert response.status_code == 302
     code = _next(secret)
     anon = _start(app, acct)
     assert _reset(anon, code).status_code == 302

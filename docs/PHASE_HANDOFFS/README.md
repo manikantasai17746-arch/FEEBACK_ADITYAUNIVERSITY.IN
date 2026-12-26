@@ -1,5 +1,9 @@
 # Phase Handoffs and Verification Reports
 
+## Phase 1 security test readiness
+
+The local SQLite security selection finished with 171 passed, 15 skipped and zero failures or errors. Of the original 46 unsuccessful cases, 45 passed and one reached an existing teacher portal skip. Fourteen skips reflect disabled teacher access and one reflects missing Playwright. An overlapping import and form management run passed 11 checks. Generated test data and current workflow assertions only. No application, migration or deployment changes. Production and PostgreSQL were not tested.
+
 ## Dean form deletion
 
 Dean Recent Forms supports individual and multiple deletion. Select all visible follows the filters. One approval code covers exactly the selected forms. The Dean enters the code sent to DELETE_OTP_EMAIL. The server checks scope again before soft deletion and preserves submissions. Admin handles restoration and permanent deletion. See tests/test_dean_recent_forms_page.py.

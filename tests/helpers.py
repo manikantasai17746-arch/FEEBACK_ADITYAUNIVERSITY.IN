@@ -6,6 +6,31 @@ import time
 from feedback_system import db, services
 
 
+def sample_timetable(directory):
+    """Build an isolated workbook for tests that rely on the legacy timetable."""
+    from pathlib import Path
+    from openpyxl import Workbook
+
+    book = Workbook()
+    book.remove(book.active)
+    for branch, teachers in [('CSE', ('6817', '6791', '9103')),
+                             ('ECE', ('9201', '9202')), ('MECH', ('9301', '9302'))]:
+        sheet = book.create_sheet(branch)
+        sheet.append(['Time Table Selection List'])
+        sheet.append([f'{branch} III Semester, Test {branch}'])
+        sheet.append(['S.No', 'Time Table', 'Course Code', 'Course Name',
+                      'Emp.Code', 'Emp.Name', 'Roll.No'])
+        for i, emp in enumerate(teachers, 1):
+            subject = '2501IT07' if emp == '6817' else f'{branch}{i:03}'
+            for n in range(15, 23):
+                roll = f'25B11CS{n:03}' if branch == 'CSE' else f'TEST{branch}{n:03}'
+                sheet.append([sheet.max_row - 2, 'Time Table-1', subject, f'Course {subject}',
+                              emp, f'Test Faculty {emp}', roll])
+    path = Path(directory) / 'synthetic-timetable.xlsx'
+    book.save(path)
+    return str(path)
+
+
 def get_csrf(html):
     m = (re.search(r'name="_csrf" value="([^"]+)"', html)
          or re.search(r'name="csrf-token" content="([^"]+)"', html))

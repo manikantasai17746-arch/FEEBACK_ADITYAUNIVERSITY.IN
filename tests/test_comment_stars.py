@@ -6,7 +6,7 @@ import pytest
 
 from feedback_system import category_forms, create_app, db, services
 from feedback_system.feedback_categories import MAIN
-from helpers import future_deadline
+from helpers import sample_timetable, future_deadline
 import test_hod_feedback_lab as T
 
 
@@ -14,7 +14,7 @@ import test_hod_feedback_lab as T
 def env():
     tmp = tempfile.mkdtemp(prefix='ffs-stars-')
     app = create_app({'TESTING': True, 'DATABASE': os.path.join(tmp, 't.db'), 'DATABASE_URL': None,
-                      'SECRET_KEY': 'k', 'AUTO_IMPORT': True, 'ADMIN_EMAIL': 'a@b.c',
+                      'SECRET_KEY': 'k', 'AUTO_IMPORT': True, 'XLSX_PATH': sample_timetable(tmp), 'ADMIN_EMAIL': 'a@b.c',
                       'ADMIN_PASSWORD': 'admin123', 'DEFAULT_STUDENT_PASSWORD': 'student@123',
                       'DEFAULT_TEACHER_PASSWORD': 'teacher@123', 'REQUIRE_ACCOUNT_SETUP': False})
     return app

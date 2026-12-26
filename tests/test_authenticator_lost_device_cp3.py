@@ -160,12 +160,21 @@ def test_only_a_backup_code_is_accepted_and_an_app_code_is_not_spent(app, client
 
 @pytest.mark.parametrize('acct', ['student'], indirect=True)
 def test_a_used_code_cannot_be_replayed_against_the_new_authenticator(app, client, acct, sent):
-    _, codes = _enrolled(client, app, acct, sent)
+    def enroll_with_codes(browser):
+        # Students explicitly request backup codes after enrollment.
+        _sign_in(browser, acct)
+        secret, response = _enroll(browser, app, acct, sent)
+        assert response.status_code == 302
+        next_code = pyotp.TOTP(secret).at(time.time() + 30)
+        page = _post(browser, '/account/security/backup-codes', code=next_code)
+        assert page.status_code == 200
+        codes = _codes_in(page.get_data(as_text=True))
+        assert len(codes) == 10
+        return codes
+
+    codes = enroll_with_codes(client)
     assert _recover(app.test_client(), acct, codes[0]).status_code == 302
-    fresh = app.test_client()
-    _sign_in(fresh, acct)
-    _, r = _enroll(fresh, app, acct, sent)
-    new_codes = _codes_in(r.get_data(as_text=True))
+    new_codes = enroll_with_codes(app.test_client())
     # Old codes (used and unused) never work again; the new authenticator is untouched.
     for old in codes:
         assert GENERIC.encode() in _recover(app.test_client(), acct, old).data

@@ -8,7 +8,7 @@ import pytest
 from feedback_system import category_forms, create_app, db, services
 from feedback_system.feedback_categories import MAIN, eligible_count, resolve_scope
 from feedback_system.security import hash_password
-from helpers import future_deadline, login, login_as_blocked_teacher
+from helpers import future_deadline, login, login_as_blocked_teacher, sample_timetable
 
 PW = 'hodpass123'
 TEACHER_PW = 'teacher@123'
@@ -22,7 +22,7 @@ def app():
         'DATABASE': os.path.join(tmpdir, 'test.db'),
         'DATABASE_URL': None,
         'SECRET_KEY': 'test-hod-feedback-main',
-        'AUTO_IMPORT': True,
+        'AUTO_IMPORT': True, 'XLSX_PATH': sample_timetable(tmpdir),
         'ADMIN_EMAIL': 'admin@college.edu',
         'ADMIN_PASSWORD': 'admin123',
         'DEFAULT_TEACHER_PASSWORD': TEACHER_PW,

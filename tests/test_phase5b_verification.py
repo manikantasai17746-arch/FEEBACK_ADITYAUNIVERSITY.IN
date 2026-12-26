@@ -2,7 +2,7 @@
 
 Covers only the critical requirements: category ownership, eligibility, submission,
 anonymity and publishing security.  Runs on an isolated temporary database
-(the bundled timetable import); no production data is touched.
+(a generated test timetable); no production data is touched.
 
     cd <project root>
     python -m unittest tests.test_phase5b_verification -v
@@ -21,7 +21,7 @@ from feedback_system import feedback_categories as fc                   # noqa: 
 from feedback_system.security import hash_password                      # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from helpers import login, login_as_blocked_teacher                     # noqa: E402
+from helpers import sample_timetable, login, login_as_blocked_teacher                     # noqa: E402
 
 
 def teacher_client(app, emp_code):
@@ -41,7 +41,7 @@ class Base(unittest.TestCase):
         d = tempfile.mkdtemp(prefix='ffs-5bv-')
         cls.app = create_app({
             'TESTING': True, 'DATABASE': os.path.join(d, 't.db'), 'DATABASE_URL': None,
-            'SECRET_KEY': 'k', 'AUTO_IMPORT': True, 'ADMIN_EMAIL': 'admin@college.edu',
+            'SECRET_KEY': 'k', 'AUTO_IMPORT': True, 'XLSX_PATH': sample_timetable(d), 'ADMIN_EMAIL': 'admin@college.edu',
             'ADMIN_PASSWORD': 'admin123', 'REQUIRE_ACCOUNT_SETUP': False,
             'DEFAULT_TEACHER_PASSWORD': 'teacher@123', 'DEFAULT_STUDENT_PASSWORD': 'student@123',
             'LOGIN_MAX_ATTEMPTS': 50})
@@ -210,9 +210,11 @@ class TestCSubmissionAndDAnonymity(Base):
         i = self.ids
         stu = i['students'][0]
         fids = [self.make(i['hod_a'], c, a) for c, a in
-                [('main', i['sec']['sid']), ('lab', i['sec']['sid']), ('second', i['a_ok'])]]
+                [('main', i['sec']['sid']), ('second', i['a_ok']), ('lab', i['sec']['sid'])]]
         try:
-            for f in fids:                                   # each category works independently
+            # The portal requires Theory, Second, then Lab for the same session.
+            self.assertFalse(services.submit_feedback(stu, fids[2], self.answers(fids[2]))[0])
+            for f in fids:
                 ok, msg = services.submit_feedback(stu, f, self.answers(f))
                 self.assertTrue(ok, msg)
             for f in fids:                                   # duplicates prevented

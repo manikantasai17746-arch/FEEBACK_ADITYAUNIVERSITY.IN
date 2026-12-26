@@ -9,9 +9,9 @@ import tempfile
 
 import pytest
 
-from feedback_system import create_app
+from feedback_system import DEFAULT_XLSX, create_app
 
-from helpers import login
+from helpers import sample_timetable, login
 
 
 @pytest.fixture(autouse=True)
@@ -26,12 +26,16 @@ def _public_teacher_pages_on(monkeypatch):
 @pytest.fixture(scope='session')
 def app():
     tmpdir = tempfile.mkdtemp(prefix='ffs-test-')
+    workbook = os.environ.get('FEEDBACK_XLSX') or DEFAULT_XLSX
+    synthetic = not os.path.isfile(workbook)
     application = create_app({
         'TESTING': True,
         'DATABASE': os.path.join(tmpdir, 'test.db'),
         'DATABASE_URL': None,  # force SQLite even if the shell exports one
         'SECRET_KEY': 'test-secret-key',
         'AUTO_IMPORT': True,
+        'XLSX_PATH': sample_timetable(tmpdir) if synthetic else workbook,
+        'TEST_SYNTHETIC_TIMETABLE': synthetic,
         'ADMIN_EMAIL': 'admin@college.edu',
         'ADMIN_PASSWORD': 'admin123',
         'DEFAULT_TEACHER_PASSWORD': 'teacher@123',

@@ -7,7 +7,7 @@ import pytest
 
 from feedback_system import create_app, db
 from feedback_system.security import hash_password
-from helpers import login_as_test_user
+from helpers import sample_timetable, login_as_test_user
 
 
 @pytest.fixture(scope='module')
@@ -15,7 +15,7 @@ def app():
     tmp = tempfile.mkdtemp(prefix='ffs-student-theme-')
     return create_app({
         'TESTING': True, 'DATABASE': os.path.join(tmp, 't.db'), 'DATABASE_URL': None,
-        'SECRET_KEY': 'k', 'AUTO_IMPORT': True, 'ADMIN_EMAIL': 'a@b.c', 'ADMIN_PASSWORD': 'admin123',
+        'SECRET_KEY': 'k', 'AUTO_IMPORT': True, 'XLSX_PATH': sample_timetable(tmp), 'ADMIN_EMAIL': 'a@b.c', 'ADMIN_PASSWORD': 'admin123',
         'DEFAULT_STUDENT_PASSWORD': 'student@123', 'DEFAULT_TEACHER_PASSWORD': 'teacher@123',
         'LOGIN_MAX_ATTEMPTS': 50, 'REQUIRE_ACCOUNT_SETUP': False})
 

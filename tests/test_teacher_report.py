@@ -127,15 +127,23 @@ def test_report_numbers_match_the_app(app, data):
 
 
 def test_pdf_has_all_categories_but_no_students_open_or_other_teachers(app, data):
+    from pypdf import PdfReader
+
     with app.app_context():
         entries = teacher_report.report_entries(data['t'], [data['a']])
-        text = _text(teacher_report.build_pdf(
-            [{'name': 'Name E100', 'emp_code': 'E100', 'entries': entries}]))
-    for wanted in ('Theory Faculty Feedback', 'Lab Faculty Feedback', 'Nice classes',
-                   'More lab time', 'No responses', 'Very Good'):
-        assert wanted in text
-    for unwanted in ('ROLL', 'OpenSubject', 'OtherDeptSubject', 'ColleagueSubject', 'DIV/0'):
-        assert unwanted not in text
+        reports = [{'name': 'Name E100', 'emp_code': 'E100', 'entries': entries}]
+        for summary in (False, True):
+            pdf = teacher_report.build_pdf(reports, with_average=summary)
+            pages = PdfReader(io.BytesIO(pdf)).pages
+            text = ' '.join(' '.join(page.extract_text() for page in pages).split())
+            # Category headings appear on the summary, questions on the detail pages.
+            if summary:
+                assert 'Theory Faculty Feedback' in text and 'Lab Faculty Feedback' in text
+            for wanted in ('Question of main', 'Question of lab', 'Nice classes',
+                           'More lab time', 'No responses', 'Very Good'):
+                assert wanted in text
+            for unwanted in ('ROLL', 'OpenSubject', 'OtherDeptSubject', 'ColleagueSubject', 'DIV/0'):
+                assert unwanted not in text
 
 
 def _open_link(app, on=True):

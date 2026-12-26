@@ -44,6 +44,10 @@ def test_import_built_full_academic_structure(app):
             'sessions': db.query('SELECT COUNT(*) c FROM class_sessions', one=True)['c'],
             'students': db.query("SELECT COUNT(*) c FROM users WHERE role='student'", one=True)['c'],
         }
+    if app.config.get('TEST_SYNTHETIC_TIMETABLE'):
+        # Seven sections with eight enrolled students each across three departments.
+        assert stats == dict(assignments=56, branches=3, timetables=3, sessions=7, students=24)
+        return
     assert stats['assignments'] == 38341
     assert stats['branches'] == 16
     assert stats['timetables'] == 43

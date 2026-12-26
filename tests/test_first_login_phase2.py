@@ -251,6 +251,8 @@ def test_photo_step_requires_csrf(app, client, box):
 def test_other_roles_cannot_use_the_teacher_photo_step(app, client):
     r = login_student(client, '25B11CS015')
     assert r.status_code == 302
+    with client.session_transaction() as session:
+        assert session.get('uid') and session.get('role') == 'student'
     r = client.get('/setup/photo')
     assert r.status_code in (302, 403) and '/setup/photo' not in _loc(r)
     assert client.get('/teacher/assignment-setup').status_code in (302, 403)
