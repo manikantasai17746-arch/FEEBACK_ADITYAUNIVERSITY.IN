@@ -30,6 +30,7 @@
   var semSel = null;         // selected semester label (null = not chosen yet)
   var previews = [];
   var excluded = {};        // question index -> true (this form only)
+  var allowExtras = !!$('hfExtraList');
   var extras = [];          // [{text, qtype}] (this form only)
 
   function $(id) { return document.getElementById(id); }
@@ -534,6 +535,7 @@
     curSet = qsets[parseInt($('hfQSet').value, 10)] || null; excluded = {}; showQPreview();
   });
   function renderExtras() {
+    if (!allowExtras) return;
     $('hfExtraEmpty').hidden = extras.length > 0;
     $('hfExtraList').innerHTML = extras.map(function (x, i) {
       return '<div class="hfc-extrarow"><span class="hfc-tag">' + (x.qtype === 'text' ? 'Written' : 'Rating') + '</span>' +
@@ -547,8 +549,8 @@
       b.addEventListener('click', function () { extras.splice(parseInt(b.getAttribute('data-xr'), 10), 1); renderExtras(); });
     });
   }
-  $('hfAddRating').addEventListener('click', function () { extras.push({ text: '', qtype: 'rating' }); renderExtras(); });
-  $('hfAddText').addEventListener('click', function () { extras.push({ text: '', qtype: 'text' }); renderExtras(); });
+  if (allowExtras) $('hfAddRating').addEventListener('click', function () { extras.push({ text: '', qtype: 'rating' }); renderExtras(); });
+  if (allowExtras) $('hfAddText').addEventListener('click', function () { extras.push({ text: '', qtype: 'text' }); renderExtras(); });
   function syncDeadline() {
     var input = $('hfDeadline');
     var phase = $('hfPhase').value;
@@ -613,7 +615,7 @@
       '<p>Form name: <strong>' + esc(formName()) + '</strong></p>' +
       '<p>Deadline: <strong>' + esc(($('hfDeadline').value || '').replace('T', ' ') || 'None') + '</strong></p>' +
       '<p>Authenticator-app code: <strong>' + ($('hfAuth').checked ? 'Required before students open or submit' : 'Not required') + '</strong></p>' +
-      '<p>Extra questions: <strong>' + (labOnlySelection ? 'From Lab set' : cleanExtras().length || 'None') + '</strong></p>';
+      (allowExtras ? '<p>Extra questions: <strong>' + (labOnlySelection ? 'From Lab set' : cleanExtras().length || 'None') + '</strong></p>' : '');
     $('hfSummary').innerHTML = html; goStep(4);
   });
   // NB: not `data-back` — app.js turns every [data-back] element into a history.back() button.
@@ -911,7 +913,13 @@
   var names = { main: 'Theory Faculty', lab: 'Lab Faculty', second: 'Second Faculty' };
   var storeKey = 'ffBatch:' + A('data-owner') + ':' + overviewUrl;
   function readSteps() {
-    try { return JSON.parse(window.sessionStorage.getItem(storeKey)) || {}; } catch (e) { return {}; }
+    try {
+      var steps = JSON.parse(window.sessionStorage.getItem(storeKey)) || {};
+      if (!allowExtras) KINDS.forEach(function (kind) {
+        if (steps[kind]) steps[kind].payload.extra_questions = [];
+      });
+      return steps;
+    } catch (e) { return {}; }
   }
   function writeSteps(s) {
     try { window.sessionStorage.setItem(storeKey, JSON.stringify(s)); return true; } catch (e) { return false; }
@@ -1079,7 +1087,7 @@
       if (d.phase && phaseEl.querySelector('option[value="' + d.phase + '"]')) phaseEl.value = d.phase;
       $('hfTitle').value = d.title || ''; $('hfTitle').hidden = phaseEl.value !== 'custom';
       $('hfInstructions').value = d.instructions || ''; $('hfAuth').checked = !!d.auth;
-      extras = Array.isArray(d.extras) ? d.extras : []; renderExtras();
+      extras = allowExtras && Array.isArray(d.extras) ? d.extras : []; renderExtras();
       curSet = qsets.filter(function (x) { return x.id === d.setId; })[0] || null;
       excluded = d.excluded || {};
       fillQuestionSets(); syncDeadline();

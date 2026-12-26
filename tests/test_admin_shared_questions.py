@@ -79,3 +79,51 @@ def test_create_publish_and_revise_custom_set(app):
         general = next(s['id'] for s in services.shared_question_sets() if s['name'] == 'General')
         for kind in ('main', 'lab', 'second'):
             assert _questions_from_set(uid, general, kind)
+
+
+def test_admin_controls_hod_per_form_extras(app):
+    admin = _admin(app)
+    hod = app.test_client()
+    _login(app, hod, 'EXTRAHOD')
+    path = '/admin/question-sets'
+    toggle = path + '/hod-extras'
+    assert 'Allow extra questions for HODs' in admin.get(path).text
+    token = token_from(admin, path)
+    headers = {'X-CSRF-Token': token_from(hod, '/hod/feedback/main/create')}
+    assert admin.post(toggle, data={'enabled': '1'}).status_code == 400
+    assert hod.post(toggle, headers=headers, data={'enabled': '1'}).status_code in (302, 403)
+    kinds = ('main', 'lab', 'second')
+    for kind in kinds:
+        html = hod.get(f'/hod/feedback/{kind}/create').text
+        assert 'hfQSet' in html and 'hfExtraList' not in html and 'hfAddRating' not in html
+    for enabled in ('1', '0'):
+        assert admin.post(toggle, data={'enabled': enabled, '_csrf': token}).status_code == 302
+        for kind in kinds:
+            html = hod.get(f'/hod/feedback/{kind}/create').text
+            for control in ('hfAddRating', 'hfAddText'):
+                assert (control in html) == (enabled == '1')
+    extra = [{'text': 'Additional feedback?', 'qtype': 'text'}]
+    for kind in kinds:
+        result = hod.post(f'/hod/feedback/{kind}/api/create', headers=headers,
+                          json={'extra_questions': extra})
+        assert result.status_code == 403 and 'disabled' in result.json['error']
+    assert hod.post('/hod/feedback/second/api/create', headers=headers,
+                    json={'lab_extra_questions': extra}).status_code == 403
+    assert hod.post('/hod/feedback/batch/api/create-publish', headers=headers,
+                    json={'steps': {'main': {'session_ids': [1]}, 'lab': {'extra_questions': extra}}}
+                    ).status_code == 403
+
+
+def test_admin_keeps_form_extras_when_hod_permission_is_off(app):
+    from test_hod_feedback_department import seed_departments, _user
+    w = seed_departments(app)
+    with app.app_context():
+        assert not services.hod_extras_allowed()
+        dean = _user('dean', 'EXTRADEAN')
+        db.execute('INSERT INTO dean_hod_assignments(dean_user_id,hod_user_id) VALUES(?,?)',
+                   (dean, w['hod']))
+    admin = _admin(app)
+    base = f"/admin/forms/department/{dean}/{w['hod']}/{w['CSE']}"
+    for kind in ('main', 'lab', 'second'):
+        page = admin.get(f'{base}/{kind}/create')
+        assert page.status_code == 200 and 'hfAddRating' in page.text and 'hfAddText' in page.text

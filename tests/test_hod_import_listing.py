@@ -2,6 +2,7 @@
 from io import BytesIO
 
 import openpyxl
+from pypdf import PdfReader
 
 from feedback_system import db
 from test_hod_semester_import import (CSE, _book, _hod, _send, app)  # noqa: F401
@@ -48,15 +49,20 @@ def test_semester_counts_shared_faculty_once_and_respects_allocations(app):  # n
     page = client.get('/hod/import').get_data(as_text=True)
     assert '<b>1</b> Subjects' in page and '<b>1</b> Students' in page
     assert '>T1</th>' in page and '>T2</th>' not in page
-    path = '/hod/import/teacher-assignments.xlsx'
+    path = '/hod/import/teacher-assignments.pdf'
     assert path in page
     response = client.get(path)
     assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
-    sheet = openpyxl.load_workbook(BytesIO(response.data)).active
-    assert sheet.max_row == 2 and sheet.freeze_panes == 'E2'
-    assert sheet['D2'].value == 'T1' and sheet['H2'].value == '9001'
-    assert sheet['J2'].value == 'YES' and sheet['L2'].value == '9002'
-    assert sheet['M2'].value == 'Second'
+    assert 'teacher-assignments.xlsx' not in page
+    assert response.mimetype == 'application/pdf'
+    assert 'active-teacher-assignments.pdf' in response.headers['Content-Disposition']
+    pages = PdfReader(BytesIO(response.data)).pages
+    assert all(page.mediabox.width < page.mediabox.height and page.images for page in pages)
+    text = ' '.join(page.extract_text() for page in pages)
+    assert 'Active teacher assignments' in text and 'NOT YET PUBLISHED' not in text
+    assert 'T1' in text and 'T2' not in text and '9001' in text
+    assert 'Lab YES' in text and '9002' in text and 'Second Faculty' in text
+    assert 'Semester 4' in text and '2026-27' in text
     _, other = _hod(app, code='OTHER', dept='ECE')
     assert other.get(path).status_code == 302
 
@@ -108,11 +114,12 @@ def test_assignment_download_multiple_second_faculty(app):
     buf = BytesIO()
     book.save(buf)
     assert b'Import complete' in _send(client, buf.getvalue()).data
-    response = client.get('/hod/import/teacher-assignments.xlsx')
-    result = openpyxl.load_workbook(BytesIO(response.data)).active
-    assert result.max_row == 2 and result['K2'].value == 'L'
-    assert result['L2'].value == '9002; 9003' and result['M2'].value == 'Alpha; Beta'
-    assert b'26A001' not in str(list(result.values)).encode()
+    response = client.get('/hod/import/teacher-assignments.pdf')
+    text = ' '.join(page.extract_text() for page in PdfReader(BytesIO(response.data)).pages)
+    assert 'Course type L' in text and 'Lab Faculty' in text
+    assert text.count('Emp. Code 9001') == 1 and '3 assignments' in text
+    assert '9002' in text and '9003' in text and 'Alpha' in text and 'Beta' in text
+    assert '26A001' not in text
 
 
 def test_listing_shows_archived_badge_and_stays_in_department(app):  # noqa: F811
@@ -126,8 +133,8 @@ def test_listing_shows_archived_badge_and_stays_in_department(app):  # noqa: F81
                    "status) VALUES(?,?,?, 'archived')", (row['ay'], row['sem'], row['br']))
     page = client.get('/hod/import').data.decode()
     assert 'imp-archived' in page and 'imp-active' not in page
-    assert '/hod/import/teacher-assignments.xlsx' not in page
-    assert client.get('/hod/import/teacher-assignments.xlsx').status_code == 302
+    assert '/hod/import/teacher-assignments.pdf' not in page
+    assert client.get('/hod/import/teacher-assignments.pdf').status_code == 302
 
     # A second HOD from another department sees none of it.
     _uid2, other = _hod(app, code='HOD2', dept='ECE')

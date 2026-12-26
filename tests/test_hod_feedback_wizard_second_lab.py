@@ -20,12 +20,12 @@ from test_hod_feedback_second_and_results import _seed_hod as _seed_sec_hod
 @pytest.fixture(scope='module')
 def app():
     tmpdir = tempfile.mkdtemp(prefix='ffs-hod-wizard-')
-    yield create_app({
+    application = create_app({
         'TESTING': True,
         'DATABASE': os.path.join(tmpdir, 'test.db'),
         'DATABASE_URL': None,
         'SECRET_KEY': 'test-hod-wizard',
-        'AUTO_IMPORT': True,
+        'AUTO_IMPORT': False,
         'ADMIN_EMAIL': 'admin@college.edu',
         'ADMIN_PASSWORD': 'admin123',
         'DEFAULT_TEACHER_PASSWORD': 'teacher@123',
@@ -33,6 +33,11 @@ def app():
         'LOGIN_MAX_ATTEMPTS': 50,
         'REQUIRE_ACCOUNT_SETUP': False,
     })
+    from test_semester_lifecycle import load
+    load(application, 3, '2026-27', [(f'T{i}', f'C{i}', f'E{i}', f'R{i}') for i in range(1, 5)])
+    with application.app_context():
+        db.execute('UPDATE question_permissions SET hod_extras=1 WHERE id=1')
+    yield application
 
 
 @pytest.fixture()

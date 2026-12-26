@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Optional extra questions for HODs
+
+Migration 64 creates question_permissions with HOD extras disabled. Normal startup applies it. Admins use the CSRF-protected control on Shared question sets to allow or disable per-form rating and written additions for all HODs. Admin creation retains both controls. Theory, Lab and Second Faculty creation check permissions on submission, including Lab edits on L courses and a preflight before batch publishing. Existing forms and question sets are unchanged.
+
+SQLite tests passed after seeding missing timetable fixtures. Ran python -m pytest -q tests/test_admin_shared_questions.py tests/test_hod_feedback_wizard_second_lab.py tests/test_hod_timetable_scope.py::test_create_with_shared_set_phase_exclusions_and_extras --tb=short (22 passed), then python -m pytest -q tests/test_admin_shared_questions.py -k admin_keeps --tb=short (1 passed). A temporary SQLite upgrade from 63 to 64 preserved the permission after restart. node --check feedback_system/static/js/hod_feedback_main.js passed. Browser and PostgreSQL checks were not run.
+
 ## Feedback forms preview PDF
 
 The shared HOD and Admin preview uses A4 portrait pages with employee codes beneath faculty names. It uses black text and rules, a full-color Aditya University logo and employee photos in their original colors. Each employee code groups all roles and sections under one identity. Continuation pages repeat the identity and column headings. Room and employee codes come from scoped assignment lists. Missing images or rooms display a dash. No migration or changes to publishing.
@@ -16,9 +22,11 @@ All eight tests passed with python -m pytest tests/test_hod_import_listing.py -q
 
 ## HOD active teacher assignment download
 
-Import & Archive Sem offers a filtered Excel workbook under Imported data. GET /hod/import/teacher-assignments.xlsx reads active teachers and non-deleted sessions from all unarchived terms in the HOD's department and timetable scope. Each session lists confirmed active Second Faculty when Lab is available. No student records or migration are involved.
+Import & Archive Sem now offers an A4 portrait PDF under Imported data. GET /hod/import/teacher-assignments.pdf replaces the Excel endpoint. It groups scoped active sessions by employee, includes confirmed Second Faculty for available labs and shows eligible counts without student identities. The shared preview layout retains the color logo, employee photos and room numbers. No migration.
 
-Seven tests passed with python -m pytest tests/test_hod_import_listing.py -q --tb=short. The broader run with python -m pytest -q tests/test_hod_import_listing.py tests/test_hod_semester_import.py --tb=short found two failures. Both reproduced on unchanged 455a112 with python -m pytest -q tests/test_hod_semester_import.py -k "blank_template_is_scoped or student_fresh_phase" --tb=short (template column count and student academic year markup). Browser and PostgreSQL checks were not run.
+All 16 checks passed with python -m pytest -q tests/test_hod_import_listing.py tests/test_batch_preview_pdf.py tests/test_hod_batch_create.py --tb=short. Inspected a sample with synthetic data and stand-in images. Browser and PostgreSQL checks were not run.
+
+Earlier semester import suite failures for the blank template column count and student academic year markup reproduced on unchanged 455a112.
 
 ## Admin bulk permanent deletion
 

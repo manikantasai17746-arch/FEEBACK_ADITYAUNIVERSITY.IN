@@ -102,10 +102,11 @@
     <a href="{{ url_for('admin.question_sets') }}" target="_blank" rel="noopener">Manage shared sets</a>
     <p class="sub">Reload this page to use newly published sets.</p>
     {% else %}
-    <div class="sub hfc-note">Pick a shared question set, then add your own extra questions below.</div>
+    <div class="sub hfc-note">Pick a shared question set{% if allow_extras %}, then add your own extra questions below{% endif %}.</div>
     {% endif %}
     <div id="hfQPreview" class="hfc-qlist"></div>
 
+    {% if allow_extras %}
     <div class="hfc-extra">
       <div class="hfc-cap">Step 2 · Questions <span class="hfc-muted">(optional extras for this form only)</span></div>
       <div id="hfExtraList"></div>
@@ -113,6 +114,7 @@
       <button type="button" class="hfc-dashed hfc-addbtn" id="hfAddRating">+ Add a question</button>
       <button type="button" class="btn hfc-outline" id="hfAddText">+ Add written/suggestion question</button>
     </div>
+    {% endif %}
 
     <label class="hfc-label" for="hfPhase">Form name</label>
     <select id="hfPhase" class="hfc-select-input">

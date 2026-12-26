@@ -5206,11 +5206,12 @@ def imported_student_rolls(semester):
     return response
 
 
-@bp.get('/import/teacher-assignments.xlsx')
+@bp.get('/import/teacher-assignments.pdf')
 @role_required('hod')
 def active_teacher_assignments():
     """Export the current assignments across the HOD's visible active terms."""
-    from . import teacher_report_excel
+    from flask import Response
+    from . import reports
 
     user = current_user()
     ids = [b['id'] for b in _hod_branches(user)]
@@ -5221,7 +5222,10 @@ def active_teacher_assignments():
         f"""SELECT cs.id, ay.name AS academic_year, b.code AS department, sem.number AS semester,
                    t.code AS timetable, cs.period_no, cs.subject_code, cs.subject_name,
                    u.emp_code, u.name AS teacher, ts.lab_status, cs.course_type, ts.room,
-                   su.emp_code AS second_code, su.name AS second_name
+                   su.emp_code AS second_code, su.name AS second_name,
+                   (SELECT COUNT(DISTINCT ss.student_user_id) FROM session_students ss
+                    JOIN users student ON student.id=ss.student_user_id AND student.is_active=1
+                    WHERE ss.session_id=cs.id) AS eligible
             FROM timetables t
             JOIN department_labels b ON b.id=t.branch_id
             JOIN semesters sem ON sem.id=t.semester_id
@@ -5239,10 +5243,12 @@ def active_teacher_assignments():
     if not rows:
         flash('No active teacher assignments are available to download.', 'warning')
         return redirect(url_for('hod.import_semester'))
-    data = teacher_report_excel.build_assignments_xlsx(rows)
+    data = reports.active_assignments_pdf(rows)
     audit('hod.assignments.download', 'class_sessions', None,
           f'Active teaching sessions: {len({r["id"] for r in rows})}')
-    return teacher_report_excel.xlsx_response(data, 'active-teacher-assignments')
+    return Response(data, mimetype='application/pdf', headers={
+        'Content-Disposition': 'attachment; filename="active-teacher-assignments.pdf"',
+        'Cache-Control': 'private, no-store'})
 
 
 @bp.get('/import/template/<int:branch_id>.xlsx')

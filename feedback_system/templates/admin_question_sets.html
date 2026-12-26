@@ -5,6 +5,18 @@
   <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.dashboard') }}">&larr; Dashboard</a>
   <h1 style="font-size:2rem;margin:18px 0 8px">Shared question sets</h1>
   <p class="sub">All HODs can use published questions in new forms. Existing forms and private HOD copies stay unchanged.</p>
+  <form class="card" method="post" action="{{ url_for('admin.update_hod_extras') }}"
+        style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-top:1rem">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="key" value="{{ selected.id }}">
+    <div style="flex:1 1 22rem">
+      <strong>Extra questions for HODs · {{ 'Enabled' if hod_extras else 'Disabled' }}</strong>
+      <p class="sub" style="margin:.3rem 0 0">Let all HODs add rating and written questions to individual Theory, Lab and Second Faculty forms.</p>
+    </div>
+    <button class="btn {{ 'btn-ghost' if hod_extras else 'btn-primary' }}" name="enabled" value="{{ 0 if hod_extras else 1 }}">
+      {{ 'Disable extra questions for HODs' if hod_extras else 'Allow extra questions for HODs' }}
+    </button>
+  </form>
   <nav class="btn-row" aria-label="Question sets" style="margin:20px 0">
     {% for item in sets %}
     <a href="{{ url_for('admin.question_sets', key=item.id) }}"

@@ -22,6 +22,19 @@ def admin_only(view):
     return role_required('admin')(view)
 
 
+@bp.post('/question-sets/hod-extras')
+@admin_only
+def update_hod_extras():
+    value = request.form.get('enabled')
+    if value not in ('0', '1'):
+        abort(400)
+    db.execute('UPDATE question_permissions SET hod_extras=? WHERE id=1', (int(value),))
+    state = 'enabled' if value == '1' else 'disabled'
+    audit('admin.questions.hod_extras', 'question_permissions', 1, state)
+    flash(f'Extra questions for HODs are now {state}.', 'success')
+    return redirect(url_for('admin.question_sets', key=request.form.get('key')))
+
+
 @bp.route('/question-sets', methods=['GET', 'POST'])
 @admin_only
 def question_sets():
@@ -74,6 +87,7 @@ def question_sets():
         comments = '\n'.join(original['text'])
         status = 200
     return render_template('admin_question_sets.html', sets=sets, selected=selected,
+                           hod_extras=services.hod_extras_allowed(),
                            revision=revision, ratings=ratings, comments=comments, original=original,
                            creating=creating, name=name, categories=categories, category=category), status
 

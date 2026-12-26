@@ -330,9 +330,24 @@ def _wizard_options(data, questions):
     return questions, phase, title_in, auth_required, None
 
 
+def _allow_extras():
+    return 'form_hod' in g or services.hod_extras_allowed()
+
+
+def _extras_forbidden(*steps):
+    # Check the full batch before publishing even the first form.
+    return any(step.get('extra_questions') or step.get('lab_extra_questions')
+               for step in steps) and not _allow_extras()
+
+
+def _extras_error():
+    return jsonify(ok=False, error='Admin has disabled extra questions. Reload and review the form.'), 403
+
+
 def _wizard_context(user, category, **extra):
     """Template context shared by the Second and Lab create wizards."""
     ctx = dict(
+        allow_extras=_allow_extras(),
         question_sets_json=json.dumps(_question_sets_payload(user['id'], category)),
         presets_json=json.dumps(services.SCALE_PRESETS),
         default_instructions=services.DEFAULT_INSTRUCTIONS,
@@ -432,6 +447,7 @@ def main_create():
             selected = pre_row.get('branch_id')
     return render_template(
         'hod_feedback/main_create.html',
+        allow_extras=_allow_extras(),
         branches=branches,
         **_dept_ctx(branches, selected),
         question_sets_json=json.dumps(sets),
@@ -524,6 +540,8 @@ def api_preview():
 @_creation_route('/main/api/create', methods=['POST'])
 def api_create():
     data = g.get('batch_data') or request.get_json(silent=True) or {}
+    if 'batch_data' not in g and _extras_forbidden(data):
+        return _extras_error()
     user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
     raw_ids = data.get('session_ids') or data.get('session_id') or []
     if not isinstance(raw_ids, list):
@@ -841,6 +859,8 @@ def api_lab_preview():
 def api_lab_create():
     """Create/publish Lab forms (category=lab, assignment_id=session_id)."""
     data = g.get('batch_data') or request.get_json(silent=True) or {}
+    if 'batch_data' not in g and _extras_forbidden(data):
+        return _extras_error()
     user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
     raw_ids = data.get('session_ids') or data.get('session_id') or []
     if not isinstance(raw_ids, list):
@@ -1139,6 +1159,8 @@ def api_second_preview():
 def api_second_create():
     """Create/publish Second Faculty forms (category=second, assignment_id=SFA id)."""
     data = g.get('batch_data') or request.get_json(silent=True) or {}
+    if 'batch_data' not in g and _extras_forbidden(data):
+        return _extras_error()
     user, branches, selected, _scope = _dept_scope(data.get('branch_id'))
     branch_ids = [b['id'] for b in branches]
     raw_ids = data.get('assignment_ids') or data.get('assignment_id') or []
@@ -1325,6 +1347,8 @@ def api_batch_create_publish():
     if not isinstance(steps, dict) or not steps or not all(
             k in creators and isinstance(v, dict) and v for k, v in steps.items()):
         return jsonify(ok=False, error='Nothing to publish.'), 400
+    if _extras_forbidden(*steps.values()):
+        return _extras_error()
     if 'second' in steps and 'lab' in steps:
         second = dict(steps['second'])
         lab = steps['lab']

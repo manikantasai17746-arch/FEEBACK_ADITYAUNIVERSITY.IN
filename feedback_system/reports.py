@@ -290,8 +290,32 @@ def _pending_pages(teacher_name, emp_code, blocks, generated_at='', hod_name='',
     return buffer.getvalue()
 
 
+def active_assignments_pdf(rows):
+    """Expand each active teaching session once per assigned employee and role."""
+    assignments = {}
+    for r in rows:
+        lab = {'available': 'YES', 'none': 'NO'}.get(r['lab_status'], 'Not configured')
+        details = dict(subject=r['subject_code'], subjectName=r['subject_name'],
+                       section=r['timetable'], room=r['room'], eligible=r['eligible'],
+                       period=r['period_no'], course_type=r['course_type'], lab=lab,
+                       term=f"{r['department']} · Semester {r['semester']} · {r['academic_year'] or '—'}")
+        # A join to multiple Second Faculty repeats the primary teaching session.
+        primary = 'Lab Faculty' if r['course_type'] == 'L' else 'Theory Faculty'
+        assignments[r['id'], 'primary'] = dict(details, role=primary, emp=r['emp_code'],
+                                                photo_code=r['emp_code'], faculty=r['teacher'])
+        if r['second_code']:
+            assignments[r['id'], 'second', r['second_code']] = dict(
+                details, role='Second Faculty', emp=r['second_code'],
+                photo_code=r['second_code'], faculty=r['second_name'])
+    return _faculty_pdf([{'rows': list(assignments.values())}], assignments=True)
+
+
 def batch_preview_pdf(groups):
-    """A4 portrait checking copy for the shared Admin and HOD creation wizard."""
+    return _faculty_pdf(groups, assignments=False)
+
+
+def _faculty_pdf(groups, *, assignments):
+    """Shared A4 portrait layout for assignments and unpublished feedback forms."""
     from io import BytesIO
     from xml.sax.saxutils import escape
     from reportlab.lib import colors
@@ -307,7 +331,9 @@ def batch_preview_pdf(groups):
     out = BytesIO()
     width, height = A4
     margin = 10 * mm
-    doc = SimpleDocTemplate(out, pagesize=(width, height), title='Feedback forms preview',
+    heading = 'Active teacher assignments' if assignments else 'Feedback forms preview'
+    unit = 'assignment' if assignments else 'form'
+    doc = SimpleDocTemplate(out, pagesize=(width, height), title=heading,
                             leftMargin=margin, rightMargin=margin, topMargin=30*mm, bottomMargin=16*mm)
     total = sum(len(g['rows']) for g in groups)
     portraits = {}
@@ -345,12 +371,12 @@ def batch_preview_pdf(groups):
         canvas.setFillGray(0)
         canvas.setStrokeGray(0)
         canvas.setFont('Helvetica-Bold', 17)
-        canvas.drawCentredString(width/2, height-15*mm, 'Feedback forms preview')
+        canvas.drawCentredString(width/2, height-15*mm, heading)
         canvas.setFont('Helvetica', 10)
-        canvas.drawCentredString(width/2, height-21*mm, f'{total} forms')
+        canvas.drawCentredString(width/2, height-21*mm, f'{total} {unit}' + ('s' if total != 1 else ''))
         canvas.rect(right-46*mm, height-21*mm, 46*mm, 10*mm, fill=0, stroke=1)
         canvas.setFont('Helvetica-Bold', 9)
-        canvas.drawCentredString(right-23*mm, height-17*mm, 'NOT YET PUBLISHED')
+        canvas.drawCentredString(right-23*mm, height-17*mm, 'ACTIVE SEMESTERS' if assignments else 'NOT YET PUBLISHED')
         canvas.setLineWidth(1.5)
         canvas.line(margin, height-27*mm, right, height-27*mm)
         canvas.setFont('Helvetica', 8)
@@ -371,9 +397,10 @@ def batch_preview_pdf(groups):
     story = []
     for group in groups:
         title = group.get('title')
-        story.append(text(title, 9, True))
-        story.append(text(group.get('info'), 8))
-        story.append(Spacer(1, 4))
+        if not assignments:
+            story.append(text(title, 9, True))
+            story.append(text(group.get('info'), 8))
+            story.append(Spacer(1, 4))
         for row in group['rows']:
             code = str(row.get('emp') or '').strip().upper()
             key = code or ('uncoded', id(row))
@@ -386,18 +413,26 @@ def batch_preview_pdf(groups):
         identity = [text(first.get('faculty'), 11, True),
                     text('Emp. Code ' + str(first.get('emp') or '—'), 9)]
         count = len(entries)
-        labels = ['S.No', 'Feedback type', 'Subject', 'Section', 'Room No.', 'Eligible']
+        labels = ['S.No', 'Faculty role' if assignments else 'Feedback type', 'Subject', 'Section', 'Room No.', 'Eligible']
         data = [[photo or text(None, center=True), identity, '', '',
-                 text(f'{count} form' + ('s' if count != 1 else ''), 9, True, True), ''],
+                 text(f'{count} {unit}' + ('s' if count != 1 else ''), 9, True, True), ''],
                 [text(label, 8.5, True, i not in (1, 2)) for i, label in enumerate(labels)]]
         for title, row in entries:
             number += 1
-            role = [text(title)]
+            role = [text(row['role'] if assignments else title)]
             if row.get('lab_only'):
                 role.append(text('Lab questions only (L)', 8))
             subject = [text(row.get('subject'), 9, True), text(row.get('subjectName'))]
+            section = [text(row.get('section'), center=True)]
+            if assignments:
+                role.append(text('Lab ' + row['lab'], 8))
+                if row['course_type']:
+                    role.append(text('Course type ' + row['course_type'], 8))
+                subject.append(text(row['term'], 8))
+                if row['period'] is not None:
+                    section.append(text(f"Period {row['period']}", 8, center=True))
             data.append([text(number, center=True), role, subject,
-                         text(row.get('section'), center=True), text(row.get('room'), center=True),
+                         section, text(row.get('room'), center=True),
                          text(row.get('eligible'), center=True)])
         table = LongTable(data, colWidths=[n*mm for n in (15, 37, 67, 27, 22, 17)],
                           repeatRows=2, spaceBefore=8, spaceAfter=5)

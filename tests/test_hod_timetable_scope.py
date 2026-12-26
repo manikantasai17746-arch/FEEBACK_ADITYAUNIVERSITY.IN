@@ -144,6 +144,11 @@ def test_create_page_preselects_session_and_rejects_foreign_one(app):
 
 
 def test_create_with_shared_set_phase_exclusions_and_extras(app):
+    from test_semester_lifecycle import load
+    with app.app_context():
+        if not db.query("SELECT id FROM timetables WHERE code='T1-General'", one=True):
+            load(app, 3, '2026-27', [('T1-General', '2501AI06', 'E1', 'R1')])
+        db.execute('UPDATE question_permissions SET hod_extras=1 WHERE id=1')
     client, token, _p = _hod_client(app)
     sid = _t1_session(app)
     with app.app_context():

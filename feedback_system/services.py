@@ -2375,6 +2375,11 @@ def publish_shared_questions(key, revision, ratings, comments, *, name=None, cat
     return result.rowcount == 1
 
 
+def hod_extras_allowed():
+    row = db.query('SELECT hod_extras FROM question_permissions WHERE id=1', one=True)
+    return bool(row and row['hod_extras'])
+
+
 def shared_question_sets():
     """Use built-in prompts until an admin publishes a replacement."""
     from flask import has_app_context

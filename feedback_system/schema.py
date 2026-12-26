@@ -1248,4 +1248,11 @@ MIGRATIONS = [
     (63, "Store optional imported course type on sessions", [
         "ALTER TABLE class_sessions ADD COLUMN course_type TEXT",
     ]),
+    (64, "Admin permission for HOD per-form extra questions", [
+        """CREATE TABLE IF NOT EXISTS question_permissions (
+            id INTEGER PRIMARY KEY CHECK (id=1),
+            hod_extras INTEGER NOT NULL DEFAULT 0 CHECK (hod_extras IN (0,1))
+        )""",
+        "INSERT INTO question_permissions(id, hod_extras) VALUES(1, 0) ON CONFLICT(id) DO NOTHING",
+    ]),
 ]

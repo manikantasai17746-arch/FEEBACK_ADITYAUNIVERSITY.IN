@@ -124,7 +124,7 @@
   <div class="imp-heading">
     <h2>Imported data</h2>
     {% if imported|rejectattr('archived')|list %}
-    <a class="btn btn-primary btn-sm" href="{{ url_for('hod.active_teacher_assignments') }}">Download active teacher assignments (.xlsx)</a>
+    <a class="btn btn-primary btn-sm" download href="{{ url_for('hod.active_teacher_assignments') }}">Download active teacher assignments (PDF)</a>
     {% endif %}
     {% if imported %}<span class="sub">{{ imported|length }} semester{{ 's' if imported|length != 1 }} · Newest first</span>{% endif %}
   </div>
