@@ -1308,3 +1308,54 @@ def api_batch_create_publish():
     g.pop('batch_data', None)
     mail = form_open_mail.notify_opened(form_ids)
     return jsonify(ok=bool(form_ids), results=results, mail=mail)
+
+
+@_creation_route('/batch/api/preview-pdf', methods=['POST'])
+def api_batch_preview_pdf():
+    """PDF of the unpublished preview, for checking. Creates and saves nothing."""
+    from io import BytesIO
+    from xml.sax.saxutils import escape
+
+    from flask import send_file
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    groups = (request.get_json(silent=True) or {}).get('groups')
+    if (not isinstance(groups, list) or not 0 < len(groups) <= 3
+            or not all(isinstance(g_, dict) and isinstance(g_.get('rows'), list) for g_ in groups)
+            or sum(len(g_['rows']) for g_ in groups) > 2000):
+        return jsonify(ok=False, error='Nothing to preview.'), 400
+    styles = getSampleStyleSheet()
+
+    def para(value, style='BodyText'):
+        return Paragraph(escape(str('' if value is None else value)[:300]), styles[style])
+
+    total = sum(len(g_['rows']) for g_ in groups)
+    story = [para(f'Preview of all forms ({total}) - NOT YET PUBLISHED', 'Title')]
+    for group in groups:
+        story += [para(group.get('title'), 'Heading2'), para(group.get('info'))]
+        if not group['rows']:
+            continue
+        data = [['S.No', 'Faculty', 'Emp. Code', 'Subject', 'Section', 'Eligible']]
+        for number, row in enumerate(group['rows'], start=1):
+            row = row if isinstance(row, dict) else {}
+            subject = ' - '.join(str(v) for v in (row.get('subject'), row.get('subjectName')) if v)
+            data.append([number, para(row.get('faculty')), para(row.get('emp')), para(subject),
+                         para(row.get('section')), para(row.get('eligible'))])
+        table = Table(data, repeatRows=1,
+                      colWidths=[14 * mm, 66 * mm, 25 * mm, 100 * mm, 38 * mm, 20 * mm])
+        table.setStyle(TableStyle([
+            ('GRID', (0, 0), (-1, -1), 0.4, colors.grey),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#E8EEF7')),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
+        story += [Spacer(1, 3 * mm), table]
+    output = BytesIO()
+    SimpleDocTemplate(output, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm,
+                      title='Feedback forms preview').build(story)
+    output.seek(0)
+    return send_file(output, mimetype='application/pdf', as_attachment=True,
+                     download_name='feedback-forms-preview.pdf')

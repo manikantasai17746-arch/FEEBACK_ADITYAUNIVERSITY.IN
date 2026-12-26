@@ -904,6 +904,7 @@
         }).join('') + '</tbody></table></div>';
     });
     html += '<div class="hf-panel-actions"><a class="btn btn-primary" href="' + esc(stepUrl('/main/create')) + '">Change selections</a>' +
+      (total ? '<button type="button" class="btn btn-primary" id="hfPreviewPdf">Download preview (PDF)</button>' : '') +
       '<button type="button" class="btn btn-primary" id="hfPublishAll"' + (total ? '' : ' disabled') + '>Publish all ' + total + ' forms</button></div>' +
       '<p class="hf-publish-note" id="hfAllNote" role="status" hidden>Publishing. Please wait and do not close this page.</p>';
     box.innerHTML = html;
@@ -913,7 +914,30 @@
     var skipLink = document.querySelector('.hf-skip'); if (skipLink) skipLink.remove();   // nothing left to skip
     alertBox('');
     $('hfPublishAll').addEventListener('click', publishAll);
+    var pdfBtn = $('hfPreviewPdf');
+    if (pdfBtn) pdfBtn.addEventListener('click', downloadPreview);
     window.scrollTo(0, 0);
+  }
+
+  function downloadPreview() {
+    var steps = readSteps(), btn = $('hfPreviewPdf');
+    var groups = KINDS.map(function (k) {
+      var st = steps[k];
+      return { title: names[k], rows: st ? st.rows : [],
+        info: st ? st.name + ' - ' + st.set + ' - Deadline ' + st.deadline.replace('T', ' ') : 'Skipped. No forms.' };
+    });
+    btn.disabled = true;
+    fetch(stepUrl('/batch/api/preview-pdf'), { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ groups: groups }) })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.blob(); })
+      .then(function (blob) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = 'feedback-forms-preview.pdf';
+        document.body.appendChild(a); a.click(); a.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        btn.disabled = false;
+      }).catch(function () { btn.disabled = false; alertBox('Could not create the PDF. Please try again.', 'error'); });
   }
 
   function publishAll() {
