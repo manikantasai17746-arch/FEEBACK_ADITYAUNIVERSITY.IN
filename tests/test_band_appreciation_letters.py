@@ -1,0 +1,92 @@
+"""Appreciation letters for the "Above 90%" band. Synthetic data only."""
+import zipfile
+from io import BytesIO
+from xml.dom import minidom
+
+from test_dean_performance_interactions import _login, app, world  # noqa: F401
+
+BASE = '/dean/performance/bands/download.docx'
+
+
+def test_only_the_above_90_band(app, world):
+    c = _login(app, 'PDEAN1')
+    for band in ('all', 'low', 'mid', 'low,high'):
+        assert c.get(f'{BASE}?band={band}&phase=phase1').status_code == 400
+
+
+def test_one_phase_is_required(app, world):
+    c = _login(app, 'PDEAN1')
+    for query in ('band=high', 'band=high&phase=both'):
+        assert c.get(f'{BASE}?{query}').status_code == 400
+
+
+def test_letters_are_a_filled_word_file(app, world):
+    r = _login(app, 'PDEAN1').get(f'{BASE}?band=high&phase=phase1')
+    assert r.status_code in (200, 404)        # 404: nobody above 90 in the test world
+    if r.status_code == 200:
+        xml = zipfile.ZipFile(BytesIO(r.get_data())).read('word/document.xml')
+        minidom.parseString(xml)
+        assert b'{{' not in xml and b'APPRECIATION LETTER' in xml
+
+
+def test_builder_fills_one_page_per_row(app):
+    from feedback_system.appreciation import build_letters
+    row = {'teacher_name': 'Test & <Faculty>', 'overall_score': 90.919, 'subject_name': 'C++',
+           'category': 'lab', 'branch_code': 'BCA', 'phase': 'phase1'}
+    with app.test_request_context():
+        data = build_letters([{'key': 'high', 'rows': [row, dict(row, teacher_name='Second')]}], 'phase2', 'SoE')
+        assert build_letters([{'key': 'high', 'rows': []}]) is None
+    xml = zipfile.ZipFile(BytesIO(data)).read('word/document.xml').decode()
+    minidom.parseString(xml.encode())
+    assert '{{' not in xml and xml.count('APPRECIATION LETTER') == 2
+    assert 'Test &amp; &lt;Faculty&gt;' in xml and '90.91' in xml and 'C++ Lab' in xml
+    assert 'Dean – SoE' in xml and 'Phase – II' in xml and 'w:w="11906" w:h="16838"' in xml
+
+
+def test_hod_cannot_download_letters(app, world):
+    from helpers import login
+    from feedback_system import db
+    with app.app_context():       # publish results, so the HOD is not stopped by that gate instead
+        for b in db.query('SELECT id FROM branches'):
+            db.execute('INSERT OR REPLACE INTO dean_hod_releases(branch_id,published_at,legacy_migrated) '
+                       'VALUES(?,CURRENT_TIMESTAMP,0)', (b['id'],))
+    c = app.test_client()
+    assert login(c, '/hod/login', {'emp_code': 'PHODA', 'password': 'pass12345'}).status_code == 302
+    assert c.get('/hod/performance/bands/download.docx?band=high&phase=phase1').status_code == 404
+    assert c.get(f'{BASE}?band=high&phase=phase1').status_code in (302, 401, 403)
+
+
+def _letters(response):
+    """[(faculty name, phase heading)] of every letter in a downloaded file."""
+    assert response.status_code == 200, response.status_code
+    xml = zipfile.ZipFile(BytesIO(response.get_data())).read('word/document.xml')
+    doc = minidom.parseString(xml)
+    lines = [''.join(t.firstChild.data for t in p.getElementsByTagName('w:t') if t.firstChild)
+             for p in doc.getElementsByTagName('w:p')]
+    names = [x.split(':', 1)[1].strip() for x in lines if x.startswith('Name of the Faculty')]
+    heads = [x.split('(')[1].split(')')[0] for x in lines if x.startswith('STUDENTS FEEDBACK')]
+    return list(zip(names, heads))
+
+
+def test_each_phase_downloads_only_its_own_letters(app, world, monkeypatch):
+    from feedback_system import db, hod
+    # everyone counts as "above 90" so the phase filter is what is tested
+    monkeypatch.setattr(hod, 'SCORE_BANDS', [('high', 'Above 90%', None, None)])
+    forms = world['forms']
+    with app.app_context():
+        old = {c: db.query('SELECT phase FROM feedback_forms WHERE id=?', (forms[c],), one=True)['phase']
+               for c in ('TA1', 'TA3', 'TB1')}
+        for code, phase in (('TA1', 'phase1'), ('TA3', 'phase1'), ('TB1', 'phase2')):
+            db.execute('UPDATE feedback_forms SET phase=? WHERE id=?', (phase, forms[code]))
+    try:
+        c = _login(app, 'PDEAN1')
+        one = _letters(c.get(f'{BASE}?band=high&phase=phase1'))
+        two = _letters(c.get(f'{BASE}?band=high&phase=phase2'))
+        print('\nPhase 1 file:', one, '\nPhase 2 file:', two)
+        assert {h for _, h in one} == {'Phase – I'} and {h for _, h in two} == {'Phase – II'}
+        assert {n for n, _ in one} == {'Teacher TA1', 'Teacher TA3'}
+        assert {n for n, _ in two} == {'Teacher TB1'}
+    finally:
+        with app.app_context():
+            for code, phase in old.items():
+                db.execute('UPDATE feedback_forms SET phase=? WHERE id=?', (phase, forms[code]))
