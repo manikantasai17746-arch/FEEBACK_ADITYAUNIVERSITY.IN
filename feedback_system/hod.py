@@ -512,11 +512,12 @@ def _category_overview(branch_ids, timetable_ids=None):
         tt_f = f' AND f.timetable_id IN ({tph})'
         tt_form = f' AND feedback_forms.timetable_id IN ({tph})'
         tt_args = tuple(timetable_ids)
-    # Main assignments = teaching sessions with a teacher in scope
+    # Match the selectable Theory sessions in hod_feedback._list_main_sessions.
     main_assign = db.query(
         f"""SELECT COUNT(*) c FROM class_sessions cs
             JOIN timetables t ON t.id=cs.timetable_id
-            WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0 AND cs.teacher_user_id IS NOT NULL
+            JOIN users u ON u.id=cs.teacher_user_id AND u.is_active=1
+            WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0 AND t.is_deleted=0
               AND COALESCE(cs.course_type, '') <> 'L'
               AND NOT {lifecycle.archived_term_clause('t')}{tt_t}""",
         tuple(branch_ids) + tt_args, one=True)['c']

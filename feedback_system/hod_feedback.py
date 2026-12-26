@@ -161,7 +161,7 @@ def _list_main_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=No
     ph = ','.join('?' * len(branch_ids))
     args = list(branch_ids)
     # Sessions of an archived semester are history: never offered for new forms.
-    where = [f't.branch_id IN ({ph})', 'cs.is_deleted=0', 'cs.teacher_user_id IS NOT NULL',
+    where = [f't.branch_id IN ({ph})', 'cs.is_deleted=0', 't.is_deleted=0', 'u.is_active=1',
              "COALESCE(cs.course_type, '') <> 'L'",
              'NOT ' + lifecycle.archived_term_clause('t')]
     _tt_sql, _tt_args = timetable_scope_sql(g.get('form_hod') or current_user(), 't.id')
@@ -502,6 +502,10 @@ def api_preview():
         try:
             sc = resolve_scope(MAIN, sid)
         except ScopeError as exc:
+            if exc.code == 'no_main_faculty':
+                return jsonify(ok=False, error=(
+                    f"{sess['subject_code']} / {sess['timetable']} has no active Theory Faculty. "
+                    "Deselect this section or refresh the list.")), exc.status
             return jsonify(ok=False, error=exc.message), exc.status
         students = _students_with_names(sc)
         out.append({

@@ -1,5 +1,9 @@
 # Development Status
 
+## Theory faculty preview
+
+The shared HOD and Admin Theory picker and overview exclude inactive faculty and deleted timetables. Preview identifies the course and timetable if a teacher becomes inactive after selection. The selection total counts students per section. A temporary SQLite check covered filtering, overview, preview and deactivation. No migration.
+
 ## Preserve guided skip when returning from assignment lists
 
 HOD list-page Back and Create links now keep `batch=1` along with the selected department for Theory, Lab and Second Faculty. Returning to a wizard from Show list therefore remains in the guided run and restores “Skip this form.” The wizard also keeps Skip visible if student preview fails, removing it only after a valid preview. Python, JavaScript and Jinja checks passed; tests were not run.

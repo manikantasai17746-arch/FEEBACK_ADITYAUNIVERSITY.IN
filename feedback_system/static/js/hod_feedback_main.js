@@ -286,7 +286,8 @@
     var ids = selectedIds();
     var students = ids.reduce(function (a, id) { return a + (selected[id].eligible || 0); }, 0);
     $('hfSelCount').textContent = ids.length;
-    $('hfSelMeta').textContent = (ids.length === 1 ? 'section' : 'sections') + ' · ' + students + ' students';
+    $('hfSelMeta').textContent = ids.length === 1 ? 'section · ' + students + ' students' :
+      'sections · ' + students + ' eligible across sections (counted per section)';
     var box = $('hfChips');
     if (!ids.length) { box.innerHTML = '<span class="sub">Nothing selected yet</span>'; }
     else {
