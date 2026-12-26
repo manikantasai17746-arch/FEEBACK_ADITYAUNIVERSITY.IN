@@ -64,10 +64,13 @@
 .hod-ov-stats strong { display: block; font-size: 1.15rem; }
 .hod-ov-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 
-.hf-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.75rem; margin-top: 0.75rem; }
+.hf-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.75rem; margin-top: 0.75rem; }
 .hf-assign-card { border: 1px solid rgba(0,0,0,0.08); border-radius: 10px; padding: 0.85rem; background: rgba(0,0,0,0.02); }
-.hf-fac-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-.hf-fac { display: flex; gap: 0.45rem; align-items: flex-start; font-size: 0.88rem; }
+.hf-fac-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.hf-fac { display: flex; gap: 0.45rem; align-items: flex-start; font-size: 0.88rem; min-width: 0; }
+.hf-fac .hf-avatar { flex: 0 0 40px; }
+.hf-fac > div { flex: 1 1 auto; min-width: 0; }
+.hf-fac strong { display: block; line-height: 1.3; overflow-wrap: anywhere; word-break: break-word; hyphens: auto; }
 .hf-fac-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.65; }
 .hf-assign-meta { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; margin-top: 0.65rem; font-size: 0.82rem; opacity: 0.85; }
 .hf-assign-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 0.65rem; }
