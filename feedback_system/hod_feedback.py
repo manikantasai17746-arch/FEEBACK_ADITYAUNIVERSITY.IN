@@ -162,6 +162,7 @@ def _list_main_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=No
     args = list(branch_ids)
     # Sessions of an archived semester are history: never offered for new forms.
     where = [f't.branch_id IN ({ph})', 'cs.is_deleted=0', 'cs.teacher_user_id IS NOT NULL',
+             "COALESCE(cs.course_type, '') <> 'L'",
              'NOT ' + lifecycle.archived_term_clause('t')]
     _tt_sql, _tt_args = timetable_scope_sql(g.get('form_hod') or current_user(), 't.id')
     if _tt_sql:
@@ -1146,11 +1147,13 @@ def api_second_create():
     # does not resolve is left for the per-item loop below, which reports it as before.
     pairs = []
     session_ids = []
+    scopes = {}
     for aid in assignment_ids:
         try:
             sc = resolve_scope(SECOND, aid)
         except ScopeError:
             continue
+        scopes[aid] = sc
         session_ids.append(sc['session_id'])
         pairs.append((aid, sc['branch_id'] if _second_in_timetable_scope(user, aid) else None))
     bad = _check_one_department(branch_ids, selected, pairs, 'assignments')
@@ -1166,6 +1169,16 @@ def api_second_create():
     questions, phase, title_in, auth_required, qerr = _wizard_options(data, questions)
     if qerr:
         return jsonify(ok=False, error=qerr), 400
+    lab_questions = None
+    if any(sc.get('course_type') == 'L' for sc in scopes.values()):
+        lab_set_id = data.get('lab_question_set_id') or 'shared-lab'
+        lab_questions = _questions_from_set(user['id'], lab_set_id, LAB)
+        if lab_questions is None:
+            return jsonify(ok=False, error='Choose a valid Lab question set for lab-only courses.'), 400
+        lab_questions = _apply_form_question_changes(
+            lab_questions, data.get('lab_exclude_questions'), data.get('lab_extra_questions'))
+        if not lab_questions:
+            return jsonify(ok=False, error='Keep at least one Lab question for lab-only courses.'), 400
     instructions = (data.get('instructions') if data.get('instructions') is not None
                     else services.DEFAULT_INSTRUCTIONS)
     deadline_at, derr = _wizard_deadline(user, phase, data.get('deadline_at'), session_ids)
@@ -1182,9 +1195,10 @@ def api_second_create():
             if sc['branch_id'] not in (branch_ids or []) or not _second_in_timetable_scope(user, aid):
                 errors.append({'assignment_id': aid, 'error': 'Outside your department scope.'})
                 continue
+            form_questions = lab_questions if sc.get('course_type') == 'L' else questions
             title = title_in or category_forms.default_title(sc)
             form_id = category_forms.create_form(
-                current_user(), SECOND, aid, title, questions,
+                current_user(), SECOND, aid, title, form_questions,
                 instructions=instructions or '',
                 deadline_at=deadline_at,
                 auth_required=auth_required,
@@ -1294,6 +1308,15 @@ def api_batch_create_publish():
     if not isinstance(steps, dict) or not steps or not all(
             k in creators and isinstance(v, dict) and v for k, v in steps.items()):
         return jsonify(ok=False, error='Nothing to publish.'), 400
+    if 'second' in steps and 'lab' in steps:
+        second = dict(steps['second'])
+        lab = steps['lab']
+        second.update(
+            lab_question_set_id=lab.get('question_set_id'),
+            lab_exclude_questions=lab.get('exclude_questions') or [],
+            lab_extra_questions=lab.get('extra_questions') or [],
+        )
+        steps = dict(steps, second=second)
     results, form_ids = {}, []
     for kind in ('main', 'lab', 'second'):
         if kind not in steps:

@@ -1,5 +1,9 @@
 # Development Status
 
+## Imported course type for I and L subjects
+
+Timetable imports now accept an optional Course Type column on either the student sheet or the matching Second Faculty sheet. Only `I` (integrated) and `L` (lab-only) are stored; blank, `T`, `O` and `Z` use existing behavior, and re-import clears a prior I/L value when the new value is not I/L. The separate Lab YES/NO value remains the switch for Lab and Second Faculty form availability. L sessions do not offer a Main/Theory form; when Lab is available they offer Lab plus one Second Faculty form per confirmed assignment. L Second Faculty forms use the same Lab question set selected for that run. The generated HOD workbook includes optional I/L dropdowns. Migration 63 adds `class_sessions.course_type`. Tests were not run for this change.
+
 ## Admin department form cards and guided creation
 
 On the Admin department form page, the Theory, Lab and Second Faculty status cards use three columns on wide screens and collapse at tablet/mobile widths. Their individual create buttons are removed; one right-aligned Create Form button starts the same guided Theory → Lab → Second Faculty creation run used by the HOD dashboard. It carries the selected Dean, HOD and department into the shared HOD wizard; the HOD wizard revalidates scope, previews all selected forms and publishes them together. Admin wizard Show list links now open the matching HOD-style assignment list, scoped to the selected Dean, HOD and department, with Admin-safe create/select links. No migration. Tests were not run for this UI change.

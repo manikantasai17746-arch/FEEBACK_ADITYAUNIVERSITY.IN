@@ -1245,4 +1245,7 @@ MIGRATIONS = [
            LEFT JOIN (SELECT DISTINCT branch_id, root_id FROM department_years) y ON y.branch_id=b.id
            LEFT JOIN branches root ON root.id=y.root_id""",
     ]),
+    (63, "Store optional imported course type on sessions", [
+        "ALTER TABLE class_sessions ADD COLUMN course_type TEXT",
+    ]),
 ]

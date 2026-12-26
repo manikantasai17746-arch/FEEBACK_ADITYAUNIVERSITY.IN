@@ -151,6 +151,7 @@ REQUIRED_HEADERS = {
 # carries them the import records lab availability, room and Second Faculty.
 OPTIONAL_HEADERS = {
     'lab': ('lab', 'lab available', 'lab?'),
+    'course_type': ('course type', 'coursetype'),
     'second_emp_code': ('second emp.code', 'second emp code', 'second empcode',
                         'second faculty emp.code', 'second faculty code'),
     'second_emp_name': ('second emp.name', 'second emp name', 'second empname',
@@ -564,19 +565,21 @@ def split_second_faculty(codes, names=''):
 
 
 def _collect_extra(extras, warnings, key, vals):
-    """Fold one row's Lab / Room No / Second Emp into its teaching session.
+    """Fold one row's Lab / Course Type / Room No / Second Emp into its session.
 
     Every student row of a session repeats the same values.  The first
     non-empty value wins; a different later value is reported, not applied.
     """
     lab = vals.get('lab', '').strip().lower()
+    course_type = vals.get('course_type', '').strip().upper()
     new = {
         'lab': None if not lab else (lab in _YES),
+        'course_type': course_type if course_type in ('I', 'L') else None,
         'room': vals.get('room', '').strip(),
         'second_code': vals.get('second_emp_code', '').strip(),
         'second_name': vals.get('second_emp_name', '').strip(),
     }
-    cur = extras.setdefault(key, {'lab': None, 'room': '', 'second_code': '',
+    cur = extras.setdefault(key, {'lab': None, 'course_type': None, 'room': '', 'second_code': '',
                                   'second_name': ''})
     for field, value in new.items():
         if value in (None, ''):
@@ -602,6 +605,7 @@ SECOND_SHEET_HEADERS = {
 }
 SECOND_SHEET_OPTIONAL = {
     'lab': OPTIONAL_HEADERS['lab'],
+    'course_type': OPTIONAL_HEADERS['course_type'],
     'second_emp_name': OPTIONAL_HEADERS['second_emp_name'],
     'room': OPTIONAL_HEADERS['room'],
 }
@@ -663,6 +667,16 @@ def _apply_second_sheets(second_sheets, student_titles, extras, warnings):
                 warnings.append(f'{title}: {key[1]} / {key[2]} / {key[3]} is not in the '
                                 f'student sheet and was ignored.')
                 continue
+            course_type = (vals.get('course_type') or '').strip().upper()
+            if course_type in ('I', 'L'):
+                current = extras[key].get('course_type')
+                if not current:
+                    extras[key]['course_type'] = course_type
+                elif current != course_type:
+                    msg = (f'{key[0]} / {key[1]} / {key[2]}: different course type '
+                           f'values in the same section ({current!r} kept, {course_type!r} ignored).')
+                    if msg not in warnings and len(warnings) < 20:
+                        warnings.append(msg)
             lab = vals.get('lab', '') or 'YES'     # a listed row is a lab section
             if lab.strip().lower() in _YES:
                 extras[key]['lab'] = True
@@ -717,7 +731,8 @@ def read_workbook(source):
                 if not all(vals[f] for f in ('roll', 'emp_code', 'course_code', 'timetable')):
                     report['skipped_rows'] += 1
                     continue
-                if 'lab' in vals or 'room' in vals or 'second_emp_code' in vals:
+                if ('lab' in vals or 'course_type' in vals or 'room' in vals
+                        or 'second_emp_code' in vals):
                     _collect_extra(extras, report['warnings'],
                                    (ws.title, vals['timetable'], vals['course_code'],
                                     vals['emp_code']), vals)
@@ -761,6 +776,8 @@ def summarize(raw, report):
                                    e['second_code'], e['second_name'])
                                if code != k[3]}),   # k[3] = the main Emp.Code
         'rooms': sum(1 for e in extras.values() if e['room']),
+        'course_type_integrated': sum(1 for e in extras.values() if e.get('course_type') == 'I'),
+        'course_type_lab_only': sum(1 for e in extras.values() if e.get('course_type') == 'L'),
         'has_extras': bool(extras),
     }
 
@@ -1119,6 +1136,16 @@ def _import_timetable(app, semester_number, academic_year, progress,
         progress(f'Warning: {n_moved} class(es) have no teacher assigned; '
                  f'their students were not added.')
     progress(f'Class sessions: {len(session_id)}')
+
+    # Only I and L carry new category behavior. Blank, T, O and Z reset to
+    # the legacy/default path so re-importing a changed workbook cannot leave
+    # a stale I/L setting behind.
+    for key, extra in extras.items():
+        course_type = extra.get('course_type')
+        sid = session_id.get(key)
+        if sid:
+            conn.execute('UPDATE class_sessions SET course_type=? WHERE id=?',
+                         (course_type if course_type in ('I', 'L') else None, sid))
 
     # 3g. enrollments (each student belongs to exactly one timetable)
     student_tt = {}

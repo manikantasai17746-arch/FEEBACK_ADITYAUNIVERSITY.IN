@@ -96,6 +96,9 @@
     <h2 class="hfc-h">Question set and options</h2>
     <label class="hfc-label" for="hfQSet">Question set</label>
     <select id="hfQSet" class="hfc-select-input"></select>
+    {% if wiz_kind == 'second' %}
+    <p class="sub hfc-note">For lab-only courses (Course Type L), Second Faculty uses the same Lab question set selected on the Lab step. If the Lab step is skipped, the standard Lab question set is used.</p>
+    {% endif %}
     {% if g.form_hod %}
     <a href="{{ url_for('admin.question_sets') }}" target="_blank" rel="noopener">Manage shared sets</a>
     <p class="sub">Reload this page to use newly published sets.</p>

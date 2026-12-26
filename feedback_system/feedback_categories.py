@@ -87,6 +87,7 @@ def _to_int(value, what):
 # Scope resolution (database only)
 # --------------------------------------------------------------------------- #
 _SESSION_SQL = """SELECT cs.id AS session_id, cs.subject_code, cs.subject_name,
+        cs.course_type,
         cs.period_no, cs.teacher_user_id, cs.is_deleted AS session_deleted,
         cs.timetable_id, t.code AS timetable, t.is_deleted AS timetable_deleted,
         t.branch_id, t.semester_id, t.academic_year_id,
@@ -132,6 +133,9 @@ def resolve_scope(category, assignment_id):
         if not sc['teacher_user_id'] or not sc['main_active']:
             raise ScopeError('no_main_faculty',
                              'No active Theory Faculty is assigned to this subject and section.')
+        if (sc.get('course_type') or '').strip().upper() == 'L':
+            raise ScopeError('lab_only_course',
+                             'A lab-only course does not have a Theory Faculty form.')
         sc.update(category=MAIN, assignment_id=aid, faculty_user_id=sc['teacher_user_id'],
                   faculty_emp_code=sc['main_emp_code'], faculty_name=sc['main_name'],
                   main_assignment_id=aid, second_faculty_assignment_id=None,
@@ -363,8 +367,10 @@ def expected_categories(session_id):
         sc = _session_scope(session_id)
     except ScopeError:
         return {'main': False, 'lab': False, 'second': []}
-    main_ok = bool(sc['teacher_user_id'] and sc['main_active'])
-    lab_ok = main_ok and sc.get('lab_status') == 'available'
+    main_active = bool(sc['teacher_user_id'] and sc['main_active'])
+    lab_only = (sc.get('course_type') or '').strip().upper() == 'L'
+    main_ok = main_active and not lab_only
+    lab_ok = main_active and sc.get('lab_status') == 'available'
     second = []
     if lab_ok:
         second = [r['id'] for r in db.query(

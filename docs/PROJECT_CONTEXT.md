@@ -111,6 +111,8 @@ Stored values are `main`, `second`, and `lab`; canonical API names may be `main_
 | Lab Available, no confirmed Second Faculty | Main + Lab |
 | Lab Available + confirmed Second Faculty | Main + Lab + Second (one per confirmed assignment) |
 
+Optional imported Course Type values `I` and `L` refine this table. `I` keeps the normal behavior above. `L` suppresses Main/Theory; Lab and each confirmed Second category remain gated by Lab Available. L Second Faculty forms retain their Second category identity but use the Lab question set. The Lab column in the import remains the availability switch.
+
 Authoritative implementation: `feedback_system/feedback_categories.py`, especially `resolve_scope`, `expected_categories`, and eligibility functions.
 
 ## 7. Eligibility and form lifecycle

@@ -669,7 +669,8 @@ def create_forms_for_session(actor, session_id, deadline_at=None, phase=None):
         payload = _payload(sc, default_title(sc), '', deadline_at)
         if phase:
             payload['phase'] = phase
-        fid = services.save_form(payload, default_questions(cat), actor['id'],
+        question_category = LAB if cat == SECOND and sc.get('course_type') == 'L' else cat
+        fid = services.save_form(payload, default_questions(question_category), actor['id'],
                                  session_ids=[sc['session_id']])
         audit('form.category_created', 'feedback_forms', fid,
               f'{cat} form for assignment {aid}', actor=actor)

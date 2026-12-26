@@ -49,6 +49,10 @@
     <tr><td>Subjects</td><td>{{ preview.subjects }}</td></tr>
     <tr><td>Teachers</td><td>{{ preview.teachers }}</td></tr>
     <tr><td>Students</td><td>{{ preview.students }}</td></tr>
+    {% if preview.course_type_integrated or preview.course_type_lab_only %}
+    <tr><td>Integrated courses (I)</td><td>{{ preview.course_type_integrated }}</td></tr>
+    <tr><td>Lab-only courses (L)</td><td>{{ preview.course_type_lab_only }}</td></tr>
+    {% endif %}
     {% if preview.has_extras %}
     <tr><td>Sections with a lab</td><td>{{ preview.lab_sessions }}</td></tr>
     <tr><td>Sections without a lab</td><td>{{ preview.no_lab_sessions }}</td></tr>
@@ -81,8 +85,9 @@
     </div>
     <p class="sub">Each sheet is one branch. Required columns (any order):
       <em>Time Table, Course Code, Course Name, Emp.Code, Emp.Name, Roll.No</em>.
-      Optional: <em>Lab</em> (YES/NO), <em>Second Emp.Code</em>, <em>Second Emp.Name</em>,
-      <em>Room No</em> &mdash; imported as lab availability, Second Faculty and room.</p>
+      Optional: <em>Lab</em> (YES/NO), <em>Course Type</em> (<code>I</code> integrated or <code>L</code> lab-only),
+      <em>Second Emp.Code</em>, <em>Second Emp.Name</em>, <em>Room No</em> &mdash; Lab still controls availability.
+      For <code>L</code>, Main Faculty receives Lab feedback and Second Faculty receives the same Lab questions.</p>
     <p>
       <button class="btn btn-ghost" type="submit" name="action" value="check">Check file</button>
       <button class="btn btn-primary" type="submit" name="action" value="import"

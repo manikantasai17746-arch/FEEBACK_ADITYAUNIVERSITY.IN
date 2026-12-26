@@ -29,6 +29,10 @@
     <tr><td>Subjects</td><td>{{ data.subjects }}</td></tr>
     <tr><td>Teachers</td><td>{{ data.teachers }}</td></tr>
     <tr><td>Students</td><td>{{ data.students }}</td></tr>
+    {% if data.course_type_integrated or data.course_type_lab_only %}
+    <tr><td>Integrated courses (I)</td><td>{{ data.course_type_integrated }}</td></tr>
+    <tr><td>Lab-only courses (L)</td><td>{{ data.course_type_lab_only }}</td></tr>
+    {% endif %}
     {% if data.has_extras %}
     <tr><td>Sections with a lab</td><td>{{ data.lab_sessions }}</td></tr>
     <tr><td>Sections without a lab</td><td>{{ data.no_lab_sessions }}</td></tr>
@@ -91,11 +95,13 @@
     </div>
     <p class="sub">Each sheet name must be your department code ({{ codes }}). Required columns:
       <em>Time Table, Course Code, Course Name, Emp.Code, Emp.Name, Roll.No</em>.
-      Optional: <em>Room No</em>. Lab sections and Second Faculty go either in extra columns
-      (<em>Lab</em> YES/NO, <em>Second Emp.Code</em>, <em>Second Emp.Name</em>) or on a separate
+      Optional: <em>Course Type</em> (<code>I</code> integrated or <code>L</code> lab-only; blank keeps the existing type behavior),
+      <em>Room No</em>. Lab sections and Second Faculty go either in extra columns
+      (<em>Lab</em> YES/NO, <em>Course Type</em>, <em>Second Emp.Code</em>, <em>Second Emp.Name</em>) or on a separate
       sheet named like <em>MCA Second Faculty</em> with <em>Time Table, Course Code, Course Name,
-      Theory Emp.Code, Lab, Second Emp.Code, Second Emp.Name, Room No</em> (list the lab sections only;
-      several Second Faculty are separated by <code>;</code>).</p>
+      Theory Emp.Code, Lab, Course Type, Second Emp.Code, Second Emp.Name, Room No</em> (list the lab sections only;
+      Lab YES/NO still controls lab availability; several Second Faculty are separated by <code>;</code>).
+      For a lab-only course (<code>L</code>), Main Faculty gets Lab feedback and Second Faculty gets the same Lab questions.</p>
     <p>
       <button class="btn btn-ghost" type="submit" name="action" value="check"
               id="check-submit">Check file</button>

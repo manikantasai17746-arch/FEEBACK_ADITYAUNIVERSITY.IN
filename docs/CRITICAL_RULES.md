@@ -27,6 +27,7 @@
 7. Lab Feedback is keyed by `class_sessions.id`, evaluates the same Main Faculty's practical/lab teaching, and requires `lab_status='available'`.
 8. Never create or reuse a separate Lab Faculty assignment for Phase 5 Lab feedback.
 9. Expected availability: No Lab → Main only; Lab Available → Main + Lab; Lab Available with confirmed Second Faculty → Main + Lab + one Second category per confirmed assignment.
+10. When `class_sessions.course_type='L'`, no Main/Theory category is eligible. Lab and Second Faculty still require `lab_status='available'`; each confirmed Second Faculty assignment gets its own category identity, and L Second Faculty forms use the Lab question set. Course Type `I` retains the usual Main + Lab behavior when Lab is available. The imported Lab YES/NO value remains the availability switch.
 
 ## Authorization and request safety
 1. Enforce role and branch authorization server-side on every page, API, preview, and state-changing action.

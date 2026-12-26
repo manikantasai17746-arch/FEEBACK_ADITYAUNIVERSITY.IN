@@ -517,6 +517,7 @@ def _category_overview(branch_ids, timetable_ids=None):
         f"""SELECT COUNT(*) c FROM class_sessions cs
             JOIN timetables t ON t.id=cs.timetable_id
             WHERE t.branch_id IN ({ph}) AND cs.is_deleted=0 AND cs.teacher_user_id IS NOT NULL
+              AND COALESCE(cs.course_type, '') <> 'L'
               AND NOT {lifecycle.archived_term_clause('t')}{tt_t}""",
         tuple(branch_ids) + tt_args, one=True)['c']
     second_assign = db.query(
@@ -5203,18 +5204,25 @@ def import_template(branch_id):
     for row, text in ((2, 'Time Table Selection List'), (3, f'{code}, {name}')):
         sheet.cell(row, 1, text).font = Font(bold=True)
         sheet.cell(row, 1).alignment = Alignment(horizontal='center')
-        sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=8)
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=9)
     header(sheet, 4, ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Emp.Code',
-                      'Emp.Name', 'Roll.No', 'Room No'], (8, 19, 18, 36, 14, 32, 18, 14))
+                      'Emp.Name', 'Roll.No', 'Room No', 'Course Type'],
+           (8, 19, 18, 36, 14, 32, 18, 14, 14))
+    student_type = DataValidation(type='list', formula1='"I,L"', allow_blank=True)
+    sheet.add_data_validation(student_type)
+    student_type.add('I5:I1048576')
 
     # Lab sections only: one row per timetable, subject and theory teacher.
     second = book.create_sheet(f'{code} Second Faculty')
     header(second, 1, ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Theory Emp.Code',
-                       'Lab', 'Second Emp.Code', 'Second Emp.Name', 'Room No'],
-           (8, 19, 18, 36, 18, 10, 23, 40, 14))
+                       'Lab', 'Course Type', 'Second Emp.Code', 'Second Emp.Name', 'Room No'],
+           (8, 19, 18, 36, 18, 10, 14, 23, 40, 14))
     lab = DataValidation(type='list', formula1='"YES,NO"', allow_blank=True)
     second.add_data_validation(lab)
     lab.add('F2:F1048576')
+    second_type = DataValidation(type='list', formula1='"I,L"', allow_blank=True)
+    second.add_data_validation(second_type)
+    second_type.add('G2:G1048576')
     output = BytesIO()
     book.save(output)
     output.seek(0)

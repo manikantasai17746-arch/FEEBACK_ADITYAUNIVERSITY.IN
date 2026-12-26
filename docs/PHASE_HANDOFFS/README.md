@@ -1,5 +1,9 @@
 # Phase Handoffs and Verification Reports
 
+## Optional I/L course type in timetable imports
+
+Migration 63 adds `class_sessions.course_type`. The import accepts `Course Type` on student or Second Faculty sheets and stores only I/L. Blank, T, O and Z follow legacy behavior; re-import clears old I/L when the current value is not I/L. The separate Lab YES/NO switch still controls Lab and Second Faculty availability. L suppresses Main/Theory feedback; when Lab is available, Lab and each confirmed Second Faculty assignment are eligible, and the L Second form uses the same Lab question set. Generated HOD templates add optional I/L dropdowns. Updated importer, category scope/form creation, HOD overview/wizard, and Admin/HOD import guidance. Python compilation and Jinja template compilation passed; tests not run.
+
 ## Admin shared question sets
 
 Admin Quick Actions opens GET/POST /admin/question-sets. Admins can publish required five-point prompts and optional written prompts for Phase 1, Phase 2, Lab and CRT. CSRF, admin authorization, revision checks and audit logging apply. HODs can select a published set alongside their private copy. Existing forms retain their questions. Reload open builders after publication.
