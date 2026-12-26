@@ -89,9 +89,8 @@ def _portrait(code):
             return None
         with Image.open(source) as original:
             picture = ImageOps.exif_transpose(original).convert('RGB')
-            picture.thumbnail((300, 375))
-            frame = Image.new('RGB', (300, 375), 'white')
-            frame.paste(picture, ((300-picture.width)//2, (375-picture.height)//2))
+            # Fit small originals too, without cropping or stretching the face.
+            frame = ImageOps.pad(picture, (420, 540), color='white')
             buf = BytesIO()
             frame.save(buf, 'JPEG', quality=90)
             return buf.getvalue()
@@ -152,17 +151,17 @@ def _word_improvement(page, photo_id):
     details = page[start:end].replace('w:pos="3600"', 'w:pos="2700"')
     picture = f"""<w:r><w:drawing><wp:inline xmlns:a="{_NS['a']}"
         xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
-        <wp:extent cx="731520" cy="914400"/><wp:docPr id="1" name="Faculty photo"/>
+        <wp:extent cx="1260000" cy="1620000"/><wp:docPr id="1" name="Faculty photo"/>
         <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
         <pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Faculty photo"/><pic:cNvPicPr/></pic:nvPicPr>
         <pic:blipFill><a:blip r:embed="{photo_id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
-        <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="731520" cy="914400"/></a:xfrm>
+        <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1260000" cy="1620000"/></a:xfrm>
         <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>
         </a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"""
     table = f"""<w:tbl><w:tblPr><w:tblW w:w="9200" w:type="dxa"/></w:tblPr>
-        <w:tblGrid><w:gridCol w:w="7700"/><w:gridCol w:w="1500"/></w:tblGrid>
-        <w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="7700" w:type="dxa"/>
-        </w:tcPr>{details}</w:tc><w:tc><w:tcPr><w:tcW w:w="1500" w:type="dxa"/>
+        <w:tblGrid><w:gridCol w:w="6900"/><w:gridCol w:w="2300"/></w:tblGrid>
+        <w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="6900" w:type="dxa"/>
+        </w:tcPr>{details}</w:tc><w:tc><w:tcPr><w:tcW w:w="2300" w:type="dxa"/>
         <w:vAlign w:val="center"/></w:tcPr><w:p>{picture}</w:p></w:tc></w:tr></w:tbl>"""
     return page[:start] + table + page[end:]
 
@@ -307,6 +306,7 @@ def build_letters_pdf(bands, phase='', school=''):
     """The PDF bytes (A4, one letter per page), or None when nobody is listed."""
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
     from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.platypus import (Image, Indenter, KeepInFrame, PageBreak, Paragraph, SimpleDocTemplate,
@@ -363,14 +363,15 @@ def build_letters_pdf(bands, phase='', school=''):
                     story.append(image)
             elif kind == 'identity':
                 stop = 135
+                photo_width = 35 * mm if photo_id else 0
                 details = Table([[para(f['left']), para(f['right'])] for f in block['fields']],
-                                colWidths=[stop, width - stop - (72 if photo_id else 0)],
+                                colWidths=[stop, width - stop - photo_width],
                                 style=[('VALIGN', (0, 0), (-1, -1), 'TOP'),
                                        ('LEFTPADDING', (0, 0), (-1, -1), 0),
                                        ('BOTTOMPADDING', (0, 0), (-1, -1), 6)])
                 if photo_id:
-                    photo = Image(BytesIO(portraits[photo_id]), width=60, height=75)
-                    story.append(row([details, photo], [width - 72, 72]))
+                    photo = Image(BytesIO(portraits[photo_id]), width=photo_width, height=45 * mm)
+                    story.append(row([details, photo], [width - photo_width, photo_width]))
                 else:
                     story.append(details)
             elif kind == 'signatures':

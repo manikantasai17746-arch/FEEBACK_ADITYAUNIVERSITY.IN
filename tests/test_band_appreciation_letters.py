@@ -166,10 +166,11 @@ def test_below_75_letter_is_hod_only(app, world, monkeypatch):
             minidom.parseString(xml)
             assert b'{{' not in xml and b'Teacher TA1' in xml
             assert b'portrait1' in xml and b'w:line="1440"' in xml
+            assert xml.count(b'cx="1260000" cy="1620000"') >= 2
             pdf = client.get(f'{base}/letters.pdf?{query}')
             reader = PdfReader(BytesIO(pdf.get_data()))
             assert len(reader.pages) == page.get_data(as_text=True).count('class="sheet"')
-            assert len(reader.pages[0].images) >= 2
+            assert any(img.image.size == (420, 540) for img in reader.pages[0].images)
             assert 'Teacher TA1' in reader.pages[0].extract_text()
     finally:
         with app.app_context():

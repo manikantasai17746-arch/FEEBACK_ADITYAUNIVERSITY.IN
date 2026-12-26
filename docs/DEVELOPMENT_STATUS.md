@@ -2,7 +2,7 @@
 
 ## Score band letters
 
-HOD improvement letters include a faculty photo when available and space for both signatures in preview, PDF and Word. The shared A4 preview has page navigation and download controls. Dean appreciation and HOD improvement requests with no results now show phase guidance and a link back to filters. A separate message covers an empty score band when other scores exist. Role restrictions still apply. Run tests/test_band_appreciation_letters.py with pytest.
+HOD improvement letters include a 35 x 45 mm faculty photo when available and space for both signatures in preview, PDF and Word. The shared A4 preview has page navigation and download controls. Dean appreciation and HOD improvement requests with no results now show phase guidance and a link back to filters. A separate message covers an empty score band when other scores exist. Role restrictions still apply. Run tests/test_band_appreciation_letters.py with pytest.
 
 ## Profile suggestions and Dean publication
 
