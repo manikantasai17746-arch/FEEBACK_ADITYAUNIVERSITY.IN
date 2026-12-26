@@ -61,6 +61,39 @@ def test_semester_counts_shared_faculty_once_and_respects_allocations(app):  # n
     assert other.get(path).status_code == 302
 
 
+def test_roll_lists_match_enrollments_and_timetable_scope(app):
+    uid, client = _hod(app)
+    data = {'CSE': [('T1', '9001', '26A002'), ('T1', '9001', '26A001'),
+                    ('T2', '9001', '26A003')]}
+    assert b'Import complete' in _send(client, _book(data)).data
+    # Simulate an existing shared enrollment without changing import validation.
+    with app.app_context():
+        db.execute('''INSERT INTO enrollments(student_user_id, timetable_id, semester_id, academic_year_id)
+                      SELECT u.id, t.id, t.semester_id, t.academic_year_id
+                      FROM users u CROSS JOIN timetables t WHERE u.roll='26A001' AND t.code='T2' ''')
+    url = '/hod/import/student-rolls/4?year=2026-27'
+    page = client.get('/hod/import').text
+    assert url in page and '26A001' not in page
+    response = client.get(url)
+    assert response.json == {'rolls': ['26A001', '26A002', '26A003']}
+    assert response.cache_control.no_store
+    assert client.get(url.replace('2026-27', '2025-26')).json['rolls'] == []
+    assert client.get(url + '&timetable=bad').status_code == 400
+    with app.app_context():
+        tid = db.query("SELECT id FROM timetables WHERE code='T2'", one=True)['id']
+    section = url + f'&timetable={tid}'
+    assert client.get(section).json['rolls'] == ['26A001', '26A003']
+    _, other = _hod(app, code='OTHER', dept='ECE')
+    assert other.get(section).json['rolls'] == []
+    with app.app_context():
+        db.execute("""INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id,
+                      semester_id, timetable_id)
+                      SELECT ?, academic_year_id, branch_id, semester_id, id
+                      FROM timetables WHERE code='T1'""", (uid,))
+    assert client.get(section).json['rolls'] == []
+    assert client.get(url).json['rolls'] == ['26A001', '26A002']
+
+
 def test_assignment_download_multiple_second_faculty(app):
     _, client = _hod(app)
     book = openpyxl.Workbook()

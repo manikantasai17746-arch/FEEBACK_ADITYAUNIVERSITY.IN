@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## HOD student roll numbers
+
+Semester and timetable student counts in Imported data open a searchable list. GET /hod/import/student-rolls/<semester> uses the same distinct student IDs, enrollment rules, department and timetable scope as the counts. Only roll numbers (username fallback) are sent on demand with private, no-store caching. No migration.
+
+All eight tests passed with python -m pytest tests/test_hod_import_listing.py -q --tb=short, including shared enrollments and restricted access. The new script passed node --check. Browser and PostgreSQL checks were not run.
+
 ## HOD active teacher assignment download
 
 Import & Archive Sem offers a filtered Excel workbook under Imported data. GET /hod/import/teacher-assignments.xlsx reads active teachers and non-deleted sessions from all unarchived terms in the HOD's department and timetable scope. Each session lists confirmed active Second Faculty when Lab is available. No student records or migration are involved.

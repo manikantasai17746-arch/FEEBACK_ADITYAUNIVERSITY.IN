@@ -131,7 +131,7 @@
   {% if not imported %}
   <p class="sub">Nothing has been imported for your department yet.</p>
   {% else %}
-  <p class="sub imp-intro">Select a semester to see its timetables and feedback progress.</p>
+  <p class="sub imp-intro">Select a semester to see its timetables and feedback progress. Select a student count to view roll numbers.</p>
   {% set ns = namespace(open=0) %}
   {% for term in imported %}{% for b in term.branches %}
     {% if b.archived and not (b.unarchive_request and b.unarchive_request.status == 'pending') %}{% set ns.open = ns.open + 1 %}{% endif %}
@@ -169,7 +169,10 @@
         <span><b>{{ term.subjects }}</b> Subjects</span>
         <span><b>{{ term.teachers }}</b> Theory faculty</span>
         <span><b>{{ term.second_faculty }}</b> Second faculty</span>
-        <span><b>{{ term.students }}</b> Students</span>
+        <span><button type="button" class="imp-roll-count" aria-haspopup="dialog"
+          data-roll-url="{{ url_for('hod.imported_student_rolls', semester=term.semester, year=term.academic_year) }}"
+          data-label="Semester {{ term.semester }} · {{ term.academic_year or 'Year unavailable' }} · {{ term.timetables|map(attribute='branch')|unique|join(', ') }}"
+          {% if not term.students %}disabled{% endif %}><b>{{ term.students }}</b> Students</button></span>
       </span>
       <span class="imp-chevron" aria-hidden="true"></span>
     </summary>
@@ -181,7 +184,11 @@
       {% for t in term.timetables %}
       <tr><th scope="row">{{ t.timetable }}{% if term.branches|length > 1 %} · {{ t.branch }}{% endif %}{% if mixed and t.archived %} (Archived){% endif %}</th>
         <td>{{ t.subjects }}</td><td>{{ t.teachers }}</td>
-        <td>{{ t.second_faculty }}</td><td>{{ t.students }}</td></tr>
+        <td>{{ t.second_faculty }}</td><td><button type="button" class="imp-roll-count" aria-haspopup="dialog"
+          aria-label="View {{ t.students }} student roll numbers for {{ t.timetable }}"
+          data-roll-url="{{ url_for('hod.imported_student_rolls', semester=term.semester, year=term.academic_year, timetable=t.id) }}"
+          data-label="{{ t.branch }} · {{ t.timetable }} · Semester {{ term.semester }} · {{ term.academic_year or 'Year unavailable' }}"
+          {% if not t.students %}disabled{% endif %}>{{ t.students }}</button></td></tr>
       {% endfor %}
       </tbody>
     </table></div>
@@ -263,8 +270,70 @@
 </div>
 
 </div>
+<dialog id="imp-rolls" aria-labelledby="imp-roll-title">
+  <div class="imp-heading">
+    <h2 id="imp-roll-title">Student roll numbers</h2>
+    <form method="dialog"><button class="btn btn-ghost btn-sm">Close</button></form>
+  </div>
+  <p class="sub" id="imp-roll-label"></p>
+  <input type="search" aria-label="Search roll numbers" placeholder="Search roll numbers" autofocus>
+  <p role="status"></p>
+  <ul></ul>
+</dialog>
 {% endblock %}
 {% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  const dialog = document.getElementById('imp-rolls');
+  const search = dialog.querySelector('input');
+  const status = dialog.querySelector('[role="status"]');
+  const list = dialog.querySelector('ul');
+  let rolls = [], controller;
+  function render() {
+    const query = search.value.trim().toLowerCase();
+    const matches = rolls.filter(roll => roll.toLowerCase().includes(query));
+    status.textContent = query ? matches.length + ' of ' + rolls.length + ' students' :
+      rolls.length + (rolls.length === 1 ? ' student' : ' students');
+    const items = document.createDocumentFragment();
+    matches.forEach(roll => {
+      const item = document.createElement('li');
+      item.textContent = roll;
+      items.appendChild(item);
+    });
+    list.replaceChildren(items);
+  }
+  search.addEventListener('input', render);
+  dialog.addEventListener('close', () => {
+    controller.abort();
+    rolls = [];
+    list.replaceChildren();
+  });
+  document.querySelectorAll('[data-roll-url]').forEach(button => {
+    button.addEventListener('click', async event => {
+      event.preventDefault();
+      controller = new AbortController();
+      const { signal } = controller;
+      document.getElementById('imp-roll-label').textContent = button.dataset.label;
+      search.value = '';
+      search.disabled = true;
+      status.textContent = 'Loading roll numbers…';
+      dialog.showModal();
+      try {
+        const response = await fetch(button.dataset.rollUrl, { signal });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (signal.aborted) return;
+        rolls = data.rolls;
+        render();
+        search.disabled = false;
+        search.focus();
+      } catch (error) {
+        if (!signal.aborted) status.textContent = 'Could not load roll numbers. Close and try again.';
+      }
+    });
+  });
+})();
+</script>
 <script nonce="{{ csp_nonce }}">
 (function () {
   document.querySelectorAll('.imp-archive-form').forEach(function (f) {

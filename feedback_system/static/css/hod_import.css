@@ -16,6 +16,32 @@
 .imp-heading { justify-content: space-between; }
 .imp-heading h2 { margin: 0; }
 .imp-intro { margin: .3rem 0 1.2rem; }
+button.imp-roll-count {
+  background: transparent; border: 0; font: inherit; color: var(--tt-link);
+  padding: 0 .3rem; min-width: 2rem; min-height: 2rem; cursor: pointer;
+  text-decoration: underline; text-underline-offset: .2em;
+}
+.imp-metrics button.imp-roll-count b { color: inherit; }
+button.imp-roll-count:disabled { text-decoration: none; color: inherit; cursor: default; }
+#imp-rolls {
+  box-sizing: border-box; width: min(44rem, 94vw); max-height: 90vh; padding: 1.4rem;
+  background: var(--tt-paper); color: var(--tt-ink); border: 1px solid var(--tt-line);
+  border-radius: 1rem; margin: auto;
+}
+#imp-rolls::backdrop { background: rgb(5 25 55 / 48%); }
+#imp-rolls input {
+  width: 100%; box-sizing: border-box; border: 1px solid var(--tt-field);
+  background: transparent; color: inherit; padding: .65rem; border-radius: .5rem; font: inherit;
+}
+#imp-rolls p { margin: .75rem 0; }
+#imp-rolls ul {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  list-style: none; padding: 0; margin: 0; overflow: auto; max-height: 48vh;
+}
+#imp-rolls li {
+  padding: .6rem .35rem; border-bottom: 1px solid var(--tt-line);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
 .imp-term {
   margin-top: .85rem; border: 1px solid var(--tt-line); border-radius: .85rem;
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere;

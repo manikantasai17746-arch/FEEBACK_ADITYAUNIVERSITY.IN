@@ -5170,6 +5170,42 @@ def delete_import_term():
     return redirect(url_for('hod.import_semester'))
 
 
+@bp.get('/import/student-rolls/<int:semester>')
+@role_required('hod')
+def imported_student_rolls(semester):
+    """Match the distinct enrollment counts in _imported_terms, including archived terms."""
+    user = current_user()
+    ids = [b['id'] for b in _hod_branches(user)]
+    if not ids:
+        abort(403)
+    scope, args = timetable_scope_sql(user, 't.id')
+    year = request.args.get('year')
+    filters = ['s.number=?', 'ay.name=?' if year is not None else 'ay.name IS NULL']
+    params = [semester]
+    if year is not None:
+        params.append(year)
+    if 'timetable' in request.args:
+        tid = request.args.get('timetable', type=int)
+        if not tid or not 0 < tid < 2**63:
+            abort(400)
+        filters.append('t.id=?')
+        params.append(tid)
+    rows = db.query(
+        f"""SELECT DISTINCT u.id, COALESCE(NULLIF(TRIM(u.roll), ''), u.username) AS roll
+            FROM timetables t
+            JOIN department_labels b ON b.id=t.branch_id
+            JOIN semesters s ON s.id=t.semester_id
+            LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
+            JOIN enrollments e ON e.timetable_id=t.id AND e.is_deleted=0
+            JOIN users u ON u.id=e.student_user_id
+            WHERE t.is_deleted=0 AND t.branch_id IN ({','.join('?' * len(ids))}){scope}
+              AND {' AND '.join(filters)}
+            ORDER BY roll, u.id""", (*ids, *args, *params))
+    response = jsonify(rolls=[r['roll'] for r in rows])
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
 @bp.get('/import/teacher-assignments.xlsx')
 @role_required('hod')
 def active_teacher_assignments():
