@@ -8,9 +8,9 @@ from test_dean_performance_interactions import _login, app, world  # noqa: F401
 BASE = '/dean/performance/bands/download.docx'
 
 
-def test_only_the_above_90_band(app, world):
+def test_only_one_letter_band_at_a_time(app, world):
     c = _login(app, 'PDEAN1')
-    for band in ('all', 'low', 'mid', 'low,high'):
+    for band in ('all', 'mid', 'low,high'):
         assert c.get(f'{BASE}?band={band}&phase=phase1').status_code == 400
 
 
@@ -125,3 +125,40 @@ def test_preview_page_offers_both_downloads(app, world, monkeypatch):
     assert pdf.status_code == 200 and pdf.get_data().startswith(b'%PDF')
     with app.app_context():
         db.execute('UPDATE feedback_forms SET phase=? WHERE id=?', (old, form))
+
+
+def test_below_75_letter_is_hod_only(app, world, monkeypatch):
+    from helpers import login
+    from pypdf import PdfReader
+    from feedback_system import db, hod
+    # everyone counts as "below 75" so that there is someone to write to
+    monkeypatch.setattr(hod, 'SCORE_BANDS', [('low', 'Below 75%', None, None)])
+    with app.app_context():
+        for b in db.query('SELECT id FROM branches'):
+            db.execute('INSERT OR REPLACE INTO dean_hod_releases(branch_id,published_at,legacy_migrated) '
+                       'VALUES(?,CURRENT_TIMESTAMP,0)', (b['id'],))
+        form = world['forms']['TA1']
+        old = db.query('SELECT phase FROM feedback_forms WHERE id=?', (form,), one=True)['phase']
+        db.execute("UPDATE feedback_forms SET phase='phase1' WHERE id=?", (form,))
+    head = app.test_client()
+    assert login(head, '/hod/login', {'emp_code': 'PHODA', 'password': 'pass12345'}).status_code == 302
+    try:
+        dean = _login(app, 'PDEAN1')
+        for url in ('letters', 'letters.pdf', 'download.docx'):
+            assert dean.get(f'/dean/performance/bands/{url}?band=low&phase=phase1').status_code == 404
+        for client, role in ((head, 'hod'),):
+            base = f'/{role}/performance/bands'
+            query = 'band=low&phase=phase1'
+            page = client.get(f'{base}/letters?{query}')
+            assert page.status_code == 200 and 'ACTION TAKEN REPORT' in page.get_data(as_text=True)
+            word = client.get(f'{base}/download.docx?{query}')
+            xml = zipfile.ZipFile(BytesIO(word.get_data())).read('word/document.xml')
+            minidom.parseString(xml)
+            assert b'{{' not in xml and b'Teacher TA1' in xml
+            pdf = client.get(f'{base}/letters.pdf?{query}')
+            reader = PdfReader(BytesIO(pdf.get_data()))
+            assert len(reader.pages) == page.get_data(as_text=True).count('class="sheet"')
+            assert 'Teacher TA1' in reader.pages[0].extract_text()
+    finally:
+        with app.app_context():
+            db.execute('UPDATE feedback_forms SET phase=? WHERE id=?', (old, form))

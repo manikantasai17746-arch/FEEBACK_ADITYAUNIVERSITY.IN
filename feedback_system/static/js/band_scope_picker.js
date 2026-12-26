@@ -7,7 +7,7 @@
    <dialog>, the link simply behaves as it always did. */
 (function () {
   'use strict';
-  var letterBtn, letterBox, phases = {}, dlg, bandBox, deptBox, deptWrap, okBtn, errorLine, titleEl, link, scope, bands = {}, depts = {}, ALL = 'all';
+  var letterBoxes = {}, dlg, bandBox, deptBox, deptWrap, okBtn, errorLine, titleEl, link, scope, bands = {}, depts = {}, ALL = 'all';
 
   function el(tag, css, text) {
     var n = document.createElement(tag);
@@ -60,12 +60,33 @@
   function chosenDepts() {
     return scope.departments.filter(function (d) { return depts[d.id].checked; }).map(function (d) { return d.id; });
   }
-  function showLetterButton() {             // only when "Above 90%" is the one band ticked
-    if (letterBox) letterBox.style.display = chosenBands().join(',') === 'high' ? 'flex' : 'none';
+  function showLetterButton() {             // only when that band is the one band ticked
+    var only = chosenBands().join(',');
+    Object.keys(letterBoxes).forEach(function (k) {
+      letterBoxes[k].style.display = only === k ? 'flex' : 'none';
+    });
+  }
+  function letterBoxFor(key, text) {        // Phase 1 / Phase 2 and the letters button
+    var box = el('div', 'margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.6rem');
+    var current = new URL(link.getAttribute('href'), window.location.href).searchParams.get('phase');
+    var phases = {};
+    [['phase1', 'Phase 1'], ['phase2', 'Phase 2']].forEach(function (p) {
+      var radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'bspPhase_' + key;
+      radio.value = p[0]; radio.checked = p[0] === (current === 'phase2' ? 'phase2' : 'phase1');
+      phases[p[0]] = radio;
+      box.appendChild(row(radio, p[1]));
+    });
+    var button = el('button', null, text);
+    button.type = 'button'; button.className = 'btn btn-accent';
+    button.addEventListener('click', function () {
+      letters(phases.phase2.checked ? 'phase2' : 'phase1');
+    });
+    box.appendChild(button);
+    return box;
   }
   function fill(startBand, startBranch) {
     bandBox.textContent = ''; deptBox.textContent = ''; errorLine.textContent = ''; bands = {}; depts = {};
-    letterBtn = letterBox = null;
+    letterBoxes = {};
     var all = document.createElement('input'); all.type = 'checkbox';
     var every = (startBand === ALL);
     scope.bands.forEach(function (b) {
@@ -85,25 +106,15 @@
     bandBox.appendChild(row(all, 'All bands'));
     scope.bands.forEach(function (b) {
       var r = row(bands[b.key], b.label); r.style.paddingLeft = '1.4rem';
-      // Appreciation letters are a Dean download; the server has no HOD address for them.
+      // Appreciation letters are a Dean download; need-improvement letters are a HOD download.
       var dean = new URL(link.getAttribute('href'), window.location.href).pathname.indexOf('/dean/') > -1;
-      if (b.key !== 'high' || !dean) { bandBox.appendChild(r); return; }
+      var text = b.key === 'low' && !dean ? '\u2B07 Improvement letters'
+        : (b.key === 'high' && dean ? '\u2B07 Appreciation letters' : '');
+      if (!text) { bandBox.appendChild(r); return; }
       var line = el('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:.75rem');
       line.appendChild(r);
-      letterBox = el('div', 'margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.6rem');
-      var current = new URL(link.getAttribute('href'), window.location.href).searchParams.get('phase');
-      phases = {};
-      [['phase1', 'Phase 1'], ['phase2', 'Phase 2']].forEach(function (p) {
-        var radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'bspPhase';
-        radio.value = p[0]; radio.checked = p[0] === (current === 'phase2' ? 'phase2' : 'phase1');
-        phases[p[0]] = radio;
-        letterBox.appendChild(row(radio, p[1]));
-      });
-      letterBtn = el('button', null, '\u2B07 Appreciation letters');
-      letterBtn.type = 'button'; letterBtn.className = 'btn btn-accent';
-      letterBtn.addEventListener('click', letters);
-      letterBox.appendChild(letterBtn);
-      line.appendChild(letterBox);
+      letterBoxes[b.key] = letterBoxFor(b.key, text);
+      line.appendChild(letterBoxes[b.key]);
       bandBox.appendChild(line);
     });
     showLetterButton();
@@ -148,12 +159,12 @@
     }
     return u;
   }
-  function letters() {
+  function letters(phase) {
     var u = chosenUrl();
     if (!u) return;
     u.pathname = u.pathname.replace(/download\.(xlsx|pdf)$/, 'letters');
     u.searchParams.delete('cols');
-    u.searchParams.set('phase', phases.phase2.checked ? 'phase2' : 'phase1');
+    u.searchParams.set('phase', phase);
     dlg.close();
     window.location.assign(u.pathname + u.search);          // the preview page
   }

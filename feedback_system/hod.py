@@ -4024,6 +4024,8 @@ def performance_bands():
 @bp.route('/performance/bands/scope', defaults={'fmt': 'scope'})
 @bp.route('/performance/bands/preview', defaults={'fmt': 'preview'})
 @bp.route('/performance/bands/download.<fmt>')
+@bp.route('/performance/bands/letters', defaults={'fmt': 'letters'})
+@bp.route('/performance/bands/letters.pdf', defaults={'fmt': 'letterspdf'})
 @role_required('hod')
 def performance_bands_download(fmt):
     """Download the teachers of one score band (or all bands) as Excel or PDF.
@@ -4037,7 +4039,7 @@ def performance_bands_download(fmt):
     from . import reports
 
     fmt = (fmt or '').lower()
-    if fmt not in ('xlsx', 'pdf', 'preview', 'scope'):
+    if fmt not in ('xlsx', 'pdf', 'preview', 'scope', 'docx', 'letters', 'letterspdf'):
         abort(404)
     user = current_user()
     branches = _hod_branches(user)
@@ -4103,6 +4105,11 @@ def performance_bands_download(fmt):
             abort(404)
         band_key = '_'.join(b['key'] for b in bands)
         band_name = ' / '.join(b['label'] for b in bands)
+
+    if fmt in ('docx', 'letters', 'letterspdf'):     # need-improvement letters ("Below 75%")
+        from . import appreciation
+        return appreciation.respond(fmt, bands, _band_phase(request.args), '', 'hod',
+                                    '.performance_bands')
 
     sem_label = None
     if semester_id:

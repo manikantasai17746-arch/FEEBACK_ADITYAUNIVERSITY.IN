@@ -2096,3 +2096,9 @@ The "Appreciation letters" button now opens `/dean/performance/bands/letters` (p
 Download PDF (`.../letters.pdf`) and Download Word (`.../download.docx`). The preview and PDF are built
 from the Word template with ReportLab; no new dependency or migration. The PDF uses Times fonts, so
 non-Latin characters in names would not render. Live deployment untested.
+
+## Need-improvement letters (Below 75% band, HOD only)
+
+Same flow as the appreciation letters (preview, PDF, Word), filling `assets/improvement_letter.docx`;
+HOD routes are `/hod/performance/bands/letters`, `letters.pdf` and `download.docx`, limited to the
+HOD's own departments and released phases. Appreciation letters stay Dean only. No migration.

@@ -1,6 +1,7 @@
-"""Appreciation letters (preview, Word, PDF) for the "Above 90%" score band (Dean only).
+"""Score-band letters (preview, Word, PDF).
 
-``assets/appreciation_letter.docx`` is the college's letter with {{placeholders}}.
+"Above 90%": the appreciation letter (Dean).  "Below 75%": the need-improvement
+letter (HOD).  Both are the college's own Word files with {{placeholders}}.
 One letter per band row (teacher + form), each on its own page, in one file.
 The preview and the PDF are laid out from the same filled template, so editing
 the Word file changes all three.  No student identity is read.
@@ -14,10 +15,16 @@ from pathlib import Path
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
+from flask import Response, abort, make_response, render_template, request, url_for
+
 from . import db
 from .band_excel import enrich_band_rows
+from .security import audit
 
-TEMPLATE = Path(__file__).parent / 'assets' / 'appreciation_letter.docx'
+_ASSETS = Path(__file__).parent / 'assets'
+TEMPLATES = {'high': _ASSETS / 'appreciation_letter.docx',      # by score-band key
+             'low': _ASSETS / 'improvement_letter.docx'}
+_NAMES = {'high': 'Appreciation_Letters', 'low': 'Improvement_Letters'}
 MIMETYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 _PHASES = {'phase1': '(Phase – I) ', 'phase2': '(Phase – II) ', 'both': '(Phase – I & II) '}
 _PAGE_BREAK = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
@@ -72,17 +79,18 @@ def _fields(row, designations, today, phase, school):
 
 
 def _filled_pages(bands, phase, school):
-    """(document.xml, [filled body XML, one per letter]); no pages when nobody is listed."""
+    """(template, document.xml, [filled body XML, one per letter]); no pages when nobody is listed."""
+    template = TEMPLATES[bands[0]['key']]
     rows = [r for band in enrich_band_rows(bands) for r in band['rows']]
     if not rows:
-        return '', []
+        return template, '', []
     rows.sort(key=lambda r: ((r.get('teacher_name') or '').lower(),
                              (r.get('subject_name') or '').lower()))
     designations = _designations(r['teacher_user_id'] for r in rows if r.get('teacher_user_id'))
     schools = {} if school else _schools(rows)
     today = (datetime.utcnow() + timedelta(hours=5, minutes=30)).strftime('%d-%m-%Y')   # IST
 
-    with zipfile.ZipFile(TEMPLATE) as source:
+    with zipfile.ZipFile(template) as source:
         document = source.read('word/document.xml').decode('utf-8')
     letter = document[document.index('<w:body>') + len('<w:body>'):document.rindex('<w:sectPr')]
     pages = []
@@ -92,12 +100,12 @@ def _filled_pages(bands, phase, school):
         for key, value in _fields(row, designations, today, phase, code).items():
             page = page.replace('{{%s}}' % key, _xml(value))
         pages.append(page)
-    return document, pages
+    return template, document, pages
 
 
 def build_letters(bands, phase='', school=''):
     """The .docx bytes, or None when the bands hold no teacher."""
-    document, pages = _filled_pages(bands, phase, school)
+    template, document, pages = _filled_pages(bands, phase, school)
     if not pages:
         return None
     start = document.index('<w:body>') + len('<w:body>')
@@ -112,7 +120,7 @@ def build_letters(bands, phase='', school=''):
     tail = document[end:].replace('<w:titlePg/>', '')
 
     output = BytesIO()
-    with zipfile.ZipFile(TEMPLATE) as source, \
+    with zipfile.ZipFile(template) as source, \
             zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as target:
         for item in source.infolist():
             data = ((document[:start] + body + tail).encode('utf-8')
@@ -130,9 +138,9 @@ _NS = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
 _W = '{%s}' % _NS['w']
 
 
-def _images():
+def _images(template):
     """{relationship id: image bytes} of the template."""
-    with zipfile.ZipFile(TEMPLATE) as source:
+    with zipfile.ZipFile(template) as source:
         rels = ElementTree.fromstring(source.read('word/_rels/document.xml.rels'))
         return {r.get('Id'): source.read('word/' + r.get('Target'))
                 for r in rels if r.get('Target', '').startswith('media/')}
@@ -176,6 +184,8 @@ def _blocks(page):
         align = para.find('w:pPr/w:jc', _NS)
         block = {'type': 'text', 'align': align.get(_W + 'val') if align is not None else 'left'}
         stop = para.find('w:pPr/w:tabs/w:tab', _NS)
+        spacing = para.find('w:pPr/w:spacing', _NS)
+        block['loose'] = spacing is not None and int(spacing.get(_W + 'line') or 0) >= 360
         if len(filled) > 1:
             block.update(type='field' if stop is not None else 'split',
                          left=_trim(filled[0]),
@@ -202,9 +212,9 @@ def _trim(runs):
 
 def preview_letters(bands, phase='', school=''):
     """(letters as blocks, {image id: data URI}) for the preview page."""
-    _, pages = _filled_pages(bands, phase, school)
+    template, _, pages = _filled_pages(bands, phase, school)
     images = {key: 'data:image/jpeg;base64,' + base64.b64encode(data).decode('ascii')
-              for key, data in _images().items()}
+              for key, data in _images(template).items()}
     return [_blocks(p) for p in pages], images
 
 
@@ -217,10 +227,10 @@ def build_letters_pdf(bands, phase='', school=''):
     from reportlab.platypus import (Image, Indenter, PageBreak, Paragraph, SimpleDocTemplate,
                                     Spacer, Table, TableStyle)
 
-    _, pages = _filled_pages(bands, phase, school)
+    template, _, pages = _filled_pages(bands, phase, school)
     if not pages:
         return None
-    images = _images()
+    images = _images(template)
     left, right = 1077 / 20 + 7, 1077 / 20 + 4.5          # template margins and indents
     width = A4[0] - left - right - 12                   # 12: the page frame's padding
     aligns = {'left': TA_LEFT, 'center': TA_CENTER, 'both': TA_JUSTIFY, 'right': TA_RIGHT}
@@ -277,9 +287,49 @@ def build_letters_pdf(bands, phase='', school=''):
                                for text, bold, _, size in block['right'])
                 story.append(row([para(block['left']), para(block['right'], 'right')],
                                  [width - need, need]))
-            story.append(Spacer(1, 9))
+            story.append(Spacer(1, 17 if block.get('loose') else 9))
 
     output = BytesIO()
     SimpleDocTemplate(output, pagesize=A4, leftMargin=left, rightMargin=right, topMargin=8,
-                      bottomMargin=40, title='Appreciation Letters').build(story)
+                      bottomMargin=40, title=_NAMES[bands[0]['key']].replace('_', ' ')).build(story)
     return output.getvalue()
+
+
+def respond(fmt, bands, phase, school, role, back_endpoint):
+    """The preview page, PDF or Word answer of a Dean or HOD letter request.
+
+    ``bands`` must already be limited to the caller's own scope.  ``fmt`` is
+    "letters" (preview), "letterspdf" or "docx".
+    """
+    keys = [b['key'] for b in bands]
+    mine, other = ('high', 'low') if role == 'dean' else ('low', 'high')
+    if keys == [other]:             # appreciation: Dean only; need-improvement: HOD only
+        abort(404)
+    if keys != [mine] or phase not in ('phase1', 'phase2'):
+        abort(400)
+    nobody = 'No teacher is in this score band for this selection.'
+    name = _NAMES[keys[0]]
+    if fmt == 'letters':
+        letters, images = preview_letters(bands, phase, school)
+        if not letters:
+            abort(404, nobody)
+        query = request.args.to_dict()
+        response = make_response(render_template(
+            'band_letters_preview.html', letters=letters, images=images,
+            heading=name.replace('_', ' '),
+            word_url=url_for('.performance_bands_download', fmt='docx', **query),
+            pdf_url=url_for('.performance_bands_download', fmt='letterspdf', **query),
+            back_url=url_for(back_endpoint, **query)))
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    pdf = fmt == 'letterspdf'
+    data = (build_letters_pdf if pdf else build_letters)(bands, phase, school)
+    if data is None:
+        abort(404, nobody)
+    audit(f'{role}.band.letters', 'users', 0,
+          f'{name} ({"PDF" if pdf else "Word"}): {bands[0]["count"]} row(s)')
+    return Response(data, mimetype='application/pdf' if pdf else MIMETYPE, headers={
+        'Content-Disposition': f'attachment; filename="{name}.{"pdf" if pdf else "docx"}"',
+        'Content-Length': str(len(data)),
+        'Cache-Control': 'no-store',
+    })
