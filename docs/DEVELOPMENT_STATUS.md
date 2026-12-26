@@ -2081,3 +2081,7 @@ Admin > HOD & Dean accounts > Import tab now has "Add one Dean" (`POST /admin/ac
 - Migration 62 rebuilds `department_years` without the 1–4 CHECK (SQLite path run in tests; **PostgreSQL migration not run**).
 - HOD "promote to next semester" now continues past Semester 8 only for departments that have Year 5+ assigned (`department_years.last_semester`). B.Tech graduation stays Semester 8 only.
 - Tests: `test_department_years.py` (new test for Year 5), `test_dean_add_one_hod.py`, `test_dean_school_import.py` pass. `test_app.py` (19) and `test_hod_semester_import.py` (1) fail the same with and without this change; full suite not run; not tried in a browser.
+
+## Appreciation letters (Above 90% band, Dean only)
+
+The Dean score-band dialog shows "Appreciation letters" with a Phase 1 / Phase 2 choice only when Above 90% is the sole ticked band. `/dean/performance/bands/download.docx` fills `feedback_system/assets/appreciation_letter.docx` (A4 portrait, one page per teacher and form), dated on download (IST) with the dean's school code. HOD has no letter download. No migration or new dependency. Tests: `tests/test_band_appreciation_letters.py`. `test_teacher_cannot_download` fails with and without this change. Full suite, PostgreSQL and live deployment untested.

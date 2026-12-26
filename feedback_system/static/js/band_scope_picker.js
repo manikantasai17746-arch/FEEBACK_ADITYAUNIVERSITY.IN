@@ -7,7 +7,7 @@
    <dialog>, the link simply behaves as it always did. */
 (function () {
   'use strict';
-  var dlg, bandBox, deptBox, deptWrap, okBtn, errorLine, titleEl, link, scope, bands = {}, depts = {}, ALL = 'all';
+  var letterBtn, letterBox, phases = {}, dlg, bandBox, deptBox, deptWrap, okBtn, errorLine, titleEl, link, scope, bands = {}, depts = {}, ALL = 'all';
 
   function el(tag, css, text) {
     var n = document.createElement(tag);
@@ -60,8 +60,12 @@
   function chosenDepts() {
     return scope.departments.filter(function (d) { return depts[d.id].checked; }).map(function (d) { return d.id; });
   }
+  function showLetterButton() {             // only when "Above 90%" is the one band ticked
+    if (letterBox) letterBox.style.display = chosenBands().join(',') === 'high' ? 'flex' : 'none';
+  }
   function fill(startBand, startBranch) {
     bandBox.textContent = ''; deptBox.textContent = ''; errorLine.textContent = ''; bands = {}; depts = {};
+    letterBtn = letterBox = null;
     var all = document.createElement('input'); all.type = 'checkbox';
     var every = (startBand === ALL);
     scope.bands.forEach(function (b) {
@@ -69,17 +73,40 @@
       cb.checked = every || startBand.split(',').indexOf(b.key) > -1;
       cb.addEventListener('change', function () {
         all.checked = chosenBands().length === scope.bands.length; errorLine.textContent = '';
+        showLetterButton();
       });
       bands[b.key] = cb;
     });
     all.checked = chosenBands().length === scope.bands.length;
     all.addEventListener('change', function () {
       scope.bands.forEach(function (b) { bands[b.key].checked = all.checked; }); errorLine.textContent = '';
+      showLetterButton();
     });
     bandBox.appendChild(row(all, 'All bands'));
     scope.bands.forEach(function (b) {
-      var r = row(bands[b.key], b.label); r.style.paddingLeft = '1.4rem'; bandBox.appendChild(r);
+      var r = row(bands[b.key], b.label); r.style.paddingLeft = '1.4rem';
+      // Appreciation letters are a Dean download; the server has no HOD address for them.
+      var dean = new URL(link.getAttribute('href'), window.location.href).pathname.indexOf('/dean/') > -1;
+      if (b.key !== 'high' || !dean) { bandBox.appendChild(r); return; }
+      var line = el('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:.75rem');
+      line.appendChild(r);
+      letterBox = el('div', 'margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.6rem');
+      var current = new URL(link.getAttribute('href'), window.location.href).searchParams.get('phase');
+      phases = {};
+      [['phase1', 'Phase 1'], ['phase2', 'Phase 2']].forEach(function (p) {
+        var radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'bspPhase';
+        radio.value = p[0]; radio.checked = p[0] === (current === 'phase2' ? 'phase2' : 'phase1');
+        phases[p[0]] = radio;
+        letterBox.appendChild(row(radio, p[1]));
+      });
+      letterBtn = el('button', null, '\u2B07 Appreciation letters');
+      letterBtn.type = 'button'; letterBtn.className = 'btn btn-accent';
+      letterBtn.addEventListener('click', letters);
+      letterBox.appendChild(letterBtn);
+      line.appendChild(letterBox);
+      bandBox.appendChild(line);
     });
+    showLetterButton();
     var many = scope.departments.length > 1;
     deptWrap.hidden = !many;
     if (!many) return;
@@ -107,18 +134,32 @@
       grid.appendChild(r);
     });
   }
-  function go() {
+  function chosenUrl() {                    // the link with the dialog's choices, or null
     var keys = chosenBands();
-    if (!keys.length) { errorLine.textContent = 'Tick at least one score band.'; return; }
+    if (!keys.length) { errorLine.textContent = 'Tick at least one score band.'; return null; }
     var u = new URL(link.getAttribute('href'), window.location.href);
     u.searchParams.set('band', keys.length === scope.bands.length ? ALL : keys.join(','));
     if (scope.departments.length > 1) {
       var ids = chosenDepts();
-      if (!ids.length) { errorLine.textContent = 'Tick at least one department.'; return; }
+      if (!ids.length) { errorLine.textContent = 'Tick at least one department.'; return null; }
       u.searchParams.delete('branch_id'); u.searchParams.delete('branch_ids');
       if (ids.length === 1) u.searchParams.set('branch_id', String(ids[0]));          // one department
       else if (ids.length < scope.departments.length) u.searchParams.set('branch_ids', ids.join(','));
     }
+    return u;
+  }
+  function letters() {
+    var u = chosenUrl();
+    if (!u) return;
+    u.pathname = u.pathname.replace(/download\.(xlsx|pdf)$/, 'download.docx');
+    u.searchParams.delete('cols');
+    u.searchParams.set('phase', phases.phase2.checked ? 'phase2' : 'phase1');
+    dlg.close();
+    window.location.assign(u.pathname + u.search);          // an attachment: the page stays
+  }
+  function go() {
+    var u = chosenUrl();
+    if (!u) return;
     var next = document.createElement('a');                 // same kind of link, already answered
     next.className = link.className; next.dataset.scoped = '1';
     next.setAttribute('href', u.pathname + u.search);

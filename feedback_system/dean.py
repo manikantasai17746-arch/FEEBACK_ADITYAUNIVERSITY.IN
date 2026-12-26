@@ -2098,7 +2098,7 @@ def performance_bands_download(fmt):
     from .hod import BAND_CATEGORY_LABELS
 
     fmt = (fmt or '').lower()
-    if fmt not in ('xlsx', 'pdf', 'preview', 'scope'):
+    if fmt not in ('xlsx', 'pdf', 'preview', 'scope', 'docx'):
         abort(404)
     user = current_user()
     academic_year_id = request.args.get('academic_year_id', type=int)
@@ -2140,6 +2140,20 @@ def performance_bands_download(fmt):
             abort(404)
         band_key = '_'.join(b['key'] for b in bands)
         band_name = ' / '.join(b['label'] for b in bands)
+
+    if fmt == 'docx':                     # appreciation letters: "Above 90%" only
+        from .appreciation import MIMETYPE, build_letters
+        if [b['key'] for b in bands] != ['high'] or phase not in ('phase1', 'phase2'):
+            abort(400)
+        data = build_letters(bands, phase, user['school_code'])
+        if data is None:
+            abort(404, 'No teacher is above 90% for this selection.')
+        audit('dean.band.letters', 'users', 0, f'Appreciation letters: {bands[0]["count"]} row(s)')
+        return Response(data, mimetype=MIMETYPE, headers={
+            'Content-Disposition': 'attachment; filename="Appreciation_Letters.docx"',
+            'Content-Length': str(len(data)),
+            'Cache-Control': 'no-store',
+        })
 
     sem_label = None
     if semester_id:
