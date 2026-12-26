@@ -15,6 +15,7 @@
 <button class=blue id=toggle aria-expanded="false" aria-controls="map">▦　Department heatmap</button>
 <select id=dept aria-label="Department">
 </select>
+<select id=semester aria-label="Semester"></select>
 <select id=year aria-label="Academic year">
 </select>
 <select id=phase aria-label="Phase">
@@ -26,10 +27,10 @@
 </div>
 <article id=map hidden>
 <div class=row>
-<h2>Department averages</h2>
+<h2>Department and semester averages</h2>
 <button>Close ×</button>
 </div>
-<p>Choose a department to view its faculty.</p>
+<p>Select a score to view faculty for that year and semester. A dash means no scores are available.</p>
 <div class=list id=grid>
 </div>
 </article>
@@ -86,7 +87,7 @@
 </p>
 </article>
 </aside>
-<p class="note">Each teacher's score averages the available form scores for the selected year, phase, subject and faculty type. Changes are in percentage points from the previous academic year. Department averages give each teacher equal weight.</p>
+<p class="note">Each teacher's score averages the available form scores for the selected year, semester, phase, subject and faculty type. Changes are in percentage points from the previous academic year. Department averages give each teacher equal weight.</p>
 <script type="application/json" id="insights-data" nonce="{{ csp_nonce }}">{{ data|tojson }}</script>
 {% else %}
 <article><h1>Faculty analytics</h1><p>No scored feedback is available for your departments yet.</p></article>

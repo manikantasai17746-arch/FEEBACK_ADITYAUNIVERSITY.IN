@@ -15,6 +15,8 @@ def test_scoped_scores_and_navigation(app, world):
         html = page.text
         assert html.index('>Comparison</a>') < html.index('>Analytics</a>') < html.index('>Actions</a>')
         payload = json.loads(re.search(r'id="insights-data"[^>]*>(.*?)</script>', html, re.S)[1])
+        assert 'id=semester aria-label="Semester"' in html
+        assert {r['semester'] for r in payload['records']} == {'Semester 3'}
         assert {r['code'] for r in payload['records']} == expected
         assert all(r['year'] == '2026-27' and r['score'] is not None for r in payload['records'])
         assert not any('email' in r or 'criteria' in r for r in payload['records'])

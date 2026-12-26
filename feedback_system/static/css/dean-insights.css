@@ -44,7 +44,12 @@ body.role-dean.insights-page :is(main.container,.topbar-inner) {
 #insights td button {padding:0;text-align:left}
 #insights :is(td small,#cards small) {display:block;font-weight:400;font-size:.78rem}
 #insights :is(td:last-child,th:last-child) {text-align:right;white-space:nowrap}
-#insights #grid {max-height:350px;margin-top:12px}
+#insights #grid {max-height:55vh;margin-top:12px}
+#insights #grid th {position:sticky;top:0;text-align:center;z-index:1}
+#insights #grid td {text-align:center;white-space:nowrap;padding:3px}
+#insights #grid .total {background:var(--tt-paper)}
+#insights #grid :is(th,td):first-child, #insights #grid td:first-child button {text-align:left}
+#insights #grid tr:not(.total) td:first-child button {padding-left:24px;font-weight:500}
 #insights #grid td button {padding:9px;width:100%;text-align:center}
 #insights #grid button.high {background:#a7e7cf;color:#075946}
 #insights #grid button.mid {background:#ffe6bc;color:#783600}

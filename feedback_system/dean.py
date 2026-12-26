@@ -2361,6 +2361,7 @@ def performance_insights():
         active = {h['id'] for h in _dean_hods(user, list(departments))} if departments else set()
         owners = [h for h in owners if h['id'] in active]
     years = {r['id']: r['name'] for r in db.query('SELECT id, name FROM academic_years')}
+    semesters = {s['id']: f"Semester {s['number']}" for s in db.query('SELECT id, number FROM semesters')}
     records = []
     for row in _active_scores(list(departments), min_responses=1):
         if not row['teacher_user_id'] or row['overall_score'] is None:
@@ -2369,6 +2370,7 @@ def performance_insights():
             continue
         records.append(dict(
             dept=row['branch_id'], year=years.get(row['academic_year_id'], 'Undated'),
+            semester=semesters.get(row['semester_id'], 'Unspecified semester'),
             teacher=row['teacher_user_id'], name=row['teacher_name'] or 'Unknown',
             code=row['teacher_emp_code'] or '', type=row['category'] or 'main',
             subject=' - '.join(filter(None, (row['subject_code'], row['subject_name']))) or 'Unspecified',

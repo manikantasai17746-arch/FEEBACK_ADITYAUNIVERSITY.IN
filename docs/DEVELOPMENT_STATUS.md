@@ -2,6 +2,8 @@
 
 ## Dean performance insights
 
+The department heatmap groups scored semesters under each department total. Selecting a score filters the dashboard by department, semester and year. All semesters remains the default. `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_insights.py` passed all 3 tests. Node syntax and simulated two-semester selection checks passed. Browser layout remains unverified.
+
 The Dean navigation opens Analytics after Comparison at `/dean/performance/insights`. Each teacher counts once per filtered department and year, using the arithmetic mean of matching form scores. Existing Dean scope and archived semester exclusions apply. The Analytics header and dashboard use the available screen width. No migration required.
 
 - `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_insights.py tests/test_dean_recent_forms_page.py tests/test_dean_hides_archived_performance.py tests/test_dean_performance_interactions.py` ran against temporary SQLite databases. 42 passed, 2 failed. Both failures also reproduced on unchanged HEAD using `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_performance_interactions.py -k 'apply_shows_summary or requires_all_choices'` (2 failed, 33 deselected). The existing page tests expect band markup and a selection prompt.

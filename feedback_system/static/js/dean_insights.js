@@ -46,23 +46,35 @@
     el.textContent = value == null ? '—' : (value > 0 ? '+' : '') + value.toFixed(1) + ' pp';
     if (value) el.className = value > 0 ? 'gain' : 'loss';
   }
+  function semesterNames(rows) {
+    return [...new Set(rows.map(r => r.semester))].sort((a,b) => a.localeCompare(b,'en',{numeric:true}));
+  }
   function heatmap() {
-    const body = table($('grid'), ['Department', ...years]);
+    const body = table($('grid'), ['Department / Semester', ...years]);
     for (const [id, name] of Object.entries(departments)) {
-      const groups = teachers(records.filter(r => String(r.dept) === id));
-      const row = body.insertRow();
-      const choose = year => {
-        $('dept').value = id;
-        $('year').value = year;
-        toggleMap(false);
-        changeDepartment();
-      };
-      button(row.insertCell(), name, () => choose($('year').value));
-      for (const year of years) {
-        const v = mean(groups.map(g => annual(g, year)).filter(n => n != null));
-        const cell = row.insertCell();
-        if (v == null) cell.textContent = '—';
-        else button(cell, pct(v), () => choose(year)).className = level(v);
+      const rows = records.filter(r => String(r.dept) === id);
+      for (const semester of ['', ...semesterNames(rows)]) {
+        const groups = teachers(semester ? rows.filter(r => r.semester === semester) : rows);
+        const row = body.insertRow();
+        if (!semester) row.className = 'total';
+        const choose = year => {
+          $('dept').value = id;
+          $('year').value = year;
+          toggleMap(false);
+          changeDepartment(semester);
+        };
+        const label = name + ' \u00b7 ' + (semester || 'All semesters');
+        button(row.insertCell(), label, () => choose($('year').value));
+        for (const year of years) {
+          const v = mean(groups.map(g => annual(g, year)).filter(n => n != null));
+          const cell = row.insertCell();
+          if (v == null) cell.textContent = '\u2014';
+          else {
+            const score = button(cell, pct(v), () => choose(year));
+            score.className = level(v);
+            score.setAttribute('aria-label', [label,year,pct(v)].join(', '));
+          }
+        }
       }
     }
   }
@@ -115,7 +127,7 @@
     $('mode').textContent = solo ? 'TEACHER TREND' : 'COMPARE · '+list.length+' OF 5';
     $('single').hidden = solo;
     $('graphTitle').textContent = solo ? first.name : 'Faculty comparison';
-    $('caption').textContent = [solo && first.code, departments[$('dept').value],year,$('phase').value].filter(Boolean).join(' · ');
+    $('caption').textContent = [solo && first.code, departments[$('dept').value],$('semester').value,year,$('phase').value].filter(Boolean).join(' · ');
     $('summary').replaceChildren();
     if (solo) {
       add($('summary'),'strong',pct(first.score));
@@ -151,6 +163,7 @@
     const previous = years.find(v => parseInt(v,10) === parseInt(year,10)-1);
     const query = $('q').value.trim().toLowerCase();
     const groups = teachers(records.filter(r => String(r.dept) === dept &&
+      matchesSemester(r) &&
       (!$('course').value || r.subject === $('course').value) &&
       (!$('role').value || r.type === $('role').value)));
     const people = [];
@@ -211,8 +224,16 @@
     band='all';
     render(true);
   }
-  function changeDepartment() {
-    const subjects = records.filter(r => String(r.dept)===$('dept').value).map(r => r.subject);
+  const matchesSemester = r => !$('semester').value || r.semester === $('semester').value;
+  function changeDepartment(semester = '') {
+    const rows = records.filter(r => String(r.dept) === $('dept').value);
+    $('semester').replaceChildren(new Option('All semesters',''));
+    for (const name of semesterNames(rows)) $('semester').add(new Option(name,name));
+    $('semester').value = semester;
+    changeSemester();
+  }
+  function changeSemester() {
+    const subjects = records.filter(r => String(r.dept) === $('dept').value && matchesSemester(r)).map(r => r.subject);
     $('course').replaceChildren(new Option('All subjects',''));
     for (const sub of [...new Set(subjects)].sort()) $('course').add(new Option(sub,sub));
     resetFilters();
@@ -224,7 +245,8 @@
   $('map').querySelector('button').onclick = () => toggleMap(false);
   $('single').onclick = () => {selected=selected.slice(0,1); render();};
   $('clear').onclick = resetFilters;
-  $('dept').onchange = changeDepartment;
+  $('dept').onchange = () => changeDepartment();
+  $('semester').onchange = changeSemester;
   $('phase').onchange = () => {if (!$('map').hidden) heatmap(); render(true);};
   for (const key of ['year','role','course','trend']) $(key).onchange = () => render(true);
   $('q').oninput = () => render(true);
