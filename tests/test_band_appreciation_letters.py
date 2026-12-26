@@ -90,3 +90,38 @@ def test_each_phase_downloads_only_its_own_letters(app, world, monkeypatch):
         with app.app_context():
             for code, phase in old.items():
                 db.execute('UPDATE feedback_forms SET phase=? WHERE id=?', (phase, forms[code]))
+
+
+def test_preview_and_pdf_match_the_word_letters(app):
+    from pypdf import PdfReader
+    from feedback_system.appreciation import build_letters_pdf, preview_letters
+    row = {'teacher_name': 'Test & <Faculty>', 'overall_score': 90.919, 'subject_name': 'C++',
+           'category': 'lab', 'branch_code': 'BCA', 'phase': 'phase1'}
+    bands = [{'key': 'high', 'rows': [row, dict(row, teacher_name='Second')]}]
+    with app.test_request_context():
+        data = build_letters_pdf(bands, 'phase1', 'SoE')
+        letters, images = preview_letters(bands, 'phase1', 'SoE')
+    pages = PdfReader(BytesIO(data)).pages
+    assert len(pages) == len(letters) == 2 and len(images) == 2
+    text = pages[1].extract_text()
+    assert 'Test & <Faculty>' in text and '90.91' in text and 'APPRECIATION LETTER' in text
+    assert '{{' not in str(letters)
+
+
+def test_preview_page_offers_both_downloads(app, world, monkeypatch):
+    from feedback_system import db, hod
+    monkeypatch.setattr(hod, 'SCORE_BANDS', [('high', 'Above 90%', None, None)])
+    with app.app_context():
+        form = world['forms']['TA1']
+        old = db.query('SELECT phase FROM feedback_forms WHERE id=?', (form,), one=True)['phase']
+        db.execute("UPDATE feedback_forms SET phase='phase1' WHERE id=?", (form,))
+    c = _login(app, 'PDEAN1')
+    query = 'band=high&phase=phase1'
+    page = c.get(f'/dean/performance/bands/letters?{query}')
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert 'Download PDF' in html and 'Download Word' in html
+    pdf = c.get(f'/dean/performance/bands/letters.pdf?{query}')
+    assert pdf.status_code == 200 and pdf.get_data().startswith(b'%PDF')
+    with app.app_context():
+        db.execute('UPDATE feedback_forms SET phase=? WHERE id=?', (old, form))

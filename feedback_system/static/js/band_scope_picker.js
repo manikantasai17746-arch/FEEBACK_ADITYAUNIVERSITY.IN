@@ -151,11 +151,11 @@
   function letters() {
     var u = chosenUrl();
     if (!u) return;
-    u.pathname = u.pathname.replace(/download\.(xlsx|pdf)$/, 'download.docx');
+    u.pathname = u.pathname.replace(/download\.(xlsx|pdf)$/, 'letters');
     u.searchParams.delete('cols');
     u.searchParams.set('phase', phases.phase2.checked ? 'phase2' : 'phase1');
     dlg.close();
-    window.location.assign(u.pathname + u.search);          // an attachment: the page stays
+    window.location.assign(u.pathname + u.search);          // the preview page
   }
   function go() {
     var u = chosenUrl();

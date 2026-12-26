@@ -2089,3 +2089,10 @@ Admin > HOD & Dean accounts > Import tab now has "Add one Dean" (`POST /admin/ac
 ## Appreciation letters (Above 90% band, Dean only)
 
 The Dean score-band dialog shows "Appreciation letters" with a Phase 1 / Phase 2 choice only when Above 90% is the sole ticked band. `/dean/performance/bands/download.docx` fills `feedback_system/assets/appreciation_letter.docx` (A4 portrait, one page per teacher and form), dated on download (IST) with the dean's school code. HOD has no letter download. No migration or new dependency. Tests: `tests/test_band_appreciation_letters.py`. `test_teacher_cannot_download` fails with and without this change. Full suite, PostgreSQL and live deployment untested.
+
+## Appreciation letters: preview, PDF and Word
+
+The "Appreciation letters" button now opens `/dean/performance/bands/letters` (preview, Dean only) with
+Download PDF (`.../letters.pdf`) and Download Word (`.../download.docx`). The preview and PDF are built
+from the Word template with ReportLab; no new dependency or migration. The PDF uses Times fonts, so
+non-Latin characters in names would not render. Live deployment untested.
