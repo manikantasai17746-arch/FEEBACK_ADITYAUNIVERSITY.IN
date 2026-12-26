@@ -5271,31 +5271,6 @@ def _check_promotion(user, branches, token, raw, semester, year):
             f'{len(uploaded - expected)} unexpected. Check the workbook.'])
 
 
-def _student_changes(raw, branch_names, semester, year):
-    """Check-step notes: how many students in the file are new for this term."""
-    marks = ','.join('?' * len(branch_names))
-    saved = {str(r['roll']).strip().upper() for r in db.query(
-        f"""SELECT DISTINCT u.roll FROM enrollments e
-            JOIN users u ON u.id=e.student_user_id
-            JOIN timetables t ON t.id=e.timetable_id
-            JOIN branches b ON b.id=t.branch_id
-            JOIN semesters s ON s.id=t.semester_id
-            JOIN academic_years ay ON ay.id=t.academic_year_id
-            WHERE t.is_deleted=0 AND u.role='student' AND b.code IN ({marks})
-              AND s.number=? AND ay.name=?""",
-        (*sorted(branch_names), semester, year))}
-    if not saved:
-        return []
-    in_file = {str(row[-1]).strip().upper() for row in raw}
-    already, new = len(in_file & saved), len(in_file - saved)
-    notes = [f'Students already saved (will be skipped): {already}. '
-             f'New students to be added: {new}. Saved for this semester now: {len(saved)}.']
-    if new and already < len(saved) / 2:
-        notes.append('Most saved students are NOT in this file. Check the Roll.No values before '
-                     'importing, or the class strength may double.')
-    return notes
-
-
 @bp.route('/import', methods=['GET', 'POST'])
 @role_required('hod')
 def import_semester():
@@ -5379,8 +5354,6 @@ def import_semester():
             return page(422)
     counts = summarize(raw, report)
     if request.form.get('action') != 'import':
-        counts['warnings'] = (_student_changes(raw, branch_names, semester, year)
-                              + list(counts.get('warnings') or []))
         ctx['preview'] = counts
         return page()
 
