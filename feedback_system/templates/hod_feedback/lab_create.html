@@ -4,10 +4,13 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/hod_feedback.css') }}">
 {% endblock %}
 {% block body %}
+{% set wiz_list_args = g.form_selection.copy() if g.form_hod else {} %}
+{% if not g.form_hod and dept_selected %}{% set _ = wiz_list_args.update({'branch_id': dept_selected}) %}{% endif %}
+{% if request.args.get('batch') == '1' %}{% set _ = wiz_list_args.update({'batch': 1}) %}{% endif %}
 {% set wiz_kind = 'lab' %}
 {% set wiz_eyebrow = 'HOD · Lab Faculty' %}
 {% set wiz_title = 'Create Lab Faculty Feedback' %}
-{% set wiz_list_url = url_for('admin.feedback_lab_list', **g.form_selection) if g.form_hod else url_for('hod_feedback.lab_list', branch_id=dept_selected) %}
+{% set wiz_list_url = url_for('admin.feedback_lab_list' if g.form_hod else 'hod_feedback.lab_list', **wiz_list_args) %}
 {% set wiz_select_heading = 'Select lab sections' %}
 {% include 'hod_feedback/_create_wizard.html' %}
 {% endblock %}

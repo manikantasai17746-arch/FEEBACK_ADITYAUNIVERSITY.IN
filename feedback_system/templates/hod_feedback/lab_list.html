@@ -8,9 +8,12 @@
 {% set list_endpoint = 'admin.feedback_lab_list' if g.form_hod else 'hod_feedback.lab_list' %}
 {% set create_endpoint = 'admin.feedback_lab_create' if g.form_hod else 'hod_feedback.lab_create' %}
 {% set admin_scope = g.form_selection if g.form_hod else {} %}
-{% set list_url = url_for(list_endpoint, **admin_scope) %}
-{% set clear_args = admin_scope.copy() %}
-{% if not g.form_hod and dept_selected %}{% set _ = clear_args.update({'branch_id': dept_selected}) %}{% endif %}
+{% set list_args = admin_scope.copy() %}
+{% set create_args = admin_scope.copy() %}
+{% set list_filters = filters.copy() %}
+{% if not g.form_hod and dept_selected %}{% set _ = list_args.update({'branch_id': dept_selected}) %}{% set _ = create_args.update({'branch_id': dept_selected}) %}{% endif %}
+{% if request.args.get('batch') == '1' %}{% set _ = list_args.update({'batch': 1}) %}{% set _ = create_args.update({'batch': 1}) %}{% set _ = list_filters.update({'batch': 1}) %}{% endif %}
+{% set list_url = url_for(list_endpoint, **list_args) %}
 <div class="hf" id="hfLabList">
   <div class="hf-head">
     <div>
@@ -20,15 +23,15 @@
     </div>
     <div class="hf-head-actions">
       {% if g.form_hod %}
-      <a class="btn" href="{{ url_for(create_endpoint, **admin_scope) }}">&larr; Back</a>
-      <a class="btn btn-primary" href="{{ url_for(create_endpoint, **admin_scope) }}">Create Lab form</a>
+      <a class="btn" href="{{ url_for(create_endpoint, **create_args) }}">&larr; Back</a>
+      <a class="btn btn-primary" href="{{ url_for(create_endpoint, **create_args) }}">Create Lab form</a>
       {% else %}
       {{ dept_back_button('hod_feedback.lab_create', dept_branches, dept_selected) }}
       {{ dept_create_button('hod_feedback.lab_create', 'Create Lab form', dept_branches, dept_selected) }}
       {% endif %}
     </div>
   </div>
-  {{ dept_block(dept_branches, dept_selected, action=list_url, keep=filters) }}
+  {{ dept_block(dept_branches, dept_selected, action=list_url, keep=list_filters) }}
   <form class="hf-filters card" method="get" action="{{ list_url }}">
     <label>Subject <input type="search" name="subject" value="{{ filters.subject }}" placeholder="Code or name"></label>
     <label>Section <input type="search" name="section" value="{{ filters.section }}" placeholder="Section code"></label>
@@ -36,7 +39,7 @@
     {% if dept_selected %}<input type="hidden" name="branch_id" value="{{ dept_selected }}">{% endif %}
     <div class="hf-filter-actions">
       <button type="submit" class="btn btn-primary">Filter</button>
-      <a class="btn" href="{{ url_for(list_endpoint, **clear_args) }}">Clear</a>
+      <a class="btn" href="{{ url_for(list_endpoint, **list_args) }}">Clear</a>
     </div>
   </form>
   <p class="hf-meta">{{ total_sessions }} lab section{{ '' if total_sessions == 1 else 's' }} · {{ groups|length }} subject{{ '' if groups|length == 1 else 's' }}</p>
@@ -79,9 +82,9 @@
             <td>{{ s.room or '—' }}</td>
             <td>{{ s.eligible_count }}</td>
             <td>{% if s.live_lab_forms %}<span class="hf-badge is-warn">{{ s.live_lab_forms }} open</span>{% else %}<span class="hf-badge">none</span>{% endif %}</td>
-            {% set select_args = admin_scope.copy() %}
+            {% set select_args = create_args.copy() %}
             {% set _ = select_args.update({'session_id': s.session_id}) %}
-            {% if dept_branches|length > 1 %}{% set _ = select_args.update({'branch_id': s.branch_id}) %}{% endif %}
+            {% if not g.form_hod and dept_branches|length > 1 %}{% set _ = select_args.update({'branch_id': s.branch_id}) %}{% endif %}
             <td><a class="btn btn-sm" href="{{ url_for(create_endpoint, **select_args) }}">Select</a></td>
           </tr>
           {% endfor %}
