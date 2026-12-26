@@ -892,7 +892,9 @@
       box.id = 'hfReview'; box.className = 'hf-panel hfc-card';
       root.appendChild(box);
     }
-    var html = '<h2 class="hfc-h">Preview of all forms (' + total + ')</h2>';
+    var html = '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">' +
+      '<h2 class="hfc-h" style="margin:0">Preview of all forms (' + total + ')</h2>' +
+      (total ? '<button type="button" class="btn btn-primary" id="hfPreviewPdf">Download preview (PDF)</button>' : '') + '</div>';
     KINDS.forEach(function (k) {
       var st = steps[k];
       html += '<h3>' + names[k] + '</h3>';
@@ -904,7 +906,6 @@
         }).join('') + '</tbody></table></div>';
     });
     html += '<div class="hf-panel-actions"><a class="btn btn-primary" href="' + esc(stepUrl('/main/create')) + '">Change selections</a>' +
-      (total ? '<button type="button" class="btn btn-primary" id="hfPreviewPdf">Download preview (PDF)</button>' : '') +
       '<button type="button" class="btn btn-primary" id="hfPublishAll"' + (total ? '' : ' disabled') + '>Publish all ' + total + ' forms</button></div>' +
       '<p class="hf-publish-note" id="hfAllNote" role="status" hidden>Publishing. Please wait and do not close this page.</p>';
     box.innerHTML = html;
