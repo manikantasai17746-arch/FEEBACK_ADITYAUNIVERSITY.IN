@@ -690,7 +690,7 @@ GET /admin/question-sets?key=new opens the editor. Admin-only POST /admin/questi
 
 ### Admin department form cards and guided creation
 
-The Admin department form page shows its three category status cards in three columns on wide screens, collapsing to two and then one at smaller widths. Per-card Create Form links are replaced by one right-aligned Create Form button. It starts the same guided Theory → Lab → Second Faculty run as the HOD dashboard, carrying the selected Dean, HOD and department into the existing shared wizard. The wizard previews all selected forms and publishes them together. No migration. Tests were not run for this UI change.
+The Admin department form page shows its three category status cards in three columns on wide screens, collapsing to two and then one at smaller widths. Per-card Create Form links are replaced by one right-aligned Create Form button. It starts the same guided Theory → Lab → Second Faculty run as the HOD dashboard, carrying the selected Dean, HOD and department into the existing shared wizard. The wizard previews all selected forms and publishes them together. Admin wizard pages have Show list links to the Admin forms list filtered to the selected department. No migration. Tests were not run for this UI change.
 
 ### Admin teacher status layout
 

@@ -7,7 +7,7 @@
 {% set wiz_kind = 'second' %}
 {% set wiz_eyebrow = 'HOD · Second Faculty' %}
 {% set wiz_title = 'Create Second Faculty Feedback' %}
-{% set wiz_list_url = url_for('hod_feedback.second_list') %}
+{% set wiz_list_url = url_for('admin.forms', branch_id=g.form_department.id) if g.form_hod else url_for('hod_feedback.second_list') %}
 {% set wiz_select_heading = 'Select Second Faculty assignments' %}
 {% include 'hod_feedback/_create_wizard.html' %}
 {% endblock %}
