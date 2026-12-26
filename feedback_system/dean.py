@@ -2083,6 +2083,8 @@ def _id_list(raw):
 @bp.route('/performance/bands/scope', defaults={'fmt': 'scope'})
 @bp.route('/performance/bands/preview', defaults={'fmt': 'preview'})
 @bp.route('/performance/bands/download.<fmt>')
+@bp.route('/performance/bands/letters', defaults={'fmt': 'letters'})
+@bp.route('/performance/bands/letters.pdf', defaults={'fmt': 'letterspdf'})
 @role_required('dean')
 def performance_bands_download(fmt):
     """Download the teachers of one score band (or all bands) as Excel or PDF.
@@ -2098,7 +2100,8 @@ def performance_bands_download(fmt):
     from .hod import BAND_CATEGORY_LABELS
 
     fmt = (fmt or '').lower()
-    if fmt not in ('xlsx', 'pdf', 'preview', 'scope', 'docx'):
+    if fmt not in ('xlsx', 'pdf', 'preview', 'scope', 'docx',
+                   'letters', 'letterspdf'):
         abort(404)
     user = current_user()
     academic_year_id = request.args.get('academic_year_id', type=int)
@@ -2141,19 +2144,9 @@ def performance_bands_download(fmt):
         band_key = '_'.join(b['key'] for b in bands)
         band_name = ' / '.join(b['label'] for b in bands)
 
-    if fmt == 'docx':                     # appreciation letters: "Above 90%" only
-        from .appreciation import MIMETYPE, build_letters
-        if [b['key'] for b in bands] != ['high'] or phase not in ('phase1', 'phase2'):
-            abort(400)
-        data = build_letters(bands, phase, user['school_code'])
-        if data is None:
-            abort(404, 'No teacher is above 90% for this selection.')
-        audit('dean.band.letters', 'users', 0, f'Appreciation letters: {bands[0]["count"]} row(s)')
-        return Response(data, mimetype=MIMETYPE, headers={
-            'Content-Disposition': 'attachment; filename="Appreciation_Letters.docx"',
-            'Content-Length': str(len(data)),
-            'Cache-Control': 'no-store',
-        })
+    if fmt in ('docx', 'letters', 'letterspdf'):     # appreciation / need-improvement letters
+        from . import appreciation
+        return appreciation.respond(fmt, bands, phase, user['school_code'], 'dean', '.performance')
 
     sem_label = None
     if semester_id:
