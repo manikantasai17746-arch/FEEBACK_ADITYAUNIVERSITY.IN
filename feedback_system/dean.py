@@ -2146,7 +2146,8 @@ def performance_bands_download(fmt):
 
     if fmt in ('docx', 'letters', 'letterspdf'):     # appreciation / need-improvement letters
         from . import appreciation
-        return appreciation.respond(fmt, bands, phase, user['school_code'], 'dean', '.performance')
+        return appreciation.respond(fmt, bands, phase, user['school_code'], 'dean',
+                                    '.performance', all_bands=all_bands)
 
     sem_label = None
     if semester_id:

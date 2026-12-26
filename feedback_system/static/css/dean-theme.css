@@ -701,6 +701,17 @@ body.role-dean dialog.rel-dialog::backdrop { background: rgba(7, 30, 61, .55); }
 body.role-dean .rel-dialog p { margin: 0 0 1.25rem; font-size: 1.05rem; font-weight: 600; }
 body.role-dean .rel-actions { display: flex; flex-direction: row-reverse; flex-wrap: wrap; gap: .6rem; }
 body.role-dean .rel-dialog .dz-btn { padding: .55rem 1.2rem; }
+body.role-dean .rel-dialog .rel-yes[aria-busy="true"] {
+  display: inline-flex; align-items: center; gap: .5rem; cursor: progress; opacity: 1;
+}
+body.role-dean .rel-dialog .rel-yes[aria-busy="true"]::before {
+  content: ""; width: .9em; height: .9em; border: 2px solid currentColor;
+  border-right-color: transparent; border-radius: 50%; animation: dean-publish-spin .75s linear infinite;
+}
+@keyframes dean-publish-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  body.role-dean .rel-dialog .rel-yes[aria-busy="true"]::before { animation: none; }
+}
 body.role-dean .rel-dialog .rel-yes { background: var(--tt-ink); border-color: var(--tt-ink); color: var(--tt-card) !important; }
 body.role-dean .rel-dialog .rel-danger { background: #b42318; border-color: #b42318; color: #fff !important; }
 body.role-dean .rel-dialog .rel-yes:hover, body.role-dean .rel-dialog .rel-danger:hover { opacity: .9; }

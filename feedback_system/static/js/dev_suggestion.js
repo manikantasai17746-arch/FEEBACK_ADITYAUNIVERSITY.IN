@@ -7,7 +7,20 @@
   var list = document.getElementById('suggestPreviews');
   var send = document.getElementById('suggestSend');
   var picked = [];
-  document.getElementById('suggestOpen').addEventListener('click', function () { dialog.showModal(); });
+  var bot = document.getElementById('suggestBot');
+  // Keep the floating button outside the profile cards' stacking contexts.
+  document.body.appendChild(bot);
+  bot.hidden = false;
+  bot.classList.add('show-prompt');
+  function hidePrompt() { bot.classList.remove('show-prompt'); }
+  window.setTimeout(hidePrompt, 6500);
+  function openSuggestion() {
+    hidePrompt();
+    dialog.showModal();
+    document.getElementById('suggestText').focus();
+  }
+  bot.addEventListener('click', openSuggestion);
+  document.getElementById('suggestOpen').addEventListener('click', openSuggestion);
   document.getElementById('suggestClose').addEventListener('click', function () { dialog.close(); });
 
   function say(message) {

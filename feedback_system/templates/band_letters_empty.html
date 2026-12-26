@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}{{ heading }} | Phase {{ phase_number }}{% endblock %}
+{% block body %}
+<section class="card" style="max-width:560px;margin:3rem auto;text-align:center">
+  <p class="sub">{{ heading }}</p>
+  {% if has_results %}
+    <h1>No matching letters for Phase {{ phase_number }}</h1>
+    <p>No teachers match the {{ band_label }} score band with these filters. Try another phase or change the filters.</p>
+  {% else %}
+    <h1>Phase {{ phase_number }} results unavailable</h1>
+    <p>There are no feedback results available for this selection. Choose another phase or try again after Phase {{ phase_number }} results are published.</p>
+  {% endif %}
+  <a class="btn" href="{{ back_url }}">Back to filters</a>
+</section>
+{% endblock %}

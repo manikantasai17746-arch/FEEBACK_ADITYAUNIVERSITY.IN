@@ -1,11 +1,17 @@
-<section class="card">
+{% set bot_image = url_for('static', filename='img/suggestion-bot.png') %}
+<button type="button" id="suggestBot" aria-label="Write a suggestion to developers"
+        aria-haspopup="dialog" aria-controls="suggestDialog" hidden>
+  <span aria-hidden="true">Have a suggestion?</span>
+  <img src="{{ bot_image }}" alt="" width="48" height="62">
+</button>
+<section class="card suggestion-card">
   <h2 class="card-title">Suggestion to developers</h2>
   <p class="sub">Tell us what to improve or report a problem.</p>
-  <button type="button" class="btn" id="suggestOpen">Write a suggestion</button>
-  <dialog id="suggestDialog" style="width:min(520px,92vw);border:0;border-radius:16px;padding:22px">
+  <button type="button" class="btn" id="suggestOpen" aria-haspopup="dialog" aria-controls="suggestDialog">Write a suggestion</button>
+  <dialog id="suggestDialog" aria-labelledby="suggestHeading" style="width:min(520px,92vw);border:0;border-radius:16px;padding:22px">
     <form method="post" action="{{ url_for('dev_suggestions.submit') }}" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <h2 style="margin-top:0">Suggestion to developers</h2>
+      <h2 id="suggestHeading"><img src="{{ bot_image }}" alt="" width="38" height="49">Suggestion to developers</h2>
       <div class="field"><label for="suggestText">Your suggestion</label>
         <textarea id="suggestText" name="message" rows="6" maxlength="3000" required style="width:100%"></textarea></div>
       <div class="field"><label for="suggestImages">Photos (optional)</label>

@@ -36,3 +36,36 @@ body .profile-page .sr-file{position:absolute;width:1px;height:1px;opacity:0;ove
 body .profile-page .profile-head:focus-within .avatar-camera{outline:3px solid #ffc247;outline-offset:2px}
 body .profile-page section.card.profile-head > svg.hero-art{position:absolute;right:0;top:0;margin:0}
 body .profile-page .profile-head .btn[data-hp-edit]{background:#fff;color:#0b2347}
+
+body .profile-page section.card.suggestion-card {
+  border-inline-start: 4px solid #5279ed;
+  background-image: linear-gradient(115deg, rgba(82,121,237,.11), transparent 75%);
+}
+#suggestHeading { display:flex; align-items:center; gap:.75rem; margin-top:0; }
+#suggestHeading img { border-radius:12px; }
+#suggestBot {
+  position:fixed; right:14px; bottom:84px; z-index:60;
+  display:grid; place-items:center; width:64px; height:64px; box-sizing:border-box;
+  padding:0; margin:0; cursor:pointer; background:#191919; border-radius:50%;
+  border:2px solid #93b8ff; box-shadow:0 0 0 5px #638aff29, 0 6px 18px #10296140;
+}
+#suggestBot[hidden] { display:none; }
+#suggestBot img { width:76%; height:auto; border-radius:50%; }
+#suggestBot span {
+  position:absolute; right:calc(100% + 12px); white-space:nowrap;
+  background:#102957; color:white; padding:.65rem .9rem; border-radius:16px 16px 3px 16px;
+  font:600 .9rem/1.3 system-ui,sans-serif; box-shadow:0 4px 15px #10296133;
+  opacity:0; visibility:hidden;
+}
+#suggestBot:is(.show-prompt,:hover,:focus-visible) span { opacity:1; visibility:visible; }
+#suggestBot:focus-visible { outline:3px solid #f68a25; outline-offset:4px; }
+@media (prefers-reduced-motion:no-preference) {
+  #suggestBot { animation:suggest-arrive .45s ease-out; }
+  #suggestBot span { transition:opacity .2s, visibility .2s; }
+  @keyframes suggest-arrive { from { opacity:0; transform:translateY(12px) scale(.85); } }
+}
+@media (max-width:560px) {
+  #suggestBot { width:52px; height:52px; right:10px; bottom:74px; }
+  #suggestBot span { max-width:55vw; white-space:normal; }
+}
+@media print { #suggestBot { display:none; } }

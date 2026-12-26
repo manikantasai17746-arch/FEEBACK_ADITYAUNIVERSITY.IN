@@ -4110,7 +4110,7 @@ def performance_bands_download(fmt):
     if fmt in ('docx', 'letters', 'letterspdf'):     # need-improvement letters ("Below 75%")
         from . import appreciation
         return appreciation.respond(fmt, bands, _band_phase(request.args), '', 'hod',
-                                    '.performance_bands')
+                                    '.performance_bands', all_bands=all_bands)
 
     sem_label = None
     if semester_id:

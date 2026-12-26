@@ -102,12 +102,12 @@
         {% for phase in sem_phases %}
         {% set phase_label = 'Phase 1' if phase == 'phase1' else 'Phase 2' %}
         <dialog id="rel{{ b.id }}{{ phase }}s{{ sem }}" class="rel-dialog">
-          <form method="post" action="{{ url_for('dean.release_semester_to_hod', branch_id=b.id, phase=phase, semester=sem) }}">
+          <form method="post" data-no-loader data-publish-semester action="{{ url_for('dean.release_semester_to_hod', branch_id=b.id, phase=phase, semester=sem) }}">
             <input type="hidden" name="hod_id" value="{{ selected.id }}">
             <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
             <p>Publish {{ phase_label }} results of Semester {{ sem }} for {{ b.code }} to the HOD? Other semesters are unchanged.</p>
             <div class="rel-actions">
-              <button class="dz-btn rel-yes" type="submit">Yes, publish</button>
+              <button class="dz-btn rel-yes" type="submit" aria-live="polite">Yes, publish</button>
               <button class="dz-btn" type="button" data-close autofocus>No, cancel</button>
             </div>
           </form>

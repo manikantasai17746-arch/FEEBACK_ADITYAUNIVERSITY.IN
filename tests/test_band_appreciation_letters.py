@@ -22,8 +22,10 @@ def test_one_phase_is_required(app, world):
 
 def test_letters_are_a_filled_word_file(app, world):
     r = _login(app, 'PDEAN1').get(f'{BASE}?band=high&phase=phase1')
-    assert r.status_code in (200, 404)        # 404: nobody above 90 in the test world
-    if r.status_code == 200:
+    assert r.status_code == 200
+    if r.mimetype == 'text/html':
+        assert b'Back to filters' in r.data
+    else:
         xml = zipfile.ZipFile(BytesIO(r.get_data())).read('word/document.xml')
         minidom.parseString(xml)
         assert b'{{' not in xml and b'APPRECIATION LETTER' in xml
@@ -123,6 +125,9 @@ def test_preview_page_offers_both_downloads(app, world, monkeypatch):
     assert 'Download PDF' in html and 'Download Word' in html
     pdf = c.get(f'/dean/performance/bands/letters.pdf?{query}')
     assert pdf.status_code == 200 and pdf.get_data().startswith(b'%PDF')
+    monkeypatch.setattr(hod, 'SCORE_BANDS', [('high', 'Above 90%', 100, None), ('mid', 'Others', None, 100)])
+    empty = c.get(f'/dean/performance/bands/letters?{query}')
+    assert b'No matching letters for Phase 1' in empty.data
     with app.app_context():
         db.execute('UPDATE feedback_forms SET phase=? WHERE id=?', (old, form))
 
@@ -131,6 +136,10 @@ def test_below_75_letter_is_hod_only(app, world, monkeypatch):
     from helpers import login
     from pypdf import PdfReader
     from feedback_system import db, hod
+    from pathlib import Path
+    from feedback_system import photos
+    image = (Path(photos.__file__).parent / 'static/img/aditya-emblem.png').read_bytes()
+    monkeypatch.setattr(photos, 'get_photo', lambda code: {'data': image} if code == 'TA1' else None)
     # everyone counts as "below 75" so that there is someone to write to
     monkeypatch.setattr(hod, 'SCORE_BANDS', [('low', 'Below 75%', None, None)])
     with app.app_context():
@@ -151,14 +160,33 @@ def test_below_75_letter_is_hod_only(app, world, monkeypatch):
             query = 'band=low&phase=phase1'
             page = client.get(f'{base}/letters?{query}')
             assert page.status_code == 200 and 'ACTION TAKEN REPORT' in page.get_data(as_text=True)
+            assert b'class="portrait"' in page.data and b'class="row signatures"' in page.data
             word = client.get(f'{base}/download.docx?{query}')
             xml = zipfile.ZipFile(BytesIO(word.get_data())).read('word/document.xml')
             minidom.parseString(xml)
             assert b'{{' not in xml and b'Teacher TA1' in xml
+            assert b'portrait1' in xml and b'w:line="1440"' in xml
             pdf = client.get(f'{base}/letters.pdf?{query}')
             reader = PdfReader(BytesIO(pdf.get_data()))
             assert len(reader.pages) == page.get_data(as_text=True).count('class="sheet"')
+            assert len(reader.pages[0].images) >= 2
             assert 'Teacher TA1' in reader.pages[0].extract_text()
     finally:
         with app.app_context():
             db.execute('UPDATE feedback_forms SET phase=? WHERE id=?', (old, form))
+
+
+def test_unavailable_phase_shows_guidance_for_both_roles(app, world):
+    from helpers import login
+    from feedback_system import db
+    with app.app_context():
+        semester = db.query('SELECT id FROM semesters', one=True)['id']
+    head = app.test_client()
+    assert login(head, '/hod/login', {'emp_code': 'PHODA', 'password': 'pass12345'}).status_code == 302
+    for client, role, band in ((head, 'hod', 'low'), (_login(app, 'PDEAN1'), 'dean', 'high')):
+        for fmt in ('letters', 'letters.pdf', 'download.docx'):
+            response = client.get(f'/{role}/performance/bands/{fmt}?band={band}&semester_id={semester}&phase=phase2')
+            assert response.status_code == 200 and response.mimetype == 'text/html'
+            assert b'Phase 2 results unavailable' in response.data
+            assert b'Back to filters' in response.data and f'semester_id={semester}'.encode() in response.data
+            assert 'Content-Disposition' not in response.headers

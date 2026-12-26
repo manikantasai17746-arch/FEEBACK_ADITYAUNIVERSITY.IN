@@ -129,6 +129,8 @@ def test_dean_releases_and_unreleases_one_semester(app, world, dean_client):
         assert _semester_rows(b) == {(1, 'phase1')}
     page = dean_client.get('/dean/publication?hod_id=99').get_data(as_text=True)
     assert 'Semester 1' in page and 'Semester 3' in page
+    assert 'data-no-loader data-publish-semester' in page
+    assert 'aria-live="polite">Yes, publish' in page
     assert f'unrel{b}phase1s1' in page and f'rel{b}phase1s3' in page
     dean_client.post(f'/dean/publication/{b}/phase1/semester/1/unrelease')
     with app.app_context():

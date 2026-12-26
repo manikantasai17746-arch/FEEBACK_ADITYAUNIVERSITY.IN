@@ -78,12 +78,34 @@ def _fields(row, designations, today, phase, school):
     }
 
 
+def _portrait(code):
+    """Make a small print-quality copy for the scoped teacher, if available."""
+    from PIL import Image, ImageOps
+    from . import photos
+    stored = photos.get_photo(code)
+    try:
+        source = BytesIO(stored['data']) if stored else photos._legacy_static_path(code)
+        if not source:
+            return None
+        with Image.open(source) as original:
+            picture = ImageOps.exif_transpose(original).convert('RGB')
+            picture.thumbnail((300, 375))
+            frame = Image.new('RGB', (300, 375), 'white')
+            frame.paste(picture, ((300-picture.width)//2, (375-picture.height)//2))
+            buf = BytesIO()
+            frame.save(buf, 'JPEG', quality=90)
+            return buf.getvalue()
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+
+
 def _filled_pages(bands, phase, school):
-    """(template, document.xml, [filled body XML, one per letter]); no pages when nobody is listed."""
+    """Return template, document, (body XML, portrait ID) pairs and unique portraits."""
+    from .photos import normalize_emp
     template = TEMPLATES[bands[0]['key']]
     rows = [r for band in enrich_band_rows(bands) for r in band['rows']]
     if not rows:
-        return template, '', []
+        return template, '', [], {}
     rows.sort(key=lambda r: ((r.get('teacher_name') or '').lower(),
                              (r.get('subject_name') or '').lower()))
     designations = _designations(r['teacher_user_id'] for r in rows if r.get('teacher_user_id'))
@@ -93,24 +115,67 @@ def _filled_pages(bands, phase, school):
     with zipfile.ZipFile(template) as source:
         document = source.read('word/document.xml').decode('utf-8')
     letter = document[document.index('<w:body>') + len('<w:body>'):document.rindex('<w:sectPr')]
-    pages = []
+    pages, cache, portraits = [], {}, {}
     for row in rows:
+        photo_id = None
+        emp = normalize_emp(row.get('teacher_emp_code')) if bands[0]['key'] == 'low' else None
+        if emp:
+            if emp not in cache:
+                picture = _portrait(emp)
+                cache[emp] = None
+                if picture:
+                    cache[emp] = f'portrait{len(portraits)+1}'
+                    portraits[cache[emp]] = picture
+            photo_id = cache[emp]
         page = letter
         code = school or schools.get(row.get('branch_id'))
         for key, value in _fields(row, designations, today, phase, code).items():
             page = page.replace('{{%s}}' % key, _xml(value))
-        pages.append(page)
-    return template, document, pages
+        pages.append((page, photo_id))
+    return template, document, pages, portraits
+
+
+def _word_improvement(page, photo_id):
+    """Keep the portrait beside the three existing Word fields and reserve signing space."""
+    paragraphs = list(re.finditer(r'<w:p[ >].*?</w:p>', page, re.S))
+    if len(paragraphs) >= 3 and 'HoD' in paragraphs[-1][0]:
+        if all('<w:t ' not in p[0] and '<w:t>' not in p[0] for p in paragraphs[-3:-1]):
+            gap = ('<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0" '
+                   'w:line="1440" w:lineRule="exact"/></w:pPr></w:p>')
+            page = page[:paragraphs[-3].start()] + gap + page[paragraphs[-1].start():]
+    if not photo_id:
+        return page
+    fields = [p for p in paragraphs if '<w:tabs>' in p[0] and '<w:tab/>' in p[0]][:3]
+    if not fields:
+        return page
+    start, end = fields[0].start(), fields[-1].end()
+    details = page[start:end].replace('w:pos="3600"', 'w:pos="2700"')
+    picture = f"""<w:r><w:drawing><wp:inline xmlns:a="{_NS['a']}"
+        xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+        <wp:extent cx="731520" cy="914400"/><wp:docPr id="1" name="Faculty photo"/>
+        <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+        <pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Faculty photo"/><pic:cNvPicPr/></pic:nvPicPr>
+        <pic:blipFill><a:blip r:embed="{photo_id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+        <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="731520" cy="914400"/></a:xfrm>
+        <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>
+        </a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"""
+    table = f"""<w:tbl><w:tblPr><w:tblW w:w="9200" w:type="dxa"/></w:tblPr>
+        <w:tblGrid><w:gridCol w:w="7700"/><w:gridCol w:w="1500"/></w:tblGrid>
+        <w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="7700" w:type="dxa"/>
+        </w:tcPr>{details}</w:tc><w:tc><w:tcPr><w:tcW w:w="1500" w:type="dxa"/>
+        <w:vAlign w:val="center"/></w:tcPr><w:p>{picture}</w:p></w:tc></w:tr></w:tbl>"""
+    return page[:start] + table + page[end:]
 
 
 def build_letters(bands, phase='', school=''):
     """The .docx bytes, or None when the bands hold no teacher."""
-    template, document, pages = _filled_pages(bands, phase, school)
+    template, document, pages, portraits = _filled_pages(bands, phase, school)
     if not pages:
         return None
     start = document.index('<w:body>') + len('<w:body>')
     end = document.rindex('<w:sectPr')
-    body = _PAGE_BREAK.join(pages)
+    body = _PAGE_BREAK.join(_word_improvement(page, photo) if bands[0]['key'] == 'low' else page
+                            for page, photo in pages)
     # Word needs every picture id to be unique across the repeated pages.
     counter = iter(range(1, 10 ** 9))
     body = re.sub(r'(<wp:docPr\b[^>]*?\bid=")\d+(")',
@@ -125,7 +190,13 @@ def build_letters(bands, phase='', school=''):
         for item in source.infolist():
             data = ((document[:start] + body + tail).encode('utf-8')
                     if item.filename == 'word/document.xml' else source.read(item.filename))
+            if item.filename == 'word/_rels/document.xml.rels' and portraits:
+                links = ''.join(f'<Relationship Id="{key}" Type="{_NS["r"]}/image" '
+                                f'Target="media/{key}.jpeg"/>' for key in portraits)
+                data = data.replace(b'</Relationships>', links.encode() + b'</Relationships>')
             target.writestr(item.filename, data)
+        for key, picture in portraits.items():
+            target.writestr(f'word/media/{key}.jpeg', picture)
     return output.getvalue()
 
 
@@ -210,12 +281,26 @@ def _trim(runs):
     return runs
 
 
+def _letter_blocks(page, photo_id, improvement):
+    blocks = _blocks(page)
+    if improvement:
+        fields = [b for b in blocks if b['type'] == 'field']
+        if fields:
+            start = blocks.index(fields[0])
+            blocks[start:start+len(fields)] = [dict(type='identity', fields=fields, photo=photo_id)]
+        if blocks[-1]['type'] == 'split':
+            while len(blocks) > 1 and blocks[-2]['type'] == 'space':
+                blocks.pop(-2)
+            blocks[-1]['type'] = 'signatures'
+    return blocks
+
+
 def preview_letters(bands, phase='', school=''):
     """(letters as blocks, {image id: data URI}) for the preview page."""
-    template, _, pages = _filled_pages(bands, phase, school)
+    template, _, pages, portraits = _filled_pages(bands, phase, school)
     images = {key: 'data:image/jpeg;base64,' + base64.b64encode(data).decode('ascii')
-              for key, data in _images(template).items()}
-    return [_blocks(p) for p in pages], images
+              for key, data in {**_images(template), **portraits}.items()}
+    return [_letter_blocks(page, photo, bands[0]['key'] == 'low') for page, photo in pages], images
 
 
 def build_letters_pdf(bands, phase='', school=''):
@@ -224,10 +309,10 @@ def build_letters_pdf(bands, phase='', school=''):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.pdfbase.pdfmetrics import stringWidth
-    from reportlab.platypus import (Image, Indenter, PageBreak, Paragraph, SimpleDocTemplate,
+    from reportlab.platypus import (Image, Indenter, KeepInFrame, PageBreak, Paragraph, SimpleDocTemplate,
                                     Spacer, Table, TableStyle)
 
-    template, _, pages = _filled_pages(bands, phase, school)
+    template, _, pages, portraits = _filled_pages(bands, phase, school)
     if not pages:
         return None
     images = _images(template)
@@ -257,10 +342,12 @@ def build_letters_pdf(bands, phase='', school=''):
         return table
 
     story = []
-    for number, page in enumerate(pages):
+    improvement = bands[0]['key'] == 'low'
+    for number, (page, photo_id) in enumerate(pages):
         if number:
             story.append(PageBreak())
-        for block in _blocks(page):
+        start = len(story)
+        for block in _letter_blocks(page, photo_id, improvement):
             kind = block['type']
             if kind == 'image':
                 image = Image(BytesIO(images[block['id']]),
@@ -274,6 +361,22 @@ def build_letters_pdf(bands, phase='', school=''):
                     story.append(Indenter(left=-block['x']))
                 else:
                     story.append(image)
+            elif kind == 'identity':
+                stop = 135
+                details = Table([[para(f['left']), para(f['right'])] for f in block['fields']],
+                                colWidths=[stop, width - stop - (72 if photo_id else 0)],
+                                style=[('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                                       ('LEFTPADDING', (0, 0), (-1, -1), 0),
+                                       ('BOTTOMPADDING', (0, 0), (-1, -1), 6)])
+                if photo_id:
+                    photo = Image(BytesIO(portraits[photo_id]), width=60, height=75)
+                    story.append(row([details, photo], [width - 72, 72]))
+                else:
+                    story.append(details)
+            elif kind == 'signatures':
+                story.append(Spacer(1, 72))
+                story.append(row([para(block['left']), para(block['right'], 'right')],
+                                 [width / 2, width / 2]))
             elif kind == 'space':
                 story.append(Spacer(1, 14))
                 continue
@@ -288,6 +391,8 @@ def build_letters_pdf(bands, phase='', school=''):
                 story.append(row([para(block['left']), para(block['right'], 'right')],
                                  [width - need, need]))
             story.append(Spacer(1, 17 if block.get('loose') else 9))
+        if improvement:
+            story[start:] = [KeepInFrame(width, A4[1] - 62, story[start:], mode='shrink')]
 
     output = BytesIO()
     SimpleDocTemplate(output, pagesize=A4, leftMargin=left, rightMargin=right, topMargin=8,
@@ -295,7 +400,7 @@ def build_letters_pdf(bands, phase='', school=''):
     return output.getvalue()
 
 
-def respond(fmt, bands, phase, school, role, back_endpoint):
+def respond(fmt, bands, phase, school, role, back_endpoint, *, all_bands):
     """The preview page, PDF or Word answer of a Dean or HOD letter request.
 
     ``bands`` must already be limited to the caller's own scope.  ``fmt`` is
@@ -307,12 +412,17 @@ def respond(fmt, bands, phase, school, role, back_endpoint):
         abort(404)
     if keys != [mine] or phase not in ('phase1', 'phase2'):
         abort(400)
-    nobody = 'No teacher is in this score band for this selection.'
     name = _NAMES[keys[0]]
+    if not bands[0]['rows']:
+        response = make_response(render_template(
+            'band_letters_empty.html', heading=name.replace('_', ' '),
+            phase_number=phase[-1], band_label=bands[0]['label'],
+            has_results=any(b['rows'] for b in all_bands),
+            back_url=url_for(back_endpoint, **request.args.to_dict())))
+        response.headers['Cache-Control'] = 'no-store'
+        return response
     if fmt == 'letters':
         letters, images = preview_letters(bands, phase, school)
-        if not letters:
-            abort(404, nobody)
         query = request.args.to_dict()
         response = make_response(render_template(
             'band_letters_preview.html', letters=letters, images=images,
@@ -324,8 +434,6 @@ def respond(fmt, bands, phase, school, role, back_endpoint):
         return response
     pdf = fmt == 'letterspdf'
     data = (build_letters_pdf if pdf else build_letters)(bands, phase, school)
-    if data is None:
-        abort(404, nobody)
     audit(f'{role}.band.letters', 'users', 0,
           f'{name} ({"PDF" if pdf else "Word"}): {bands[0]["count"]} row(s)')
     return Response(data, mimetype='application/pdf' if pdf else MIMETYPE, headers={

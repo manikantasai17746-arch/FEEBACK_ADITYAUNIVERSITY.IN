@@ -25,6 +25,9 @@ def test_suggestion_flow(tmp_path, monkeypatch):
         s['token'] = 'tok'
     page = c.get('/profile')
     assert page.status_code == 200 and b'Suggestion to developers' in page.data
+    assert b'id="suggestBot"' in page.data and b'Have a suggestion?' in page.data
+    assert page.data.count(b'aria-controls="suggestDialog"') == 2
+    assert c.get('/static/img/suggestion-bot.png').mimetype == 'image/png'
     with c.session_transaction() as s:
         token = s['token']
     png = io.BytesIO()
