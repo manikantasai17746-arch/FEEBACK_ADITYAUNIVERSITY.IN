@@ -2,11 +2,11 @@
 
 ## Score band letters
 
-HOD improvement letters include a 35 x 45 mm faculty photo when available and space for both signatures in preview, PDF and Word. The shared A4 preview has page navigation and download controls. Dean appreciation and HOD improvement requests with no results now show phase guidance and a link back to filters. A separate message covers an empty score band when other scores exist. Role restrictions still apply. Run tests/test_band_appreciation_letters.py with pytest.
+HOD improvement letters include a 31.5 x 40.5 mm faculty photo when available and space for both signatures in preview, PDF and Word. The shared A4 preview has page navigation and download controls. Dean appreciation and HOD improvement requests with no results now show phase guidance and a link back to filters. A separate message covers an empty score band when other scores exist. Role restrictions still apply. Run tests/test_band_appreciation_letters.py with pytest.
 
 ## Profile suggestions and Dean publication
 
-Admin, Dean and HOD profiles show the supplied laptop bot above the scroll control. It opens the existing suggestion form. Dean semester publishing now shows progress inside Yes, publish and skips the full-page loader. Duplicate submissions are blocked while the button is busy. No migration or backend changes.
+Admin, Dean and HOD profiles show the supplied laptop bot above the scroll control. The 88px bot (68px on mobile) opens the suggestion form. The separate suggestion card has been removed. Dean semester publishing now shows progress inside Yes, publish and skips the full-page loader. Duplicate submissions are blocked while the button is busy. No migration or backend changes.
 
 Eight tests passed with python -m pytest -q tests/test_dev_suggestions.py tests/test_hod_profile_edit.py --tb=short and eleven with python -m pytest -q tests/test_semester_release.py --tb=short. Both scripts passed node --check. A simulated submit check covered duplicate clicks, cancellation and page restoration. Live publication and browser layout were not tested.
 

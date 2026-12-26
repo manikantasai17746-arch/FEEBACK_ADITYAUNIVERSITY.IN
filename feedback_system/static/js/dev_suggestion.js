@@ -20,7 +20,6 @@
     document.getElementById('suggestText').focus();
   }
   bot.addEventListener('click', openSuggestion);
-  document.getElementById('suggestOpen').addEventListener('click', openSuggestion);
   document.getElementById('suggestClose').addEventListener('click', function () { dialog.close(); });
 
   function say(message) {

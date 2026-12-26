@@ -4,10 +4,6 @@
   <span aria-hidden="true">Have a suggestion?</span>
   <img src="{{ bot_image }}" alt="" width="48" height="62">
 </button>
-<section class="card suggestion-card">
-  <h2 class="card-title">Suggestion to developers</h2>
-  <p class="sub">Tell us what to improve or report a problem.</p>
-  <button type="button" class="btn" id="suggestOpen" aria-haspopup="dialog" aria-controls="suggestDialog">Write a suggestion</button>
   <dialog id="suggestDialog" aria-labelledby="suggestHeading" style="width:min(520px,92vw);border:0;border-radius:16px;padding:22px">
     <form method="post" action="{{ url_for('dev_suggestions.submit') }}" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -23,5 +19,4 @@
       <button class="btn" type="button" id="suggestClose">Cancel</button>
     </form>
   </dialog>
-</section>
 <script src="{{ url_for('static', filename='js/dev_suggestion.js') }}"></script>

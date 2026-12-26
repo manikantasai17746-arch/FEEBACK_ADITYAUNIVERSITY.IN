@@ -37,15 +37,11 @@ body .profile-page .profile-head:focus-within .avatar-camera{outline:3px solid #
 body .profile-page section.card.profile-head > svg.hero-art{position:absolute;right:0;top:0;margin:0}
 body .profile-page .profile-head .btn[data-hp-edit]{background:#fff;color:#0b2347}
 
-body .profile-page section.card.suggestion-card {
-  border-inline-start: 4px solid #5279ed;
-  background-image: linear-gradient(115deg, rgba(82,121,237,.11), transparent 75%);
-}
 #suggestHeading { display:flex; align-items:center; gap:.75rem; margin-top:0; }
 #suggestHeading img { border-radius:12px; }
 #suggestBot {
   position:fixed; right:14px; bottom:84px; z-index:60;
-  display:grid; place-items:center; width:64px; height:64px; box-sizing:border-box;
+  display:grid; place-items:center; width:88px; height:88px; box-sizing:border-box;
   padding:0; margin:0; cursor:pointer; background:#191919; border-radius:50%;
   border:2px solid #93b8ff; box-shadow:0 0 0 5px #638aff29, 0 6px 18px #10296140;
 }
@@ -65,7 +61,7 @@ body .profile-page section.card.suggestion-card {
   @keyframes suggest-arrive { from { opacity:0; transform:translateY(12px) scale(.85); } }
 }
 @media (max-width:560px) {
-  #suggestBot { width:52px; height:52px; right:10px; bottom:74px; }
+  #suggestBot { width:68px; height:68px; right:10px; bottom:74px; }
   #suggestBot span { max-width:55vw; white-space:normal; }
 }
 @media print { #suggestBot { display:none; } }

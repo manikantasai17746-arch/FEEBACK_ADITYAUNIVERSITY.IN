@@ -151,11 +151,11 @@ def _word_improvement(page, photo_id):
     details = page[start:end].replace('w:pos="3600"', 'w:pos="2700"')
     picture = f"""<w:r><w:drawing><wp:inline xmlns:a="{_NS['a']}"
         xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
-        <wp:extent cx="1260000" cy="1620000"/><wp:docPr id="1" name="Faculty photo"/>
+        <wp:extent cx="1134000" cy="1458000"/><wp:docPr id="1" name="Faculty photo"/>
         <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
         <pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Faculty photo"/><pic:cNvPicPr/></pic:nvPicPr>
         <pic:blipFill><a:blip r:embed="{photo_id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
-        <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1260000" cy="1620000"/></a:xfrm>
+        <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1134000" cy="1458000"/></a:xfrm>
         <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>
         </a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"""
     table = f"""<w:tbl><w:tblPr><w:tblW w:w="9200" w:type="dxa"/></w:tblPr>
@@ -363,14 +363,14 @@ def build_letters_pdf(bands, phase='', school=''):
                     story.append(image)
             elif kind == 'identity':
                 stop = 135
-                photo_width = 35 * mm if photo_id else 0
+                photo_width = 31.5 * mm if photo_id else 0
                 details = Table([[para(f['left']), para(f['right'])] for f in block['fields']],
                                 colWidths=[stop, width - stop - photo_width],
                                 style=[('VALIGN', (0, 0), (-1, -1), 'TOP'),
                                        ('LEFTPADDING', (0, 0), (-1, -1), 0),
                                        ('BOTTOMPADDING', (0, 0), (-1, -1), 6)])
                 if photo_id:
-                    photo = Image(BytesIO(portraits[photo_id]), width=photo_width, height=45 * mm)
+                    photo = Image(BytesIO(portraits[photo_id]), width=photo_width, height=40.5 * mm)
                     story.append(row([details, photo], [width - photo_width, photo_width]))
                 else:
                     story.append(details)
