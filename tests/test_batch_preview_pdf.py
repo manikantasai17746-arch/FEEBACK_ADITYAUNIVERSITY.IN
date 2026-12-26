@@ -62,10 +62,29 @@ def test_preview_rooms_and_photos(app, monkeypatch):
         assert abs(float(page.mediabox.height) - 841.89) < 0.1
         assert 'Emp. Code' in page.extract_text()
         images = [item.image for item in page.images]
-        logos = [img for img in images if img.mode != 'L']
-        assert len(logos) == 1 and logos[0].width > logos[0].height
-        assert any(r != g or g != b for r, g, b in logos[0].convert('RGB').getdata())
+        assert any(img.width > img.height for img in images)
+        for img in images:
+            assert any(r != g or g != b for r, g, b in img.convert('RGB').getdata())
     text = ' '.join(page.extract_text() for page in pages)
     assert 'Room No.' in text and text.count('B-102') == 36 and 'wrong' not in text
     groups[0]['rows'][0]['emp'] = '9002'
     assert client.post(url, headers=headers, json={'groups': groups}).status_code == 409
+
+
+def test_preview_groups_across_roles_by_employee_code():
+    from feedback_system.reports import batch_preview_pdf
+
+    def row(code, subject):
+        return dict(emp=code, faculty='Same Name', photo_code=None, subject=subject,
+                    subjectName='Course', section='A', room='101', eligible=32)
+
+    data = batch_preview_pdf([
+        dict(title='Theory Faculty', info='Phase 1', rows=[row('001', 'CS01'), row('002', 'CS02')]),
+        dict(title='Lab Faculty', info='Phase 1', rows=[row('001', 'CS03')]),
+        dict(title='Second Faculty', info='Phase 1', rows=[row('001', 'CS04')]),
+    ])
+    text = PdfReader(BytesIO(data)).pages[0].extract_text()
+    assert text.count('Same Name') == 2
+    assert text.count('Emp. Code 001') == 1
+    assert text.index('CS01') < text.index('CS03') < text.index('CS04') < text.index('CS02')
+    assert '3 forms' in text and '4 forms' in text

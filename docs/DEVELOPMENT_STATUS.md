@@ -2,9 +2,9 @@
 
 ## Feedback forms preview PDF
 
-The shared HOD and Admin preview uses A4 portrait pages with employee codes beneath faculty names. It uses black text and rules, a full-color Aditya University logo and grayscale employee thumbnails. Room and employee codes come from scoped assignment lists. Missing images or rooms display a dash. No migration or changes to publishing.
+The shared HOD and Admin preview uses A4 portrait pages with employee codes beneath faculty names. It uses black text and rules, a full-color Aditya University logo and employee photos in their original colors. Each employee code groups all roles and sections under one identity. Continuation pages repeat the identity and column headings. Room and employee codes come from scoped assignment lists. Missing images or rooms display a dash. No migration or changes to publishing.
 
-Seven checks passed with python -m pytest -q tests/test_batch_preview_pdf.py tests/test_hod_batch_create.py --tb=short. The HOD test uses synthetic assignments and a stand-in image. Inspected the first page of a 27-row sample. Live employee photos and the Admin browser workflow remain unverified.
+Eight checks passed with python -m pytest -q tests/test_batch_preview_pdf.py tests/test_hod_batch_create.py --tb=short. The HOD test uses synthetic assignments and a stand-in image. Inspected the first page of a 27-row sample. Live employee photos and the Admin browser workflow remain unverified.
 
 ## HOD student roll numbers
 

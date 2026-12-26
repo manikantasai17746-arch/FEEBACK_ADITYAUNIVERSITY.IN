@@ -1382,6 +1382,10 @@ def api_batch_preview_pdf():
             assignment = assignments.get(str(row.get('id')))
             if 'id' in row and (not assignment or str(assignment[code]) != str(row.get('emp'))):
                 return jsonify(ok=False, error='Assignment changed. Refresh your selection.'), 409
+            if assignment:
+                name = 'second_name' if key == 'assignment_id' else 'teacher_name'
+                row['faculty'] = assignment[name] or assignment[code]
+            row['lab_only'] = bool(assignment and assignment.get('course_type') == 'L')
             row['photo_code'] = assignment[code] if assignment else None
             row['room'] = assignment['room'] if assignment else None
     response = send_file(BytesIO(batch_preview_pdf(groups)), mimetype='application/pdf',

@@ -312,15 +312,15 @@ def batch_preview_pdf(groups):
     total = sum(len(g['rows']) for g in groups)
     portraits = {}
 
-    def monochrome(source, bounds):
-        # Flatten transparent areas onto paper before embedding a grayscale image.
+    def thumbnail(source, bounds):
+        # Preserve portrait colors and place transparent areas on white paper.
         with Raster.open(source) as original:
             original.thumbnail(bounds)
             rgba = original.convert('RGBA')
-            gray = Raster.new('L', rgba.size, 255)
-            gray.paste(rgba.convert('L'), mask=rgba.getchannel('A'))
+            rgb = Raster.new('RGB', rgba.size, 'white')
+            rgb.paste(rgba, mask=rgba.getchannel('A'))
             stream = BytesIO()
-            gray.save(stream, format='PNG')
+            rgb.save(stream, format='PNG')
             return stream.getvalue()
 
     logo = ImageReader(_PENDING_LOGO)
@@ -332,7 +332,7 @@ def batch_preview_pdf(groups):
         if code not in portraits:
             found = photos.get_photo(code)
             try:
-                portraits[code] = monochrome(BytesIO(found['data']), (140, 154)) if found else None
+                portraits[code] = thumbnail(BytesIO(found['data']), (140, 154)) if found else None
             except (OSError, ValueError, Raster.DecompressionBombError):
                 portraits[code] = None
         data = portraits[code]
@@ -364,34 +364,56 @@ def batch_preview_pdf(groups):
                                alignment=1 if center else 0)
         return Paragraph(escape(str(value if value not in (None, '') else '—')[:300]), style)
 
+    from reportlab.platypus import KeepTogether, Spacer
+
+    # Preserve the first appearance of each employee and every individual form.
+    teachers = {}
     story = []
     for group in groups:
-        rows = group['rows']
-        caption = [text(group.get('title'), 12, True), text(group.get('info'), 9)]
-        data = [[caption] + ['']*6]
-        if rows:
-            labels = ['S.No', 'Photo', 'Faculty', 'Subject', 'Section', 'Room No.', 'Eligible']
-            data.append([text(label, 8.5, True, i not in (2, 3))
-                         for i, label in enumerate(labels)])
-        for number, row in enumerate(rows, 1):
-            photo = portrait(row['photo_code'])
+        title = group.get('title')
+        story.append(text(title, 9, True))
+        story.append(text(group.get('info'), 8))
+        story.append(Spacer(1, 4))
+        for row in group['rows']:
+            code = str(row.get('emp') or '').strip().upper()
+            key = code or ('uncoded', id(row))
+            teachers.setdefault(key, []).append((title, row))
+
+    number = 0
+    for index, entries in enumerate(teachers.values()):
+        first = entries[0][1]
+        photo = portrait(first['photo_code'])
+        identity = [text(first.get('faculty'), 11, True),
+                    text('Emp. Code ' + str(first.get('emp') or '—'), 9)]
+        count = len(entries)
+        labels = ['S.No', 'Feedback type', 'Subject', 'Section', 'Room No.', 'Eligible']
+        data = [[photo or text(None, center=True), identity, '', '',
+                 text(f'{count} form' + ('s' if count != 1 else ''), 9, True, True), ''],
+                [text(label, 8.5, True, i not in (1, 2)) for i, label in enumerate(labels)]]
+        for title, row in entries:
+            number += 1
+            role = [text(title)]
+            if row.get('lab_only'):
+                role.append(text('Lab questions only (L)', 8))
             subject = [text(row.get('subject'), 9, True), text(row.get('subjectName'))]
-            data.append([text(number, center=True), photo or text(None, center=True),
-                         [text(row.get('faculty'), bold=True), text('Emp. Code ' + str(row.get('emp') or '—'), 8)],
-                         subject, text(row.get('section'), center=True),
-                         text(row.get('room'), center=True), text(row.get('eligible'), center=True)])
-        table = LongTable(data, colWidths=[n*mm for n in (11, 14, 47, 54, 24, 20, 15)],
-                          repeatRows=2 if rows else 0, spaceAfter=10)
-        rules = [('SPAN', (0, 0), (-1, 0)), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-                 ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
-                 ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4)]
-        if rows:
-            rules.extend([('LINEABOVE', (0, 1), (-1, 1), .75, colors.black),
-                          ('ALIGN', (1, 2), (1, -1), 'CENTER'),
-                          ('LINEBELOW', (0, 1), (-1, 1), .75, colors.black),
-                          ('LINEBELOW', (0, 2), (-1, -1), .25, colors.black)])
-        table.setStyle(TableStyle(rules))
-        story.append(table)
+            data.append([text(number, center=True), role, subject,
+                         text(row.get('section'), center=True), text(row.get('room'), center=True),
+                         text(row.get('eligible'), center=True)])
+        table = LongTable(data, colWidths=[n*mm for n in (15, 37, 67, 27, 22, 17)],
+                          repeatRows=2, spaceBefore=8, spaceAfter=5)
+        table.setStyle(TableStyle([
+            ('SPAN', (1, 0), (3, 0)), ('SPAN', (4, 0), (5, 0)),
+            ('ALIGN', (0, 0), (0, 0), 'CENTER'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('LINEABOVE', (0, 0), (-1, 0), 1, colors.black),
+            ('LINEBELOW', (0, 1), (-1, 1), .75, colors.black),
+            ('LINEBELOW', (0, 2), (-1, -1), .25, colors.black)]))
+        # If a teacher needs more than a page, repeat the identity and column headings.
+        _, height_needed = table.wrap(doc.width, doc.height)
+        fits_page = height_needed <= doc.height - 12  # default frame padding
+        story.append(KeepTogether([table]) if fits_page and index else table)
     doc.build(story, onFirstPage=header, onLaterPages=header)
     return out.getvalue()
 
