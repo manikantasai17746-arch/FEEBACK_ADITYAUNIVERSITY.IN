@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   if (!$('insights-data')) return;
-  const {departments, records, bands} = JSON.parse($('insights-data').textContent);
+  const {departments, records, bands, unscored = []} = JSON.parse($('insights-data').textContent);
   const years = [...new Set(records.map(r => r.year))].sort().reverse();
   if (years.includes('Undated')) years.push(years.splice(years.indexOf('Undated'), 1)[0]);
   const colors = ['#085bc1', '#bf5408', '#047c65', '#734ac1', '#bb376d'];
@@ -120,7 +120,26 @@
       });
     });
   }
+  function formBreakdown(person, year) {
+    $('form-breakdown').hidden = !person;
+    if (!person) return;
+    const pending = unscored.filter(r => r.teacher === person.teacher && r.year === year &&
+      matchesFilters(r) && (!phase() || r.phase === phase()));
+    const forms = [...person.current, ...pending];
+    $('form-heading').textContent = person.name + ' - Form scores';
+    $('form-count').textContent = person.current.length + ' of ' + forms.length +
+      (forms.length === 1 ? ' form scored' : ' forms scored') + ' | Average ' + pct(person.score);
+    const body = table($('form-scores'), ['Type','Subject','Semester','Timetable','Phase','Score']);
+    for (const form of forms) {
+      const row = body.insertRow();
+      const part = {phase1:'Phase 1',phase2:'Phase 2'}[form.phase] || form.phase;
+      for (const value of [roles[form.type] || form.type,form.subject,form.semester,form.section,part])
+        row.insertCell().textContent = value;
+      row.insertCell().textContent = form.score == null ? 'No score' : form.score.toFixed(2)+'%';
+    }
+  }
   function chart(list, year) {
+    formBreakdown(list.length === 1 ? list[0] : null, year);
     $('chart').hidden = !list.length;
     if (!list.length) return;
     const solo = list.length === 1, first = list[0];
@@ -158,14 +177,16 @@
     else if (selected.length < 5) selected.push(id);
     render();
   }
+  function matchesFilters(r) {
+    return String(r.dept) === $('dept').value && matchesSemester(r) &&
+      (!$('course').value || r.subject === $('course').value) &&
+      (!$('role').value || r.type === $('role').value);
+  }
   function render(reset = false) {
     const year = $('year').value, dept = $('dept').value;
     const previous = years.find(v => parseInt(v,10) === parseInt(year,10)-1);
     const query = $('q').value.trim().toLowerCase();
-    const groups = teachers(records.filter(r => String(r.dept) === dept &&
-      matchesSemester(r) &&
-      (!$('course').value || r.subject === $('course').value) &&
-      (!$('role').value || r.type === $('role').value)));
+    const groups = teachers(records.filter(matchesFilters));
     const people = [];
     for (const rows of groups) {
       const score = annual(rows,year);
@@ -192,7 +213,7 @@
     if (!selected.length && visible.length) selected = [visible[0].teacher];
     $('title').textContent = departments[dept]+' faculty · '+visible.length;
     const scroll = reset ? 0 : $('roster').scrollTop;
-    const body = table($('faculty'),['Compare','Teacher','Subject','Score','Change']);
+    const body = table($('faculty'),['Compare','Teacher','Subject','Average','Change']);
     for (const p of visible) {
       const row = body.insertRow();
       const check = add(row.insertCell(),'input');
@@ -211,7 +232,9 @@
       const subjects = row.insertCell();
       subjects.textContent = [...new Set(p.current.map(r => r.subject))].join(', ');
       add(subjects,'small',[...new Set(p.current.map(r => roles[r.type]))].join(', '));
-      add(row.insertCell(),'b',pct(p.score));
+      const average = row.insertCell();
+      add(average,'b',pct(p.score));
+      add(average,'small',p.current.length + (p.current.length === 1 ? ' score' : ' scores'));
       changeLabel(row.insertCell(),p.delta);
     }
     if (!visible.length) add(body.insertRow(),'td','No matches. Try another year, phase or filter.').colSpan=5;

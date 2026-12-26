@@ -2,6 +2,8 @@
 
 ## Dean performance insights
 
+Selecting one scored teacher shows matching form scores by type, subject, semester, timetable and phase. Unscored forms are listed separately from the average. No migration required. `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_insights.py` passed all 4 tests. `node --check feedback_system/static/js/dean_insights.js` and simulated DOM checks passed for multiple timetables, Lab filtering and missing scores. Production scores and browser layout were not verified.
+
 The department heatmap groups scored semesters under each department total. Selecting a score filters the dashboard by department, semester and year. All semesters remains the default. `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_insights.py` passed all 3 tests. Node syntax and simulated two-semester selection checks passed. Browser layout remains unverified.
 
 The Dean navigation opens Analytics after Comparison at `/dean/performance/insights`. Each teacher counts once per filtered department and year, using the arithmetic mean of matching form scores. Existing Dean scope and archived semester exclusions apply. The Analytics header and dashboard use the available screen width. No migration required.

@@ -40,6 +40,10 @@ body.role-dean.insights-page :is(main.container,.topbar-inner) {
 #insights :is(th,td) {padding:10px 6px;text-align:left;border-bottom:1px solid var(--tt-line);white-space:normal}
 #insights th {color:var(--tt-muted);background:var(--tt-paper);font-size:.79rem}
 #insights #faculty {min-width:540px}
+#insights #form-breakdown {margin-top:18px;padding-top:16px;border-top:1px solid var(--tt-line)}
+#insights #form-breakdown h2 {font-size:1.05rem}
+#insights #form-scores {min-width:550px}
+#insights #form-count {margin:6px 0 12px;font-size:.88rem}
 #insights :is(.chosen,tbody tr:hover) {background:#498bff18}
 #insights td button {padding:0;text-align:left}
 #insights :is(td small,#cards small) {display:block;font-weight:400;font-size:.78rem}

@@ -2362,21 +2362,24 @@ def performance_insights():
         owners = [h for h in owners if h['id'] in active]
     years = {r['id']: r['name'] for r in db.query('SELECT id, name FROM academic_years')}
     semesters = {s['id']: f"Semester {s['number']}" for s in db.query('SELECT id, number FROM semesters')}
-    records = []
+    records, unscored = [], []
     for row in _active_scores(list(departments), min_responses=1):
-        if not row['teacher_user_id'] or row['overall_score'] is None:
+        if not row['teacher_user_id']:
             continue
         if restricted and not any(_hod_owns(h, row) for h in owners):
             continue
-        records.append(dict(
+        score = row['overall_score']
+        target = records if score is not None else unscored
+        target.append(dict(
+            section=row['class_code'] or 'Unspecified',
             dept=row['branch_id'], year=years.get(row['academic_year_id'], 'Undated'),
             semester=semesters.get(row['semester_id'], 'Unspecified semester'),
             teacher=row['teacher_user_id'], name=row['teacher_name'] or 'Unknown',
             code=row['teacher_emp_code'] or '', type=row['category'] or 'main',
             subject=' - '.join(filter(None, (row['subject_code'], row['subject_name']))) or 'Unspecified',
-            phase=row['phase'], score=float(row['overall_score'])))
+            phase=row['phase'], score=float(score) if score is not None else None))
     return render_template('dean_insights.html', user=user, data=dict(
-        departments=departments, records=records,
+        departments=departments, records=records, unscored=unscored,
         bands={key: upper for key, _, _, upper in SCORE_BANDS}))
 
 
