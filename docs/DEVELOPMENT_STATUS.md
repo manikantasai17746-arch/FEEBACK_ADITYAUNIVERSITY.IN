@@ -1,8 +1,8 @@
 # Development Status
 
-## Admin department form cards and create action
+## Admin department form cards and guided creation
 
-On the Admin department form page, the Theory, Lab and Second Faculty status cards use three columns on wide screens and collapse at tablet/mobile widths. Their individual create buttons are removed; a single right-aligned create control selects a feedback type and opens the existing HOD-level four-step creation wizard for that type. The new Admin dispatch route revalidates the Dean/HOD/department relationship and accepts only the three supported categories. No migration. Tests were not run for this UI change.
+On the Admin department form page, the Theory, Lab and Second Faculty status cards use three columns on wide screens and collapse at tablet/mobile widths. Their individual create buttons are removed; one right-aligned Create Form button starts the same guided Theory → Lab → Second Faculty creation run used by the HOD dashboard. It carries the selected Dean, HOD and department into the shared HOD wizard; the HOD wizard revalidates scope, previews all selected forms and publishes them together. No migration. Tests were not run for this UI change.
 
 ## Student order after the last feedback form
 

@@ -28,15 +28,7 @@
   </form>
   {% if selection.department_id %}
   <div class="admin-department-actions">
-    <form method="get" action="{{ url_for('admin.feedback_create', dean_id=selection.dean_id, hod_id=selection.hod_id, department_id=selection.department_id) }}">
-      <label for="feedback-category">Feedback type</label>
-      <select id="feedback-category" name="category">
-        <option value="main">Theory Faculty</option>
-        <option value="lab">Lab Faculty</option>
-        <option value="second">Second Faculty</option>
-      </select>
-      <button class="btn btn-primary" type="submit">Create Form</button>
-    </form>
+    <a class="btn btn-primary" href="{{ url_for('admin.feedback_main_create', batch=1, start=1, **selection) }}">Create Form</a>
   </div>
   {% endif %}
   {% set cards_class = 'admin-department-cards' %}
