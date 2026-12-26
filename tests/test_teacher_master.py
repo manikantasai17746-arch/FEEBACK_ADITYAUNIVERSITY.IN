@@ -93,9 +93,10 @@ def test_waiting_photo_is_kept_for_the_new_teacher(app, admin):
 
 
 def test_photo_is_optional_for_new_teachers(app, admin):
-    rows = [ROW, [2, 72, 'Second Teacher', None, None, 'second@college.edu']]
+    rows = [ROW, [2, 72, 'Second Teacher', 'no-photo.jpg', None, 'second@college.edu']]
     response = upload(admin, rows, missing_photo_row=3)
     assert 'Teachers created: 2' in response.text
+    assert 'have a photo (1)' in response.text and 'Second Teacher' in response.text
     with app.app_context():
         assert db.query("SELECT id FROM users WHERE emp_code='72' AND role='teacher'")
         assert not db.query("SELECT 1 FROM employee_photos WHERE emp_code='72'")

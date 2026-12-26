@@ -253,7 +253,16 @@ def teacher_master_import():
         summary = (f'Updated: {updated}. Unchanged or inactive: {skipped}.' if combined
                    else f'Existing teachers skipped: {skipped}.')
         flash(f'Teachers created: {created}. {summary}', 'success')
-        return redirect(url_for('admin.teachers'))
+        # A missing photo never blocks a teacher; list them so photos can follow.
+        from .photos import available_photo_codes
+        have = available_photo_codes()
+        missing = [(code, name) for _, code, name, *_ in records if code not in have]
+        if not missing:
+            return redirect(url_for('admin.teachers'))
+        names = {r['emp_code'].strip().upper(): r['name'] for r in db.query(
+            "SELECT emp_code, name FROM users WHERE role='teacher' AND emp_code IS NOT NULL")}
+        return render_template('admin_teacher_master.html', user=user, mode=mode,
+                               no_photo=[(code, names.get(code) or name) for code, name in missing])
     return render_template('admin_teacher_master.html', user=user, mode=mode), 422
 
 

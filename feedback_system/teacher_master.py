@@ -53,8 +53,6 @@ def read_teachers(raw, *, combined=False):
             raise InvalidWorkbook(f'Row {n}: duplicate employee ID or email in this file.')
         codes.add(code)
         emails.add(address)
-        if photo and not picture:
-            raise InvalidWorkbook(f'Row {n}: insert a JPEG or PNG in the Photo column.')
         if picture:
             ok, msg, data, mime, ext = photos.validate_and_process(
                 picture, max_bytes=photos.teacher_photo_max_kb() * 1024)

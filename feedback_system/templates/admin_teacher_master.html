@@ -17,6 +17,15 @@
     <a href="{{ url_for('admin.teacher_master_import', mode=key) }}" {% if mode == key %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
+  {% if no_photo %}
+  <div class="card">
+    <h2>Don’t have a photo ({{ no_photo|length }})</h2>
+    <p>These teachers from your file have no photo yet. To add them, upload photos named with the employee code under <a href="{{ url_for('admin.teacher_master_import', mode='update') }}">Update existing teachers</a>.</p>
+    <div class="table-wrap"><table class="data"><thead><tr><th>Emp.Code</th><th>Name</th></tr></thead><tbody>
+      {% for code, name in no_photo %}<tr><td>{{ code }}</td><td>{{ name }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+  {% endif %}
   {% if result and result.problems %}
   <div class="flash flash-error" role="alert">{% for problem in result.problems %}<p>{{ problem }}</p>{% endfor %}</div>
   {% endif %}
