@@ -1,5 +1,11 @@
 # Development Status
 
+## Lab-only feedback for separately selected Second Faculty
+
+HOD and Admin select each confirmed Second Faculty assignment separately. For L courses with Lab available, the wizard previews and uses the Lab step questions and edits, or the effective default Lab set when that step is skipped. Only mixed or non-L selections require a regular Second Faculty set. Student labels distinguish Main and Second Faculty. Existing questions and responses are unchanged. No migration.
+
+Python compilation, JavaScript syntax, Jinja compilation and git diff checks passed. No runtime tests run.
+
 ## Theory faculty preview
 
 The shared HOD and Admin Theory picker and overview exclude inactive faculty and deleted timetables. Preview identifies the course and timetable if a teacher becomes inactive after selection. The selection total counts students per section. A temporary SQLite check covered filtering, overview, preview and deactivation. No migration.

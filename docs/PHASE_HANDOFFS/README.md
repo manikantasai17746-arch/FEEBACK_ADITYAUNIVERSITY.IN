@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Lab-only feedback for separately selected Second Faculty
+
+HOD and Admin select each confirmed Second Faculty assignment separately. For L courses with Lab available, the wizard previews and uses the Lab step questions and edits, or the effective default Lab set when that step is skipped. Only mixed or non-L selections require a regular Second Faculty set. Student labels distinguish Main and Second Faculty. Existing questions and responses are unchanged. No migration.
+
+Python compilation, JavaScript syntax, Jinja compilation and git diff checks passed. No runtime tests run.
+
 ## Optional I/L course type in timetable imports
 
 Migration 63 adds `class_sessions.course_type`. The import accepts `Course Type` on student or Second Faculty sheets and stores only I/L. Blank, T, O and Z follow legacy behavior; re-import clears old I/L when the current value is not I/L. The separate Lab YES/NO switch still controls Lab and Second Faculty availability. L suppresses Main/Theory feedback; when Lab is available, Lab and each confirmed Second Faculty assignment are eligible, and the L Second form uses the same Lab question set. Generated HOD templates add optional I/L dropdowns. Updated importer, category scope/form creation, HOD overview/wizard, and Admin/HOD import guidance. Python compilation and Jinja template compilation passed; tests not run.

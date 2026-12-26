@@ -10,6 +10,7 @@
      data-api-qsets-list="{{ api_qsets_list }}"
      data-overview-url="{{ overview_url }}"
      data-forms-url="{{ forms_url }}"
+     data-lab-sets="{{ lab_sets_json|default('[]') }}"
      data-kind="{{ wiz_kind }}"
      data-preselect="{{ preselect_id or '' }}"
      data-branch-id="{{ dept_selected or '' }}"
@@ -60,8 +61,8 @@
         <div class="hfc-table-wrap">
           <table class="hfc-table">
             <thead>
-              {% if wiz_kind == 'second' %}<tr><th></th><th>Theory faculty</th><th>Second faculty</th><th>Section</th><th>Branch</th><th>Eligible</th></tr>
-              {% elif wiz_kind == 'lab' %}<tr><th></th><th>Theory faculty</th><th>Lab faculty</th><th>Section</th><th>Room</th><th>Eligible</th><th>Live lab forms</th></tr>
+              {% if wiz_kind == 'second' %}<tr><th></th><th>Main faculty</th><th>Second faculty</th><th>Section</th><th>Branch</th><th>Eligible</th></tr>
+              {% elif wiz_kind == 'lab' %}<tr><th></th><th>Main faculty</th><th>Lab faculty</th><th>Section</th><th>Room</th><th>Eligible</th><th>Live lab forms</th></tr>
               {% else %}<tr><th></th><th>Faculty</th><th>Section</th><th>Branch</th><th>Eligible</th></tr>{% endif %}
             </thead>
             <tbody id="hfRows"><tr><td colspan="7" class="sub">Loading sessions…</td></tr></tbody>
@@ -94,11 +95,10 @@
 
   <section class="hf-panel hfc-card" data-panel="3" hidden>
     <h2 class="hfc-h">Question set and options</h2>
+    <div id="hfLabQuestions" class="hfc-qlist" hidden></div>
+    <div id="hfRegularQuestions">
     <label class="hfc-label" for="hfQSet">Question set</label>
     <select id="hfQSet" class="hfc-select-input"></select>
-    {% if wiz_kind == 'second' %}
-    <p class="sub hfc-note">For lab-only courses (Course Type L), Second Faculty uses the same Lab question set selected on the Lab step. If the Lab step is skipped, the standard Lab question set is used.</p>
-    {% endif %}
     {% if g.form_hod %}
     <a href="{{ url_for('admin.question_sets') }}" target="_blank" rel="noopener">Manage shared sets</a>
     <p class="sub">Reload this page to use newly published sets.</p>
@@ -115,6 +115,7 @@
       <button type="button" class="btn hfc-outline" id="hfAddText">+ Add written/suggestion question</button>
     </div>
 
+    </div>
     <label class="hfc-label" for="hfPhase">Form name</label>
     <select id="hfPhase" class="hfc-select-input">
       <option value="" selected disabled>Select a form name…</option>

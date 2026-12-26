@@ -36,7 +36,7 @@
     <label>Subject <input type="search" name="subject" value="{{ filters.subject }}" placeholder="Code or name"></label>
     <label>Section <input type="search" name="section" value="{{ filters.section }}"></label>
     <label>Second faculty <input type="search" name="faculty" value="{{ filters.faculty }}" placeholder="Name or ID"></label>
-    <label>Theory faculty <input type="search" name="main" value="{{ filters.main }}" placeholder="Name or ID"></label>
+    <label>Main faculty <input type="search" name="main" value="{{ filters.main }}" placeholder="Name or ID"></label>
     {% if dept_selected %}<input type="hidden" name="branch_id" value="{{ dept_selected }}">{% endif %}
     <div class="hf-filter-actions">
       <button type="submit" class="btn btn-primary">Filter</button>
@@ -61,7 +61,7 @@
           <div class="hf-fac">
             <img class="hf-avatar" src="{{ url_for('photos.serve', emp_code=a.main_emp_code) }}" alt="" width="40" height="40">
             <div>
-              <div class="hf-fac-label">Theory</div>
+              <div class="hf-fac-label">Main Faculty</div>
               <strong>{{ a.main_name }}</strong>
               <div class="hf-muted">{{ a.main_emp_code }}</div>
             </div>
@@ -69,7 +69,7 @@
           <div class="hf-fac">
             <img class="hf-avatar" src="{{ url_for('photos.serve', emp_code=a.second_emp_code) }}" alt="" width="40" height="40">
             <div>
-              <div class="hf-fac-label">Second</div>
+              <div class="hf-fac-label">Second Faculty{% if a.course_type == 'L' %} · Lab questions only (L){% endif %}</div>
               <strong>{{ a.second_name or a.second_emp_code }}</strong>
               <div class="hf-muted">{{ a.second_emp_code }}</div>
             </div>

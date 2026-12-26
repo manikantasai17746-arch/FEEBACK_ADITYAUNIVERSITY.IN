@@ -80,6 +80,8 @@ def default_title(sc):
     who = sc.get('faculty_name') or sc.get('faculty_emp_code') or ''
     label = {MAIN: 'Theory Faculty feedback', SECOND: 'Second Faculty feedback (lab assistance)',
              LAB: 'Lab feedback'}[sc['category']]
+    if sc.get('course_type') == 'L':
+        label = 'Lab Feedback - Second Faculty' if sc['category'] == SECOND else 'Lab Feedback - Main Faculty'
     return f'{label} - {who} - {sc["subject_name"] or sc["subject_code"]}'.strip()[:200]
 
 

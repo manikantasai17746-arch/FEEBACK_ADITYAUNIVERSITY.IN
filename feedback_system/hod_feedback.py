@@ -664,7 +664,7 @@ def _list_lab_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=Non
                u.id AS teacher_user_id, u.name AS teacher_name, u.emp_code AS teacher_emp_code,
                t.id AS timetable_id, t.code AS section_code, t.name AS section_name,
                t.academic_year_id, t.semester_id, t.branch_id, b.code AS branch_code, (SELECT label FROM semesters WHERE id = t.semester_id) AS semester_label,
-               s.room AS teacher_room, s.lab_status,
+               s.room AS teacher_room, s.lab_status, cs.course_type,
                lfa.id AS lab_assignment_id, lfa.lab_emp_code, lfa.room AS lab_room,
                lu.id AS lab_teacher_user_id, lu.name AS lab_teacher_name,
                (SELECT COUNT(*) FROM session_students ss
@@ -680,6 +680,7 @@ def _list_lab_sessions(branch_ids, subject_q=None, section_q=None, faculty_q=Non
         JOIN teacher_subject_settings s ON s.session_id = cs.id AND s.lab_status = 'available'
         LEFT JOIN lab_faculty_assignments lfa
                ON lfa.session_id = cs.id AND lfa.status = 'confirmed'
+              AND COALESCE(cs.course_type, '') <> 'L'
         LEFT JOIN users lu ON lu.id = lfa.lab_teacher_user_id
         WHERE {' AND '.join(where)}
         ORDER BY LOWER(cs.subject_code), t.code, cs.id
@@ -706,6 +707,7 @@ def _group_lab_rows(rows):
             'eligible_total': 0,
         })
         sub['sessions'].append({
+            'course_type': r.get('course_type'),
             'session_id': r['session_id'],
             'section_code': r['section_code'],
             'branch_code': r['branch_code'],
@@ -822,6 +824,7 @@ def api_lab_preview():
             return jsonify(ok=False, error=exc.message), exc.status
         students = _students_with_names(sc)
         out.append({
+            'course_type': sc.get('course_type'),
             'session_id': sid,
             'subject_code': sc.get('subject_code'),
             'subject_name': sc.get('subject_name'),
@@ -972,7 +975,7 @@ def _list_second_assignments(branch_ids, subject_q=None, section_q=None,
         like = f'%{main_q}%'
         args.extend([like, like])
     sql = f"""
-        SELECT sfa.id AS assignment_id, sfa.session_id, sfa.second_emp_code,
+        SELECT sfa.id AS assignment_id, sfa.session_id, sfa.second_emp_code, cs.course_type,
                sfa.second_teacher_user_id,
                su.name AS second_name,
                mu.id AS main_user_id, mu.name AS main_name, mu.emp_code AS main_emp_code,
@@ -991,7 +994,7 @@ def _list_second_assignments(branch_ids, subject_q=None, section_q=None,
         JOIN branches b ON b.id = t.branch_id
         JOIN users mu ON mu.id = cs.teacher_user_id
         LEFT JOIN users su ON su.id = sfa.second_teacher_user_id
-        LEFT JOIN teacher_subject_settings ts ON ts.session_id = cs.id
+        JOIN teacher_subject_settings ts ON ts.session_id = cs.id AND ts.lab_status = 'available'
         WHERE {' AND '.join(where)}
         ORDER BY LOWER(cs.subject_code), t.code, sfa.id
     """
@@ -1064,6 +1067,7 @@ def second_create():
         api_sessions=_wizard_url('hod_feedback.api_second_list'),
         api_preview=_wizard_url('hod_feedback.api_second_preview'),
         api_create=_wizard_url('hod_feedback.api_second_create'),
+        lab_sets_json=json.dumps(_question_sets_payload(user['id'], LAB)),
         **_wizard_context(user, SECOND),
     )
 
@@ -1117,6 +1121,7 @@ def api_second_preview():
         students = _students_with_names(sc)
         out.append({
             'assignment_id': aid,
+            'course_type': sc.get('course_type'),
             'session_id': sc.get('session_id'),
             'subject_code': sc.get('subject_code'),
             'subject_name': sc.get('subject_name'),
@@ -1164,25 +1169,33 @@ def api_second_create():
     if bad:
         return jsonify(ok=False, error=bad[0]), bad[1]
 
-    questions = _questions_from_set(user['id'], data.get('question_set_id'), SECOND)
-    if questions is None:
-        return jsonify(ok=False, error='Choose a question set.'), 400
-    if not questions:
-        return jsonify(ok=False, error='That question set has no questions.'), 400
-
-    questions, phase, title_in, auth_required, qerr = _wizard_options(data, questions)
-    if qerr:
-        return jsonify(ok=False, error=qerr), 400
+    # Resolve the role from the assignment, independently of the questionnaire.
     lab_questions = None
     if any(sc.get('course_type') == 'L' for sc in scopes.values()):
-        lab_set_id = data.get('lab_question_set_id') or 'shared-lab'
-        lab_questions = _questions_from_set(user['id'], lab_set_id, LAB)
-        if lab_questions is None:
+        lab_sets = _question_sets_payload(user['id'], LAB)
+        chosen = data.get('lab_question_set_id')
+        lab_set = next((s for s in lab_sets if (
+            str(s['id']) == str(chosen) if chosen else
+            (s.get('base_key') or s['id']) == 'shared-lab')), None)
+        if not lab_set:
             return jsonify(ok=False, error='Choose a valid Lab question set for lab-only courses.'), 400
         lab_questions = _apply_form_question_changes(
-            lab_questions, data.get('lab_exclude_questions'), data.get('lab_extra_questions'))
+            lab_set['questions'], data.get('lab_exclude_questions'), data.get('lab_extra_questions'))
         if not lab_questions:
             return jsonify(ok=False, error='Keep at least one Lab question for lab-only courses.'), 400
+
+    if lab_questions and all(sc.get('course_type') == 'L' for sc in scopes.values()):
+        # The Lab edits have already been applied. Ignore Second Faculty edits.
+        questions = lab_questions
+        options = dict(data, exclude_questions=[], extra_questions=[])
+    else:
+        questions = _questions_from_set(user['id'], data.get('question_set_id'), SECOND)
+        if not questions:
+            return jsonify(ok=False, error='Choose a non-empty Second Faculty question set.'), 400
+        options = data
+    questions, phase, title_in, auth_required, qerr = _wizard_options(options, questions)
+    if qerr:
+        return jsonify(ok=False, error=qerr), 400
     instructions = (data.get('instructions') if data.get('instructions') is not None
                     else services.DEFAULT_INSTRUCTIONS)
     deadline_at, derr = _wizard_deadline(user, phase, data.get('deadline_at'), session_ids)

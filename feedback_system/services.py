@@ -1303,7 +1303,7 @@ def forms_count(filters=None):
 # --------------------------------------------------------------------------- #
 # Student side
 # --------------------------------------------------------------------------- #
-_STUDENT_FORM_SELECT = """SELECT f.*,
+_STUDENT_FORM_SELECT = """SELECT f.*, MIN(cs.course_type) AS course_type,
         MIN(cs.period_no) AS period_no,
         MIN(t.code) AS timetable, MIN(b.code) AS branch, MIN(b.name) AS branch_name,
         MIN(s.number) AS semester, MIN(ay.name) AS academic_year,
@@ -1417,6 +1417,10 @@ def annotate_student_forms(student_user_id, rows):
             r['category_key'] = cat
             r['category_label'] = CATEGORY_LABELS[cat]
             r['category_hint'] = CATEGORY_HINTS[cat]
+            if r.get('course_type') == 'L' and cat in ('lab', 'second'):
+                role = 'Second Faculty' if cat == 'second' else 'Main Faculty'
+                r['category_label'] = 'Lab Feedback - ' + role
+                r['category_hint'] = 'Lab teaching by the ' + role
             if cat == 'second' and r.get('second_faculty_assignment_id') in second:
                 f = second[r['second_faculty_assignment_id']]
                 r['teacher_name'], r['teacher_emp'] = f['name'], f['emp_code']

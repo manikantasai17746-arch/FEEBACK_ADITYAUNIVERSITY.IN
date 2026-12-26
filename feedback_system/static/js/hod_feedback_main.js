@@ -250,11 +250,12 @@
       var on = !!selected[r.sid], cells;
       var live = r.live ? ' <span class="hfc-live">' + r.live + ' live</span>' : '';
       if (kind === 'second') {
-        cells = '<td>' + person(r.main_name, r.main_emp) + '</td><td>' + person(r.teacher_name, r.emp) + live + '</td>' +
+        cells = '<td>' + person(r.main_name, r.main_emp) + '</td><td>' + person(r.teacher_name, r.emp) + live +
+          (r.labOnly ? '<small class="hfc-code">Second Faculty · Lab questions only (L)</small>' : '') + '</td>' +
           '<td>' + secLabel(r) + '</td><td>' + esc(r.branch) + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>';
       } else if (kind === 'lab') {
         cells = '<td>' + person(r.main_name, r.main_emp) + '</td>' +
-          '<td>' + (r.lab_separate ? person(r.teacher_name, r.emp) : '<span class="sub">Theory faculty lab teaching</span>') + '</td>' +
+          '<td>' + (r.labOnly ? 'Main Faculty · Lab only (L)' : r.lab_separate ? person(r.teacher_name, r.emp) : '<span class="sub">Theory faculty lab teaching</span>') + '</td>' +
           '<td>' + secLabel(r) + (multiDept ? ' <small>' + esc(r.branch) + '</small>' : '') + '</td><td>' + esc(r.room || '—') + '</td><td><strong>' + (r.eligible || 0) + '</strong></td>' +
           '<td>' + (r.live ? '<span class="hfc-live">' + r.live + ' open</span>' : '<span class="hfc-tag">none</span>') + '</td>';
       } else {
@@ -331,7 +332,7 @@
         (data.subjects || []).forEach(function (sub) {
           if (kind === 'second') {
             (sub.assignments || []).forEach(function (a) {
-              rows.push({ sid: a.assignment_id, subject_code: sub.subject_code, subject_name: sub.subject_name,
+              rows.push({ sid: a.assignment_id, labOnly: a.course_type === 'L', subject_code: sub.subject_code, subject_name: sub.subject_name,
                 teacher_name: a.second_name || a.second_emp_code || '', emp: a.second_emp_code || '',
                 main_name: a.main_name || '', main_emp: a.main_emp_code || '',
                 section: a.section_code, branch: a.branch_code, branch_id: a.branch_id, room: a.room || '',
@@ -340,7 +341,7 @@
           } else if (kind === 'lab') {
             (sub.sessions || []).forEach(function (s) {
               var separate = !!s.lab_teacher_name;
-              rows.push({ sid: s.session_id, subject_code: sub.subject_code, subject_name: sub.subject_name,
+              rows.push({ sid: s.session_id, labOnly: s.course_type === 'L', subject_code: sub.subject_code, subject_name: sub.subject_name,
                 teacher_name: s.lab_teacher_name || s.teacher_name || '', emp: s.lab_emp_code || s.teacher_emp_code || '',
                 lab_separate: separate, main_name: s.teacher_name || '', main_emp: s.teacher_emp_code || '',
                 section: s.section_code, branch: s.branch_code, branch_id: s.branch_id, room: s.room || '',
@@ -415,6 +416,11 @@
   });
 
   /* ------------------------------------------------------------------ Step 2 */
+  function roleSuffix(p) {
+    if (kind === 'second' && p.course_type === 'L') return ' · Second Faculty (Lab questions only)';
+    if (kind === 'lab' && p.course_type === 'L') return ' · Main Faculty (Lab questions only)';
+    return '';
+  }
   function loadPreview(done) {
     var ids = selectedIds(); if (!ids.length) return;
     alertBox('Loading eligible students…', 'loading');
@@ -427,6 +433,7 @@
         // Keep Skip available when preview fails; remove it only after a valid preview.
         var skipLink = document.querySelector('.hf-skip'); if (skipLink) skipLink.remove();
         alertBox(''); previews = d.previews || [];
+        configureLabQuestions();
         // Same order as the ids we sent; fill labels from the selected row if the API omits them.
         previews.forEach(function (p, i) {
           var r = selected[ids[i]] || {};
@@ -435,7 +442,7 @@
         });
         $('hfPreview').innerHTML = previews.map(function (p) {
           var all = p.students || [];
-          return '<div class="hf-preview-block"><h3>' + esc(p.subject_code) + ' · Section ' + esc(p.section_code || '') + ' · ' + esc(p.teacher_name || '') + '</h3>' +
+          return '<div class="hf-preview-block"><h3>' + esc(p.subject_code) + ' · Section ' + esc(p.section_code || '') + ' · ' + esc((p.teacher_name || '') + roleSuffix(p)) + '</h3>' +
             '<p class="sub">' + (p.eligible_count || 0) + ' eligible student(s)' + '</p><div class="hf-student-list">' +
             (all.map(function (st) {
               var nm = st.name && st.name !== st.roll ? ' — ' + esc(st.name) : '';
@@ -456,7 +463,38 @@
   /* ------------------------------------------------------------------ Step 3 */
   var curSet = null;
   function setLabel(s) { return s.name + (s.shared ? ' (shared)' : '') + (s.customised ? ' (customised)' : ''); }
+  var labOnlySelection = false, labSet = null;
+  function configureLabQuestions() {
+    if (kind !== 'second') return;
+    var labRows = previews.filter(function (p) { return p.course_type === 'L'; });
+    labOnlySelection = labRows.length > 0 && labRows.length === previews.length;
+    $('hfRegularQuestions').hidden = labOnlySelection;
+    var box = $('hfLabQuestions');
+    box.hidden = !labRows.length;
+    labSet = null;
+    if (!labRows.length) return;
+    var step = inBatch && readSteps().lab;
+    var opts = step ? step.payload : {};
+    labSet = JSON.parse(A('data-lab-sets') || '[]').find(function (s) {
+      return opts.question_set_id ? String(s.id) === String(opts.question_set_id) :
+        (s.base_key || s.id) === 'shared-lab';
+    });
+    if (!labSet) { box.textContent = 'Lab questions unavailable. Revisit the Lab step.'; return; }
+    var questions = labSet.questions.filter(function (q, i) {
+      return (opts.exclude_questions || []).indexOf(i) === -1;
+    }).concat(opts.extra_questions || []);
+    box.innerHTML = '<strong>Second Faculty · Lab questions only (L)</strong><p>' +
+      labRows.map(function (p) { return esc(p.subject_code + ' · ' + p.teacher_name + ' (' + p.faculty_emp_code + ')'); }).join('<br>') +
+      '</p><p>' + esc(setLabel(labSet)) + (step ? ' · From the Lab step' : ' · Default Lab set') +
+      '</p><ol>' + questions.map(function (q) { return '<li>' + esc(q.text) + '</li>'; }).join('') + '</ol>' +
+      (labOnlySelection ? '' : '<p>The question set and edits below apply only to other courses.</p>');
+  }
+  function questionLabel() {
+    if (labOnlySelection) return 'Lab only · ' + setLabel(labSet);
+    return setLabel(curSet) + (labSet ? ' · L courses use ' + setLabel(labSet) : '');
+  }
   function fillQuestionSets() {
+    configureLabQuestions();
     var sel = $('hfQSet');
     // Nothing is picked by default: the HOD chooses the question set explicitly.
     if (curSet && qsets.indexOf(curSet) === -1) curSet = null;
@@ -555,8 +593,11 @@
   function cleanExtras() { return extras.filter(function (x) { return (x.text || '').trim(); }); }
   $('hfToConfirm').addEventListener('click', function () {
     if (!$('hfPhase').value) { alertBox('Choose a form name.', 'error'); return; }
-    if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
-    var kept = ((curSet.questions || []).filter(function (q, i) { return !excluded[i]; }).length) + cleanExtras().length;
+    if (kind === 'second' && !$('hfLabQuestions').hidden && !labSet) {
+      alertBox('Revisit the Lab step to choose Lab questions.', 'error'); return;
+    }
+    if (!labOnlySelection && !curSet) { alertBox('Choose a question set.', 'error'); return; }
+    var kept = labOnlySelection || curSet.questions.some(function (_, i) { return !excluded[i]; }) || cleanExtras().length;
     if (!kept) { alertBox('A form needs at least one question.', 'error'); return; }
     alertBox('');
     var total = 0;
@@ -565,14 +606,14 @@
       '<th>Section</th><th>Eligible students</th></tr></thead><tbody>';
     previews.forEach(function (p, i) {
       total += p.eligible_count || 0;
-      html += '<tr><td>' + (i + 1) + '</td><td>' + facultyCell(p.teacher_name || '', p.faculty_emp_code) + '</td><td>' + subjectCell(p.subject_name, p.subject_code) +
+      html += '<tr><td>' + (i + 1) + '</td><td>' + facultyCell((p.teacher_name || '') + roleSuffix(p), p.faculty_emp_code) + '</td><td>' + subjectCell(p.subject_name, p.subject_code) +
         '</td><td>' + esc(p.section_code || '') + '</td><td>' + (p.eligible_count || 0) + '</td></tr>'; });
     html += '<tr><td colspan="4"><strong>Total</strong></td><td><strong>' + total + '</strong></td></tr></tbody></table></div>';
-    html += '<p>Question set: <strong>' + esc(setLabel(curSet)) + '</strong></p>' +
+    html += '<p>Question set: <strong>' + esc(questionLabel()) + '</strong></p>' +
       '<p>Form name: <strong>' + esc(formName()) + '</strong></p>' +
       '<p>Deadline: <strong>' + esc(($('hfDeadline').value || '').replace('T', ' ') || 'None') + '</strong></p>' +
       '<p>Authenticator-app code: <strong>' + ($('hfAuth').checked ? 'Required before students open or submit' : 'Not required') + '</strong></p>' +
-      '<p>Extra questions: <strong>' + (cleanExtras().length || 'None') + '</strong></p>';
+      '<p>Extra questions: <strong>' + (labOnlySelection ? 'From Lab set' : cleanExtras().length || 'None') + '</strong></p>';
     $('hfSummary').innerHTML = html; goStep(4);
   });
   // NB: not `data-back` — app.js turns every [data-back] element into a history.back() button.
@@ -585,7 +626,7 @@
       if (n === 1) goStep(1);
       else if (n === 2 && previews.length) goStep(2);
       else if (n === 3 && previews.length) { fillQuestionSets(); syncDeadline(); goStep(3); }
-      else if (n === 4 && previews.length && curSet) $('hfToConfirm').click();
+      else if (n === 4 && previews.length && (curSet || labOnlySelection)) $('hfToConfirm').click();
     });
   });
 
@@ -624,16 +665,16 @@
   function submitCreate() {
     if (busy) return;
     var ids = selectedIds(); if (!ids.length) { alertBox('Select at least one section.', 'error'); return; }
-    if (!curSet) { alertBox('Choose a question set.', 'error'); return; }
+    if (!labOnlySelection && !curSet) { alertBox('Choose a question set.', 'error'); return; }
     var deadline = ($('hfDeadline').value || '').trim();
     if (!deadline) { alertBox('Set a deadline in the Questions step before publishing.', 'error'); return; }
     if (!inBatch) { busy = true; setBusyUi(true, true, ids.length); }
     if (!inBatch) alertBox('Publishing…', 'loading');
     var phase = $('hfPhase').value;
     var payload = {
-      question_set_id: curSet.id,
-      exclude_questions: Object.keys(excluded).map(Number),
-      extra_questions: cleanExtras(),
+      question_set_id: labOnlySelection ? null : curSet.id,
+      exclude_questions: labOnlySelection ? [] : Object.keys(excluded).map(Number),
+      extra_questions: labOnlySelection ? [] : cleanExtras(),
       phase: phase === 'custom' ? '' : phase,
       title: phase === 'custom' ? ($('hfTitle').value || '').trim() : '',
       instructions: $('hfInstructions').value || '',
@@ -645,9 +686,9 @@
     if (deptId) payload.branch_id = deptId;
     if (inBatch) {               // nothing is sent yet: remember this step and move on
       var steps = readSteps();
-      steps[kind] = { payload: payload, set: setLabel(curSet), name: formName(), deadline: deadline,
+      steps[kind] = { payload: payload, set: questionLabel(), name: formName(), deadline: deadline,
         rows: previews.map(function (p, i) {
-          return { id: ids[i], faculty: p.teacher_name || '', emp: p.faculty_emp_code || '', subject: p.subject_code, subjectName: p.subject_name || '', section: p.section_code || '', eligible: p.eligible_count || 0 }; }) };
+          return { id: ids[i], faculty: (p.teacher_name || '') + roleSuffix(p), emp: p.faculty_emp_code || '', subject: p.subject_code, subjectName: p.subject_name || '', section: p.section_code || '', eligible: p.eligible_count || 0 }; }) };
       if (!writeSteps(steps)) { alertBox('Your browser is blocking temporary storage. Allow it, or open this page in a normal window.', 'error'); return; }
       clearDraft();
       if (kind === 'second') showReview(); else goNext();
@@ -1044,8 +1085,8 @@
       fillQuestionSets(); syncDeadline();
       if (!$('hfDeadline').readOnly && d.deadline) $('hfDeadline').value = d.deadline;
       var step = d.step;
-      if (step >= 3 && !curSet) step = 3;
-      if (step >= 4 && curSet) { $('hfToConfirm').click(); if (curStep !== 4) goStep(3); }
+      if (step >= 3 && !curSet && !labOnlySelection) step = 3;
+      if (step >= 4 && (curSet || labOnlySelection)) { $('hfToConfirm').click(); if (curStep !== 4) goStep(3); }
       else if (step >= 3) { goStep(3); }
       else { goStep(2); }
       restoring = false; saveDraft();

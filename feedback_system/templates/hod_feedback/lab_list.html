@@ -60,7 +60,7 @@
       <table class="hf-table">
         <thead>
           <tr>
-            <th>Section</th><th>Theory faculty</th><th>Lab faculty</th><th>Room</th>
+            <th>Section</th><th>Main faculty</th><th>Lab faculty</th><th>Room</th>
             <th>Eligible</th><th>Live Lab forms</th><th></th>
           </tr>
         </thead>
@@ -70,7 +70,9 @@
             <td>{{ s.section_code }} <span class="hf-muted">{{ s.branch_code }}</span></td>
             <td>{{ s.teacher_name }} <span class="hf-muted">{{ s.teacher_emp_code }}</span></td>
             <td>
-              {% if s.lab_teacher_name %}
+              {% if s.course_type == 'L' %}
+                <span>Main Faculty · Lab questions only (L)</span>
+              {% elif s.lab_teacher_name %}
                 <div class="hf-fac-row">
                   <img class="hf-avatar" src="{{ url_for('photos.serve', emp_code=s.lab_emp_code) }}" alt="" width="28" height="28">
                   <span>{{ s.lab_teacher_name }} <span class="hf-muted">{{ s.lab_emp_code }}</span></span>
