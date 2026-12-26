@@ -874,6 +874,23 @@ def feedback_scope(dean_id, hod_id, department_id):
     abort(403)
 
 
+@bp.route('/forms/department/<int:dean_id>/<int:hod_id>/<int:department_id>/create')
+@admin_only
+def feedback_create(dean_id, hod_id, department_id):
+    """Open one of the shared HOD creation wizards from the Admin department page."""
+    feedback_scope(dean_id, hod_id, department_id)
+    endpoints = {
+        'main': 'admin.feedback_main_create',
+        'lab': 'admin.feedback_lab_create',
+        'second': 'admin.feedback_second_create',
+    }
+    endpoint = endpoints.get(request.args.get('category'))
+    if not endpoint:
+        abort(400)
+    return redirect(url_for(endpoint, dean_id=dean_id, hod_id=hod_id,
+                            department_id=department_id))
+
+
 @bp.route('/forms/<int:fid>/edit')
 @admin_only
 def form_edit(fid):

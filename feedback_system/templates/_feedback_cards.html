@@ -1,5 +1,5 @@
 {% if stats.category_overview %}
-<div class="nb-grid">
+<div class="nb-grid {{ cards_class|default('') }}">
   {% for c in stats.category_overview %}
   <div class="nb-sheet nb-{{ c.key }}">
     <div class="nb-card">
