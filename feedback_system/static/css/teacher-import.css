@@ -30,3 +30,11 @@
   .teacher-import nav { grid-template-columns: 1fr; }
   .teacher-import nav a { padding: .65rem; }
 }
+
+/* Folder upload pop-up. */
+.import-pop { width: min(26rem, calc(100% - 2rem)); margin: auto; padding: 1.5rem; border: 0; border-radius: 14px;
+  background: var(--surface, Canvas); color: var(--text, CanvasText); box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+.import-pop::backdrop { background: rgba(0, 0, 0, .5); }
+.import-pop h2 { margin-top: 0; }
+.import-pop div { display: flex; flex-wrap: wrap; gap: .75rem; }
+.import-pop [hidden] { display: none; }

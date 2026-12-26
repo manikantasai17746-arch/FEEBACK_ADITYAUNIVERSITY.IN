@@ -10,6 +10,38 @@
     ['failed', 'Not uploaded'], ['waiting', 'Stored for teachers not added yet'], ['saved', 'Added']];
   var MAX_BYTES = 3 * 1024 * 1024, MAX_FILES = 40;
 
+  // One pop-up for "ready", "uploading" and "finished", so nothing happens silently.
+  var pop = document.createElement('dialog');
+  pop.className = 'import-pop';
+  pop.innerHTML = '<h2></h2><p role="status"></p><div><button type="button" class="btn"></button>' +
+    '<button type="button" class="btn btn-ghost">Close</button></div>';
+  box.appendChild(pop);
+  var popTitle = pop.querySelector('h2'), popText = pop.querySelector('p');
+  var popMain = pop.querySelector('.btn'), popClose = pop.querySelector('.btn-ghost');
+  popClose.addEventListener('click', function () { pop.close(); });
+  popMain.addEventListener('click', function () { pop.close(); go.click(); });
+  function popup(title, text, mainLabel, canClose) {
+    popTitle.textContent = title;
+    popText.textContent = text;
+    popMain.textContent = mainLabel || '';
+    popMain.hidden = !mainLabel;
+    popClose.hidden = !canClose;
+    if (pop.showModal && !pop.open) pop.showModal();
+  }
+  pop.addEventListener('cancel', function (e) { if (popClose.hidden) e.preventDefault(); });
+  function warnLeave(e) { e.preventDefault(); e.returnValue = ''; }
+
+  ['fi-files', 'fi-files2'].forEach(function (id) {
+    document.getElementById(id).addEventListener('change', function () {
+      var n = pick().length;
+      if (n) {
+        popup('Photos are ready', n + (n === 1 ? ' photo' : ' photos') + ' selected. Not uploaded yet.', 'Upload now', true);
+      } else if (this.files.length) {
+        popup('No photos found', 'Choose JPEG or PNG files.', '', true);
+      }
+    });
+  });
+
   function pick() {
     var out = [];
     ['fi-files', 'fi-files2'].forEach(function (id) {
@@ -65,16 +97,21 @@
     if (!files.length) { status.textContent = 'Choose a folder or photos first.'; return; }
     var list = batches(files), done = 0, rows = [];
     lists.textContent = ''; go.disabled = true;
+    window.addEventListener('beforeunload', warnLeave);
     (function next(i) {
       if (i >= list.length) {
         var n = function (s) { return rows.filter(function (r) { return r.status === s; }).length; };
+        window.removeEventListener('beforeunload', warnLeave);
         status.textContent = 'Finished: ' + n('saved') + ' added, ' + n('waiting') + ' stored for later, ' +
           n('replaced') + ' replaced, ' + n('skipped') + ' skipped, ' + n('invalid') + ' rejected' +
           (n('failed') ? ', ' + n('failed') + ' not uploaded.' : '.');
         showLists(rows);
+        popup(n('failed') ? 'Upload finished with problems' : 'Upload finished',
+          status.textContent + ' See the lists below the Upload button.', '', true);
         go.disabled = false; return;
       }
       status.textContent = 'Uploading ' + done + ' of ' + files.length + '…';
+      popup('Uploading photos', status.textContent + ' Keep this page open.', '', false);
       send(list[i]).then(function (data) {
         rows = rows.concat(data.results);
         done += list[i].length; next(i + 1);
