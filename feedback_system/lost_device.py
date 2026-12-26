@@ -162,8 +162,7 @@ def lost_phone():
 MAILBOX_PURPOSE = 'lost_device'
 MAILBOX_STATE_SECONDS = 10 * 60
 CODE_FAIL = 'That code is not correct or has expired.'
-MAILBOX_INFO = ('If that account has an authenticator app and a confirmed email, a 6-digit '
-                'code was sent. Enter the code to complete recovery.')
+MAILBOX_INFO = 'Check your email, including the spam folder.'
 
 
 def _mailbox_state():
