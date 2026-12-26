@@ -27,7 +27,7 @@
     </div>
     <div class="hf-head-actions">
       <a class="btn" data-dept-link href="{{ back_url }}">{{ back_label }}</a>
-      <a class="btn btn-primary" data-dept-link href="{{ url_for('admin.forms', branch_id=g.form_department.id) if g.form_hod else url_for('hod_feedback.main_list') }}">Show list</a>
+      <a class="btn btn-primary" data-dept-link href="{{ url_for('admin.feedback_main_list', **g.form_selection) if g.form_hod else url_for('hod_feedback.main_list', branch_id=dept_selected) }}">Show list</a>
     </div>
   </div>
   {% if not g.form_hod %}{{ dept_block(dept_branches, dept_selected) }}{% endif %}

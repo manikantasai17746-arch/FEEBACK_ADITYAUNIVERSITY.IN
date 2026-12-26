@@ -5,20 +5,29 @@
 {% endblock %}
 {% block body %}
 {% from 'hod_feedback/_dept_block.html' import dept_block, dept_create_button, dept_back_button %}
+{% set list_endpoint = 'admin.feedback_second_list' if g.form_hod else 'hod_feedback.second_list' %}
+{% set create_endpoint = 'admin.feedback_second_create' if g.form_hod else 'hod_feedback.second_create' %}
+{% set admin_scope = g.form_selection if g.form_hod else {} %}
+{% set list_url = url_for(list_endpoint, **admin_scope) %}
 <div class="hf">
   <div class="hf-head">
     <div>
-      <div class="eyebrow">HOD · Second Faculty</div>
+      <div class="eyebrow">{% if g.form_hod %}Admin · {{ g.form_hod.name }} · {{ g.form_department.code }}{% else %}HOD · Second Faculty{% endif %}</div>
       <h1>Second Faculty Feedback</h1>
       <p class="sub">Confirmed assignments only. Each card is one assignment row — the same person may appear more than once.</p>
     </div>
     <div class="hf-head-actions">
+      {% if g.form_hod %}
+      <a class="btn" href="{{ url_for(create_endpoint, **admin_scope) }}">&larr; Back</a>
+      <a class="btn btn-primary" href="{{ url_for(create_endpoint, **admin_scope) }}">Create Second form</a>
+      {% else %}
       {{ dept_back_button('hod_feedback.second_create', dept_branches, dept_selected) }}
       {{ dept_create_button('hod_feedback.second_create', 'Create Second form', dept_branches, dept_selected) }}
+      {% endif %}
     </div>
   </div>
-  {{ dept_block(dept_branches, dept_selected, action=url_for('hod_feedback.second_list'), keep=filters) }}
-  <form class="hf-filters card" method="get" action="{{ url_for('hod_feedback.second_list') }}">
+  {{ dept_block(dept_branches, dept_selected, action=list_url, keep=filters) }}
+  <form class="hf-filters card" method="get" action="{{ list_url }}">
     <label>Subject <input type="search" name="subject" value="{{ filters.subject }}" placeholder="Code or name"></label>
     <label>Section <input type="search" name="section" value="{{ filters.section }}"></label>
     <label>Second faculty <input type="search" name="faculty" value="{{ filters.faculty }}" placeholder="Name or ID"></label>
@@ -26,7 +35,7 @@
     {% if dept_selected %}<input type="hidden" name="branch_id" value="{{ dept_selected }}">{% endif %}
     <div class="hf-filter-actions">
       <button type="submit" class="btn btn-primary">Filter</button>
-      <a class="btn" href="{{ url_for('hod_feedback.second_list', branch_id=dept_selected) }}">Clear</a>
+      <a class="btn" href="{{ url_for(list_endpoint, **admin_scope, branch_id=(none if g.form_hod else dept_selected)) }}">Clear</a>
     </div>
   </form>
   <p class="hf-meta">{{ total }} assignment{{ '' if total == 1 else 's' }} · {{ groups|length }} subject{{ '' if groups|length == 1 else 's' }}</p>
@@ -70,7 +79,7 @@
         </div>
         <div class="hf-assign-actions">
           <span class="hf-muted">Assignment #{{ a.assignment_id }}</span>
-          <a class="btn btn-sm" href="{{ url_for('hod_feedback.second_create', assignment_id=a.assignment_id, branch_id=(a.branch_id if dept_branches|length > 1 else None)) }}">Select</a>
+          <a class="btn btn-sm" href="{{ url_for(create_endpoint, **admin_scope, assignment_id=a.assignment_id, branch_id=(a.branch_id if dept_branches|length > 1 else None)) }}">Select</a>
         </div>
       </article>
       {% endfor %}

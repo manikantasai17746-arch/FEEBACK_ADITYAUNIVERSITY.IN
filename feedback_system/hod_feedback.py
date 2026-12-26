@@ -392,8 +392,7 @@ def _parse_deadline(raw):
     return (None, err) if err else (iso, None)
 
 
-@bp.route('/main')
-@role_required('hod')
+@_creation_route('/main')
 def main_list():
     user, branches, selected, branch_ids = _dept_scope()
     if not branch_ids:
@@ -727,8 +726,7 @@ def _group_lab_rows(rows):
     return list(subjects.values())
 
 
-@bp.route('/lab')
-@role_required('hod')
+@_creation_route('/lab')
 def lab_list():
     """Lab Faculty Feedback — only Lab Available sessions."""
     user, branches, selected, branch_ids = _dept_scope()
@@ -1010,8 +1008,7 @@ def _group_second_by_subject(rows):
     return list(subjects.values())
 
 
-@bp.route('/second')
-@role_required('hod')
+@_creation_route('/second')
 def second_list():
     """Second Faculty Feedback — confirmed assignments only, by assignment id."""
     user, branches, selected, branch_ids = _dept_scope()
