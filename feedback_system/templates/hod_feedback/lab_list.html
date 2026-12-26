@@ -9,6 +9,8 @@
 {% set create_endpoint = 'admin.feedback_lab_create' if g.form_hod else 'hod_feedback.lab_create' %}
 {% set admin_scope = g.form_selection if g.form_hod else {} %}
 {% set list_url = url_for(list_endpoint, **admin_scope) %}
+{% set clear_args = admin_scope.copy() %}
+{% if not g.form_hod and dept_selected %}{% set _ = clear_args.update({'branch_id': dept_selected}) %}{% endif %}
 <div class="hf" id="hfLabList">
   <div class="hf-head">
     <div>
@@ -34,7 +36,7 @@
     {% if dept_selected %}<input type="hidden" name="branch_id" value="{{ dept_selected }}">{% endif %}
     <div class="hf-filter-actions">
       <button type="submit" class="btn btn-primary">Filter</button>
-      <a class="btn" href="{{ url_for(list_endpoint, **admin_scope, branch_id=(none if g.form_hod else dept_selected)) }}">Clear</a>
+      <a class="btn" href="{{ url_for(list_endpoint, **clear_args) }}">Clear</a>
     </div>
   </form>
   <p class="hf-meta">{{ total_sessions }} lab section{{ '' if total_sessions == 1 else 's' }} · {{ groups|length }} subject{{ '' if groups|length == 1 else 's' }}</p>
@@ -77,7 +79,10 @@
             <td>{{ s.room or '—' }}</td>
             <td>{{ s.eligible_count }}</td>
             <td>{% if s.live_lab_forms %}<span class="hf-badge is-warn">{{ s.live_lab_forms }} open</span>{% else %}<span class="hf-badge">none</span>{% endif %}</td>
-            <td><a class="btn btn-sm" href="{{ url_for(create_endpoint, **admin_scope, session_id=s.session_id, branch_id=(s.branch_id if dept_branches|length > 1 else None)) }}">Select</a></td>
+            {% set select_args = admin_scope.copy() %}
+            {% set _ = select_args.update({'session_id': s.session_id}) %}
+            {% if dept_branches|length > 1 %}{% set _ = select_args.update({'branch_id': s.branch_id}) %}{% endif %}
+            <td><a class="btn btn-sm" href="{{ url_for(create_endpoint, **select_args) }}">Select</a></td>
           </tr>
           {% endfor %}
         </tbody>

@@ -9,6 +9,8 @@
 {% set create_endpoint = 'admin.feedback_second_create' if g.form_hod else 'hod_feedback.second_create' %}
 {% set admin_scope = g.form_selection if g.form_hod else {} %}
 {% set list_url = url_for(list_endpoint, **admin_scope) %}
+{% set clear_args = admin_scope.copy() %}
+{% if not g.form_hod and dept_selected %}{% set _ = clear_args.update({'branch_id': dept_selected}) %}{% endif %}
 <div class="hf">
   <div class="hf-head">
     <div>
@@ -35,7 +37,7 @@
     {% if dept_selected %}<input type="hidden" name="branch_id" value="{{ dept_selected }}">{% endif %}
     <div class="hf-filter-actions">
       <button type="submit" class="btn btn-primary">Filter</button>
-      <a class="btn" href="{{ url_for(list_endpoint, **admin_scope, branch_id=(none if g.form_hod else dept_selected)) }}">Clear</a>
+      <a class="btn" href="{{ url_for(list_endpoint, **clear_args) }}">Clear</a>
     </div>
   </form>
   <p class="hf-meta">{{ total }} assignment{{ '' if total == 1 else 's' }} · {{ groups|length }} subject{{ '' if groups|length == 1 else 's' }}</p>
@@ -79,7 +81,10 @@
         </div>
         <div class="hf-assign-actions">
           <span class="hf-muted">Assignment #{{ a.assignment_id }}</span>
-          <a class="btn btn-sm" href="{{ url_for(create_endpoint, **admin_scope, assignment_id=a.assignment_id, branch_id=(a.branch_id if dept_branches|length > 1 else None)) }}">Select</a>
+          {% set select_args = admin_scope.copy() %}
+          {% set _ = select_args.update({'assignment_id': a.assignment_id}) %}
+          {% if dept_branches|length > 1 %}{% set _ = select_args.update({'branch_id': a.branch_id}) %}{% endif %}
+          <a class="btn btn-sm" href="{{ url_for(create_endpoint, **select_args) }}">Select</a>
         </div>
       </article>
       {% endfor %}
