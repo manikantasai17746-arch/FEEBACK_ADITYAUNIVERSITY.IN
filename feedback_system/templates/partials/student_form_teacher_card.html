@@ -2,7 +2,8 @@
 {% set tname = form.teacher_name or 'Faculty Member' %}
 <div class="teacher-card">
   {% if teacher_has_photo %}
-  <img class="photo"
+  <img class="photo" data-photo-zoom role="button" tabindex="0"
+       aria-label="View photo of {{ tname }} full screen"
        src="{{ url_for('photos.serve', emp_code=form.teacher_emp) }}"
        alt="{{ tname }}">
   {% else %}
