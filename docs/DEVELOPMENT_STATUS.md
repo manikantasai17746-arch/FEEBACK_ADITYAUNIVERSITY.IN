@@ -1,5 +1,9 @@
 # Development Status
 
+## Admin department form cards and create action
+
+On the Admin department form page, the Theory, Lab and Second Faculty status cards use three columns on wide screens and collapse at tablet/mobile widths. Their individual create buttons are removed; a single right-aligned create control selects a feedback type and opens the existing HOD-level four-step creation wizard for that type. The new Admin dispatch route revalidates the Dean/HOD/department relationship and accepts only the three supported categories. No migration. Tests were not run for this UI change.
+
 ## Student order after the last feedback form
 
 Code accepted, Anonymous form, Feedback submitted, Report college issue (optional), Log out of anonymous ID, Your progress. New route /student/anonymous/report holds the complaint; the logout button leads to progress. Tests: test_student_complaints.py passes. test_feedback_gate_stepc.py errors in fixture setup (no eligible students), as it did before this change. No migration.
