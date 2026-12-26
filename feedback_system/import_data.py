@@ -1033,6 +1033,9 @@ def _import_timetable(app, semester_number, academic_year, progress,
     # 3d. student users
     student_hash = generate_password_hash(app.config['DEFAULT_STUDENT_PASSWORD'])
     students = sorted({roll for (*_, roll) in raw})
+    existing_student_ids = {row[0]: row[1] for row in
+                            conn.execute("SELECT roll, id FROM users WHERE role='student'")}
+    new_student_accounts = sum(1 for roll in students if roll not in existing_student_ids)
     conn.executemany(
         """INSERT OR IGNORE INTO users(role, username, name, roll, password_hash)
            VALUES('student', ?, ?, ?, ?)""",
@@ -1151,24 +1154,45 @@ def _import_timetable(app, semester_number, academic_year, progress,
     student_tt = {}
     for dept, tt, cc, cn, emp, empname, roll in raw:
         student_tt[roll] = (dept, tt)
+    existing_enrollments = {
+        (row[0], row[1]) for row in conn.execute(
+            f"SELECT student_user_id, timetable_id FROM enrollments "
+            f"WHERE timetable_id IN ({','.join('?' * len(this_tts))})", tuple(this_tts))
+    } if this_tts else set()
+    enrollment_pairs = [
+        (student_id[roll], timetable_id[key])
+        for roll, key in student_tt.items() if roll not in inactive_students
+    ]
+    new_enrollment_pairs = [pair for pair in enrollment_pairs if pair not in existing_enrollments]
     conn.executemany(
         """INSERT OR IGNORE INTO enrollments(
                student_user_id, timetable_id, semester_id, academic_year_id)
            VALUES(?,?,?,?)""",
-        [(student_id[roll], timetable_id[key], sem_id, ay_id)
-         for roll, key in student_tt.items() if roll not in inactive_students])
-    progress(f'Enrollments: {len(student_tt)}')
+        [(student_id, timetable_id, sem_id, ay_id)
+         for student_id, timetable_id in new_enrollment_pairs])
+    progress(f'New student accounts: {new_student_accounts}; '
+             f'new timetable enrollments: {len(new_enrollment_pairs)}')
 
     # 3h. eligible student population per teaching session.
     # A student is eligible for a session only when the timetable assigns that
     # exact (timetable, subject, teacher) triple to them.
+    eligibility_pairs = {
+        (session_id[(dept, tt, cc, emp)], student_id[roll])
+        for (dept, tt, cc, _cn, emp, _empname, roll) in raw
+        if (dept, tt, cc, emp) in session_id and roll not in inactive_students
+    }
+    existing_eligibility = {
+        (row[0], row[1]) for row in conn.execute(
+            f"""SELECT ss.session_id, ss.student_user_id FROM session_students ss
+                 JOIN class_sessions cs ON cs.id=ss.session_id
+                 WHERE cs.timetable_id IN ({','.join('?' * len(this_tts))})""",
+            tuple(this_tts))
+    } if this_tts else set()
+    new_eligibility_pairs = sorted(eligibility_pairs - existing_eligibility)
     conn.executemany(
         'INSERT OR IGNORE INTO session_students(session_id, student_user_id) VALUES(?,?)',
-        [(session_id[(dept, tt, cc, emp)], student_id[roll])
-         for (dept, tt, cc, cn, emp, empname, roll) in raw
-         if (dept, tt, cc, emp) in session_id and roll not in inactive_students])
-    n_elig = conn.execute('SELECT COUNT(*) FROM session_students').fetchone()[0]
-    progress(f'Session eligibility rows: {n_elig}')
+        new_eligibility_pairs)
+    progress(f'New session eligibility rows: {len(new_eligibility_pairs)}')
 
     # 3i. lab availability, room and Second Faculty straight from the workbook.
     # Existing values (set earlier) are never overwritten.
@@ -1226,8 +1250,11 @@ def _import_timetable(app, semester_number, academic_year, progress,
     conn.commit()
     return {
         'rows': len(raw), 'branches': len(branch_id), 'timetables': len(timetable_id),
-        'sessions': len(session_id), 'teachers': len(teacher_id),
-        'students': len(student_id), 'enrollments': len(student_tt),
+        'sessions': len(session_id), 'teachers': len(teacher_users),
+        'students': len(students), 'enrollments': len(student_tt),
+        'new_student_accounts': new_student_accounts,
+        'new_enrollments': len(new_enrollment_pairs),
+        'new_session_eligibility': len(new_eligibility_pairs),
         'lab_settings': n_lab, 'second_faculty': n_second,
     }
 

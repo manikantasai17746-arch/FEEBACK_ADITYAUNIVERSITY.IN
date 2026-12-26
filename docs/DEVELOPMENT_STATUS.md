@@ -1,5 +1,9 @@
 # Development Status
 
+## Incremental student timetable imports
+
+Re-importing a semester now filters existing timetable enrollments and subject eligibility pairs before writing. Only newly appearing student accounts, timetable enrollments and session eligibility rows are inserted; existing enrollment rows and feedback submissions remain untouched. Admin and HOD import results show the new-row counts separately from the file totals. Python and Jinja compilation passed; tests were not run.
+
 ## Imported course type for I and L subjects
 
 Timetable imports now accept an optional Course Type column on either the student sheet or the matching Second Faculty sheet. Only `I` (integrated) and `L` (lab-only) are stored; blank, `T`, `O` and `Z` use existing behavior, and re-import clears a prior I/L value when the new value is not I/L. The separate Lab YES/NO value remains the switch for Lab and Second Faculty form availability. L sessions do not offer a Main/Theory form; when Lab is available they offer Lab plus one Second Faculty form per confirmed assignment. L Second Faculty forms use the same Lab question set selected for that run. The generated HOD workbook includes optional I/L dropdowns. Migration 63 adds `class_sessions.course_type`. Tests were not run for this change.

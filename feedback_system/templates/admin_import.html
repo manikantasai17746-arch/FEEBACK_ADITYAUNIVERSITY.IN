@@ -26,13 +26,17 @@
     <tr><td>Branches</td><td>{{ result.branches }}</td></tr>
     <tr><td>Timetables</td><td>{{ result.timetables }}</td></tr>
     <tr><td>Class sessions</td><td>{{ result.sessions }}</td></tr>
-    <tr><td>Teachers in system</td><td>{{ result.teachers }}</td></tr>
-    <tr><td>Students in system</td><td>{{ result.students }}</td></tr>
+    <tr><td>Teachers in file</td><td>{{ result.teachers }}</td></tr>
+    <tr><td>Students in file</td><td>{{ result.students }}</td></tr>
+    <tr><td>New student accounts</td><td>{{ result.new_student_accounts }}</td></tr>
+    <tr><td>New timetable enrollments</td><td>{{ result.new_enrollments }}</td></tr>
+    <tr><td>New subject eligibility records</td><td>{{ result.new_session_eligibility }}</td></tr>
     {% if result.lab_settings %}
     <tr><td>Sections with lab / room set</td><td>{{ result.lab_settings }}</td></tr>
     <tr><td>Second Faculty assigned</td><td>{{ result.second_faculty }}</td></tr>
     {% endif %}
   </tbody></table></div>
+  <p class="sub">Existing enrollments and feedback submissions were preserved.</p>
   {% for w in result.warnings %}<p class="sub">⚠ {{ w }}</p>{% endfor %}
   <p><a class="btn btn-primary btn-sm" href="{{ url_for('admin.timetables') }}">View timetables</a>
      <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.bulk_forms') }}">Create feedback forms</a></p>

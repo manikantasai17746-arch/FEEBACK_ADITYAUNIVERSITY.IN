@@ -41,6 +41,12 @@
     {% endif %}
   </tbody></table></div>
   <p class="sub">Sheets: {% for name, n in data.sheets %}{{ name }} ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% if done %}
+  <p><strong>New records added:</strong> {{ data.new_student_accounts }} student accounts,
+    {{ data.new_enrollments }} timetable enrollments and
+    {{ data.new_session_eligibility }} subject eligibility records.
+    Existing enrollments and feedback submissions were preserved.</p>
+  {% endif %}
   {% for w in data.warnings %}<p class="sub">⚠ {{ w }}</p>{% endfor %}
   {% if done %}
     {% if data.claimed %}<p class="sub">Added to your allocations: {{ data.claimed|join(', ') }}.</p>{% endif %}

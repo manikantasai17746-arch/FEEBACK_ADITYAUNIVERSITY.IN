@@ -5383,5 +5383,8 @@ def import_semester():
     # summarize() holds this file's own counts, not the system-wide totals.
     ctx['result'] = dict(counts, semester=semester, academic_year=year,
                          filename=upload.filename, warnings=report['warnings'],
-                         claimed=claimed)
+                         claimed=claimed,
+                         new_student_accounts=_stats['new_student_accounts'],
+                         new_enrollments=_stats['new_enrollments'],
+                         new_session_eligibility=_stats['new_session_eligibility'])
     return page()

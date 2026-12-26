@@ -1,5 +1,9 @@
 # HOD semester import
 
+## Incremental re-imports
+
+Semester imports compare the uploaded file with existing student accounts, timetable enrollments and session eligibility. Only new records are inserted, preserving existing enrollments and feedback submissions. Admin and HOD completion screens show the added record counts separately from totals in the file. Python and Jinja compilation passed; tests were not run for this change.
+
 ## Student progress after archiving Semester 3
 
 Retained the archive exclusion already in c9d161a for /student/ and /student/progress. Extended the promotion regression through Semester 4 with the same academic year as Semester 3. Counts start fresh, archived submissions remain stored and other active enrolments remain eligible. No migration. Synthetic SQLite only, no production or full suite check.
