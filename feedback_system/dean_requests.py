@@ -4,7 +4,8 @@ Only ``record()`` writes the request and applies its deadline to matching drafts
 check shows active-term data only; archived records remain stored.
 
 What a HOD is expected to create follows ``feedback_categories``:
-Main = every taught timetable session; Lab = sessions marked Lab Available (keyed
+Main = every taught timetable session (a published Lab form on the same session also counts, because
+the Lab wizard covers "theory faculty lab teaching"); Lab = sessions marked Lab Available (keyed
 on the session, as CRITICAL_RULES requires; ``lab_faculty_assignments`` is still used
 elsewhere for display and setup counts, not for this check);
 Second = confirmed Second Faculty on a Lab Available session.
@@ -218,7 +219,11 @@ def _check(tt_ids, requested=None):
         for category, label in TYPES:
             total, missing = 0, []
             for a in assignments[category]:
-                if (phase, category, a['key']) in done:
+                # A Theory row is also satisfied by a Lab form on the same session: the Lab wizard
+                # lists "theory faculty lab teaching" sections, so the HOD may have made that
+                # faculty's form there instead of in the Theory wizard.
+                covered_by = (category,) if category != 'main' else ('main', 'lab')
+                if any((phase, c, a['key']) in done for c in covered_by):
                     total += 1
                 elif a['active']:            # no form can be made for an inactive teacher
                     total += 1

@@ -128,6 +128,24 @@ def test_counts_missing_list_and_drafts(app, w, dean):
     assert 'Not equal: 1 missing' in page and 'All equal' in page and 'No form created' in page
 
 
+def test_theory_row_counts_as_done_when_its_form_was_made_in_the_lab_wizard(app, w, dean):
+    """s1 is Lab Available: a published Lab form on it also satisfies its Theory row. A draft
+    Lab form does not, and a Lab form never covers a session that is not Lab Available."""
+    _send(dean, w)
+    with app.app_context():
+        _form(w, 'lab', 'phase1', 'open', 's1')               # no Theory form for s1
+        _form(w, 'lab', 'phase1', 'draft', 's2')              # draft never counts
+    (one,) = _report(app, w)[0]['phases']
+    theory, lab, _second = one['types']
+    assert (theory['published'], theory['total']) == (1, 2)    # s1 done via its Lab form
+    assert [m['subject_code'] for m in theory['missing']] == ['s2']
+    assert (lab['published'], lab['total']) == (1, 1)
+    with app.app_context():
+        _form(w, 'lab', 'phase2', 'open', 's2')               # other phase: no effect on Phase I
+    (one,) = _report(app, w)[0]['phases']
+    assert [m['subject_code'] for m in one['types'][0]['missing']] == ['s2']
+
+
 def test_score_review_mail_is_logged(app, w, dean):
     from test_dean_hod_scope import _form as scored_form
     with app.app_context():

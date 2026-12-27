@@ -1,5 +1,11 @@
 # Development Status
 
+## Dean form count: Theory counts Lab-wizard forms
+
+A Theory row in the Dean's Form count check is now done when a published Lab form exists for the same session and phase, because the Lab wizard lists theory faculty lab teaching sections. Drafts still count as missing. No migration.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q tests/test_dean_request_tracking.py tests/test_hod_feedback_wizard_second_lab.py` passed 31 tests; the new test fails without the change. A wider dean/hod run showed a few auth-role failures in other files that I did not compare against an untouched baseline, so they remain unverified.
+
 ## Single-line phase notice
 
 The phase banner now shows Anonymous feedback and one compact ID without submission instructions. The individual form retains its one-submission notice. The student_form_shortens test passed. Phase template syntax checked locally, mobile rendering unverified.
