@@ -35,17 +35,13 @@
       'dean.performance': dict(hod_id=hod, branch_id=dept, semester_id=sem),
       'dean.teacher_reports': dict(branch_id=dept),
       'dean.publication': dict(hod_id=hod),
-      'dean.student_complaints': dict(department=dept, semester=sem),
-      'admin.question_sets': {},
-      'admin.semesters': {}
+      'dean.student_complaints': dict(department=dept, semester=sem)
     } %}
     {% for endpoint, icon, title, hint in [
       ('dean.performance', 'chart', 'Teacher Performance', 'View faculty feedback scores'),
       ('dean.teacher_reports', 'doc', 'Teacher Report', 'View individual reports'),
       ('dean.publication', 'publish', 'Publication', 'Manage results for HODs'),
-      ('dean.student_complaints', 'message', 'Suggestions to Management', 'Review student suggestions'),
-      ('admin.question_sets', 'doc', 'Shared question sets', 'Edit questions for all HODs'),
-      ('admin.semesters', 'publish', 'Semester archive', 'Archive, restore or delete a semester')
+      ('dean.student_complaints', 'message', 'Suggestions to Management', 'Review student suggestions')
     ] %}
       <a href="{{ url_for(endpoint, **params[endpoint]) }}">
         <span class="dd-shortcut-icon">{{ ico(icon, 24) }}</span>

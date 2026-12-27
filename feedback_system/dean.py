@@ -632,6 +632,13 @@ def set_department():
     return redirect(back)
 
 
+@bp.get('/admin-tools')
+@role_required('dean')
+def admin_tools():
+    """The Dean's Admin tab: the administration tools a Dean may use."""
+    return render_template('dean_admin.html', user=current_user())
+
+
 @bp.route('/recent-forms')
 @role_required('dean')
 def recent_forms_page():

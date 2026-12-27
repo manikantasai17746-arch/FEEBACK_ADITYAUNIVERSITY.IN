@@ -71,6 +71,8 @@
         <a class="{{ 'active' if ep == 'dean.performance_insights' }}"{% if ep == 'dean.performance_insights' %} aria-current="page"{% endif %} href="{{ url_for('dean.performance_insights') }}">Analytics</a>
         <a class="{{ 'active' if ep.startswith('dean.action') }}"{% if ep.startswith('dean.action') %} aria-current="page"{% endif %} href="{{ url_for('dean.actions') }}">Actions</a>
         <a class="{{ 'active' if ep == 'dean.my_hods' }}"{% if ep == 'dean.my_hods' %} aria-current="page"{% endif %} href="{{ url_for('dean.my_hods') }}">My HODs</a>
+        {% set on_admin = ep == 'dean.admin_tools' or ep.startswith('admin.') %}
+        <a class="{{ 'active' if on_admin }}"{% if on_admin %} aria-current="page"{% endif %} href="{{ url_for('dean.admin_tools') }}">Admin</a>
       {% else %}
         <a href="{{ url_for('auth.student_login') }}">Student</a>
         <a href="{{ url_for('auth.hod_login') }}">HOD</a>

@@ -9,8 +9,9 @@ def test_dean_can_open_both_tools(app, world):
     c = _login(app, 'PDEAN1')
     for url in PAGES:
         assert c.get(url).status_code == 200, url
-    home = c.get('/dean/').get_data(as_text=True)
-    assert 'Shared question sets' in home and 'Semester archive' in home
+    assert '/dean/admin-tools' in c.get('/dean/').get_data(as_text=True)     # the top tab
+    page = c.get('/dean/admin-tools').get_data(as_text=True)
+    assert 'Shared question sets' in page and 'Semester archive' in page
 
 
 def test_other_admin_pages_stay_closed_to_the_dean(app, world):
@@ -23,6 +24,6 @@ def test_other_admin_pages_stay_closed_to_the_dean(app, world):
 def test_hod_is_refused(app, world):
     c = app.test_client()
     assert login(c, '/hod/login', {'emp_code': 'PHODA', 'password': 'pass12345'}).status_code == 302
-    for url in PAGES:
+    for url in PAGES + ('/dean/admin-tools',):
         assert c.get(url).status_code == 403, url
 
