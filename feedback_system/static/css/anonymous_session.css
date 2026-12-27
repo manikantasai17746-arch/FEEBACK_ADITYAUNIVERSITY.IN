@@ -123,10 +123,18 @@ html.dark-mode body .as-panel h1.as-ok { color: #4ade80; }
 /* Plain Logout at the right of the anonymous top bar */
 .as-topbar-logout{margin-left:auto}
 
-/* Teacher photo: long-press to see it full screen. */
+/* Teacher photo: long-press to see it larger, as a small framed card. */
 [data-photo-zoom] { cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
-.photo-zoom { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
-  margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .92); cursor: zoom-out; }
-.photo-zoom img { width: 100%; height: 100%; object-fit: contain; padding: 3.5rem 1rem 1rem; box-sizing: border-box; }
-.photo-zoom button { position: absolute; top: max(.75rem, env(safe-area-inset-top)); right: .75rem;
-  width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; color: #000; font-size: 1.6rem; cursor: pointer; }
+.photo-zoom { position: fixed; inset: 0; width: min(19rem, 82vw); height: max-content; max-height: 90vh; margin: auto;
+  padding: .7rem; border: 0; border-top: 6px solid #f26b21; border-radius: 20px; background: #fff; color: #0b1e4d;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .4); cursor: zoom-out; }
+.photo-zoom::backdrop { background: rgba(11, 30, 77, .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.photo-zoom[open] { animation: photo-pop .18s ease-out; }
+@keyframes photo-pop { from { transform: scale(.85); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .photo-zoom[open] { animation: none; } }
+.photo-zoom figure { margin: 0; }
+.photo-zoom img { display: block; width: 100%; aspect-ratio: 4 / 5; max-height: 65vh; object-fit: cover;
+  object-position: top; border-radius: 12px; }
+.photo-zoom figcaption { padding: .75rem .25rem .25rem; text-align: center; font-weight: 700; }
+.photo-zoom button { position: absolute; top: 1rem; right: 1rem; width: 36px; height: 36px; border: 0;
+  border-radius: 50%; background: rgba(255, 255, 255, .92); color: #0b1e4d; font-size: 1.4rem; line-height: 1; cursor: pointer; }

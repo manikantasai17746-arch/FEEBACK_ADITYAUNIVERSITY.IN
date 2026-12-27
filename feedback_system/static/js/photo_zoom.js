@@ -1,12 +1,13 @@
-/* Long-press the teacher photo to see it full screen. Tap anywhere, or press Esc, to close. */
+/* Long-press the teacher photo to see it larger. Tap anywhere, or press Esc, to close. */
 (function () {
   'use strict';
   var box = document.createElement('dialog');
   if (!box.showModal) return;
   box.className = 'photo-zoom';
-  box.innerHTML = '<button type="button" aria-label="Close photo">&times;</button><img alt="">';
+  box.innerHTML = '<button type="button" aria-label="Close photo">&times;</button>' +
+    '<figure><img alt=""><figcaption></figcaption></figure>';
   document.body.appendChild(box);
-  var big = box.querySelector('img');
+  var big = box.querySelector('img'), caption = box.querySelector('figcaption');
   // Close only on a tap that starts on the viewer, not when the long press is released.
   var pressedOnBox = false;
   box.addEventListener('pointerdown', function () { pressedOnBox = true; });
@@ -17,6 +18,7 @@
   function open(photo) {
     big.src = photo.currentSrc || photo.src;
     big.alt = photo.alt;
+    caption.textContent = photo.alt;
     pressedOnBox = false;
     box.showModal();
   }
