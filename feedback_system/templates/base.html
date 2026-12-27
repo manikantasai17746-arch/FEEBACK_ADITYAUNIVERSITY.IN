@@ -194,6 +194,10 @@
 })();
 </script>
 {% if show_page_loader and not feedback_arrival %}{% include 'partials/page_loader.html' %}{% endif %}
+{% if current_user and current_user.role in ('hod', 'admin') %}
+<script src="{{ url_for('static', filename='js/opening-mail.js') }}"
+        data-url="{{ url_for('hod_feedback.deliver_opening_mail') }}" data-owner="{{ current_user.id }}"></script>
+{% endif %}
 {% block scripts %}{% endblock %}
 <script src="{{ url_for('static', filename='js/cursor-tone.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/back-to-top.js') }}" defer></script>

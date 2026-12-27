@@ -950,6 +950,17 @@
     return KINDS.reduce(function (n, k) { return n + (s[k] ? s[k].rows.length : 0); }, 0);
   }
 
+  var timingKey = reviewKey + ':secondsPerForm';
+  function estimatedSeconds(count) {
+    // Rough first-run allowance. Use observed time from a successful batch thereafter.
+    var rate;
+    try { rate = Number(window.sessionStorage.getItem(timingKey)); } catch (_) {}
+    return rate > 0 && isFinite(rate) ? Math.max(1, Math.ceil(rate * count)) : 3 + count;
+  }
+  function duration(seconds) {
+    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+  }
+
   function showReview() {
     var steps = readSteps(), total = formCount(steps), box = $('hfReview');
     if (!box) {
@@ -972,7 +983,9 @@
     });
     html += '<div class="hf-panel-actions"><a class="btn btn-primary" href="' + esc(stepUrl('/main/create')) + '">Change selections</a>' +
       '<button type="button" class="btn btn-primary" id="hfPublishAll"' + (total ? '' : ' disabled') + '>Publish all ' + total + ' forms</button></div>' +
-      '<p class="hf-publish-note" id="hfAllNote" role="status" hidden>Publishing. Please wait and do not close this page.</p>';
+      '<p class="hf-publish-note" id="hfAllNote"' + (total ? '' : ' hidden') + '>' +
+      'Estimated publishing time: about ' + duration(estimatedSeconds(total)) +
+      '. Student emails are sent separately.</p>';
     box.innerHTML = html;
     root.querySelectorAll('.hf-panel').forEach(function (p) { p.hidden = p !== box; });
     box.classList.add('is-active'); store(reviewKey, '1'); reviewing = true; clearDraft();
@@ -1011,12 +1024,25 @@
     var steps = readSteps(), payloads = {}, btn = $('hfPublishAll');
     KINDS.forEach(function (k) { if (steps[k]) payloads[k] = steps[k].payload; });
     busy = true; btn.disabled = true; btn.textContent = 'Publishing…'; $('hfAllNote').hidden = false;
+    var started = performance.now(), count = formCount(steps), estimate = estimatedSeconds(count);
+    function tick() {
+      var elapsed = Math.floor((performance.now() - started) / 1000);
+      var remaining = estimate - elapsed;
+      $('hfAllNote').textContent = (remaining > 0 ? 'About ' + duration(remaining) + ' remaining.' :
+        'Taking longer than estimated. ' + duration(elapsed) + ' elapsed.') + ' Please keep this page open.';
+    }
+    tick();
+    var timer = window.setInterval(tick, 1000);
     function stop(msg) {
+      window.clearInterval(timer);
       busy = false; btn.disabled = false; btn.textContent = 'Publish all ' + formCount(readSteps()) + ' forms';
       $('hfAllNote').hidden = true; alertBox(msg, 'error'); window.scrollTo(0, 0);
     }
     post(stepUrl('/batch/api/create-publish'), { steps: payloads }).then(function (res) {
+      window.clearInterval(timer);
       var d = res.data;
+      var queued = d.mail && d.mail.status === 'queued';
+      if (queued) window.dispatchEvent(new Event('opening-mail-queued'));
       if (!d.results) { stop(d.error || 'Publishing failed.'); return; }
       var done = 0, problems = [];
       Object.keys(d.results).forEach(function (k) {
@@ -1039,8 +1065,10 @@
           'Not published: ' + summarizeProblems(problems), 'error');
         return;
       }
+      if (done === count && done > 0) store(timingKey, String((performance.now() - started) / 1000 / done));
+      $('hfAllNote').hidden = true;
       store(reviewKey, null);
-      alertBox(done + ' form(s) published.', 'ok');
+      alertBox(done + ' form(s) published.' + (queued ? ' Student emails queued.' : ''), 'ok');
       window.setTimeout(function () { window.location.href = withDept(overviewUrl); }, 900);
     }).catch(function () {
       stop('Connection problem. Check the overview before publishing again; some forms may already be published.');

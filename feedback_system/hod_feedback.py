@@ -612,7 +612,7 @@ def api_create():
             published = False
             eligible = 0
             if do_publish:
-                eligible = category_forms.publish(current_user(), form_id)
+                eligible = category_forms.publish(current_user(), form_id, mail_batch=g.get('mail_batch'))
                 published = True
             created.append({
                 'session_id': sid,
@@ -916,7 +916,7 @@ def api_lab_create():
             published = False
             eligible = 0
             if do_publish:
-                eligible = category_forms.publish(current_user(), form_id)
+                eligible = category_forms.publish(current_user(), form_id, mail_batch=g.get('mail_batch'))
                 published = True
             created.append({
                 'session_id': sid,
@@ -1246,7 +1246,7 @@ def api_second_create():
             published = False
             eligible = 0
             if do_publish:
-                eligible = category_forms.publish(current_user(), form_id)
+                eligible = category_forms.publish(current_user(), form_id, mail_batch=g.get('mail_batch'))
                 published = True
             created.append({
                 'assignment_id': aid,
@@ -1358,6 +1358,8 @@ def api_batch_create_publish():
             lab_extra_questions=lab.get('extra_questions') or [],
         )
         steps = dict(steps, second=second)
+    from uuid import uuid4
+    g.mail_batch = uuid4().hex
     results, form_ids = {}, []
     for kind in ('main', 'lab', 'second'):
         if kind not in steps:
@@ -1370,8 +1372,15 @@ def api_batch_create_publish():
                          'error': body.get('error')}
         form_ids += [c['form_id'] for c in results[kind]['created'] if c['published']]
     g.pop('batch_data', None)
-    mail = form_open_mail.notify_opened(form_ids)
-    return jsonify(ok=bool(form_ids), results=results, mail=mail)
+    queued = form_open_mail.release_batch(g.pop('mail_batch'))
+    return jsonify(ok=bool(form_ids), results=results, mail={'status': 'queued'} if queued else {})
+
+
+@bp.post('/batch/api/deliver-opening-mail')
+@role_required('hod', 'admin')
+def deliver_opening_mail():
+    # Never accept recipient addresses, form IDs or publisher IDs from the browser.
+    return jsonify(form_open_mail.process_queue(current_user()['id']))
 
 
 @_creation_route('/batch/api/preview-pdf', methods=['POST'])

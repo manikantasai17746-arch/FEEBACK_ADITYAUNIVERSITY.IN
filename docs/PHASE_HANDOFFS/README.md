@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Batch opening mail
+
+Publish all displays a rough initial estimate of three seconds plus one second per form. Later estimates use the last successful batch in the same tab. Email time is excluded. Migration 65 runs at startup. Publish all commits a queue entry with each opened form. The publisher's browser triggers separate authenticated deliveries and resumes pending work on subsequent visits with local storage. Single-form publishing and import mail remain synchronous. For unattended processing, schedule `flask --app app deliver-opening-mail` every minute in the same environment with the same database, SMTP credentials and HTTPS APP_BASE_URL. Each invocation claims one batch. Failed deliveries back off up to one hour. Interrupted leases expire after three minutes. A crash after SMTP acceptance but before confirmation can cause a duplicate. Check hod.forms.open_mail audit counts and pending form_open_jobs.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_form_open_mail_wizard.py tests/test_form_open_mail.py tests/test_hod_batch_create.py tests/test_hod_feedback_wizard_second_lab.py` passed 51 tests on SQLite with simulated mail. Node syntax checks for opening-mail.js and hod_feedback_main.js and simulated browser retry checks passed. No live deployment, scheduler configuration, PostgreSQL or actual inbox test.
+
 ## HOD late registration
 
 A confirmed HOD import extends matching open, unexpired snapshots inside the import transaction. Legacy forms keep live eligibility. After commit the opening mail service limits delivery to the added pairs with existing student/year/semester/phase deduplication. No migration or backfill. SQLite tests used simulated email. PostgreSQL and live email were not exercised.

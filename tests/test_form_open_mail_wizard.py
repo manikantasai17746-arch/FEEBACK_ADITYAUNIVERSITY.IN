@@ -13,7 +13,11 @@ from test_hod_feedback_main import (  # noqa: F401  (fixtures and helpers)
 
 
 @pytest.fixture
-def outbox(monkeypatch):
+def outbox(app, monkeypatch):
+    # The shared fixture reuses the same semester and students across tests.
+    with app.app_context():
+        db.execute('DELETE FROM form_open_jobs')
+        db.execute('DELETE FROM form_open_mail_claims')
     sent = []
     monkeypatch.delenv('MAIL_USER', raising=False)
     monkeypatch.setattr(
@@ -22,7 +26,7 @@ def outbox(monkeypatch):
     return sent
 
 
-def _create(app, client, publish):  # noqa: F811
+def _create(app, client, publish, batch=False):  # noqa: F811
     seed = _seed_hod(app)
     sess = _a_cse_session(app)
     if not sess:
@@ -52,6 +56,9 @@ def _create(app, client, publish):  # noqa: F811
     body = {'session_ids': [sess['id']], 'question_set_id': qsid, 'publish': publish}
     if publish:
         body['deadline_at'] = future_deadline(7)
+    if batch:
+        return c.post('/hod/feedback/batch/api/create-publish', json={'steps': {'main': body}},
+                      headers={'X-CSRF-Token': csrf}), eligible, csrf
     r = c.post('/hod/feedback/main/api/create', json=body, headers={'X-CSRF-Token': csrf})
     return r, eligible
 
@@ -76,3 +83,42 @@ def test_saving_a_draft_from_the_wizard_mails_nobody(app, client, outbox):  # no
     assert r.status_code == 200 and data['created'][0]['published'] is False
     assert data['mail'] == {}
     assert outbox == []
+
+
+def test_batch_queues_before_delivery_and_retries(app, client, outbox, monkeypatch):
+    from feedback_system import form_open_mail
+    response, eligible, csrf = _create(app, client, True, batch=True)
+    assert response.json['ok'] and response.json['mail']['status'] == 'queued', response.json
+    assert not outbox
+    url = '/hod/feedback/batch/api/deliver-opening-mail'
+    headers = {'X-CSRF-Token': csrf}
+    with app.test_request_context('/'):
+        assert form_open_mail.process_queue(-1)['processed'] == 0
+    with monkeypatch.context() as patch:
+        patch.setattr(mailer, 'send_email', lambda *a, **k: False)
+        failed = client.post(url, headers=headers)
+        assert failed.json['processed'] == 1 and failed.json['retry_in'] > 0
+    with app.app_context():
+        db.execute("UPDATE form_open_jobs SET ready_at=0, lease='interrupted'")
+        db.execute("""INSERT INTO form_open_mail_claims
+                   (student_id, year_id, semester_number, phase, form_id, pending_lease)
+                   SELECT e.student_user_id,f.academic_year_id,s.number,COALESCE(NULLIF(f.phase,''),'custom'),f.id,j.lease
+                   FROM form_open_jobs j JOIN feedback_forms f ON f.id=j.form_id
+                   JOIN semesters s ON s.id=f.semester_id
+                   JOIN form_eligible_students e ON e.form_id=f.id LIMIT 1""")
+        assert db.query('SELECT pending_lease FROM form_open_mail_claims', one=True)[0] == 'interrupted'
+    assert client.post(url, headers=headers).json['retry_in'] is None
+    assert client.post(url, headers=headers).json['processed'] == 0
+    assert len(outbox) == len(eligible) > 0
+
+
+def test_worker_skips_closed_batch(app, client, outbox, monkeypatch):
+    response, _, _ = _create(app, client, True, batch=True)
+    assert response.json['ok']
+    fid = response.json['results']['main']['created'][0]['form_id']
+    with app.app_context():
+        db.execute("UPDATE feedback_forms SET status='closed' WHERE id=?", (fid,))
+    monkeypatch.setenv('APP_BASE_URL', 'https://example.test')
+    result = app.test_cli_runner().invoke(args=['deliver-opening-mail'])
+    assert result.exit_code == 0 and 'Processed 1' in result.output, result.exception
+    assert not outbox

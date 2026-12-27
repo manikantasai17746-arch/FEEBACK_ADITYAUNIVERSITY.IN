@@ -286,7 +286,7 @@ def validate_for_publish(form_id, form=None, sc=None):
     return out
 
 
-def publish(actor, form_id):
+def publish(actor, form_id, *, mail_batch=None):
     """Validate, freeze eligibility and open the form atomically.  Returns the
     number of eligible students frozen into the form."""
     form = _load_form(form_id)
@@ -298,7 +298,7 @@ def publish(actor, form_id):
     problems = validate_for_publish(form_id, form=form, sc=sc)
     if problems:
         raise ScopeError('not_publishable', ' '.join(problems), 422)
-    return _open_with_snapshot(actor, form_id, sc)
+    return _open_with_snapshot(actor, form_id, sc, mail_batch=mail_batch)
 
 
 def publish_many(actor, form_ids, max_forms=None, notify_inapp=True):
@@ -488,7 +488,7 @@ def unrelease_for_new_phase(conn, form_id):
     return True
 
 
-def _open_with_snapshot(actor, form_id, sc, notify_inapp=True):
+def _open_with_snapshot(actor, form_id, sc, notify_inapp=True, mail_batch=None):
     """The ONE place a draft category form becomes open: snapshot the eligible
     students and flip draft -> open in a single transaction (a concurrent second
     publish loses).  Callers validate first and have already authorised ``actor``."""
@@ -510,6 +510,9 @@ def _open_with_snapshot(actor, form_id, sc, notify_inapp=True):
         if cur.rowcount != 1:                       # someone else published/closed it first
             raise ScopeError('form_locked', 'This form is no longer a draft.', 409)
         unrelease_for_new_phase(conn, form_id)
+        if mail_batch:
+            from .form_open_mail import enqueue
+            enqueue(conn, form_id, actor['id'], mail_batch)
         if notify_inapp:
             services.notify_form_published(conn, form_id)
         conn.commit()

@@ -272,6 +272,18 @@ def create_app(config=None):
     from .people import bp as people_bp
     app.register_blueprint(people_bp)
 
+    @app.cli.command('deliver-opening-mail')
+    def deliver_opening_mail():
+        """Process one ready batch. Run periodically for unattended delivery."""
+        import click
+        from .form_open_mail import process_queue
+        base = os.environ.get('APP_BASE_URL', '').strip()
+        if not base.startswith('https://'):
+            raise click.ClickException('Set APP_BASE_URL to the HTTPS portal URL.')
+        with app.test_request_context('/', base_url=base):
+            result = process_queue()
+        click.echo(f"Processed {result['processed']} queued form(s).")
+
     @app.route('/favicon.ico')
     def favicon():
         # Browsers always request /favicon.ico; serve the logo (cached) instead

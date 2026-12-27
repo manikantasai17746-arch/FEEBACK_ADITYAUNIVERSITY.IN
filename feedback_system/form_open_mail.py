@@ -58,16 +58,16 @@ def _recipients(form_ids, only_pairs=None):
               AND m.semester_number=COALESCE(sm.number, f.snapshot_semester, 0)
               AND m.phase=COALESCE(NULLIF(f.phase, ''), 'custom')
             WHERE m.student_id IS NULL AND f.id IN ({ph}) AND f.is_deleted=0 AND f.status='open'
+              AND (f.deadline_at IS NULL OR f.deadline_at='' OR f.deadline_at>?)
               AND u.role='student' AND u.is_active=1
               AND (NOT EXISTS (SELECT 1 FROM form_eligible_students e WHERE e.form_id=f.id)
                    OR EXISTS (SELECT 1 FROM form_eligible_students e WHERE e.form_id=f.id
                               AND e.student_user_id=ss.student_user_id))
               AND NOT EXISTS (SELECT 1 FROM submissions s WHERE s.form_id=f.id
-                              AND s.student_user_id=u.id)""", tuple(part))
+                              AND s.student_user_id=u.id)""", (*part, services._utc_now_iso()))
     people = {}
     for r in rows:
-        if only_pairs is not None and ((r['form_id'], r['student_id']) not in only_pairs
-                                       or services.deadline_passed(r)):
+        if only_pairs is not None and (r['form_id'], r['student_id']) not in only_pairs:
             continue
         key = (r['student_id'], r['year_id'], r['semester_number'])
         person = people.setdefault(key, {
@@ -83,7 +83,7 @@ def _recipients(form_ids, only_pairs=None):
     return sorted(people.values(), key=lambda p: (p['student_id'], p['semester']))
 
 
-def _deliver_once(person, send, to, link):
+def _deliver_once(person, send, to, link, lease=None):
     """Reserve phases atomically before SMTP, even across different workers."""
     message = mailer.forms_opened_email(
         person['roll'], person['semester'], services.format_deadline_date(person['deadline']), link)
@@ -92,11 +92,11 @@ def _deliver_once(person, send, to, link):
     try:
         # A bulk publish can include both phases. Keep one message for that action.
         for key, fid in sorted(person['claims'].items()):
-            args = (*key, fid)
+            args = (*key, fid, lease)
             cur = conn.execute("""
                 INSERT INTO form_open_mail_claims
-                    (student_id, year_id, semester_number, phase, form_id)
-                VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING""", args)
+                    (student_id, year_id, semester_number, phase, form_id, pending_lease)
+                VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING""", args)
             if cur.rowcount == 1:
                 claimed.append(args)
         conn.commit()
@@ -110,13 +110,18 @@ def _deliver_once(person, send, to, link):
         accepted = bool(send(to, *message))
         return accepted
     finally:
-        if not accepted:
+        if accepted and lease:
+            db.execute('UPDATE form_open_mail_claims SET pending_lease=NULL WHERE pending_lease=?',
+                       (lease,))
+        elif not accepted and lease:
+            db.execute('DELETE FROM form_open_mail_claims WHERE pending_lease=?', (lease,))
+        elif not accepted:
             db.executemany("""DELETE FROM form_open_mail_claims
                 WHERE student_id=? AND year_id=? AND semester_number=? AND phase=? AND form_id=?""",
-                           claimed)
+                           [args[:5] for args in claimed])
 
 
-def _send(form_ids, only_pairs=None):
+def _send(form_ids, only_pairs=None, lease=None):
     if not current_app.testing and os.environ.get('VERCEL') and not mailer.is_configured():
         return {'status': 'not_configured', 'recipients': 0, 'sent': 0, 'failed': 0,
                 'no_email': 0, 'left': 0}
@@ -136,7 +141,7 @@ def _send(form_ids, only_pairs=None):
             if not to:
                 no_email += 1
                 continue
-            accepted = _deliver_once(person, send, to, link)
+            accepted = _deliver_once(person, send, to, link, lease)
             if accepted is None:
                 duplicates += 1
             elif accepted:
@@ -154,7 +159,7 @@ def _send(form_ids, only_pairs=None):
             'no_email': no_email, 'left': left}
 
 
-def notify_opened(form_ids, *, only_pairs=None):
+def notify_opened(form_ids, *, only_pairs=None, lease=None):
     """E-mail the eligible students of the forms that were just opened.
 
     Returns a summary of counts only (``{}`` when no form was opened).  Never raises: the
@@ -164,9 +169,70 @@ def notify_opened(form_ids, *, only_pairs=None):
     if not form_ids:
         return {}
     try:
+        if lease:
+            return _send(form_ids, lease=lease)
         return _send(form_ids) if only_pairs is None else _send(form_ids, only_pairs)
     except Exception as exc:      # noqa: BLE001 - publishing already succeeded
         # Log the type only: error text from the mail server can contain addresses.
         log.warning('Opened-forms e-mail failed type=%s', type(exc).__name__)
         return {'status': 'error', 'recipients': 0, 'sent': 0, 'failed': 0, 'no_email': 0,
                 'left': 0}
+
+
+def enqueue(conn, form_id, publisher_id, batch_key):
+    """Commit with the form. A delayed start also recovers interrupted batches."""
+    conn.execute("""INSERT INTO form_open_jobs(form_id,publisher_id,batch_key,ready_at)
+                    VALUES(?,?,?,?)""", (form_id, publisher_id, batch_key, int(time.time()) + 180))
+
+
+def release_batch(batch_key):
+    """Let workers start once the last category has finished publishing."""
+    try:
+        return db.execute("UPDATE form_open_jobs SET ready_at=? WHERE batch_key=? AND lease IS NULL",
+                          (int(time.time()), batch_key)).rowcount > 0
+    except Exception:
+        db.get_db().rollback()
+        log.exception('Mail release delayed. Jobs will become ready automatically.')
+        return True
+
+
+def process_queue(publisher_id=None):
+    """Claim a single batch. A failed or interrupted worker leaves a retryable job."""
+    from uuid import uuid4
+
+    now = int(time.time())
+    owner = '' if publisher_id is None else ' AND publisher_id=?'
+    args = () if publisher_id is None else (publisher_id,)
+    lease = uuid4().hex
+    conn = db.get_db()
+    try:
+        jobs = conn.execute(f"""UPDATE form_open_jobs SET lease=?, ready_at=?
+            WHERE ready_at<=? {owner} AND batch_key=(
+                SELECT batch_key FROM form_open_jobs WHERE ready_at<=? {owner}
+                ORDER BY ready_at, batch_key LIMIT 1)
+            RETURNING form_id, failures""",
+            (lease, now + 180, now, *args, now, *args)).fetchall()
+        if jobs:
+            # An interrupted worker may have reserved a recipient before SMTP.
+            # Completed claims have no lease and survive recovery.
+            conn.execute("""DELETE FROM form_open_mail_claims WHERE pending_lease IS NOT NULL
+                          AND form_id IN (SELECT form_id FROM form_open_jobs WHERE lease=?)""",
+                         (lease,))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    if jobs:
+        result = notify_opened([job['form_id'] for job in jobs], lease=lease)
+        failed = result['status'] != 'ok' or result['failed'] or result['no_email']
+        if failed or result['left']:
+            failures = 0 if result['sent'] else jobs[0]['failures'] + 1
+            delay = 0 if not failures else min(3600, 30 * 2 ** min(7, failures - 1))
+            db.execute("""UPDATE form_open_jobs SET lease=NULL,ready_at=?,failures=?
+                          WHERE lease=?""", (int(time.time()) + delay, failures, lease))
+        else:
+            db.execute('DELETE FROM form_open_jobs WHERE lease=?', (lease,))
+    next_job = db.query('SELECT MIN(ready_at) AS due FROM form_open_jobs WHERE 1=1' + owner,
+                        args, one=True)['due']
+    return {'processed': len(jobs), 'retry_in': None if next_job is None
+            else max(1, next_job - int(time.time()))}

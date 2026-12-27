@@ -1255,4 +1255,17 @@ MIGRATIONS = [
         )""",
         "INSERT INTO question_permissions(id, hod_extras) VALUES(1, 0) ON CONFLICT(id) DO NOTHING",
     ]),
+    (65, "Queue opening emails for batch publication", [
+        "ALTER TABLE form_open_mail_claims ADD COLUMN pending_lease TEXT",
+        "CREATE INDEX ix_open_claim_pending ON form_open_mail_claims(pending_lease)",
+        """CREATE TABLE form_open_jobs(
+            form_id INTEGER PRIMARY KEY REFERENCES feedback_forms(id) ON DELETE CASCADE,
+            publisher_id INTEGER NOT NULL,
+            batch_key TEXT NOT NULL,
+            ready_at INTEGER NOT NULL,
+            lease TEXT,
+            failures INTEGER NOT NULL DEFAULT 0
+        )""",
+        "CREATE INDEX ix_open_jobs_ready ON form_open_jobs(ready_at, batch_key)",
+    ]),
 ]
