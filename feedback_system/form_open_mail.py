@@ -34,7 +34,7 @@ _MAX_FAILURES_IN_A_ROW = 5    # a broken mail account should not be hammered stu
 _CHUNK = 500                  # keeps the IN (...) list under every database's parameter limit
 
 
-def _recipients(form_ids):
+def _recipients(form_ids, only_pairs=None):
     """One entry per (student, semester): roll, stored e-mail, semester label, earliest deadline."""
     ids = sorted({int(i) for i in form_ids})
     rows = []
@@ -66,6 +66,9 @@ def _recipients(form_ids):
                               AND s.student_user_id=u.id)""", tuple(part))
     people = {}
     for r in rows:
+        if only_pairs is not None and ((r['form_id'], r['student_id']) not in only_pairs
+                                       or services.deadline_passed(r)):
+            continue
         key = (r['student_id'], r['year_id'], r['semester_number'])
         person = people.setdefault(key, {
             'student_id': r['student_id'], 'roll': r['roll'], 'email': r['email'],
@@ -113,11 +116,11 @@ def _deliver_once(person, send, to, link):
                            claimed)
 
 
-def _send(form_ids):
+def _send(form_ids, only_pairs=None):
     if not current_app.testing and os.environ.get('VERCEL') and not mailer.is_configured():
         return {'status': 'not_configured', 'recipients': 0, 'sent': 0, 'failed': 0,
                 'no_email': 0, 'left': 0}
-    people = _recipients(form_ids)
+    people = _recipients(form_ids) if only_pairs is None else _recipients(form_ids, only_pairs)
     link = url_for('auth.landing', _external=True)
     sent = failed = no_email = done = streak = duplicates = 0
     started = time.monotonic()
@@ -151,7 +154,7 @@ def _send(form_ids):
             'no_email': no_email, 'left': left}
 
 
-def notify_opened(form_ids):
+def notify_opened(form_ids, *, only_pairs=None):
     """E-mail the eligible students of the forms that were just opened.
 
     Returns a summary of counts only (``{}`` when no form was opened).  Never raises: the
@@ -161,7 +164,7 @@ def notify_opened(form_ids):
     if not form_ids:
         return {}
     try:
-        return _send(form_ids)
+        return _send(form_ids) if only_pairs is None else _send(form_ids, only_pairs)
     except Exception as exc:      # noqa: BLE001 - publishing already succeeded
         # Log the type only: error text from the mail server can contain addresses.
         log.warning('Opened-forms e-mail failed type=%s', type(exc).__name__)

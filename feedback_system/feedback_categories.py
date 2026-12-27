@@ -273,6 +273,59 @@ def snapshot_eligibility(conn, form_id, sc):
                         (form_id,)).fetchone()[0]
 
 
+def extend_open_forms(conn, new_pairs):
+    """Append only new HOD registrations, inside the import transaction."""
+    from . import services
+
+    by_session = {}
+    for session_id, student_id in new_pairs:
+        by_session.setdefault(session_id, set()).add(student_id)
+    sessions = sorted(by_session)
+    added = set()
+    lock = ' FOR UPDATE OF f' if db.using_postgres() else ''
+    for start in range(0, len(sessions), 400):
+        ids = sessions[start:start + 400]
+        forms = conn.execute(f"""
+            SELECT f.*, fs.session_id AS linked_session
+            FROM form_sessions fs JOIN feedback_forms f ON f.id=fs.form_id
+            WHERE fs.session_id IN ({','.join('?' * len(ids))})
+              AND f.status='open' AND f.is_deleted=0
+              AND {services._NOT_REPLACED.format(col='fs.session_id')}
+            ORDER BY f.id{lock}""", tuple(ids)).fetchall()
+        for form in forms:
+            if services.deadline_passed(form):
+                continue
+            fid, sid = form['id'], form['linked_session']
+            if form['category'] in CATEGORIES and is_session_scoped(form):
+                try:
+                    if scope_for_form(form)['session_id'] != sid:
+                        continue
+                except ScopeError:
+                    continue
+            # Legacy forms use live enrollment. Creating a partial snapshot
+            # for them would accidentally exclude the original students.
+            if not form['eligibility_snapshot_at'] and not has_snapshot(fid):
+                added.update((fid, uid) for uid in by_session[sid])
+                continue
+            students = sorted(by_session[sid])
+            for offset in range(0, len(students), 400):
+                part = students[offset:offset + 400]
+                inserted = conn.execute(f"""
+                    INSERT INTO form_eligible_students(form_id, student_user_id)
+                    SELECT ?, u.id FROM users u
+                    WHERE u.id IN ({','.join('?' * len(part))})
+                      AND u.role='student' AND u.is_active=1
+                      AND NOT EXISTS (SELECT 1 FROM submissions s
+                          WHERE s.form_id=? AND s.student_user_id=u.id)
+                    ON CONFLICT DO NOTHING RETURNING student_user_id""",
+                    (fid, *part, fid)).fetchall()
+                added.update((fid, row[0]) for row in inserted)
+            conn.execute("""UPDATE feedback_forms SET eligible_count_at_publish=(
+                SELECT COUNT(*) FROM form_eligible_students WHERE form_id=?)
+                WHERE id=?""", (fid, fid))
+    return added
+
+
 def has_snapshot(form_id):
     return db.query('SELECT 1 FROM form_eligible_students WHERE form_id=? LIMIT 1',
                     (form_id,), one=True) is not None

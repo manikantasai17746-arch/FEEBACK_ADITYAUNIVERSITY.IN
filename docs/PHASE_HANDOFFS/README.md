@@ -1,5 +1,12 @@
 # Phase Handoffs and Verification Reports
 
+## HOD late registration
+
+A confirmed HOD import extends matching open, unexpired snapshots inside the import transaction. Legacy forms keep live eligibility. After commit the opening mail service limits delivery to the added pairs with existing student/year/semester/phase deduplication. No migration or backfill. SQLite tests used simulated email. PostgreSQL and live email were not exercised.
+
+- `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_hod_semester_import.py tests/test_form_open_mail.py tests/test_form_open_mail_wizard.py` ran before the final existing-account test. 48 passed and 2 failed. Both failures reproduced at e5047a1 with the same command restricted to the first file and `-k 'blank_template or student_fresh_phase'` (19 deselected). They concern workbook column count and promotion page text.
+- `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_hod_semester_import.py -k 'existing_student_gets or late_registration'` passed all 4 focused cases, 21 deselected.
+
 ## Dean feedback request page
 
 The responsive form separates phase, semester and deadline fields from HOD selection, the message and sending. Selection counts follow enabled rows. No backend changes or migration. `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_request_form.py tests/test_dean_request_tracking.py` passed 15 tests. Simulated JS phase and select-all checks passed. Browser layout remains unverified.

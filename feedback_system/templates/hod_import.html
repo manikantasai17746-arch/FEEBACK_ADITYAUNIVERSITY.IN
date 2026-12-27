@@ -11,6 +11,9 @@
   {% for b in branches %}<strong>{{ b.code }} — {{ b.name }}</strong>{% if b.years %} (Years {{ b.years|join(', ') }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.
   A file containing any other department is rejected and nothing is saved.
   Existing records, forms and feedback are kept.</p>
+<p class="sub">Importing new registrations gives students access to matching open feedback forms
+  and sends an opening email if they haven't already received one for that semester and phase.
+  Checking a file sends no email. Closed and expired forms stay unchanged.</p>
 
 <div id="check-area">
 {% if problems %}
@@ -46,6 +49,13 @@
     {{ data.new_enrollments }} timetable enrollments and
     {{ data.new_session_eligibility }} subject eligibility records.
     Existing enrollments and feedback submissions were preserved.</p>
+  {% if data.open_assignments %}
+  <p><strong>Open feedback forms</strong> &middot; {{ data.open_assignments }} new student-form assignments.
+    Opening emails sent: {{ data.open_mail.sent or 0 }}. Students already notified for the same semester and phase are skipped.</p>
+  {% if data.open_mail.status != 'ok' or data.open_mail.failed or data.open_mail.left or data.open_mail.no_email %}
+  <p role="alert">Some opening emails could not be sent. Students can still access their forms. Use Email pending students to send a reminder.</p>
+  {% endif %}
+  {% endif %}
   {% endif %}
   {% for w in data.warnings %}<p class="sub">⚠ {{ w }}</p>{% endfor %}
   {% if done %}

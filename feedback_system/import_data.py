@@ -1246,7 +1246,7 @@ def _import_timetable(app, semester_number, academic_year, progress,
         progress(f'Lab/room settings: {n_lab}; Second Faculty assignments: {n_second}')
 
     if before_commit:
-        before_commit(conn, timetable_id, ay_id, sem_id, branch_id)
+        before_commit(conn, timetable_id, ay_id, sem_id, branch_id, new_eligibility_pairs)
     conn.commit()
     return {
         'rows': len(raw), 'branches': len(branch_id), 'timetables': len(timetable_id),

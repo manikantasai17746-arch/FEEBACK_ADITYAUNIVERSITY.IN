@@ -352,3 +352,67 @@ def test_graduation_requires_final_semester(app, semester):
         assert lc.list_terms(conn)[0]['graduated']
         lc.restore_term(conn, source, None, 'restore for correction')
         assert not lc.list_terms(conn)[0]['graduated']
+
+
+@pytest.mark.parametrize('state', ['open', 'closed', 'expired'])
+def test_late_registration_only_extends_open_feedback(app, monkeypatch, state):
+    from feedback_system import mailer, feedback_categories as fc
+    from test_semester_lifecycle import answer, make_form, session_of
+
+    sent = []
+    monkeypatch.delenv('MAIL_USER', raising=False)
+    monkeypatch.setattr(mailer, 'send_email',
+                        lambda to, *args, **kwargs: sent.append(to) or True)
+    _, client = _hod(app)
+    assert b'Import complete' in _send(client, _book(CSE)).data
+    sid = session_of(app, 4, YEAR, '9001')
+    fid = make_form(app, sid, status='closed' if state == 'closed' else 'open')
+    with app.app_context():
+        assert fc.has_snapshot(fid)
+        if state == 'expired':
+            db.execute("UPDATE feedback_forms SET deadline_at='2000-01-01T00:00:00' WHERE id=?", (fid,))
+    sent.clear()
+    updated = _book({'CSE': CSE['CSE'] + [('T1', '9001', '26A003'), ('T2', '9002', '26A004')]})
+    assert _send(client, updated, action='preview').status_code == 200
+    assert not sent
+    result = _send(client, updated)
+    assert b'Import complete' in result.data
+    with app.app_context():
+        uid = db.query("SELECT id FROM users WHERE roll='26A003'", one=True)['id']
+        assert fc.student_in_snapshot(uid, fid) == (state == 'open')
+        assert db.query('SELECT eligible_count_at_publish AS n FROM feedback_forms WHERE id=?',
+                        (fid,), one=True)['n'] == (3 if state == 'open' else 2)
+    if state == 'open':
+        assert len(sent) == 1 and sent[0].upper().startswith('26A003@')
+        assert b'Opening emails sent: 1' in result.data
+        answer(app, sid, fid, '26A003')
+        assert _count(app, 'submissions') == 1
+    else:
+        assert not sent
+    assert _send(client, updated).status_code == 409
+    assert len(sent) == (1 if state == 'open' else 0)
+
+
+def test_existing_student_gets_new_subject_without_repeat_phase_mail(app, monkeypatch):
+    from feedback_system import feedback_categories as fc, form_open_mail, mailer
+    from test_semester_lifecycle import make_form, session_of
+
+    sent = []
+    monkeypatch.delenv('MAIL_USER', raising=False)
+    monkeypatch.setattr(mailer, 'send_email', lambda to, *a, **kw: sent.append(to) or True)
+    _, client = _hod(app)
+    _send(client, _book(CSE))
+    _send(client, _book({'CSE': [('T1', '9002', '26A001')]}, 'C2'))
+    first = make_form(app, session_of(app, 4, YEAR, '9001'))
+    second = make_form(app, session_of(app, 4, YEAR, '9002'))
+    with app.test_request_context('/'):
+        assert form_open_mail.notify_opened([first])['sent'] == 2
+    sent.clear()
+    result = _send(client, _book({'CSE': [('T1', '9002', '26A001'),
+                                           ('T1', '9002', '26A002')]}, 'C2'))
+    assert b'Import complete' in result.data
+    with app.app_context():
+        uid = db.query("SELECT id FROM users WHERE roll='26A002'", one=True)['id']
+        assert fc.student_in_snapshot(uid, second)
+        assert fc.student_in_snapshot(uid, first)
+    assert not sent

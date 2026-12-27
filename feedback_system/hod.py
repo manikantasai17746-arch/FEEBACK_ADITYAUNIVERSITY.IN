@@ -5449,10 +5449,14 @@ def import_semester():
     claimed = []
     claim = _claim_imported_timetables(user, claimed)
 
-    def before_commit(conn, timetable_ids, ay_id, sem_id, branch_ids):
+    added = set()
+
+    def before_commit(conn, timetable_ids, ay_id, sem_id, branch_ids, new_pairs):
         if source:
             _check_promotion(user, branches, source, raw, semester, year)
         claim(conn, timetable_ids, ay_id, sem_id, branch_ids)
+        from .feedback_categories import extend_open_forms
+        added.update(extend_open_forms(conn, new_pairs))
         if form['btech']:
             conn.executemany('UPDATE timetables SET is_btech=1 WHERE id=?',
                              [(tid,) for tid in timetable_ids.values()])
@@ -5465,6 +5469,7 @@ def import_semester():
         ctx['problems'] = (['Import failed and nothing was saved. Contact the Administrator.']
                            if status == 500 else problems)
         return page(status)
+    mail = form_open_mail.notify_opened({fid for fid, _ in added}, only_pairs=added) if added else {}
     audit('hod.import_timetable', 'timetable', None,
           f"{upload.filename} -> semester {semester}, {year}, "
           f"{', '.join(sorted(branch_names))}: {counts['rows']} rows, "
@@ -5472,7 +5477,7 @@ def import_semester():
     # summarize() holds this file's own counts, not the system-wide totals.
     ctx['result'] = dict(counts, semester=semester, academic_year=year,
                          filename=upload.filename, warnings=report['warnings'],
-                         claimed=claimed,
+                         claimed=claimed, open_mail=mail, open_assignments=len(added),
                          new_student_accounts=_stats['new_student_accounts'],
                          new_enrollments=_stats['new_enrollments'],
                          new_session_eligibility=_stats['new_session_eligibility'])
