@@ -1,0 +1,107 @@
+#action-tracker { margin: 1.6rem auto; color: var(--tt-ink); }
+#action-tracker :is(h1,h2,h3,h4,p,label) { margin: 0; }
+#action-tracker h1 { font-size: clamp(1.55rem, 2.2vw, 2rem); }
+#action-tracker h2 { font-size: 1.35rem; }
+#action-tracker h3 { font-size: 1.05rem; }
+#action-tracker h4 { font-size: 1rem; }
+#action-tracker :is(p,small,.at-mail) { color: var(--tt-muted); font-size: .88rem; }
+#action-tracker :is(.at-line,.at-tools,.at-person,.at-meter) {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+#action-tracker .at-line { justify-content: space-between; flex-wrap: wrap; }
+#action-tracker .at-tools { flex-wrap: wrap; gap: .5rem; margin: 0; }
+#action-tracker .at-tools select { width: auto; min-width: 0; max-width: 100%; }
+#action-tracker :is(#count-check,.at-actions) {
+  background: var(--tt-card);
+  border: 1px solid var(--tt-line);
+  border-radius: 16px;
+  margin-top: 1.25rem;
+  padding: clamp(.85rem, 2vw, 1.5rem);
+}
+#action-tracker article { margin-top: 1.15rem; border-top: 1px solid var(--tt-line); }
+#action-tracker .at-owner { padding: 1rem 0; }
+#action-tracker .at-person { overflow-wrap: anywhere; }
+#action-tracker .at-photo {
+  display: grid;
+  place-items: center;
+  background: var(--tt-blue-bg);
+  color: var(--tt-link);
+  border: 1px solid var(--tt-line);
+  width: 44px;
+  height: 52px;
+  flex: none;
+  object-fit: cover;
+  object-position: center 20%;
+  border-radius: 10px;
+}
+#action-tracker .at-owner .at-photo { width: 54px; height: 62px; }
+#action-tracker .at-phases {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,480px),1fr));
+  align-items: start;
+  gap: 1rem;
+}
+#action-tracker .at-phase { border: 1px solid var(--tt-line); border-radius: 12px; overflow: hidden; }
+#action-tracker .at-phase > .at-line {
+  background: var(--tt-blue-bg);
+  padding: .85rem 1rem;
+  font-size: .9rem;
+  font-weight: 700;
+}
+#action-tracker .at-row {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1.5fr;
+  gap: .7rem;
+  align-items: center;
+  padding: .85rem 1rem;
+  font-size: .92rem;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--tt-line);
+}
+#action-tracker .at-row > :last-child { justify-self: end; }
+#action-tracker .at-meter { white-space: nowrap; min-width: 0; }
+#action-tracker progress {
+  min-width: 0;
+  width: 100%;
+  height: 7px;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  accent-color: var(--tt-link);
+}
+#action-tracker progress::-webkit-progress-bar { background: var(--tt-line); }
+#action-tracker progress::-webkit-progress-value { background: var(--tt-link); }
+#action-tracker .at-status {
+  padding: .25rem .65rem;
+  font-size: .82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border-radius: 2rem;
+}
+#action-tracker .at-complete { background: var(--tt-ok-bg); color: var(--tt-ok); }
+#action-tracker .at-missing { background: var(--tt-warn-bg); color: var(--tt-warn); }
+#action-tracker .at-missing span {
+  display: inline-block;
+  width: .45rem;
+  height: .45rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin: 0 .2rem .15rem .35rem;
+}
+#action-tracker details[open] .at-missing span { transform: rotate(225deg); margin-bottom: 0; }
+#action-tracker summary { cursor: pointer; list-style: none; }
+#action-tracker summary::-webkit-details-marker { display: none; }
+#action-tracker summary:focus-visible { outline: 2px solid var(--tt-link); outline-offset: -3px; }
+#action-tracker summary:hover { background: var(--tt-hover); }
+#action-tracker details ul { list-style: none; margin: 0; padding: 0 1rem; max-height: 22rem; overflow: auto; }
+#action-tracker details li { padding: .75rem 0; border-top: 1px solid var(--tt-line); font-size: .92rem; }
+#action-tracker .at-scroll { margin-top: 1rem; overflow-x: auto; }
+#action-tracker td[colspan="8"].muted { text-align: center; padding: 1.5rem; }
+@media (max-width: 540px) {
+  #action-tracker .at-row { grid-template-columns: 1fr auto; padding: .7rem; }
+  #action-tracker .at-meter { grid-row: 2; grid-column: 1 / -1; }
+  #action-tracker .at-tools label { width: 100%; }
+}

@@ -123,6 +123,8 @@ def test_counts_missing_list_and_drafts(app, w, dean):
     assert [(m['teacher'], m['subject_code'], m['section']) for m in one['types'][0]['missing']] == [
         ('Teacher T2', 's2', 'hodA-T')]
     page = dean.get('/dean/actions').get_data(as_text=True)
+    assert '/employee-photo/T2' in page and '/employee-photo/hodA' in page
+    assert '3 / 4 published' in page and '<progress' in page
     assert 'Not equal: 1 missing' in page and 'All equal' in page and 'No form created' in page
 
 

@@ -1,55 +1,92 @@
 {% extends 'base.html' %}
 {% block title %}Improvement Actions — Dean{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-actions.css') }}">
+{% endblock %}
+{% macro portrait(code, name) %}
+  {% if code %}<img class="at-photo" loading="lazy" alt="" src="{{ url_for('photos.serve', emp_code=code) }}">
+  {% else %}<span class="at-photo" aria-hidden="true">{{ (name or '?')[:1]|upper }}</span>{% endif %}
+{% endmacro %}
 {% block body %}
-<div class="container page">
-  <div class="page-header">
+<div id="action-tracker">
+  <div class="at-line at-title">
     <h1>Improvement Action Tracker</h1>
-  </div>
-  <div class="btn-row" style="margin-bottom:1rem">
-    <a class="btn btn-ok" href="{{ url_for('dean.actions_bulk') }}">✉ Send review requests by score</a>
-    <a class="btn btn-primary" href="{{ url_for('dean.request_feedback_form') }}">📝 Request feedback form</a>
-    <a class="btn btn-ghost" href="{{ url_for('dean.action_new') }}">+ New action</a>
+    <div class="at-tools">
+      <a class="btn btn-ghost" href="{{ url_for('dean.action_new') }}">+ New action</a>
+      <a class="btn btn-ghost" href="{{ url_for('dean.actions_bulk') }}">Send review requests by score</a>
+      <a class="btn btn-primary" href="{{ url_for('dean.request_feedback_form') }}">Request feedback form</a>
+    </div>
   </div>
   {% if checks %}
-  <div class="card" id="count-check" style="margin-bottom:1rem">
-    <h2>Form count check</h2>
-    <form method="get" action="{{ url_for('dean.actions') }}">
-      <label for="cc-term">Semester</label>
-      <select id="cc-term" name="term">
-        {% for t in terms %}<option value="{{ t.key }}" {{ 'selected' if t.key == term.key }}>{{ t.label }}</option>{% endfor %}
-      </select>
-      <button class="btn btn-ghost btn-sm" type="submit">Show</button>
-    </form>
-    <p class="sub">Assignments that have a published form, out of all assignments. Drafts do not count.</p>
-    {% for h in checks %}
-    <h3>{{ h.name }} <span class="badge">{{ h.status }} {{ h.sent_at }}</span></h3>
-    <div style="overflow-x:auto">
-    <table class="data">
-      <thead><tr><th>Phase</th><th>Type</th><th>Published / Total</th><th>Status</th></tr></thead>
-      <tbody>
-        {% for p in h.phases %}{% for c in p.types %}
-        <tr>
-          <td>{{ p.label }}</td><td>{{ c.label }}</td><td>{{ c.published }} / {{ c.total }}</td>
-          <td class="wrap">
-            {% if not c.total %}<span class="muted">No assignments</span>
-            {% elif not c.missing %}<span class="badge badge-open">All equal</span>
-            {% else %}
-            <details><summary>Not equal: {{ c.missing|length }} missing</summary>
-              <ul>{% for m in c.missing %}
-                <li>{{ m.teacher }} — {{ m.subject_code }} {{ m.subject_name }} — {{ m.section }} — {{ c.label }}: No form created</li>
-              {% endfor %}</ul>
-            </details>
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}{% endfor %}
-      </tbody>
-    </table>
+  <section id="count-check">
+    <div class="at-line">
+      <div>
+        <h2>Form count check</h2>
+        <p>Published forms by assignment. Drafts count as missing.</p>
+      </div>
+      <form class="at-tools" method="get" action="{{ url_for('dean.actions') }}">
+        <label for="cc-term">Semester</label>
+        <select id="cc-term" name="term">
+          {% for t in terms %}<option value="{{ t.key }}" {{ 'selected' if t.key == term.key }}>{{ t.label }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-primary" type="submit">Show</button>
+      </form>
     </div>
+    {% for h in checks %}
+    <article>
+      <div class="at-line at-owner">
+        <div class="at-person">
+          {{ portrait(h.emp_code, h.name) }}
+          <div><h3>{{ h.name }}</h3><small>Head of Department{% if h.emp_code %} &middot; {{ h.emp_code }}{% endif %}</small></div>
+        </div>
+        <span class="at-mail">{{ h.status }} &middot; {{ h.sent_at }}</span>
+      </div>
+      <div class="at-phases">
+        {% for p in h.phases %}
+        <section class="at-phase">
+          <div class="at-line">
+            <h4>{{ p.label }}</h4>
+            <span>{{ p.types|sum(attribute='published') }} / {{ p.types|sum(attribute='total') }} published</span>
+          </div>
+          {% for c in p.types %}
+          {% set summary %}
+            <strong>{{ c.label }}</strong>
+            <span class="at-meter"><progress value="{{ c.published }}" max="{{ c.total or 1 }}" aria-label="{{ p.label }} {{ c.label }} published"></progress>{{ c.published }} / {{ c.total }}</span>
+          {% endset %}
+          {% if c.missing %}
+          <details>
+            <summary class="at-row">{{ summary }}
+              <span class="at-status at-missing" title="Not equal: {{ c.missing|length }} missing">{{ c.missing|length }} missing <span aria-hidden="true"></span></span>
+            </summary>
+            <ul aria-label="{{ p.label }} {{ c.label }} missing forms">
+              {% for m in c.missing %}
+              <li class="at-person">
+                {{ portrait(m.emp_code, m.teacher) }}
+                <div><strong>{{ m.teacher }}</strong>{% if m.emp_code %} <small>({{ m.emp_code }})</small>{% endif %}
+                  <p>{{ m.subject_code }} &middot; {{ m.subject_name }}</p>
+                  <small>{{ m.section }} &middot; {{ c.label }} &middot; No form created or still in draft</small>
+                </div>
+              </li>
+              {% endfor %}
+            </ul>
+          </details>
+          {% else %}
+          <div class="at-row">{{ summary }}
+            {% if c.total %}<span class="at-status at-complete" title="All equal">Complete</span>
+            {% else %}<small>No assignments</small>{% endif %}
+          </div>
+          {% endif %}
+          {% endfor %}
+        </section>
+        {% endfor %}
+      </div>
+    </article>
     {% endfor %}
-  </div>
+  </section>
   {% endif %}
-  <div class="card">
+  <section class="at-actions">
+    <h2>Improvement actions</h2>
+    <div class="at-scroll">
     <table class="data data-table">
       <thead>
         <tr><th>Title</th><th>Teacher</th><th>Dept</th><th>Status</th><th>Priority</th><th>Owner</th><th>Due</th><th></th></tr>
@@ -62,7 +99,7 @@
             {% elif a.owner_user_id and a.teacher_user_id and a.status in ('planned','in_progress') %}<div class="sub"><span class="badge">Waiting for HOD reply</span></div>{% endif %}
             {% if a.raised_by_role == 'hod' %}<div class="sub" style="margin-top:.3rem"><span class="badge badge-open">Raised by HOD</span> {{ a.creator_name or '' }}</div>{% endif %}
             {% if a.status == 'completed' and not a.closed_at %}<div class="sub" style="margin-top:.3rem"><span class="badge">Resolved — awaiting your confirmation</span></div>{% endif %}</td>
-          <td class="wrap">{{ a.teacher_name or '—' }}</td>
+          <td class="wrap"><div class="at-person">{% if a.teacher_name %}{{ portrait(a.teacher_emp_code, a.teacher_name) }}{% endif %}{{ a.teacher_name or '—' }}</div></td>
           <td>{{ a.branch_code or '—' }}</td>
           <td><span class="badge">{{ a.status }}</span></td>
           <td>{{ a.priority }}</td>
@@ -81,6 +118,7 @@
         {% endfor %}
       </tbody>
     </table>
-  </div>
+    </div>
+  </section>
 </div>
 {% endblock %}

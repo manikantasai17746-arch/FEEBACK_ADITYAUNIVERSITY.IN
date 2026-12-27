@@ -160,7 +160,7 @@ def _assignments(tt_ids):
         return out
     sessions = db.query(
         f"""SELECT cs.id AS session_id, cs.subject_code, cs.subject_name, t.code AS section,
-                   u.name AS teacher, u.is_active AS active, ts.lab_status
+                   u.name AS teacher, u.emp_code, u.is_active AS active, ts.lab_status
             FROM class_sessions cs
             JOIN timetables t ON t.id = cs.timetable_id
             JOIN users u ON u.id = cs.teacher_user_id
@@ -174,7 +174,7 @@ def _assignments(tt_ids):
             out['lab'].append(item)
     seconds = db.query(
         f"""SELECT sfa.id AS key, cs.id AS session_id, cs.subject_code, cs.subject_name,
-                   t.code AS section, u.name AS teacher, u.is_active AS active
+                   t.code AS section, u.name AS teacher, u.emp_code, u.is_active AS active
             FROM second_faculty_assignments sfa
             JOIN class_sessions cs ON cs.id = sfa.session_id
             JOIN timetables t ON t.id = cs.timetable_id
@@ -240,6 +240,7 @@ def _requested_phases(mails):
 def report(dean_id, hods, raw_term, branch_id=None):
     """(active terms, selected term, active rows) for the HODs this Dean mailed."""
     names = {h['id']: h['name'] for h in hods}
+    codes = {h['id']: dict(h).get('emp_code') for h in hods}
     if not names:
         return [], None, []
     mails = db.query(
@@ -284,7 +285,7 @@ def report(dean_id, hods, raw_term, branch_id=None):
             tt_ids = list(dict.fromkeys(t['id'] for t in tts))
             wanted = _requested_phases(hod_mails)
             latest = hod_mails[0]
-            rows.append({'name': names[hod_id],
+            rows.append({'name': names[hod_id], 'emp_code': codes[hod_id],
                          'status': MAIL_STATUS.get(latest['status'], latest['status']),
                          'sent_at': str(latest['sent_at'])[:10],
                          'phases': _check(tt_ids, wanted)})
@@ -299,7 +300,8 @@ def report(dean_id, hods, raw_term, branch_id=None):
         timetables = active_timetables[(m['hod_id'], *picked['ids'])]
         term_mails = [x for x in mails if x['hod_id'] == m['hod_id']
                       and (x['ay'], x['sem']) == picked['ids']]
-        rows.append({'name': names[m['hod_id']], 'status': MAIL_STATUS.get(m['status'], m['status']),
+        rows.append({'name': names[m['hod_id']], 'emp_code': codes[m['hod_id']],
+                     'status': MAIL_STATUS.get(m['status'], m['status']),
                      'sent_at': str(m['sent_at'])[:10],
                      'phases': _check([t['id'] for t in timetables], _requested_phases(term_mails))})
     rows.sort(key=lambda r: (r['name'] or '').lower())

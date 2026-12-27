@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Dean Actions tracker
+
+The tracker shows requested phases side by side on wide screens. HODs, missing assignments and action rows use the existing employee photo service. Counts and permissions are unchanged. No migration required.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_request_tracking.py tests/test_dean_action_assignment.py tests/test_dean_request_form.py` passed all 27 tests. The missing list test passed again after a wording change. Browser layout and live photos remain unverified.
+
 ## Closed phase reporting after late enrollment
 
 HOD and Dean progress, tracking totals and pending lists now restrict live session membership to saved form eligibility when present. Legacy forms without a roster retain session-based counting. No migration or registration changes. SQLite regression verified 106 eligible, 2 submitted, 104 pending and 1.9% in a closed phase after importing student 107, who was included in the next phase. Production data was not inspected.
