@@ -19,7 +19,7 @@
     <p>Available phase scores: <strong>{{ state.percentages }}</strong>. Each teacher’s Phase 1 and Phase 2 percentages are saved separately by subject and faculty type. Multiple classes for the same subject and type are averaged.</p>
     {% if state.missing %}<p>Forms without a usable score or teacher details: {{ state.missing }}. These cannot be saved.</p>{% endif %}
     {% if not configured %}
-      <p role="alert">Deletion is disabled. Configure DELETE_OTP_EMAIL and outgoing mail.</p>
+      <p role="alert">Deletion is disabled. {{ 'Add an email to your Dean account and check outgoing mail.' if by_dean else 'Configure DELETE_OTP_EMAIL and outgoing mail.' }}</p>
     {% else %}
       {% if mode %}
       <form method="post">
@@ -41,7 +41,7 @@
           <label><input type="radio" name="mode" value="keep" required> Yes, save percentages to teacher history</label><br>
           <label><input type="radio" name="mode" value="discard" required> No, delete without saving percentages</label>
         </fieldset>
-        <p style="margin:.8rem 0">Approval mailbox: {{ masked }}</p>
+        <p style="margin:.8rem 0">{{ 'OTP goes to your email' if by_dean else 'Approval mailbox' }}: {{ masked }}</p>
         <button class="btn btn-primary" type="submit">Send approval OTP</button>
       </form>
       {% if mode %}</details>{% endif %}

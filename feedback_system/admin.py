@@ -2005,7 +2005,14 @@ def semester_delete(token):
     conn = db.get_db()
     back = url_for('admin.semesters')
     here = url_for('admin.semester_delete', token=token)
-    recipients = _delete_otp_recipients()
+    # A Dean approves with a code sent to their own account e-mail; an Admin keeps the approval mailbox.
+    by_dean = admin['role'] == 'dean'
+    if by_dean:
+        row = db.query('SELECT email FROM users WHERE id=?', (admin['id'],), one=True)
+        own = ((row['email'] if row else '') or '').strip()
+        recipients = [own] if '@' in own else []
+    else:
+        recipients = _delete_otp_recipients()
     configured = (recipients and all(mailer.clean_email(r) for r in recipients)
                   and (current_app.testing or mailer.is_configured()))
     uid = admin['id']
@@ -2017,7 +2024,9 @@ def semester_delete(token):
         if request.method == 'POST' and action not in ('send', 'delete'):
             abort(400)
         if action and not configured:
-            raise lifecycle.LifecycleError('Deletion requires DELETE_OTP_EMAIL and configured mail delivery.')
+            raise lifecycle.LifecycleError(
+                'Add an email to your Dean account to delete a semester.' if by_dean and not recipients
+                else 'Deletion requires DELETE_OTP_EMAIL and configured mail delivery.')
         pending = session.get('semester_delete') or {}
         if action == 'delete':
             if (pending.get('token') != token or pending.get('uid') != uid
@@ -2055,7 +2064,7 @@ def semester_delete(token):
             label = state['term']['label']
             summary = (f"Save {state['percentages']} teacher phase percentages first."
                        if mode == 'keep' else 'Discard teacher scores for this semester.')
-            text = (f"Administrator {admin['username']} requested permanent deletion of {label}. "
+            text = (f"{'Dean' if by_dean else 'Administrator'} {admin['username']} requested permanent deletion of {label}. "
                     f"This includes {len(state['ids'])} feedback forms, "
                     f"{state['counts']['Submissions']} submissions and "
                     f"{state['counts']['Management suggestions']} suggestions. {summary}")
@@ -2070,7 +2079,8 @@ def semester_delete(token):
             session['semester_delete'] = dict(uid=uid, token=token, digest=state['digest'],
                                                mode=mode, purpose=purpose)
             audit('admin.semester_delete_requested', 'semester_lifecycle', None, f'{token} {mode}')
-            flash('OTP sent to the deletion approval mailbox.', 'success')
+            flash('OTP sent to your Dean account email.' if by_dean
+                  else 'OTP sent to the deletion approval mailbox.', 'success')
             return redirect(here)
 
         mode = None
@@ -2079,7 +2089,7 @@ def semester_delete(token):
                 and verification.pending(uid, pending['purpose'])):
             mode = pending['mode']
         return render_template('admin_semester_delete.html', user=admin, state=state, mode=mode,
-                               configured=configured, masked=', '.join(_mask_email(r) for r in recipients))
+                               configured=configured, by_dean=by_dean, masked=', '.join(_mask_email(r) for r in recipients))
     except lifecycle.LifecycleError as exc:
         conn.rollback()
         flash(str(exc), 'error')

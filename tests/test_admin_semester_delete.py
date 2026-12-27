@@ -182,3 +182,22 @@ def test_keep_never_overwrites_existing_scores(app, inbox):
     with app.app_context():
         assert db.query('SELECT phase1 FROM historical_faculty_scores', one=True)[0] == 88
         assert db.query('SELECT 1 FROM feedback_forms WHERE id=?', (fid,))
+
+
+def test_dean_gets_the_code_on_their_own_email(app, inbox, monkeypatch):
+    from test_hod_semester_import import _hod, _send, _book, CSE
+    with app.app_context():
+        db.execute("INSERT INTO branches(code, name) VALUES('CSE', 'CSE')")
+    _, hod = _hod(app)
+    assert b'Import complete' in _send(hod, _book(CSE)).data
+    with app.app_context():
+        url = path(lc.list_terms(db.get_db())[0]['token'])
+        db.execute("UPDATE users SET role='dean', email='dean@college.edu' WHERE role='hod'")
+        dean = db.query("SELECT id FROM users WHERE role='dean'", one=True)['id']
+    with hod.session_transaction() as sess:
+        assert sess['uid'] == dean
+    sent = []
+    monkeypatch.setattr(mailer, 'send_email',
+                        lambda to, subject, text, html: sent.append(to) or True)
+    request_code(hod, url, 'discard')
+    assert sent == ['dean@college.edu']
