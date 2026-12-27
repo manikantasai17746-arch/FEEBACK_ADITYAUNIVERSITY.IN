@@ -936,3 +936,17 @@ body.role-dean .hod-create .hod-dept-years label input {
   display: inline-block; width: auto; margin: 0;
 }
 body.role-dean .hod-create [hidden], body.role-dean .hod-dept-years [hidden] { display: none !important; }
+
+/* One-row Dean top bar: the Admin tab made the links too wide, pushing Logout to a second line. */
+@media (min-width: 901px) {
+  body.role-dean .topbar-inner { max-width: 1440px; gap: .5rem; padding-left: 12px; padding-right: 12px; }
+  body.role-dean .topnav { gap: 0; margin-left: auto; }
+  body.role-dean .topnav > a:not(.nav-user) { padding: .4rem .5rem; font-size: .84rem; }
+  body.role-dean .a11y-bar { gap: .2rem; margin: 0 .25rem; }
+  body.role-dean .a11y-bar button { min-width: 32px; height: 34px; padding: 0 .4rem; }
+  body.role-dean .topnav .logout-form { margin-left: .25rem; padding-left: .35rem; }
+}
+@media (min-width: 901px) and (max-width: 1200px) {
+  body.role-dean .brand-text { display: none; }
+  body.role-dean .topnav > a:not(.nav-user) { padding: .4rem .3rem; font-size: .8rem; }
+}
