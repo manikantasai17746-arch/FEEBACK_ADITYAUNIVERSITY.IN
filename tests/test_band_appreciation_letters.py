@@ -205,3 +205,34 @@ def test_unavailable_phase_shows_guidance_for_both_roles(app, world):
             assert b'Phase 2 results unavailable' in response.data
             assert b'Back to filters' in response.data and f'semester_id={semester}'.encode() in response.data
             assert 'Content-Disposition' not in response.headers
+
+
+def test_hod_typed_suggestions_reach_word_and_pdf(app, world, monkeypatch):
+    import re
+    from helpers import login
+    from feedback_system import db, hod
+    monkeypatch.setattr(hod, 'SCORE_BANDS', [('low', 'Below 75%', None, None)])
+    with app.app_context():
+        for b in db.query('SELECT id FROM branches'):
+            db.execute('INSERT OR REPLACE INTO dean_hod_releases(branch_id,published_at,legacy_migrated) '
+                       'VALUES(?,CURRENT_TIMESTAMP,0)', (b['id'],))
+        for code in ('TA1', 'TA3', 'TB1'):
+            db.execute("UPDATE feedback_forms SET phase='phase1' WHERE id=?", (world['forms'][code],))
+    c = app.test_client()
+    login(c, '/hod/login', {'emp_code': 'PHODA', 'password': 'pass12345'})
+    base, query = '/hod/performance/bands', '?band=low&phase=phase1'
+    page = c.get(f'{base}/letters{query}').get_data(as_text=True)
+    boxes = re.findall(r'name="(s-[0-9a-f]{16}-[123])"', page)
+    assert boxes and len(boxes) % 3 == 0 and len(set(boxes)) == len(boxes)
+    token = re.search(r'name="_csrf" value="([^"]+)"', page)[1]
+    form = {'_csrf': token, boxes[0]: 'Use <more> examples & revise', boxes[1]: 'Share notes early'}
+    r = c.post(f'{base}/download.docx{query}', data=form)
+    assert r.status_code == 200, r.status_code
+    xml = zipfile.ZipFile(BytesIO(r.get_data())).read('word/document.xml').decode()
+    minidom.parseString(xml.encode())
+    assert '1. Use &lt;more&gt; examples &amp; revise' in xml and '2. Share notes early' in xml
+    pdf = c.post(f'{base}/letters.pdf{query}', data=form)
+    assert pdf.status_code == 200 and pdf.data.startswith(b'%PDF')
+    pypdf = __import__('pytest').importorskip('pypdf')
+    text = pypdf.PdfReader(BytesIO(pdf.data)).pages[0].extract_text()
+    assert 'Use <more> examples & revise' in text and 'Share notes early' in text

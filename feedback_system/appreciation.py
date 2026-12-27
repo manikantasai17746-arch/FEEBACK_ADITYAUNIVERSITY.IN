@@ -7,6 +7,7 @@ The preview and the PDF are laid out from the same filled template, so editing
 the Word file changes all three.  No student identity is read.
 """
 import base64
+import hashlib
 import re
 import zipfile
 from datetime import datetime, timedelta
@@ -98,7 +99,7 @@ def _portrait(code):
         return None
 
 
-def _filled_pages(bands, phase, school):
+def _filled_pages(bands, phase, school, suggestions=None, keys=None):
     """Return template, document, (body XML, portrait ID) pairs and unique portraits."""
     from .photos import normalize_emp
     template = TEMPLATES[bands[0]['key']]
@@ -128,8 +129,18 @@ def _filled_pages(bands, phase, school):
             photo_id = cache[emp]
         page = letter
         code = school or schools.get(row.get('branch_id'))
-        for key, value in _fields(row, designations, today, phase, code).items():
+        fields = _fields(row, designations, today, phase, code)
+        for key, value in fields.items():
             page = page.replace('{{%s}}' % key, _xml(value))
+        # Names this letter's typing boxes; stable while its wording stays the same.
+        letter_key = hashlib.sha1('|'.join(str(fields.get(k, '')) for k in (
+            'name', 'course', 'semester', 'section')).encode('utf-8')).hexdigest()[:16]
+        if keys is not None:
+            keys.append(letter_key)
+        for number, text in enumerate((suggestions or {}).get(letter_key, ()), 1):
+            if text:
+                page = page.replace(f'<w:t>{number}.</w:t>',
+                                    f'<w:t xml:space="preserve">{number}. {_xml(text)}</w:t>', 1)
         pages.append((page, photo_id))
     return template, document, pages, portraits
 
@@ -166,9 +177,9 @@ def _word_letter(page, photo_id):
     return page[:start] + table + page[end:]
 
 
-def build_letters(bands, phase='', school=''):
+def build_letters(bands, phase='', school='', suggestions=None):
     """The .docx bytes, or None when the bands hold no teacher."""
-    template, document, pages, portraits = _filled_pages(bands, phase, school)
+    template, document, pages, portraits = _filled_pages(bands, phase, school, suggestions)
     if not pages:
         return None
     start = document.index('<w:body>') + len('<w:body>')
@@ -293,15 +304,26 @@ def _letter_blocks(page, photo_id, improvement):
     return blocks
 
 
-def preview_letters(bands, phase='', school=''):
+def typed_suggestions(form):
+    """{letter key: [three lines]} from the HOD's typing boxes (fields s-<key>-<1..3>)."""
+    found = {}
+    for name, value in form.items():
+        match = re.fullmatch(r's-([0-9a-f]{16})-([123])', name)
+        if match:
+            text = ''.join(c for c in ' '.join(value.split()) if c.isprintable())
+            found.setdefault(match[1], ['', '', ''])[int(match[2]) - 1] = text[:200]
+    return found
+
+
+def preview_letters(bands, phase='', school='', keys=None):
     """(letters as blocks, {image id: data URI}) for the preview page."""
-    template, _, pages, portraits = _filled_pages(bands, phase, school)
+    template, _, pages, portraits = _filled_pages(bands, phase, school, keys=keys)
     images = {key: 'data:image/jpeg;base64,' + base64.b64encode(data).decode('ascii')
               for key, data in {**_images(template), **portraits}.items()}
     return [_letter_blocks(page, photo, bands[0]['key'] == 'low') for page, photo in pages], images
 
 
-def build_letters_pdf(bands, phase='', school=''):
+def build_letters_pdf(bands, phase='', school='', suggestions=None):
     """The PDF bytes (A4, one letter per page), or None when nobody is listed."""
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
     from reportlab.lib.pagesizes import A4
@@ -311,7 +333,7 @@ def build_letters_pdf(bands, phase='', school=''):
     from reportlab.platypus import (Image, Indenter, KeepInFrame, PageBreak, Paragraph, SimpleDocTemplate,
                                     Spacer, Table, TableStyle)
 
-    template, _, pages, portraits = _filled_pages(bands, phase, school)
+    template, _, pages, portraits = _filled_pages(bands, phase, school, suggestions)
     if not pages:
         return None
     images = _images(template)
@@ -422,10 +444,19 @@ def respond(fmt, bands, phase, school, role, back_endpoint, *, all_bands):
         response.headers['Cache-Control'] = 'no-store'
         return response
     if fmt == 'letters':
-        letters, images = preview_letters(bands, phase, school)
+        keys = []
+        letters, images = preview_letters(bands, phase, school, keys)
+        editable = role == 'hod'
+        if editable:                    # the empty 1. 2. 3. lines become typing boxes
+            for letter in letters:
+                for block in letter:
+                    line = ''.join(r[0] for r in block.get('runs', ())).strip()
+                    if block['type'] == 'text' and line in ('1.', '2.', '3.'):
+                        block.update(type='suggest', number=line[0])
         query = request.args.to_dict()
         response = make_response(render_template(
             'band_letters_preview.html', letters=letters, images=images,
+            keys=keys, editable=editable,
             heading=name.replace('_', ' '),
             word_url=url_for('.performance_bands_download', fmt='docx', **query),
             pdf_url=url_for('.performance_bands_download', fmt='letterspdf', **query),
@@ -433,7 +464,8 @@ def respond(fmt, bands, phase, school, role, back_endpoint, *, all_bands):
         response.headers['Cache-Control'] = 'no-store'
         return response
     pdf = fmt == 'letterspdf'
-    data = (build_letters_pdf if pdf else build_letters)(bands, phase, school)
+    typed = typed_suggestions(request.form) if role == 'hod' else None
+    data = (build_letters_pdf if pdf else build_letters)(bands, phase, school, typed)
     audit(f'{role}.band.letters', 'users', 0,
           f'{name} ({"PDF" if pdf else "Word"}): {bands[0]["count"]} row(s)')
     return Response(data, mimetype='application/pdf' if pdf else MIMETYPE, headers={

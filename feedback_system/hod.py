@@ -4024,9 +4024,9 @@ def performance_bands():
 
 @bp.route('/performance/bands/scope', defaults={'fmt': 'scope'})
 @bp.route('/performance/bands/preview', defaults={'fmt': 'preview'})
-@bp.route('/performance/bands/download.<fmt>')
+@bp.route('/performance/bands/download.<fmt>', methods=['GET', 'POST'])
 @bp.route('/performance/bands/letters', defaults={'fmt': 'letters'})
-@bp.route('/performance/bands/letters.pdf', defaults={'fmt': 'letterspdf'})
+@bp.route('/performance/bands/letters.pdf', defaults={'fmt': 'letterspdf'}, methods=['GET', 'POST'])
 @role_required('hod')
 def performance_bands_download(fmt):
     """Download the teachers of one score band (or all bands) as Excel or PDF.

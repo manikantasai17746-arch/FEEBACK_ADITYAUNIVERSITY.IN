@@ -15,7 +15,11 @@
   h1 { margin:0; font-size:1.18rem; letter-spacing:-.02em }
   .count { font-size:.8rem; background:#eaf2ff; color:#064e97; padding:4px 9px; border-radius:12px }
   .actions { margin-left:auto }
-  .actions a { padding:10px 15px; border-radius:9px; font-size:.9rem; border:1px solid #b6cae1 }
+  .actions a,.actions button { padding:10px 15px; border-radius:9px; font-size:.9rem; border:1px solid #b6cae1 }
+  .actions button { display:flex; align-items:center; gap:10px; background:white; color:#074f96; font-family:inherit; font-weight:600; cursor:pointer }
+  .actions button.pdf { background:#0755a2; color:white; border-color:#0755a2 }
+  .suggest { display:flex; gap:1cqw; margin:0 0 1.6cqw; font-size:2.9cqw }
+  .suggest textarea { flex:1; min-width:0; font:inherit; font-size:max(16px,2.9cqw); color:inherit; border:1px dashed #7f97b5; border-radius:6px; padding:.3em .5em; background:#f7faff; resize:vertical }
   .actions a.pdf { background:#0755a2; color:white; border-color:#0755a2 }
   .actions a:hover { box-shadow:0 2px 8px #112b4c33 }
   main { padding:0 12px 38px }
@@ -41,7 +45,7 @@
   @media(max-width:680px) {
     .toolbar { gap:10px; padding:10px 12px }
     .actions { width:100% }
-    .actions a { flex:1; justify-content:center; padding:8px 4px; font-size:.8rem }
+    .actions a,.actions button { flex:1; justify-content:center; padding:8px 4px; font-size:.8rem }
     .sheet { scroll-margin-top:150px; padding-inline:5vw }
     h1 { font-size:1rem }
   }
@@ -61,15 +65,17 @@
 <span style="font-size:{{ (size / 481.3 * 100)|round(3) }}cqw;{% if bold %}font-weight:700;{% endif %}{% if underline %}text-decoration:underline;{% endif %}">{{ text }}</span>
 {%- endfor -%}
 {%- endmacro %}
+{% if editable %}<form method="post" autocomplete="off">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">{% endif %}
 <header>
   <div class="toolbar">
     <a class="back" href="{{ back_url }}">&larr; Back</a>
     <h1>{{ heading }}</h1><strong class="count">{{ letters|length }}</strong>
     <nav class="actions" aria-label="Download">
     {% for label, link in [('PDF', pdf_url), ('Word', word_url)] %}
-      <a class="{{ label|lower }}" href="{{ link }}">
+      {% if editable %}<button type="submit" class="{{ label|lower }}" formaction="{{ link }}">{% else %}<a class="{{ label|lower }}" href="{{ link }}">{% endif %}
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
-        Download {{ label }}</a>
+        Download {{ label }}{% if editable %}</button>{% else %}</a>{% endif %}
     {% endfor %}
     </nav>
   </div>
@@ -80,10 +86,14 @@
     <div>{% if not loop.first %}<a href="#letter-{{ loop.index-1 }}">&larr; Previous</a>{% endif %}
     {% if not loop.last %}<a href="#letter-{{ loop.index+1 }}">Next &rarr;</a>{% endif %}</div>
   </div>
+  {% set number_of_letter = loop.index0 %}
   <section class="sheet" id="letter-{{ loop.index }}" aria-label="Letter {{ loop.index }}">
   {% for block in letter %}
     {% if block.type == 'image' %}
       <img src="{{ images[block.id] }}" alt="" style="width:{{ [block.width / 4.813, 100]|min|round(2) }}%;margin-left:{{ (block.x / 4.813)|round(2) }}%;margin-top:{{ (block.y / 4.813)|round(2) }}%">
+    {% elif block.type == 'suggest' %}
+      <label class="suggest"><span>{{ block.number }}.</span>
+        <textarea name="s-{{ keys[number_of_letter] }}-{{ block.number }}" rows="2" maxlength="200" placeholder="Type suggestion {{ block.number }}" aria-label="Suggestion {{ block.number }}"></textarea></label>
     {% elif block.type == 'space' %}<div class="gap"></div>
     {% elif block.type == 'text' %}
       <p{% if block.loose %} class="loose"{% endif %} style="text-align:{{ 'justify' if block.align == 'both' else block.align }}">{{ runs(block.runs) }}</p>
@@ -109,5 +119,6 @@
   </section>
 {% endfor %}
 </main>
+{% if editable %}</form>{% endif %}
 </body>
 </html>
