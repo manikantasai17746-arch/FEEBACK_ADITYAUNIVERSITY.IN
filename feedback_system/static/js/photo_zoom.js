@@ -5,7 +5,7 @@
   if (!box.showModal) return;
   box.className = 'photo-zoom';
   box.innerHTML = '<button type="button" aria-label="Close photo">&times;</button>' +
-    '<figure><img alt=""><figcaption></figcaption></figure>';
+    '<figure><div class="mark"><img alt=""></div><figcaption></figcaption></figure>';
   document.body.appendChild(box);
   var big = box.querySelector('img'), caption = box.querySelector('figcaption');
   // Close only on a tap that starts on the viewer, not when the long press is released.
