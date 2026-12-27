@@ -1,5 +1,9 @@
 # Development Status
 
+## Single-line phase notice
+
+The phase banner now shows Anonymous feedback and one compact ID without submission instructions. The individual form retains its one-submission notice. The student_form_shortens test passed. Phase template syntax checked locally, mobile rendering unverified.
+
 ## Compact anonymous feedback notice
 
 The ID wraps below the shorter notice on narrow screens. Submission and ID handling are unchanged. Browser layout unverified.

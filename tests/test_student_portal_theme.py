@@ -160,7 +160,7 @@ def test_student_form_shortens_default_copy_and_keeps_custom_instructions(app, m
         g.user = dict(id=123456, role='student', name='Sample student')
         html = student.view_form(1)
         assert services.DEFAULT_INSTRUCTIONS not in html
-        assert 'Your feedback is anonymous.' in html and 'You can submit once.' in html
+        assert 'Anonymous feedback' in html and 'You can submit once.' in html
         assert 'CS10 — Algorithms' in html and '<summary>Class details</summary>' in html
         assert services.format_deadline(form['deadline_at']) not in html
         form['instructions'] = 'Consider the lab sessions.'

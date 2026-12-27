@@ -14,8 +14,8 @@
 
 <div class="anon-banner">
   <span class="lock" aria-hidden="true">🔒</span>
-  <div>
-    <strong>Your feedback is anonymous.</strong>
+  <div class="as-copy">
+    <strong>Anonymous feedback</strong>
     {% if not already and form.status == 'open' %}<span>You can submit once.</span>{% endif %}
   </div>
   <div class="as-chip" id="asChip" data-uid="{{ current_user.id }}" role="note" hidden>ID <span class="as-tiles"></span></div>
