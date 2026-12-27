@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Confirm form deletion — Dean{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-forms-delete.css') }}">{% endblock %}
+{% block body %}
+<div class="container page">
+  <div class="card fd-card">
+    <h1 class="fd-title">Delete {{ count }} feedback form{{ 's' if count != 1 }}?</h1>
+    <p class="fd-note">Student responses are kept, and Admin can restore the forms.</p>
+
+    <ul class="fd-list" tabindex="0" aria-label="Forms to be deleted">
+      {% for item in descriptions %}<li>{{ item }}</li>{% endfor %}
+    </ul>
+
+    <p class="fd-sent">We e-mailed a 6-digit code to <strong>{{ masked }}</strong>. It expires in 10 minutes.</p>
+
+    <form method="post" action="{{ confirm_url }}" id="fd-confirm">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      {% for fid in selected_ids %}<input type="hidden" name="form_ids" value="{{ fid }}">{% endfor %}
+      <label class="fd-label" for="fd-code">Confirmation code</label>
+      <input class="fd-code" id="fd-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+             required autocomplete="one-time-code" placeholder="000000">
+      <div class="fd-actions">
+        <button class="btn btn-danger" type="submit">Delete {{ 'form' if count == 1 else 'forms' }}</button>
+        <a class="btn btn-ghost" href="{{ back_url }}">Cancel</a>
+      </div>
+    </form>
+
+    <form method="post" action="{{ confirm_url }}" class="fd-resend">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      {% for fid in selected_ids %}<input type="hidden" name="form_ids" value="{{ fid }}">{% endfor %}
+      Didn't get it? <button type="submit">Resend code</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

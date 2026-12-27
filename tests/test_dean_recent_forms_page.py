@@ -21,6 +21,13 @@ def test_recent_forms_page_renders_the_forms_table(app, world):
     assert 'href="/dean/"' in html  # back link to the dashboard
 
 
+def _set_dean_email(app):
+    from feedback_system import db
+
+    with app.app_context():
+        db.execute("UPDATE users SET email='dean@example.com' WHERE role='dean'")
+
+
 def test_dean_delete_requires_approval(app, world, monkeypatch):
     import re
     from helpers import token_from
@@ -29,8 +36,9 @@ def test_dean_delete_requires_approval(app, world, monkeypatch):
     manager = _login(app, 'PDEAN1')
     sent = []
     monkeypatch.setenv('DELETE_OTP_EMAIL', 'approval@example.com')
-    monkeypatch.setattr(mailer, 'send_email', lambda to, subject, text, html: sent.append(text) or True)
+    monkeypatch.setattr(mailer, 'send_email', lambda to, subject, text, html: (to == 'dean@example.com') and (sent.append(text) or True))
     fid = world['forms']['TA1']
+    _set_dean_email(app)
     path = f'/dean/forms/{fid}/delete'
     recent = '/dean/recent-forms'
     assert path in manager.get(recent).text
@@ -45,7 +53,7 @@ def test_dean_delete_requires_approval(app, world, monkeypatch):
     assert manager.post(path, data={'_csrf': token, 'scope': 'current'}).status_code == 302
     assert f'#{fid}' in sent[0] and 'Dean' in sent[0]
     code = re.search(r'\b(\d{6})\b', sent[0].split('Confirmation code:')[1]).group(1)
-    assert 'Confirm feedback-form deletion' in manager.get(path).text
+    assert 'Delete 1 feedback form?' in manager.get(path).text
     assert manager.post(path, data={'_csrf': token, 'code': 'wrong'}).status_code == 302
     with app.app_context():
         assert services.get_form(fid)
@@ -69,7 +77,8 @@ def test_dean_bulk_delete_exact_selection(app, world, monkeypatch):
     token = token_from(manager, recent)
     sent = []
     monkeypatch.setenv('DELETE_OTP_EMAIL', 'approval@example.com')
-    monkeypatch.setattr(mailer, 'send_email', lambda to, subject, text, html: sent.append(text) or True)
+    monkeypatch.setattr(mailer, 'send_email', lambda to, subject, text, html: (to == 'dean@example.com') and (sent.append(text) or True))
+    _set_dean_email(app)
     a, b, other = (world['forms'][key] for key in ('TA3', 'TB1', 'TM1'))
 
     def submit(ids, **fields):
@@ -79,7 +88,7 @@ def test_dean_bulk_delete_exact_selection(app, world, monkeypatch):
     assert submit([a, other]).status_code == 403
     assert not sent
     review = submit([a, b, a])
-    assert review.status_code == 200 and 'soft-delete 2' in review.text
+    assert review.status_code == 200 and 'Delete 2 feedback forms?' in review.text
     assert len(sent) == 1 and all(f'#{i}' in sent[0] for i in [a, b])
     code = re.search(r'\b(\d{6})\b', sent[0].split('Confirmation code:')[1]).group(1)
     submit([a], code=code)

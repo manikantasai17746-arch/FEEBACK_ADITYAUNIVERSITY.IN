@@ -482,11 +482,13 @@ def delete_code_email(code, role, emp_id, name, requested_by, minutes):
 def delete_forms_code_email(code, count, requested_by, minutes, *, dean_form=None):
     """Return (subject, text, html) for feedback-form deletion confirmation."""
     from html import escape
-    if dean_form:
-        requested_by = f'{requested_by} / {dean_form}'
-    actor = 'A Dean' if dean_form else 'An administrator'
+    actor = 'You (Dean)' if dean_form else 'An administrator'
+    forms = dean_form.split(' | ') if dean_form else []
+    form_text = 'Forms:\n' + ''.join(f'  - {f}\n' for f in forms) + '\n' if forms else ''
+    form_html = para('<br>'.join(escape(f) for f in forms)) if forms else ''
     subject = f'Confirm deletion of {count} feedback form(s)'
     text = (f'{actor} ({requested_by}) asked to SOFT-DELETE {count} feedback form(s).\n\n'
+            f'{form_text}'
             f'Confirmation code:\n\n    {code}\n\n'
             f'The code expires in {minutes} minutes. If you did not expect this, do not share '
             'the code - the forms will not be deleted.\n\n'
@@ -495,6 +497,7 @@ def delete_forms_code_email(code, count, requested_by, minutes, *, dean_form=Non
                 para(f'{actor} (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
                      f'<b style="color:#0A1F3D">soft-delete {count} feedback form(s)</b>.')
                 + code_box(code, danger=True, minutes=minutes)
+                + form_html
                 + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
                 danger=True)
     return subject, text, html

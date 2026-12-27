@@ -174,7 +174,7 @@ def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=No
 def delete_form(fid):
     from flask import g
     from . import mailer, verification
-    from .admin import _delete_otp_recipients, _mask_email
+    from .admin import _mask_email
 
     user = current_user()
     bulk = fid is None
@@ -210,8 +210,8 @@ def delete_form(fid):
             flash('Request a new deletion code from Recent Forms.', 'warning')
             return redirect(back)
         masked = ', '.join(_mask_email(e.strip()) for e in pending['email'].split(','))
-        return render_template('admin_forms_delete.html', count=len(ids), masked=masked, user=user,
-                               dean_form=description, confirm_url=confirm, back_url=back,
+        return render_template('dean_forms_delete.html', count=len(ids), masked=masked, user=user,
+                               confirm_url=confirm, back_url=back,
                                selected_ids=ids if bulk else [], descriptions=descriptions)
 
     if request.method == 'GET':
@@ -226,19 +226,20 @@ def delete_form(fid):
         flash(f'{deleted} form(s) deleted. Responses are preserved and Admin can restore the forms.', 'success')
         return redirect(back)
 
-    recipients = _delete_otp_recipients()
-    if not recipients:
-        flash('Ask Admin to configure the deletion approval email before deleting forms.', 'error')
+    # The code goes to the Dean who asked for the deletion.
+    email = (user['email'] or '').strip()
+    if '@' not in email:
+        flash('Add an e-mail address to your account before deleting forms.', 'error')
         return redirect(back)
     try:
-        code = verification.issue(uid, purpose, ', '.join(recipients))
+        code = verification.issue(uid, purpose, email)
     except verification.Cooldown as wait:
         flash(f'Use the existing code or wait {wait.seconds}s to resend.', 'warning')
         return confirmation()
     subject, text, html = mailer.delete_forms_code_email(
         code, len(ids), user['email'] or user['username'], verification.CODE_TTL_SECONDS // 60,
         dean_form=description)
-    if not all(mailer.send_email(address, subject, text, html) for address in recipients):
+    if not mailer.send_email(email, subject, text, html):
         verification.discard(uid, purpose)
         flash('Could not send the deletion code. Please try again.', 'error')
         return redirect(back)
