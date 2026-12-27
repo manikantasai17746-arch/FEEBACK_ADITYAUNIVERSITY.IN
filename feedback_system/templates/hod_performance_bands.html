@@ -136,7 +136,7 @@
           </div>
           <div class="band-info">
             <div class="band-name">{{ tname }}</div>
-            <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}</div>
+            <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}{% if r.category in ('lab', 'second') %} <strong>&middot; {{ 'Lab' if r.category == 'lab' else 'Second Faculty' }}</strong>{% endif %}</div>
             <div class="band-sub">{{ r.valid_responses or r.response_count or 0 }} response(s)</div>
           </div>
           <div class="band-score">{{ '%.2f'|format(r.overall_score) }}%</div>
