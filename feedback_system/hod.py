@@ -322,7 +322,6 @@ def dashboard():
         recent_sem_sql = ''
         recent_sem_args = ()
         if recent_semester_id:
-            # Filter before LIMIT so newer forms from other semesters cannot crowd out matches.
             recent_sem_sql = """ AND (f.semester_id=? OR (f.semester_id IS NULL AND
                                 f.snapshot_semester=(SELECT number FROM semesters WHERE id=?)))"""
             recent_sem_args = (recent_semester_id, recent_semester_id)
@@ -341,7 +340,7 @@ def dashboard():
                 LEFT JOIN timetables ftt ON ftt.id=f.timetable_id
                 WHERE f.branch_id IN ({','.join('?' * len(recent_ids))}) AND f.is_deleted=0
                   AND NOT {lifecycle.archived_form_clause('f')}{tt_f}{recent_sem_sql}
-                ORDER BY f.created_at DESC, f.id DESC LIMIT 50""",
+                ORDER BY f.created_at DESC, f.id DESC""",
             tuple(recent_ids) + tt_a + recent_sem_args)
         _tm = services.form_teachers_map([f['id'] for f in stats['recent_forms']])
         locked = dean_requests.locked_forms(user['id'], stats['recent_forms'])

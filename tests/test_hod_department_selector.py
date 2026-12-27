@@ -221,7 +221,7 @@ def test_score_band_downloads_and_filters_keep_the_department(app, world):
     assert f'name="branch_id" value="{world["CSE"]}"' in band_form
 
 
-def test_recent_filters_mirror_overview_before_limit(app, world):
+def test_recent_filters_mirror_overview(app, world):
     client = _client(app)
     branch, semester = world['CSE'], world['sem']
     with app.app_context():
@@ -243,7 +243,7 @@ def test_recent_filters_mirror_overview_before_limit(app, world):
         assert 'S-TC' in panel and 'S-TM' not in panel and 'Newer semester form' not in panel
         assert 'Semester 5' in panel and '#sec-recent' in panel
         other_page = _page(client, f'/hod/?branch_id={branch}&semester_id={other}')
-        assert 'Newer semester form' in other_page and 'All (50)' in other_page
+        assert 'Newer semester form' in other_page and 'All (51)' in other_page
     finally:
         with app.app_context():
             db_module.execute('DELETE FROM feedback_forms WHERE semester_id=?', (other,))

@@ -129,7 +129,7 @@
       <button type="submit" class="btn btn-sm btn-danger" aria-live="polite" disabled>Delete selected (0)</button>
     </form>
     {% endif %}
-    <div class="rf-wrap"{% if dean %} style="max-height:32rem;overflow:auto"{% endif %}>
+    <div class="rf-wrap" style="max-height:32rem;overflow:auto">
       <table class="rf-tbl">
         <thead><tr>{% if scope_filters or (dean and show_actions) %}<th>Select</th>{% endif %}<th>Form</th><th>Type</th><th>Sections</th><th>Status</th>{% if show_actions %}<th class="rf-act">Action</th>{% endif %}</tr></thead>
         <tbody>

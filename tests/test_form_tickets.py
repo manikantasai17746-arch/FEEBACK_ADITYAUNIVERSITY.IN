@@ -254,3 +254,30 @@ def test_ticket_page_shows_the_forms_timetable_and_a_wide_frame(app, pending_set
         assert '<td>Networks</td>' in page and 'CS109' not in page
         assert f'<td class="timetable">{code}</td>' in page
         assert 'class="tickets-page"' in page and 'max-width:56rem' not in page
+
+
+def test_more_than_fifty_forms_are_listed_and_can_be_ticketed(app, pending_setup):
+    hod, fid = pending_setup['hod'], pending_setup['fid']
+    with app.app_context():
+        cols = [r['name'] for r in db.query('PRAGMA table_info(feedback_forms)') if r['name'] != 'id']
+        row = db.query('SELECT * FROM feedback_forms WHERE id=?', (fid,), one=True)
+        sql = f"INSERT INTO feedback_forms ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})"
+        copies = []
+        for n in range(55):
+            values = dict(row)
+            # Columns that must stay unique per form get no value on the copy.
+            for key in ('public_id', 'token', 'slug'):
+                if key in values:
+                    values[key] = f'{values[key]}-{n}'
+            copies.append(db.insert_id(sql, tuple(values[c] for c in cols)))
+        db.get_db().commit()
+    try:
+        page = hod.get('/hod/').get_data(as_text=True)
+        listed = {int(i) for i in re.findall(r'data-fid="(\d+)"', page)}
+        assert set(copies) <= listed
+        review = hod.get('/hod/form-tickets/new', query_string={'form_id': copies})
+        assert review.status_code == 200
+        assert review.text.count('name="form_id"') == 55
+    finally:
+        with app.app_context():
+            db.execute(f"DELETE FROM feedback_forms WHERE id IN ({','.join('?' * len(copies))})", tuple(copies))
