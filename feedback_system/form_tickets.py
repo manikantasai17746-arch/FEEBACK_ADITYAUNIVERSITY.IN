@@ -1,9 +1,11 @@
 """HOD requests for one or more published forms, reviewed in the Dean's scope."""
 from functools import lru_cache
+import os
 
 from flask import abort, current_app, flash, redirect, render_template, request, url_for
 
 from . import admin, db, dean, hod, mailer, services, semester_lifecycle as lifecycle
+from .email_copy import email_url
 from .security import current_user, insert_audit, role_required, scoped_branches, timetable_scope_sql
 
 LABELS = {'deadline': 'Change deadline', 'close': 'Close form', 'reopen': 'Reopen form'}
@@ -17,6 +19,30 @@ _PAGE = {
     'admin': dict(reviewer='Admin', back_endpoint='admin.forms', back_label='Back to Feedback forms',
                   decide_endpoint='admin.decide_ticket'),
 }
+
+
+# A ticket e-mail with more forms than this shows a short preview and a "View all" button.
+MAIL_FULL_LIST_MAX = 30
+MAIL_PREVIEW_ROWS = 10
+
+
+def _mail_preview(items):
+    return items if len(items) <= MAIL_FULL_LIST_MAX else items[:MAIL_PREVIEW_ROWS]
+
+
+def _portal_link(endpoint):
+    base = os.environ.get('APP_BASE_URL', '').strip()
+    return email_url(base, endpoint) if base else url_for(endpoint, _external=True)
+
+
+def _view_more(total, shown, endpoint):
+    """(plain-text lines, HTML) pointing to the full list; empty when nothing was left out."""
+    if shown >= total:
+        return [], ''
+    link = _portal_link(endpoint)
+    note = f'Showing {shown} of {total} forms.'
+    return ([note, f'View all {total} forms: {link}'],
+            mailer.para(note) + mailer.button(link, f'View all {total} forms'))
 
 
 def _forms_table(items, teachers, deadline_label='Deadline'):
@@ -73,8 +99,11 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name, reviewer='Dean'):
     head = f"{reviewer} {dean_name} {verdict} {forms} for ticket #{tid} ({LABELS[action]})."
     subject = f'Ticket #{tid} {verdict}: {LABELS[action]}'
     lines = [head, outcome]
-    for it in items:
+    shown = _mail_preview(items)
+    more_lines, more_html = _view_more(count, len(shown), 'hod.form_tickets')
+    for it in shown:
         lines.append(f"Form #{it['id']} - {it['title']} - {it['ticket_subject']} - Timetable: {it['timetable'] or '—'} - {it['deadline_text']}")
+    lines.extend(more_lines)
     if note:
         lines.append(f"{reviewer}'s note: {note}")
     body = '\n'.join(lines)
@@ -83,7 +112,8 @@ def _notify_hod_decision(tid, rows, decision, note, dean_name, reviewer='Dean'):
                  'padding:2px 10px;border-radius:999px">' + escape(LABELS[action]) + '</strong>'
                  f' (ticket #{tid}).')
     inner = (mailer.para(head_html) + mailer.para(escape(outcome))
-             + _forms_table(items, teachers, 'New deadline' if applied else 'Current deadline')
+             + _forms_table(shown, teachers, 'New deadline' if applied else 'Current deadline')
+             + more_html
              + (mailer.para(escape(f"{reviewer}'s note: {note}")) if note else ''))
     html = mailer.card('', inner)
     try:
@@ -102,9 +132,11 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
     deans = db.query("""SELECT DISTINCT u.email FROM dean_hod_assignments a
                         JOIN users u ON u.id=a.dean_user_id
                         WHERE a.hod_user_id=? AND u.is_active=1""", (user['id'],))
+    dean_addresses = set()
     for row in deans:
         if row['email'] and mailer.is_valid_email(row['email']):
-            addresses.add(mailer.clean_email(row['email']).lower())
+            dean_addresses.add(mailer.clean_email(row['email']).lower())
+    addresses |= dean_addresses
     addresses -= {''}
     if not addresses or not mailer.is_configured():
         current_app.logger.warning('Ticket email not configured for form ticket #%s', tid)
@@ -116,32 +148,36 @@ def _notify_admin(tid, forms, user, action, deadline, reason):
 
     # Plain-text fallback
     lines = [head, request_line]
-    for form in forms:
+    shown = _mail_preview(forms)
+    for form in shown:
         lines.extend([f"Form #{form['id']} - {form['title']} - {form['ticket_subject']}",
                       f"Timetable: {form['timetable'] or '—'}",
                       f"Current deadline: {services.format_deadline(form['deadline_at'])}"])
+    before_more = len(lines)
     if deadline:
         lines.append(f"Requested deadline: {services.format_deadline(deadline)} (college time)")
     lines.extend([f"Reason: {reason}", "", "Pending Dean approval. No changes have been made."])
-    body = '\n'.join(lines)
-
     # HTML: the same table columns as the HOD ticket page
     items = [dict(id=f['id'], department=f['department'], semester_number=f['semester_number'],
                   timetable=f['timetable'], ticket_subject=f['ticket_subject'], title=f['title'],
-                  deadline_text=services.format_deadline(f['deadline_at'])) for f in forms]
+                  deadline_text=services.format_deadline(f['deadline_at'])) for f in shown]
     name_html = (f'<strong style="color:#0A1F3D">{escape(user["name"])}</strong>'
                  f' (HOD, {escape(str(forms[0]["department"]))}) requested a form change.')
     request_html = ('Request: <strong style="display:inline-block;background:#FFE9D6;color:#9A4513;'
                     'padding:2px 10px;border-radius:999px">' + escape(LABELS[action]) + '</strong>')
-    inner = (mailer.para(name_html) + mailer.para(request_html)
-             + _forms_table(items, teachers, 'Current deadline')
-             + (mailer.para(escape(f"Requested deadline: {services.format_deadline(deadline)} (college time)"))
+    after_table = (
+             (mailer.para(escape(f"Requested deadline: {services.format_deadline(deadline)} (college time)"))
                 if deadline else '')
              + mailer.para(escape(f"Reason: {reason}"))
              + mailer.para(escape("Pending Dean approval. No changes have been made.")))
-    html = mailer.card('', inner)
 
     for address in addresses:
+        endpoint = 'dean.form_tickets_review' if address in dean_addresses else 'admin.form_tickets_review'
+        more_lines, more_html = _view_more(len(forms), len(shown), endpoint)
+        body = '\n'.join(lines[:before_more] + more_lines + lines[before_more:])
+        html = mailer.card('', mailer.para(name_html) + mailer.para(request_html)
+                           + _forms_table(items, teachers, 'Current deadline')
+                           + more_html + after_table)
         try:
             if mailer.send_email(address, subject, body, html=html):
                 continue

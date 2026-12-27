@@ -281,3 +281,15 @@ def test_more_than_fifty_forms_are_listed_and_can_be_ticketed(app, pending_setup
     finally:
         with app.app_context():
             db.execute(f"DELETE FROM feedback_forms WHERE id IN ({','.join('?' * len(copies))})", tuple(copies))
+
+
+def test_long_ticket_mail_shows_a_preview_and_view_all_link(app):
+    from feedback_system import form_tickets
+
+    with app.test_request_context():
+        assert len(form_tickets._mail_preview(list(range(30)))) == 30
+        assert len(form_tickets._mail_preview(list(range(31)))) == 10
+        assert form_tickets._view_more(30, 30, 'hod.form_tickets') == ([], '')
+        lines, html = form_tickets._view_more(315, 10, 'dean.form_tickets_review')
+        assert lines[0] == 'Showing 10 of 315 forms.'
+        assert 'View all 315 forms' in html and '/dean/form-tickets' in html
