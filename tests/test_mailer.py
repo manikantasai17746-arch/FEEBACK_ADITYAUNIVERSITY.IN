@@ -116,3 +116,32 @@ def test_codes_and_passwords_select_in_one_tap_but_other_boxes_do_not():
         assert f'>{value}</span>' in cred_html
     assert '>482913</span>' in code_html
     assert '&lt;&amp;&gt;</span>' in mailer.details_box([('ID', '<&>')], copy=True)
+
+
+def test_failed_send_reports_a_safe_reason_and_retries_a_dropped_connection(monkeypatch):
+    import smtplib
+    monkeypatch.setenv('MAIL_USER', 'sender@example.com')
+    monkeypatch.setenv('MAIL_APP_PASSWORD', 'pw')
+    attempts = []
+
+    def run(error):
+        attempts.clear()
+
+        class Conn:
+            def send(self, *a):
+                attempts.append(1)
+                raise error
+
+            def close(self):
+                pass
+        monkeypatch.setattr(mailer, '_MailConnection', Conn)
+        return mailer.send_email('hod@example.com', 'Hi', 'Body')
+
+    assert run(smtplib.SMTPAuthenticationError(535, b'bad')) is False
+    assert 'login' in mailer.last_failure() and len(attempts) == 1
+    assert run(smtplib.SMTPDataError(550, b'Daily user sending quota exceeded')) is False
+    assert 'sending limit' in mailer.last_failure() and len(attempts) == 1
+    assert run(smtplib.SMTPServerDisconnected('gone')) is False
+    assert 'could not be reached' in mailer.last_failure() and len(attempts) == 2   # one retry
+    assert mailer.send_email('not-an-address', 'Hi', 'Body') is False
+    assert 'not valid' in mailer.last_failure()

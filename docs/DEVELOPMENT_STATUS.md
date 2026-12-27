@@ -1,5 +1,11 @@
 # Development Status
 
+## Dean request mail: retry and failure reason
+
+When the Dean's request email to a HOD fails, the send now retries once on a dropped or timed-out connection, and the warning names a safe reason (login rejected, sending limit reached, server unreachable, not set up, no valid address) instead of only "mail error". Reasons never include addresses or server text. Delivery itself is unchanged: the real cause of the live failure on 2026-12-27 is unverified; a Gmail daily sending limit after the student mails is suspected. No migration.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q tests/test_mailer.py tests/test_dean_request_tracking.py tests/test_dean_request_form.py` passed 24 tests.
+
 ## Dean Theory count excludes pure Lab subjects
 
 The Dean's Form count check expected a Theory form for every session, including pure Lab subjects (course_type L) that the HOD Theory wizard never offers, so 123 selected showed as 141. Theory now uses the same rule as the wizard. Lab and Second rows are unchanged. No migration.

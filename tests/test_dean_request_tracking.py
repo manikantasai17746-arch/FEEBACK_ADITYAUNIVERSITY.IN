@@ -325,3 +325,11 @@ def test_counts_split_by_department_and_semester(app, w, dean):
     page = dean.get(f'/dean/actions?term=all&department={other}').get_data(as_text=True)
     assert 'MCA &middot; 2026-27' in page and 'CSE &middot;' not in page
     assert '/employee-photo/T2' in page and '/employee-photo/T1' not in page
+
+
+def test_failed_request_mail_tells_the_dean_why(app, w, dean, monkeypatch):
+    monkeypatch.setattr(mailer, 'send_email', lambda *a, **k: False)
+    monkeypatch.setattr(mailer, 'last_failure', lambda: 'the sender mail account reached its sending limit')
+    response = _send(dean, w)
+    page = dean.get('/dean/actions').get_data(as_text=True)
+    assert 'reached its sending limit' in page

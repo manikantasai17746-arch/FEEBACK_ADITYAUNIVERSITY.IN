@@ -2939,20 +2939,24 @@ def request_feedback_form():
             (f'Students must submit their feedback by {student_due}.' if student_due else ''),
             note, f'Regards,\n{dean_name}') if part)
         ok, status = False, 'no_email'
-        if mailer.is_valid_email(to):
+        if not mailer.is_valid_email(to):
+            why = 'no valid email address on the HOD account'
+        else:
+            why = ''
             html = mailer.notice_html(subject, body, link, 'Open Recent Forms')
             try:
                 ok = mailer.send_dean_email(to, subject, f'{body}\n\n{link}', html)
             except Exception:
                 ok = False
             status = 'sent' if ok else 'failed'
+            why = '' if ok else (mailer.last_failure() or 'the mail could not be sent')
         for ay_id, sem_id in pairs[h['id']]:
             dean_requests.record(user['id'], h['id'], request.form.get('phase'), ay_id, sem_id, status,
                                  creation.isoformat(), cutoff)
         if ok:
             sent += 1
         else:
-            missed.append(h['name'])
+            missed.append(f"{h['name']} ({why})")
     audit('dean.request_feedback_form', 'users', None,
           f'Requested the {phase} form from {sent} HOD(s)')
     if sent:

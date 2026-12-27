@@ -24,6 +24,7 @@ from contextlib import contextmanager, ExitStack
 from functools import partial
 import logging
 import os
+import threading
 import re
 import smtplib
 import ssl
@@ -71,6 +72,32 @@ def clean_email(value):
     if len(labels) < 2 or not all(_LABEL_RE.match(x) for x in labels):
         return ''
     return f'{local}@{domain.lower()}'
+
+
+_failure = threading.local()
+
+
+def last_failure():
+    """Plain-words reason the most recent send_email() in this thread failed ('' if it did not)."""
+    return getattr(_failure, 'reason', '')
+
+
+def _failure_reason(exc):
+    """Safe, address-free reason for an SMTP failure. Never includes server text."""
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return 'the sender mail account rejected the login (check MAIL_USER / MAIL_APP_PASSWORD)'
+    text = str(getattr(exc, 'smtp_error', b'') or exc).lower()
+    if any(w in text for w in ('limit', 'quota', 'exceeded', 'too many')):
+        return 'the sender mail account reached its sending limit; try again later'
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return 'the mail server refused this recipient address'
+    if isinstance(exc, (smtplib.SMTPServerDisconnected, OSError)):
+        return 'the mail server could not be reached'
+    return 'the mail server rejected the message'
+
+
+def _transient(exc):
+    return isinstance(exc, (smtplib.SMTPServerDisconnected, TimeoutError, ConnectionError))
 
 
 def is_valid_email(value):
@@ -317,9 +344,11 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
     ``inline_images`` is an optional list of ``(content_id, bytes, mimetype)``
     related to the HTML body.
     """
+    _failure.reason = ''
     recipient = clean_email(to)
     if not recipient:
         log.warning('Refusing to send mail: invalid recipient address %r', to)
+        _failure.reason = 'the recipient address is not valid'
         return False
     subject = ' '.join(str(subject or '').split())      # no header injection
     if not html:
@@ -336,6 +365,7 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
     if not (user and password):
         if os.environ.get('VERCEL'):
             log.error('Mail is not configured (MAIL_USER / MAIL_APP_PASSWORD).')
+            _failure.reason = 'mail is not set up on the server (MAIL_USER / MAIL_APP_PASSWORD)'
             return False
         names = ', '.join(a[0] for a in (attachments or [])) or 'none'
         print('\n' + '=' * 60 + '\n[DEV MAIL - no MAIL_USER configured]\n'
@@ -368,7 +398,15 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
                            filename=filename)
     connection = _batch or _MailConnection()
     try:
-        connection.send(msg, user, password)
+        try:
+            connection.send(msg, user, password)
+        except Exception as first:
+            if _batch or not _transient(first):
+                raise
+            # A dropped or timed-out connection often works on a fresh one.
+            connection.close()
+            connection = _MailConnection()
+            connection.send(msg, user, password)
         if _batch:
             log.info('Account email accepted by SMTP, message_id=%s', msg['Message-ID'])
         return True
@@ -377,6 +415,7 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
         code = getattr(exc, 'smtp_code', None)
         if isinstance(exc, smtplib.SMTPRecipientsRefused):
             code = next(iter(exc.recipients.values()), (None,))[0]
+        _failure.reason = _failure_reason(exc)
         # SMTP error text can contain addresses or credentials. Log only safe metadata.
         log.warning('SMTP failure type=%s code=%s message_id=%s',
                     type(exc).__name__, code, msg['Message-ID'])
