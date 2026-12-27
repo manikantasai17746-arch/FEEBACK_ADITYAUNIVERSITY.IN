@@ -1,5 +1,9 @@
 # Development Status
 
+## Dean feedback request page
+
+The responsive form separates phase, semester and deadline fields from HOD selection, the message and sending. Selection counts follow enabled rows. No backend changes or migration. `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_request_form.py tests/test_dean_request_tracking.py` passed 15 tests. Simulated JS phase and select-all checks passed. Browser layout remains unverified.
+
 ## Dean appreciation letters
 
 The preview, PDF and DOCX reuse the improvement letter portrait beside faculty details when available. No migration required. `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_band_appreciation_letters.py` passed all 10 tests using synthetic data. Live rendering and Word pagination were not visually verified.
@@ -10,7 +14,7 @@ Selecting one scored teacher shows matching form scores by type, subject, semest
 
 The department heatmap groups scored semesters under each department total. Selecting a score filters the dashboard by department, semester and year. All semesters remains the default. `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_insights.py` passed all 3 tests. Node syntax and simulated two-semester selection checks passed. Browser layout remains unverified.
 
-The Dean navigation opens Analytics after Comparison at `/dean/performance/insights`. Each teacher counts once per filtered department and year, using the arithmetic mean of matching form scores. Existing Dean scope and archived semester exclusions apply. The Analytics header and dashboard use the available screen width. No migration required.
+The Dean navigation opens Analytics after Comparison at `/dean/performance/insights`. Each teacher counts once per filtered department and year, using the arithmetic mean of matching form scores. Existing Dean scope and archived semester exclusions apply. Analytics uses the shared centered Dean navigation and a full-width dashboard. The four Dean insights tests passed after this CSS change. Browser layout remains unverified. No migration required.
 
 - `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_insights.py tests/test_dean_recent_forms_page.py tests/test_dean_hides_archived_performance.py tests/test_dean_performance_interactions.py` ran against temporary SQLite databases. 42 passed, 2 failed. Both failures also reproduced on unchanged HEAD using `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_performance_interactions.py -k 'apply_shows_summary or requires_all_choices'` (2 failed, 33 deselected). The existing page tests expect band markup and a selection prompt.
 - `node --check feedback_system/static/js/dean_insights.js` and a synthetic DOM smoke test passed for search, heatmap, comparison limit, score bands and missing phase data. Browser layout and production data were not verified.

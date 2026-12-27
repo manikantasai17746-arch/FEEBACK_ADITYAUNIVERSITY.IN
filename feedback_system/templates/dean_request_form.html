@@ -1,56 +1,73 @@
 {% extends 'base.html' %}
 {% block title %}Request feedback form — Dean{% endblock %}
 {% block head %}
-<style>
-  .rf label{display:inline-flex;align-items:center;gap:.4rem;margin:0}
-  .rf p{margin:0 0 1rem}.rf p.rf-hod{margin:0 0 .5rem}
-  .rf br + label,.rf textarea,.rf input[type=date]{margin-top:.35rem}
-  .rf br + input,.rf br + textarea{margin-top:.35rem}
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dean-request.css') }}">
 {% endblock %}
 {% block body %}
-<div class="container page" style="max-width:720px">
-  <div class="page-header"><h1>Request a feedback form</h1>
-    <a class="btn btn-ghost" href="{{ url_for('dean.actions') }}">← Back</a></div>
-  <div class="card">
-    {% if not hods %}<p class="muted">No HODs are in your list yet.</p>{% else %}
-    <p class="sub">Each selected HOD receives one email listing only their assigned departments and semesters. HODs without a match are skipped.</p>
-    <form class="rf" method="post" onsubmit="this.querySelector('[type=submit]').disabled=true">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-      <p><strong>Phase</strong><br>
-        <label><input type="radio" name="phase" value="phase1" required> Phase-I</label>&nbsp;&nbsp;
-        <label><input type="radio" name="phase" value="phase2"> Phase-II</label></p>
+<div id="request-form">
+  <a class="rf-back" href="{{ url_for('dean.actions') }}">&larr; Back to Actions</a>
+  <h1>Request a feedback form</h1>
+  {% if not hods %}<p>No HODs are in your list yet.</p>{% else %}
+  <form class="rf" method="post" onsubmit="this.querySelector('[type=submit]').disabled=true">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="rf-main">
+      <section>
+        <h2>Feedback details</h2>
+        <fieldset>
+          <legend>Phase</legend>
+          <div class="rf-pair">
+            <label><input type="radio" name="phase" value="phase1" required> Phase I</label>
+            <label><input type="radio" name="phase" value="phase2"> Phase II</label>
+          </div>
+        </fieldset>
       {% if terms %}
       <div id="rf-dept-box" hidden>
         <input type="hidden" name="dept_scope" value="1" id="rf-dept-scope" disabled>
-        <p><strong>Department</strong> (required for Phase-I)</p>
+        <h3>Departments</h3><div class="rf-list">
         <p class="rf-hod"><label><input type="checkbox" id="rf-dept-all" checked> <strong>Select all departments</strong></label></p>
         {% for d in departments %}
         <p class="rf-hod"><label><input type="checkbox" class="rf-dept" name="department" value="{{ d.id }}" checked disabled> {{ d.name }}</label></p>
         {% endfor %}
-      </div>
-      <p><strong>Semesters</strong></p>
+      </div></div>
+      <div class="rf-line"><h3>Semesters</h3><span id="rf-terms-all-count" role="status"></span></div>
+      <div class="rf-list">
       <p class="rf-hod"><label><input type="checkbox" id="rf-terms-all" checked> <strong>Select all semesters</strong></label></p>
       {% for t in terms %}
       <p class="rf-hod"><label><input type="checkbox" class="rf-term" name="term" value="{{ t.key }}" data-branch="{{ t.branch_id }}" checked> {{ t.label }}</label></p>
       {% endfor %}
+      </div>
       {% else %}
       <p class="muted">No current semester is available. Archived semesters cannot receive new requests.</p>
       {% endif %}
-      <p><label for="rf-date"><strong>HOD creates the form by</strong> (required)</label><br>
-        <input type="date" id="rf-date" name="due_date" required></p>
-      <p><label for="rf-student-date"><strong>Students give feedback by</strong> (required)</label><br>
-        <input type="datetime-local" id="rf-student-date" name="student_due_date" required>
-        <br><small>India time. This deadline is fixed for the selected HODs’ forms.</small></p>
-      <p><label for="rf-note"><strong>Message to HODs</strong> (optional)</label><br>
-        <textarea id="rf-note" name="note" rows="3" maxlength="1000" style="width:100%"></textarea></p>
-      <p><strong>HODs</strong></p>
+      </section>
+      <section>
+        <h2>Deadlines</h2>
+        <div class="rf-pair">
+          <div><label for="rf-date">HOD creates the form by</label>
+            <input type="date" id="rf-date" name="due_date" required></div>
+          <div><label for="rf-student-date">Students give feedback by</label>
+            <input type="datetime-local" id="rf-student-date" name="student_due_date" required aria-describedby="rf-time"></div>
+        </div>
+        <p id="rf-time">Use India Standard Time (IST). The student deadline applies to all requested forms.</p>
+      </section>
+    </div>
+    <section class="rf-send">
+      <div class="rf-line"><h2>HODs</h2><span id="rf-all-count" role="status"></span></div>
+      <div class="rf-list">
       <p class="rf-hod"><label><input type="checkbox" id="rf-all" checked> <strong>Select all HODs</strong></label></p>
       {% for h in hods %}
       <p class="rf-hod rf-hod-row" data-branches="{{ (hod_branches.get(h.id, []) | join(',')) }}"><label><input type="checkbox" class="rf-cb" name="hod_id" value="{{ h.id }}" checked> {{ h.name }} ({{ h.emp_code }})</label></p>
       {% endfor %}
-      <button class="btn btn-ok" style="margin-top:.5rem" type="submit">✉ Send request</button>
-    </form>
+      </div>
+      <label for="rf-note">Message to HODs <span>(optional)</span></label>
+      <textarea id="rf-note" name="note" rows="5" maxlength="1000" placeholder="Add instructions or a reminder for HODs"></textarea>
+      <p>Each HOD receives one email listing their assigned departments and semesters. HODs without a match are skipped.</p>
+      <button class="btn btn-primary" type="submit">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>
+        Send request
+      </button>
+    </section>
+  </form>
     <script>
     (function(){
       var all=document.getElementById('rf-all'),cbs=document.querySelectorAll('.rf-cb');
@@ -58,8 +75,10 @@
       // HODs hidden by the department choice are disabled and ignored here.
       function live(){return Array.prototype.filter.call(cbs,function(c){return !c.disabled;});}
       function sync(){var l=live(),n=0;l.forEach(function(c){if(c.checked)n++;});
-        all.checked=l.length>0&&n===l.length;all.indeterminate=n>0&&n<l.length;}
-      all.addEventListener('change',function(){live().forEach(function(c){c.checked=all.checked;});});
+        all.checked=l.length>0&&n===l.length;all.indeterminate=n>0&&n<l.length;
+        document.getElementById('rf-all-count').textContent=n+' of '+l.length+' selected';
+      }
+      all.addEventListener('change',function(){live().forEach(function(c){c.checked=all.checked;});sync();});
       cbs.forEach(function(c){c.addEventListener('change',sync);});
       window.rfHodSync=sync;
       sync();
@@ -70,8 +89,10 @@
       // Semesters hidden by the department choice are disabled and ignored here.
       function live(){return Array.prototype.filter.call(cbs,function(c){return !c.disabled;});}
       function sync(){var l=live(),n=0;l.forEach(function(c){if(c.checked)n++;});
-        all.checked=l.length>0&&n===l.length;all.indeterminate=n>0&&n<l.length;}
-      all.addEventListener('change',function(){live().forEach(function(c){c.checked=all.checked;});});
+        all.checked=l.length>0&&n===l.length;all.indeterminate=n>0&&n<l.length;
+        document.getElementById('rf-terms-all-count').textContent=n+' of '+l.length+' selected';
+      }
+      all.addEventListener('change',function(){live().forEach(function(c){c.checked=all.checked;});sync();});
       cbs.forEach(function(c){c.addEventListener('change',sync);});
       window.rfTermsSync=sync;
       sync();
@@ -113,7 +134,6 @@
       apply();
     })();
     </script>
-    {% endif %}
-  </div>
+  {% endif %}
 </div>
 {% endblock %}

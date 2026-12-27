@@ -1,4 +1,4 @@
-body.role-dean.insights-page :is(main.container,.topbar-inner) {
+body.role-dean.insights-page main.container {
   width:100%;
   max-width:none;
   box-sizing:border-box;
