@@ -130,7 +130,7 @@
         </div>
         <div class="band-info">
           <div class="band-name">{{ tname }}</div>
-          <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}{% if r.category in ('lab', 'second') %} <strong>&middot; {{ 'Lab' if r.category == 'lab' else 'Second Faculty' }}</strong>{% endif %}</div>
+          <div class="band-sub">{{ r.subject_code or '' }} {{ r.subject_name or '' }}{% if r.category == 'lab' and not (r.subject_name or '').lower().endswith('lab') %} Lab{% endif %}{% if r.category == 'second' %} <strong>&middot; Second Faculty</strong>{% endif %}</div>
           <div class="band-sub">Dept: <strong>{{ r.branch_code or '—' }}</strong> · HOD: <strong>{{ r.hod_names }}</strong></div>
           <div class="band-sub">{{ r.valid_responses or r.response_count or 0 }} response(s)</div>
         </div>
