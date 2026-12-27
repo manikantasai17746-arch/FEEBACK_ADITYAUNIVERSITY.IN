@@ -117,7 +117,7 @@ def _filled_pages(bands, phase, school):
     pages, cache, portraits = [], {}, {}
     for row in rows:
         photo_id = None
-        emp = normalize_emp(row.get('teacher_emp_code')) if bands[0]['key'] == 'low' else None
+        emp = normalize_emp(row.get('teacher_emp_code'))
         if emp:
             if emp not in cache:
                 picture = _portrait(emp)
@@ -134,7 +134,7 @@ def _filled_pages(bands, phase, school):
     return template, document, pages, portraits
 
 
-def _word_improvement(page, photo_id):
+def _word_letter(page, photo_id):
     """Keep the portrait beside the three existing Word fields and reserve signing space."""
     paragraphs = list(re.finditer(r'<w:p[ >].*?</w:p>', page, re.S))
     if len(paragraphs) >= 3 and 'HoD' in paragraphs[-1][0]:
@@ -173,8 +173,7 @@ def build_letters(bands, phase='', school=''):
         return None
     start = document.index('<w:body>') + len('<w:body>')
     end = document.rindex('<w:sectPr')
-    body = _PAGE_BREAK.join(_word_improvement(page, photo) if bands[0]['key'] == 'low' else page
-                            for page, photo in pages)
+    body = _PAGE_BREAK.join(_word_letter(page, photo) for page, photo in pages)
     # Word needs every picture id to be unique across the repeated pages.
     counter = iter(range(1, 10 ** 9))
     body = re.sub(r'(<wp:docPr\b[^>]*?\bid=")\d+(")',
@@ -282,12 +281,12 @@ def _trim(runs):
 
 def _letter_blocks(page, photo_id, improvement):
     blocks = _blocks(page)
-    if improvement:
+    if improvement or photo_id:
         fields = [b for b in blocks if b['type'] == 'field']
         if fields:
             start = blocks.index(fields[0])
             blocks[start:start+len(fields)] = [dict(type='identity', fields=fields, photo=photo_id)]
-        if blocks[-1]['type'] == 'split':
+        if improvement and blocks[-1]['type'] == 'split':
             while len(blocks) > 1 and blocks[-2]['type'] == 'space':
                 blocks.pop(-2)
             blocks[-1]['type'] = 'signatures'
@@ -392,7 +391,7 @@ def build_letters_pdf(bands, phase='', school=''):
                 story.append(row([para(block['left']), para(block['right'], 'right')],
                                  [width - need, need]))
             story.append(Spacer(1, 17 if block.get('loose') else 9))
-        if improvement:
+        if improvement or photo_id:
             story[start:] = [KeepInFrame(width, A4[1] - 62, story[start:], mode='shrink')]
 
     output = BytesIO()

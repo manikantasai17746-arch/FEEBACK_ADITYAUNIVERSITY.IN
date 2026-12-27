@@ -111,7 +111,11 @@ def test_preview_and_pdf_match_the_word_letters(app):
 
 
 def test_preview_page_offers_both_downloads(app, world, monkeypatch):
-    from feedback_system import db, hod
+    from pathlib import Path
+    from pypdf import PdfReader
+    from feedback_system import db, hod, photos
+    image = (Path(photos.__file__).parent / 'static/img/aditya-emblem.png').read_bytes()
+    monkeypatch.setattr(photos, 'get_photo', lambda code: {'data': image} if code == 'TA1' else None)
     monkeypatch.setattr(hod, 'SCORE_BANDS', [('high', 'Above 90%', None, None)])
     with app.app_context():
         form = world['forms']['TA1']
@@ -123,8 +127,18 @@ def test_preview_page_offers_both_downloads(app, world, monkeypatch):
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert 'Download PDF' in html and 'Download Word' in html
+    assert 'class="portrait"' in html and 'class="row signatures"' not in html
+    word = c.get(f'{BASE}?{query}')
+    with zipfile.ZipFile(BytesIO(word.data)) as doc:
+        xml = doc.read('word/document.xml')
+        minidom.parseString(xml)
+        assert b'portrait1' in xml and b'APPRECIATION LETTER' in xml
     pdf = c.get(f'/dean/performance/bands/letters.pdf?{query}')
     assert pdf.status_code == 200 and pdf.get_data().startswith(b'%PDF')
+    pages = PdfReader(BytesIO(pdf.data)).pages
+    assert len(pages) == html.count('class="sheet"')
+    assert any(img.image.size == (420, 540) for img in pages[0].images)
+    assert 'Teacher TA1' in pages[0].extract_text()
     monkeypatch.setattr(hod, 'SCORE_BANDS', [('high', 'Above 90%', 100, None), ('mid', 'Others', None, 100)])
     empty = c.get(f'/dean/performance/bands/letters?{query}')
     assert b'No matching letters for Phase 1' in empty.data

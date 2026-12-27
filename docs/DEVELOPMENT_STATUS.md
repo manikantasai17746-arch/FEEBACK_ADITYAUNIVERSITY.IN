@@ -1,5 +1,9 @@
 # Development Status
 
+## Dean appreciation letters
+
+The preview, PDF and DOCX reuse the improvement letter portrait beside faculty details when available. No migration required. `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_band_appreciation_letters.py` passed all 10 tests using synthetic data. Live rendering and Word pagination were not visually verified.
+
 ## Dean performance insights
 
 Selecting one scored teacher shows matching form scores by type, subject, semester, timetable and phase. Unscored forms are listed separately from the average. No migration required. `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_insights.py` passed all 4 tests. `node --check feedback_system/static/js/dean_insights.js` and simulated DOM checks passed for multiple timetables, Lab filtering and missing scores. Production scores and browser layout were not verified.
