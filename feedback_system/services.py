@@ -2369,6 +2369,9 @@ def publish_shared_questions(key, revision, ratings, comments, *, name=None, cat
         payload = json.dumps(dict(name=name, category=category, ratings=ratings, comments=comments))
     else:
         return False
+    dean = question_scope_dean()
+    if dean:                       # a Dean's changes reach only their own departments
+        key = f'dean:{dean}:{key}'
     if revision == 0:
         result = db.execute(
             'INSERT INTO shared_question_sets(set_key, revision, prompts_json) '
@@ -2380,7 +2383,38 @@ def publish_shared_questions(key, revision, ratings, comments, *, name=None, cat
     return result.rowcount == 1
 
 
+def question_scope_dean():
+    """Which Dean's question sets the viewer works with; None means the university-wide ones.
+
+    A Dean gets their own. A HOD gets their Dean's when exactly one Dean covers the HOD's
+    departments.
+    """
+    from flask import g, has_request_context
+    from .security import current_user, scoped_branches
+    if not has_request_context():
+        return None
+    user = current_user()
+    if not user or user['role'] not in ('dean', 'hod'):
+        return None
+    if user['role'] == 'dean':
+        return user['id']
+    if 'question_dean' not in g:
+        mine = {b['id'] for b in scoped_branches(user, all_departments=True)}
+        deans = [r['id'] for r in db.query(
+            "SELECT id FROM users WHERE role='dean' AND is_active=1")]
+        covering = [d for d in deans if mine & {
+            b['id'] for b in scoped_branches({'id': d, 'role': 'dean'}, all_departments=True)}]
+        g.question_dean = covering[0] if len(covering) == 1 else None
+    return g.question_dean
+
+
 def hod_extras_allowed():
+    dean = question_scope_dean()
+    if dean:
+        own = db.query('SELECT prompts_json FROM shared_question_sets WHERE set_key=?',
+                       (f'dean:{dean}:extras',), one=True)
+        if own:
+            return own['prompts_json'] == '1'
     row = db.query('SELECT hod_extras FROM question_permissions WHERE id=1', one=True)
     return bool(row and row['hod_extras'])
 
@@ -2388,9 +2422,15 @@ def hod_extras_allowed():
 def shared_question_sets():
     """Use built-in prompts until an admin publishes a replacement."""
     from flask import has_app_context
-    published = {}
+    published, own, dean = {}, {}, None
     if has_app_context():
-        published = {r['set_key']: r for r in db.query('SELECT * FROM shared_question_sets')}
+        rows = db.query('SELECT * FROM shared_question_sets')
+        published = {r['set_key']: r for r in rows if not r['set_key'].startswith('dean:')}
+        dean = question_scope_dean()
+        if dean:
+            prefix = f'dean:{dean}:'
+            own = {r['set_key'][len(prefix):]: r for r in rows if r['set_key'].startswith(prefix)}
+            published.update(own)
     out = []
     keys = {key: name for name, key in SHARED_KEYS.items()}
     custom = sorted(k for k in published if k.startswith('shared-custom-'))
@@ -2411,7 +2451,9 @@ def shared_question_sets():
         qs += [{'text': t, 'qtype': 'text', 'is_required': False, 'options': []}
                for t in written]
         out.append({'id': key, 'name': name, 'category': category, 'is_common': False,
-                    'shared': True, 'revision': row['revision'] if row else 0, 'questions': qs})
+                    'shared': True, 'questions': qs,
+                    # a Dean editing an inherited set starts their own copy at revision 0
+                    'revision': row['revision'] if row and (not dean or key in own) else 0})
     return out
 
 

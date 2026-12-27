@@ -33,7 +33,13 @@ def update_hod_extras():
     value = request.form.get('enabled')
     if value not in ('0', '1'):
         abort(400)
-    db.execute('UPDATE question_permissions SET hod_extras=? WHERE id=1', (int(value),))
+    dean = services.question_scope_dean()
+    if dean:
+        db.execute('INSERT INTO shared_question_sets(set_key, revision, prompts_json) VALUES(?, 1, ?) '
+                   'ON CONFLICT(set_key) DO UPDATE SET prompts_json=excluded.prompts_json',
+                   (f'dean:{dean}:extras', value))
+    else:
+        db.execute('UPDATE question_permissions SET hod_extras=? WHERE id=1', (int(value),))
     state = 'enabled' if value == '1' else 'disabled'
     audit('admin.questions.hod_extras', 'question_permissions', 1, state)
     flash(f'Extra questions for HODs are now {state}.', 'success')
@@ -84,7 +90,8 @@ def question_sets():
         else:
             audit('admin.questions.publish', 'shared_question_sets', None,
                   f'{key} revision {revision + 1}')
-            flash('Question set published for all HODs.', 'success')
+            flash('Question set published for your departments.' if current_user()['role'] == 'dean'
+                  else 'Question set published for all HODs.', 'success')
             return redirect(url_for('admin.question_sets', key=key))
     else:
         revision = selected['revision']
@@ -1981,6 +1988,27 @@ def import_excel():
     return render_template('admin_import.html', **ctx)
 
 
+def _dean_branch_ids():
+    """Departments a Dean may manage here; None for an Admin (no limit)."""
+    user = current_user()
+    if user['role'] != 'dean':
+        return None
+    return {b['id'] for b in scoped_branches(user)}
+
+
+def _require_own_terms(tokens):
+    allowed = _dean_branch_ids()
+    if allowed is None:
+        return
+    for token in tokens:
+        try:
+            key = lifecycle.parse_term(token)
+        except lifecycle.LifecycleError:
+            continue                    # the route reports a malformed token itself
+        if key[2] not in allowed:
+            abort(403)
+
+
 @bp.route('/semesters')
 @admin_or_dean
 def semesters():
@@ -1989,6 +2017,9 @@ def semesters():
     ay = _int(request.args.get('academic_year_id'))
     status = request.args.get('status') or ''
     terms = lifecycle.list_terms(conn, academic_year_id=ay)
+    allowed = _dean_branch_ids()
+    if allowed is not None:
+        terms = [t for t in terms if lifecycle.parse_term(t['token'])[2] in allowed]
     if status in ('active', 'archived'):
         terms = [t for t in terms if t['status'] == status]
     return render_template('admin_semesters.html', user=current_user(), terms=terms,
@@ -1999,6 +2030,7 @@ def semesters():
 @admin_or_dean
 def semester_delete(token):
     """Review one term, request approval, then verify an OTP before any deletion."""
+    _require_own_terms([token])
     from . import semester_delete as purge
     from html import escape
     admin = current_user()
@@ -2104,6 +2136,7 @@ def semester_delete(token):
 @bp.route('/semesters/archive', methods=['POST'])
 @admin_or_dean
 def semester_archive():
+    _require_own_terms(request.form.getlist('term'))
     try:
         done = lifecycle.archive_terms(
             db.get_db(), request.form.getlist('term'), current_user(),
@@ -2125,6 +2158,7 @@ def semester_archive():
 @bp.route('/semesters/restore', methods=['POST'])
 @admin_or_dean
 def semester_restore():
+    _require_own_terms([request.form.get('term')])
     try:
         label = lifecycle.restore_term(db.get_db(), request.form.get('term'),
                                        current_user(), request.form.get('reason'))

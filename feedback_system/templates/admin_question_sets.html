@@ -4,14 +4,14 @@
 <div class="container page" style="max-width:1050px">
   <a class="btn btn-ghost btn-sm" href="{{ url_for('dean.dashboard' if current_user.role == 'dean' else 'admin.dashboard') }}">&larr; Dashboard</a>
   <h1 style="font-size:2rem;margin:18px 0 8px">Shared question sets</h1>
-  <p class="sub">All HODs can use published questions in new forms. Existing forms and private HOD copies stay unchanged.</p>
+  <p class="sub">{{ 'HODs in your departments' if current_user.role == 'dean' else 'All HODs' }} can use published questions in new forms. Existing forms and private HOD copies stay unchanged.</p>
   <form class="card" method="post" action="{{ url_for('admin.update_hod_extras') }}"
         style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-top:1rem">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="key" value="{{ selected.id }}">
     <div style="flex:1 1 22rem">
       <strong>Extra questions for HODs · {{ 'Enabled' if hod_extras else 'Disabled' }}</strong>
-      <p class="sub" style="margin:.3rem 0 0">Let all HODs add rating and written questions to individual Theory, Lab and Second Faculty forms.</p>
+      <p class="sub" style="margin:.3rem 0 0">Let {{ 'your departments’ HODs' if current_user.role == 'dean' else 'all HODs' }} add rating and written questions to individual Theory, Lab and Second Faculty forms.</p>
     </div>
     <button class="btn {{ 'btn-ghost' if hod_extras else 'btn-primary' }}" name="enabled" value="{{ 0 if hod_extras else 1 }}">
       {{ 'Disable extra questions for HODs' if hod_extras else 'Allow extra questions for HODs' }}
@@ -59,7 +59,7 @@
       <textarea id="comments" name="comments" rows="3">{{ comments }}</textarea>
     </div>
     <div class="btn-row">
-      <button class="btn" type="submit">Publish to all HODs</button>
+      <button class="btn" type="submit">Publish to {{ 'your departments’ HODs' if current_user.role == 'dean' else 'all HODs' }}</button>
       <a class="btn btn-ghost" href="{{ url_for('admin.question_sets', key=selected.id) }}">Discard edits</a>
     </div>
     <span class="sub" role="status" id="publish-status"></span>
@@ -87,7 +87,7 @@
   form.addEventListener('input', update);
   form.addEventListener('submit', event => {
     update();
-    if (button.disabled || !confirm('Publish these questions for all HODs?')) event.preventDefault();
+    if (button.disabled || !confirm('Publish these questions?')) event.preventDefault();
   });
   update();
 })();

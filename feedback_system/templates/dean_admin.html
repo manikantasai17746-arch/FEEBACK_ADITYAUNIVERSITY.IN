@@ -3,9 +3,9 @@
 {% block body %}
 <div class="container page" style="max-width:900px">
   <h1>Admin</h1>
-  <p class="sub">Changes here apply to every department.</p>
+  <p class="sub">Changes here apply only to your departments.</p>
   {% for endpoint, title, hint in [
-    ('admin.question_sets', 'Shared question sets', 'Edit questions for all HODs'),
+    ('admin.question_sets', 'Shared question sets', 'Edit questions for your HODs'),
     ('admin.semesters', 'Semester archive', 'Archive, restore or delete a semester')] %}
   <a class="card" style="display:block;margin-top:1rem;text-decoration:none;color:inherit" href="{{ url_for(endpoint) }}">
     <strong>{{ title }}</strong><div class="sub">{{ hint }}</div>
