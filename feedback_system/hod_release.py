@@ -88,6 +88,30 @@ def phase_predicate(alias, branch_ids, releases=None):
     return ('(' + ' OR '.join(clauses) + ')' if clauses else '0'), args
 
 
+def unrelease_for_reopen(conn, form_id):
+    """A reopened form means its results are no longer final: withdraw every
+    publication to the HOD that covers it.  Runs in the caller's transaction and
+    returns True if anything was withdrawn.  The Dean publishes again after closing."""
+    form = conn.execute(
+        """SELECT f.branch_id, f.phase, COALESCE(sm.number, f.snapshot_semester) AS semester_number
+             FROM feedback_forms f LEFT JOIN semesters sm ON sm.id=f.semester_id
+            WHERE f.id=?""", (form_id,)).fetchone()
+    if not form:
+        return False
+    removed = conn.execute('DELETE FROM dean_hod_releases WHERE branch_id=?',
+                           (form['branch_id'],)).rowcount
+    if form['phase']:
+        removed += conn.execute(
+            'DELETE FROM dean_hod_phase_releases WHERE branch_id=? AND phase=?',
+            (form['branch_id'], form['phase'])).rowcount
+        if form['semester_number'] is not None:
+            removed += conn.execute(
+                """DELETE FROM dean_hod_semester_releases
+                   WHERE branch_id=? AND phase=? AND semester_number=?""",
+                (form['branch_id'], form['phase'], form['semester_number'])).rowcount
+    return removed > 0
+
+
 def limit_scope(user):
     """For this request, narrow the HOD's departments to the published ones and return them."""
     done = released_ids()
