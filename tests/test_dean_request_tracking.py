@@ -146,6 +146,18 @@ def test_theory_row_counts_as_done_when_its_form_was_made_in_the_lab_wizard(app,
     assert [m['subject_code'] for m in one['types'][0]['missing']] == ['s2']
 
 
+def test_pure_lab_subject_is_not_a_theory_assignment(app, w, dean):
+    """The HOD Theory wizard skips course_type 'L' sessions, so the Dean must not expect a
+    Theory form for them (that mismatch made 123 selected show as 141)."""
+    _send(dean, w)
+    with app.app_context():
+        db.execute("UPDATE class_sessions SET course_type='L' WHERE id="
+                   "(SELECT id FROM class_sessions WHERE subject_code='s2')")
+    (one,) = _report(app, w)[0]['phases']
+    theory = one['types'][0]
+    assert theory['total'] == 1 and [m['subject_code'] for m in theory['missing']] == ['s1']
+
+
 def test_score_review_mail_is_logged(app, w, dean):
     from test_dean_hod_scope import _form as scored_form
     with app.app_context():

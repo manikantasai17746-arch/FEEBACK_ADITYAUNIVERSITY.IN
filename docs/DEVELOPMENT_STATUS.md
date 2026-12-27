@@ -1,5 +1,11 @@
 # Development Status
 
+## Dean Theory count excludes pure Lab subjects
+
+The Dean's Form count check expected a Theory form for every session, including pure Lab subjects (course_type L) that the HOD Theory wizard never offers, so 123 selected showed as 141. Theory now uses the same rule as the wizard. Lab and Second rows are unchanged. No migration.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q tests/test_dean_request_tracking.py tests/test_hod_feedback_wizard_second_lab.py` passed 32 tests; the new test fails without the change. Live counts unverified.
+
 ## Link preview image on the shared address
 
 The share card image is renamed to share-card-2.png so WhatsApp refetches it instead of reusing a cached failed fetch. og:url, og:image, og:image:secure_url and the Twitter tags now use the host the page was opened on. No migration.

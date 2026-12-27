@@ -4,7 +4,7 @@ Only ``record()`` writes the request and applies its deadline to matching drafts
 check shows active-term data only; archived records remain stored.
 
 What a HOD is expected to create follows ``feedback_categories``:
-Main = every taught timetable session (a published Lab form on the same session also counts, because
+Main = every taught non-Lab-subject session (a published Lab form on the same session also counts, because
 the Lab wizard covers "theory faculty lab teaching"); Lab = sessions marked Lab Available (keyed
 on the session, as CRITICAL_RULES requires; ``lab_faculty_assignments`` is still used
 elsewhere for display and setup counts, not for this check);
@@ -161,7 +161,7 @@ def _assignments(tt_ids):
         return out
     sessions = db.query(
         f"""SELECT cs.id AS session_id, cs.subject_code, cs.subject_name, t.code AS section,
-                   u.name AS teacher, u.emp_code, u.is_active AS active, ts.lab_status
+                   u.name AS teacher, u.emp_code, u.is_active AS active, ts.lab_status, cs.course_type
             FROM class_sessions cs
             JOIN timetables t ON t.id = cs.timetable_id
             JOIN users u ON u.id = cs.teacher_user_id
@@ -170,7 +170,10 @@ def _assignments(tt_ids):
             ORDER BY t.code, cs.subject_code, u.name""", tuple(tt_ids))
     for r in sessions:
         item = dict(r, key=r['session_id'])
-        out['main'].append(item)
+        # Pure Lab subjects (course_type 'L') never get a Theory form: the HOD Theory wizard
+        # leaves them out, so they must not be counted as missing Theory forms either.
+        if (r['course_type'] or '') != 'L':
+            out['main'].append(item)
         if r['lab_status'] == 'available':
             out['lab'].append(item)
     seconds = db.query(
