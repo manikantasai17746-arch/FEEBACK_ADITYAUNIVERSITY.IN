@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Closed phase reporting after late enrollment
+
+HOD and Dean progress, tracking totals and pending lists now restrict live session membership to saved form eligibility when present. Legacy forms without a roster retain session-based counting. No migration or registration changes. SQLite regression verified 106 eligible, 2 submitted, 104 pending and 1.9% in a closed phase after importing student 107, who was included in the next phase. Production data was not inspected.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_hod_department_progress.py tests/test_dean_dashboard_counts.py tests/test_hod_semester_import.py -k "department_progress or dashboard_counts or late_registration or existing_student_gets or closed_phase_roster"` gave 23 passed, 21 deselected and one existing Quick Actions text failure. The same failure reproduced on b8106c1 with `python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_hod_department_progress.py -k dean_shortcuts_open_existing_pages` (14 deselected).
+
 ## Batch opening mail
 
 Publish all displays a rough initial estimate of three seconds plus one second per form. Later estimates use the last successful batch in the same tab. Email time is excluded. Migration 65 runs at startup. Publish all commits a queue entry with each opened form. The publisher's browser triggers separate authenticated deliveries and resumes pending work on subsequent visits with local storage. Single-form publishing and import mail remain synchronous. For unattended processing, schedule `flask --app app deliver-opening-mail` every minute in the same environment with the same database, SMTP credentials and HTTPS APP_BASE_URL. Each invocation claims one batch. Failed deliveries back off up to one hour. Interrupted leases expire after three minutes. A crash after SMTP acceptance but before confirmation can cause a duplicate. Check hod.forms.open_mail audit counts and pending form_open_jobs.

@@ -332,20 +332,25 @@ def form_is_subject_scoped(form):
     return bool(form) and (form['scope'] or 'session') == 'subject'
 
 
+# Keep timetable attribution, but exclude registrations made after the form
+# closed. Legacy forms without a saved list still use session membership.
+FORM_STUDENT_JOIN = """JOIN session_students ss ON ss.session_id=fs.session_id
+    AND (EXISTS (SELECT 1 FROM form_eligible_students e
+                 WHERE e.form_id=fs.form_id AND e.student_user_id=ss.student_user_id)
+         OR NOT EXISTS (SELECT 1 FROM form_eligible_students e WHERE e.form_id=fs.form_id))"""
+
+
 def eligible_student_ids_for_form(form_id):
     return {r['student_user_id'] for r in db.query(
-        """SELECT DISTINCT student_user_id FROM session_students ss
-           WHERE session_id IN (SELECT session_id FROM form_sessions WHERE form_id=?)
-             AND """ + _ACTIVE_OR_SUBMITTED.format(col='ss.student_user_id', form='?'),
-        (form_id, form_id))}
+        f"""SELECT DISTINCT ss.student_user_id FROM form_sessions fs
+            {FORM_STUDENT_JOIN}
+            WHERE fs.form_id=? AND
+            {_ACTIVE_OR_SUBMITTED.format(col='ss.student_user_id', form='fs.form_id')}""",
+        (form_id,))}
 
 
 def eligible_count_for_form(form_id):
-    return db.query(
-        """SELECT COUNT(DISTINCT student_user_id) c FROM session_students ss
-           WHERE session_id IN (SELECT session_id FROM form_sessions WHERE form_id=?)
-             AND """ + _ACTIVE_OR_SUBMITTED.format(col='ss.student_user_id', form='?'),
-        (form_id, form_id), one=True)['c']
+    return eligible_counts_for_forms([form_id]).get(int(form_id), 0) if form_id else 0
 
 
 def eligible_counts_for_forms(form_ids):
@@ -362,7 +367,7 @@ def eligible_counts_for_forms(form_ids):
         for r in db.query(
                 f"""SELECT fs.form_id, COUNT(DISTINCT ss.student_user_id) AS c
                     FROM form_sessions fs
-                    JOIN session_students ss ON ss.session_id = fs.session_id
+                    {FORM_STUDENT_JOIN}
                     WHERE fs.form_id IN ({ph}) AND
                     {_ACTIVE_OR_SUBMITTED.format(col='ss.student_user_id', form='fs.form_id')}
                     GROUP BY fs.form_id""", tuple(chunk)):
@@ -420,11 +425,11 @@ def eligible_count_for_sessions(session_ids):
         tuple(ids), one=True)['c']
 
 
-_ELIGIBLE_SELECT = """SELECT DISTINCT u.id, u.roll, u.name,
+_ELIGIBLE_SELECT = f"""SELECT DISTINCT u.id, u.roll, u.name,
         t.code AS timetable, t.name AS timetable_name, b.code AS branch,
         b.name AS branch_name, s.number AS semester, ay.name AS academic_year
     FROM form_sessions fs
-    JOIN session_students ss ON ss.session_id=fs.session_id
+    {FORM_STUDENT_JOIN}
     JOIN users u ON u.id=ss.student_user_id
     JOIN class_sessions cs ON cs.id=fs.session_id
     JOIN timetables t ON t.id=cs.timetable_id
@@ -436,8 +441,8 @@ _ELIGIBLE_SELECT = """SELECT DISTINCT u.id, u.roll, u.name,
 def eligible_students_for_form(form_id):
     """Every distinct, active student eligible for a form, with academic detail.
 
-    Eligibility is derived from the real relationships: a student is eligible
-    when one of the form's covered sessions lists them in ``session_students``
+    A student must be on the saved eligibility list when present and
+    on one of the covered sessions in ``session_students``
     (i.e. the timetable assigns that subject/teacher to them).  DISTINCT keeps a
     student from appearing twice when they are in several covered sessions.
     """
@@ -469,14 +474,14 @@ def pending_by_teacher(form_id):
     if not form:
         return []
     second = (form['category'] or 'main') == 'second'
-    rows = db.query("""SELECT cs.id AS session_id, cs.subject_code, cs.subject_name,
+    rows = db.query(f"""SELECT cs.id AS session_id, cs.subject_code, cs.subject_name,
             cs.teacher_user_id AS t1, sfa.second_teacher_user_id AS t2, sfa.id AS sfa_id,
             u.id AS student_id, u.roll AS roll, t.code AS timetable,
             CASE WHEN sb.id IS NULL THEN 0 ELSE 1 END AS done
         FROM form_sessions fs
         JOIN class_sessions cs ON cs.id=fs.session_id AND cs.is_deleted=0
         JOIN timetables t ON t.id=cs.timetable_id
-        JOIN session_students ss ON ss.session_id=cs.id
+        {FORM_STUDENT_JOIN}
         JOIN users u ON u.id=ss.student_user_id AND u.is_active=1
         LEFT JOIN submissions sb ON sb.form_id=fs.form_id AND sb.student_user_id=u.id
         LEFT JOIN second_faculty_assignments sfa
@@ -2154,8 +2159,8 @@ def submitted_rolls(form_id):
 
 
 def not_submitted_rolls(form_id):
-    return db.query("""SELECT DISTINCT u.roll FROM form_sessions fs
-        JOIN session_students ss ON ss.session_id=fs.session_id
+    return db.query(f"""SELECT DISTINCT u.roll FROM form_sessions fs
+        {FORM_STUDENT_JOIN}
         JOIN users u ON u.id=ss.student_user_id
         WHERE fs.form_id=? AND u.is_active=1 AND u.id NOT IN
             (SELECT student_user_id FROM submissions WHERE form_id=?)

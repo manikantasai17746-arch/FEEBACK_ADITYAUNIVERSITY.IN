@@ -413,7 +413,7 @@ def _dashboard_data(user, branches, ay_id, sem_id, form_id, hod=None, *, scope_o
         for r in db.query(
                 f"""SELECT DISTINCT fs.form_id, ss.student_user_id AS sid
                     FROM form_sessions fs
-                    JOIN session_students ss ON ss.session_id=fs.session_id
+                    {services.FORM_STUDENT_JOIN}
                     JOIN users u ON u.id=ss.student_user_id AND u.is_active=1
                     WHERE fs.form_id IN ({fph})""",
                 tuple(fids)):

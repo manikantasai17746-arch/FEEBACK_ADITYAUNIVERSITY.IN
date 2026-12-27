@@ -416,3 +416,34 @@ def test_existing_student_gets_new_subject_without_repeat_phase_mail(app, monkey
         assert fc.student_in_snapshot(uid, second)
         assert fc.student_in_snapshot(uid, first)
     assert not sent
+
+
+def test_closed_phase_roster_after_late_import(app):
+    from feedback_system import dean, hod, services
+    from test_semester_lifecycle import answer, make_form, session_of, admin_user
+
+    owner, client = _hod(app)
+    rows = [('T1', '9001', f'26A{i:03d}') for i in range(1, 108)]
+    assert b'Import complete' in _send(client, _book({'CSE': rows[:106]})).data
+    sid = session_of(app, 4, YEAR, '9001')
+    first = make_form(app, sid, title='Phase 1')
+    for roll in ('26A001', '26A002'):
+        answer(app, sid, first, roll)
+    with app.app_context():
+        services.set_form_status(first, 'closed', admin_user(app)['id'])
+    assert b'Import complete' in _send(client, _book({'CSE': rows})).data
+    second = make_form(app, sid, title='Phase 2', phase='phase2')
+    with app.test_request_context():
+        user = db.query('SELECT * FROM users WHERE id=?', (owner,), one=True)
+        branches = [dict(db.query("SELECT * FROM branches WHERE code='CSE'", one=True))]
+        progress = hod._department_progress(user, branches, None, None, phase='phase1')
+        bar = progress['chart'][0]
+        assert (bar['eligible'], bar['submitted'], bar['pending'], bar['pct']) == (106, 2, 104, 1.9)
+        data = dean._dashboard_data({'id': 0}, branches, None, None, first)
+        assert (data['eligible'], data['submitted'], data['pending']) == (106, 2, 104)
+        assert services.eligible_counts_for_forms([first, second]) == {first: 106, second: 107}
+        assert len(services.eligible_student_ids_for_form(first)) == 106
+        assert len(services.eligible_students_for_form(first)) == 106
+        assert len(services.not_submitted_students_for_form(first)) == 104
+        assert '26A107' not in {r['roll'] for r in services.not_submitted_rolls(first)}
+        assert '26A107' in {r['roll'] for r in services.not_submitted_rolls(second)}

@@ -205,7 +205,7 @@ def _department_progress(user, branches, sem_id, form_id, timetable_id=None, pha
             f"""SELECT DISTINCT fs.form_id, cs.timetable_id AS tid, ss.student_user_id AS sid
                 FROM form_sessions fs
                 JOIN class_sessions cs ON cs.id=fs.session_id
-                JOIN session_students ss ON ss.session_id=fs.session_id
+                {services.FORM_STUDENT_JOIN}
                 JOIN users u ON u.id=ss.student_user_id AND u.is_active=1
                 WHERE fs.form_id IN ({fph})""", tuple(fids)):
         if (r['form_id'], r['tid']) in allowed:
