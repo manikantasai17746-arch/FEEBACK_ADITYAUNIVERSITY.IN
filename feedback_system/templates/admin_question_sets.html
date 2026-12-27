@@ -2,7 +2,7 @@
 {% block title %}Shared question sets | Admin{% endblock %}
 {% block body %}
 <div class="container page" style="max-width:1050px">
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.dashboard') }}">&larr; Dashboard</a>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('dean.dashboard' if current_user.role == 'dean' else 'admin.dashboard') }}">&larr; Dashboard</a>
   <h1 style="font-size:2rem;margin:18px 0 8px">Shared question sets</h1>
   <p class="sub">All HODs can use published questions in new forms. Existing forms and private HOD copies stay unchanged.</p>
   <form class="card" method="post" action="{{ url_for('admin.update_hod_extras') }}"

@@ -22,8 +22,13 @@ def admin_only(view):
     return role_required('admin')(view)
 
 
+def admin_or_dean(view):
+    """University-wide tools a Dean may also use: shared question sets and the semester archive."""
+    return role_required('admin', 'dean')(view)
+
+
 @bp.post('/question-sets/hod-extras')
-@admin_only
+@admin_or_dean
 def update_hod_extras():
     value = request.form.get('enabled')
     if value not in ('0', '1'):
@@ -36,7 +41,7 @@ def update_hod_extras():
 
 
 @bp.route('/question-sets', methods=['GET', 'POST'])
-@admin_only
+@admin_or_dean
 def question_sets():
     sets = services.shared_question_sets()
     key = request.form['key'] if request.method == 'POST' else request.args.get('key', sets[0]['id'])
@@ -1977,7 +1982,7 @@ def import_excel():
 
 
 @bp.route('/semesters')
-@admin_only
+@admin_or_dean
 def semesters():
     """Semester lifecycle: every term with its status, readiness and archive controls."""
     conn = db.get_db()
@@ -1991,7 +1996,7 @@ def semesters():
 
 
 @bp.route('/semesters/<token>/delete', methods=['GET', 'POST'])
-@admin_only
+@admin_or_dean
 def semester_delete(token):
     """Review one term, request approval, then verify an OTP before any deletion."""
     from . import semester_delete as purge
@@ -2087,7 +2092,7 @@ def semester_delete(token):
 
 
 @bp.route('/semesters/archive', methods=['POST'])
-@admin_only
+@admin_or_dean
 def semester_archive():
     try:
         done = lifecycle.archive_terms(
@@ -2108,7 +2113,7 @@ def semester_archive():
 
 
 @bp.route('/semesters/restore', methods=['POST'])
-@admin_only
+@admin_or_dean
 def semester_restore():
     try:
         label = lifecycle.restore_term(db.get_db(), request.form.get('term'),

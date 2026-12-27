@@ -37,7 +37,7 @@
       </select></label>
     <button class="btn" type="submit">Apply filter</button>
     <span class="sem-spacer"></span>
-    <a class="btn btn-outline" href="{{ url_for('admin.import_excel') }}">Import a new semester</a>
+    {% if current_user.role == 'admin' %}<a class="btn btn-outline" href="{{ url_for('admin.import_excel') }}">Import a new semester</a>{% endif %}
   </form>
 
   {% if not terms %}
