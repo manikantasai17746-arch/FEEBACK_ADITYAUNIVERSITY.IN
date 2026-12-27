@@ -163,6 +163,10 @@ body.lp-menu-open .lp-drawer {
 }
 .hero-actions .hero-link:hover { background: var(--blue); color: #fff; }
 
+.hero-guide { margin: .9rem 0 0; }
+.hero-guide a { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.hero-guide a:hover, .hero-guide a:focus-visible { text-decoration-color: var(--orange); }
+
 /* Decorative animated sun behind the answer sheet (from the Full Sun Animation).
    Brand orange, low opacity so the headline and sheet stay the focus.
    Pure decoration: aria-hidden, pointer-events none, sits under the content. */
