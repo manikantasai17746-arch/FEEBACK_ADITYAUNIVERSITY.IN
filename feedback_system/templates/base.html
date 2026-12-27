@@ -27,7 +27,7 @@
   <div class="topbar-inner">
     <a class="brand" href="{{ url_for('auth.landing') }}">
       <img class="brand-logo" src="{{ url_for('static', filename='img/aditya-logo.png') }}" alt="Aditya University">
-      <span class="brand-text">Faculty Feedback<small>Feedback Portal</small></span>
+      <span class="brand-text">{{ 'T L Feedback' if current_user and current_user.role == 'student' else 'Faculty Feedback' }}<small>Feedback Portal</small></span>
     </a>
     <button class="nav-toggle" type="button" aria-label="Toggle navigation"
             aria-controls="portal-navigation" aria-expanded="false">☰</button>

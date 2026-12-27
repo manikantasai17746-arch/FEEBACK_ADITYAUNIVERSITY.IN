@@ -1,5 +1,11 @@
 # Phase Handoffs and Verification Reports
 
+## Student feedback header
+
+Student and anonymous session headers use T L Feedback. The numbered strip remains available to screen readers only. No routing or schema changes.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_anonymity_card.py tests/test_feedback_gate_stepc.py` yielded 17 passed, 1 skipped and 1 failure. The same 302 instead of 200 in test_form_without_the_requirement_is_open_without_a_code reproduced on 3f4bcaf. Browser layout unverified.
+
 ## Dean Actions tracker
 
 The tracker shows requested phases side by side on wide screens. HODs, missing assignments and action rows use the existing employee photo service. Counts and permissions are unchanged. No migration required.
