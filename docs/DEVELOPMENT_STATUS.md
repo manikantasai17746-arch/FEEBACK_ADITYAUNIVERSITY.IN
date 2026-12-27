@@ -1,5 +1,11 @@
 # Development Status
 
+## Link preview image on the shared address
+
+The share card image is renamed to share-card-2.png so WhatsApp refetches it instead of reusing a cached failed fetch. og:url, og:image, og:image:secure_url and the Twitter tags now use the host the page was opened on. No migration.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q tests/test_seo.py` passed, including a new test for both hosts (image served, 1200x630, under 300 KB). Live WhatsApp rendering is unverified, and tlfeedback.adityauniversity.in must point at the same Vercel project.
+
 ## Dean form count: Theory counts Lab-wizard forms
 
 A Theory row in the Dean's Form count check is now done when a published Lab form exists for the same session and phase, because the Lab wizard lists theory faculty lab teaching sections. Drafts still count as missing. No migration.

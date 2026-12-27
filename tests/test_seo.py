@@ -37,6 +37,26 @@ def test_home_page_is_indexable_and_described(client):
     assert f'content="{website["description"]}"' in html
 
 
+@pytest.mark.parametrize('host', [HOST, 'https://feeback-adityauniversity-in.vercel.app'])
+def test_shared_link_preview_points_at_the_shared_address(client, host):
+    """WhatsApp/Telegram/Facebook cards: title, text and a 1200x630 picture, all on the address
+    that was shared, and the picture must really be served and stay small (WhatsApp skips
+    pictures over about 300 KB)."""
+    html = client.get('/', base_url=host).get_data(as_text=True)
+    image = re.search(r'<meta property="og:image" content="([^"]+)"', html).group(1)
+    assert image.startswith(f'{host}/static/img/share-card-2.png')
+    assert f'<meta property="og:url" content="{host}/">' in html
+    assert f'<meta property="og:image:secure_url" content="{image}">' in html
+    assert f'<meta name="twitter:image" content="{image}">' in html
+    assert '<meta property="og:title" content="TL Feedback">' in html
+    assert '<meta name="twitter:card" content="summary_large_image">' in html
+    png = client.get(image[len(host):], base_url=host)
+    assert png.status_code == 200 and png.mimetype == 'image/png'
+    assert int.from_bytes(png.data[16:20], 'big') == 1200
+    assert int.from_bytes(png.data[20:24], 'big') == 630
+    assert len(png.data) < 300 * 1024
+
+
 @pytest.mark.parametrize('path', ['/student/login', '/hod/login', '/dean/login', '/admin/login'])
 def test_sign_in_pages_do_not_advertise_themselves_as_the_homepage(client, path):
     resp = client.get(path, base_url=HOST)
