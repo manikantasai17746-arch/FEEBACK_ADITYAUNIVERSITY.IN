@@ -1516,7 +1516,12 @@ def actions():
     terms, term, checks = dean_requests.report(
         user['id'], _dean_hods(user, branch_ids), request.args.get('term'),
         dept['id'] if dept else None)
-    return render_template('dean_actions.html', user=user, branches=branches, rows=rows,
+    departments = {row['branch_id']: row['department'] for row in checks}
+    selected_department = request.args.get('department', type=int)
+    if selected_department in departments:
+        checks = [row for row in checks if row['branch_id'] == selected_department]
+    return render_template('dean_actions.html', departments=departments,
+                           selected_department=selected_department, user=user, branches=branches, rows=rows,
                            terms=terms, term=term, checks=checks,
                            now_iso=date.today().isoformat(), new_ids=new_ids)
 

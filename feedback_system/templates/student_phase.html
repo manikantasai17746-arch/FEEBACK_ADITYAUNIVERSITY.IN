@@ -29,9 +29,9 @@
   <span class="lock" aria-hidden="true">🔒</span>
   <div>
     <strong>Your feedback is anonymous.</strong>
-    <span>Your answers are kept as you move between forms and are submitted once, at the end.</span>
-    <div class="as-chip" id="asChip" data-uid="{{ current_user.id }}" role="note" hidden>Your anonymous ID <span class="as-tiles"></span></div>
+    <span>Submit all forms together at the end.</span>
   </div>
+  <div class="as-chip" id="asChip" data-uid="{{ current_user.id }}" role="note" hidden>ID <span class="as-tiles"></span></div>
 </div>
 
 <form method="post" action="{{ url_for('student.submit_phase', phase_key=phase_key) }}" id="phaseForm"

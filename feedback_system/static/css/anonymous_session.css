@@ -14,17 +14,33 @@
 html.dark-mode .as-tile { background: #1e3a5f; }
 
 /* form page: tag inside the anonymity banner */
-.as-chip {
-  display: inline-flex; align-items: center; gap: .5rem; margin-top: .45rem;
-  padding: .25rem .7rem .25rem .8rem; border-radius: 999px;
-  background: var(--navy-soft, #eef2f9); color: var(--muted, #5b6a82); font-size: .8rem;
+body .anon-banner {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .5rem;
+  padding: .45rem .7rem;
+  margin-bottom: .6rem;
+  line-height: 1.35;
+  font-size: .88rem;
 }
+.anon-banner > div:first-of-type { flex: 1 1 12rem; }
+.anon-banner > div > span:not(.as-tiles) { font-size: .82rem; }
+.as-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin-inline: auto;
+  font-size: .8rem;
+  font-weight: 600;
+}
+.anon-banner .as-tiles { gap: .18rem; }
+.anon-banner .as-tile.as-sm { width: 1.15rem; height: 1.45rem; }
 .as-chip[hidden] { display: none; }
 body .anon-banner .as-chip .as-tiles,
 body .anon-banner .as-chip .as-tile { color: #fff; opacity: 1; }   /* beat the banner's generic span colour */
 body.role-student .anon-banner .as-chip .as-tiles,
 body.role-student .anon-banner .as-chip .as-tile { color: #fff; opacity: 1; }
-html.dark-mode .as-chip { background: #1e293b; color: #cbd5e1; }
+
 
 /* dashboard: bar and hidden details while the anonymous ID is active */
 .as-bar {

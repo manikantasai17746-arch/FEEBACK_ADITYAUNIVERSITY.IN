@@ -265,3 +265,33 @@ def test_department_specific_emails_with_shared_semester(app, w, dean, monkeypat
                          'phase': 'phase1', 'term': cse, 'hod_id': w['hodB'],
                          'due_date': '2099-01-10', 'student_due_date': '2099-01-20T17:15'})
     assert not sent and len(_rows(app)) == 3
+
+
+def test_counts_split_by_department_and_semester(app, w, dean):
+    _send(dean, w)
+    with app.app_context():
+        other = db.insert_id("INSERT INTO branches(code, name) VALUES('MCA','MCA')")
+        sem4 = db.insert_id("INSERT INTO semesters(number, label) VALUES(4,'Semester 4')")
+        for bid, sem, code in [(other, w['sem'], 'M3'), (w['br'], sem4, 'C4')]:
+            tt = db.insert_id(
+                'INSERT INTO timetables(branch_id, semester_id, academic_year_id, code, name) '
+                'VALUES(?,?,?,?,?)', (bid, sem, w['ay'], code, code))
+            db.execute('INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id, '
+                       'semester_id, timetable_id) VALUES(?,?,?,?,?)',
+                       (w['hodA'], w['ay'], bid, sem, tt))
+        db.execute('UPDATE class_sessions SET timetable_id=? WHERE id=?',
+                   (db.query("SELECT id FROM timetables WHERE code='M3'", one=True)['id'], w['s2']))
+        dean_requests.record(w['dean'], w['hodA'], 'phase2', w['ay'], sem4, 'sent')
+        _form(w, 'main', 'phase1', 'open', 's1')
+        hods = [{'id': w['hodA'], 'name': 'Dr. Alpha'}]
+        _, selected, rows = dean_requests.report(w['dean'], hods, 'all')
+        assert selected['key'] == 'all'
+        assert len(rows) == 3
+        counts = {(r['department'], r['term']['ids'][1]): r['phases'] for r in rows}
+        assert [p['label'] for p in counts['CSE', sem4]] == ['Phase II']
+        assert [p['label'] for p in counts['MCA', w['sem']]] == ['Phase I']
+        assert counts['CSE', w['sem']][0]['types'][0]['published'] == 1
+        assert counts['MCA', w['sem']][0]['types'][0]['missing'][0]['emp_code'] == 'T2'
+    page = dean.get(f'/dean/actions?term=all&department={other}').get_data(as_text=True)
+    assert 'MCA &middot; 2026-27' in page and 'CSE &middot;' not in page
+    assert '/employee-photo/T2' in page and '/employee-photo/T1' not in page

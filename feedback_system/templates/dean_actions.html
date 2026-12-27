@@ -29,10 +29,20 @@
         <select id="cc-term" name="term">
           {% for t in terms %}<option value="{{ t.key }}" {{ 'selected' if t.key == term.key }}>{{ t.label }}</option>{% endfor %}
         </select>
+        <label for="cc-dept">Department</label>
+        <select id="cc-dept" name="department">
+          <option value="">All departments</option>
+          {% for bid, label in departments|dictsort(by='value') %}
+          <option value="{{ bid }}" {{ 'selected' if bid == selected_department }}>{{ label }}</option>
+          {% endfor %}
+        </select>
         <button class="btn btn-primary" type="submit">Show</button>
       </form>
     </div>
     {% for h in checks %}
+    {% if loop.changed(h.term.key, h.branch_id) %}
+    <h3 class="at-group">{{ h.department }} &middot; {{ h.term.label }}</h3>
+    {% endif %}
     <article>
       <div class="at-line at-owner">
         <div class="at-person">

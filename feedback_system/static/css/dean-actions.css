@@ -105,3 +105,10 @@
   #action-tracker .at-meter { grid-row: 2; grid-column: 1 / -1; }
   #action-tracker .at-tools label { width: 100%; }
 }
+
+#action-tracker .at-group {
+  margin-top: 1.5rem;
+  padding-left: .7rem;
+  border-left: 4px solid var(--tt-orange);
+}
+#action-tracker .at-group + article { margin-top: .65rem; }

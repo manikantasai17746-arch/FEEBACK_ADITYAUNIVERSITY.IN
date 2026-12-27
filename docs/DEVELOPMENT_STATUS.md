@@ -1,5 +1,16 @@
 # Development Status
 
+## Compact anonymous feedback notice
+
+The ID wraps below the shorter notice on narrow screens. Submission and ID handling are unchanged. Browser layout unverified.
+`python -m pytest -q tests/test_student_portal_theme.py -k "student_form_shortens or feedback_categories_on_forms"` had one pass and the same history/category redirect failure (302 instead of 200) before and after the change.
+
+## Dean form counts by semester and department
+
+Dean Actions defaults to all active requested semesters and groups HOD counts by term and department. The department filter applies within the working scope. Request mail history and requested phases remain per HOD and term because existing mail records have no department ID. No migration.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q --tb=short tests/test_dean_request_tracking.py` passed 12 tests including multiple departments and terms for one HOD. Browser layout unverified.
+
 ## Student feedback header
 
 Student and anonymous session headers use T L Feedback. The numbered strip remains available to screen readers only. No routing or schema changes.

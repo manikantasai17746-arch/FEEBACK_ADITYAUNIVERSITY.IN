@@ -145,8 +145,8 @@ def _hod_timetables(hod_id, ay, sem, branch_id=None):
     else:
         own = 't.branch_id IN (SELECT branch_id FROM user_department_scopes WHERE user_id=?)'
     rows = db.query(
-        f"""SELECT t.id, t.branch_id
-            FROM timetables t
+        f"""SELECT t.id, t.branch_id, b.code AS department, b.name AS department_name
+            FROM timetables t JOIN branches b ON b.id=t.branch_id
             WHERE t.is_deleted=0 AND t.academic_year_id=? AND t.semester_id=? AND {own}
               AND NOT {lifecycle.archived_term_clause('t')}""",
         (ay, sem, hod_id))
@@ -271,38 +271,30 @@ def report(dean_id, hods, raw_term, branch_id=None):
     offered = list(terms.values())
     if len(offered) > 1:
         offered = [{'key': 'all', 'ids': None, 'label': 'All semesters'}] + offered
-    if raw_term == 'all' and len(terms) > 1:
-        # Add up every semester each HOD was mailed for: one row per HOD, all their sections.
-        rows = []
-        for hod_id in dict.fromkeys(m['hod_id'] for m in mails):
-            hod_mails = [m for m in mails if m['hod_id'] == hod_id]
-            tts, done_terms = [], set()
-            for m in hod_mails:                       # newest first
-                if (m['ay'], m['sem']) in done_terms:
-                    continue
-                done_terms.add((m['ay'], m['sem']))
-                tts += active_timetables[(hod_id, m['ay'], m['sem'])]
-            tt_ids = list(dict.fromkeys(t['id'] for t in tts))
-            wanted = _requested_phases(hod_mails)
-            latest = hod_mails[0]
-            rows.append({'name': names[hod_id], 'emp_code': codes[hod_id],
-                         'status': MAIL_STATUS.get(latest['status'], latest['status']),
-                         'sent_at': str(latest['sent_at'])[:10],
-                         'phases': _check(tt_ids, wanted)})
-        rows.sort(key=lambda r: (r['name'] or '').lower())
-        return offered, {'key': 'all', 'ids': None, 'label': 'All semesters'}, rows
-    picked = terms.get(parse_term(raw_term)) or next(iter(terms.values()))
-    rows, seen = [], set()
-    for m in mails:                          # newest first: keep each HOD's latest mail
-        if (m['ay'], m['sem']) != picked['ids'] or m['hod_id'] in seen:
+    picked = terms.get(parse_term(raw_term)) or offered[0]
+    grouped = {}
+    for m in mails:
+        if picked['ids'] and (m['ay'], m['sem']) != picked['ids']:
             continue
-        seen.add(m['hod_id'])
-        timetables = active_timetables[(m['hod_id'], *picked['ids'])]
-        term_mails = [x for x in mails if x['hod_id'] == m['hod_id']
-                      and (x['ay'], x['sem']) == picked['ids']]
-        rows.append({'name': names[m['hod_id']], 'emp_code': codes[m['hod_id']],
-                     'status': MAIL_STATUS.get(m['status'], m['status']),
-                     'sent_at': str(m['sent_at'])[:10],
-                     'phases': _check([t['id'] for t in timetables], _requested_phases(term_mails))})
-    rows.sort(key=lambda r: (r['name'] or '').lower())
+        grouped.setdefault((m['hod_id'], m['ay'], m['sem']), []).append(m)
+
+    rows = []
+    for key, requests in grouped.items():
+        hod_id, ay, sem = key
+        latest = requests[0]
+        departments = {}
+        for t in active_timetables[key]:
+            departments.setdefault(t['branch_id'], []).append(t)
+        for bid, sections in departments.items():
+            branch = sections[0]
+            rows.append({
+                'name': names[hod_id], 'emp_code': codes[hod_id],
+                'term': terms[ay, sem], 'branch_id': bid,
+                'department': branch['department'] or branch['department_name'],
+                'status': MAIL_STATUS.get(latest['status'], latest['status']),
+                'sent_at': str(latest['sent_at'])[:10],
+                'phases': _check([t['id'] for t in sections], _requested_phases(requests)),
+            })
+    order = {term['key']: i for i, term in enumerate(offered)}
+    rows.sort(key=lambda r: (order[r['term']['key']], r['department'], (r['name'] or '').lower()))
     return offered, picked, rows
