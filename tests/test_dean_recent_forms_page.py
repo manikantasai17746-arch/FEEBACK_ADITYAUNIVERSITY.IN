@@ -51,7 +51,7 @@ def test_dean_delete_requires_approval(app, world, monkeypatch):
     assert manager.post(path, data={'_csrf': token, 'scope': 'phase'}).status_code == 400
     assert not sent
     assert manager.post(path, data={'_csrf': token, 'scope': 'current'}).status_code == 302
-    assert f'#{fid}' in sent[0] and 'Dean' in sent[0]
+    assert 'Forms: CSE / ' in sent[0] and f'#{fid}' not in sent[0] and 'Dean' in sent[0]
     code = re.search(r'\b(\d{6})\b', sent[0].split('Confirmation code:')[1]).group(1)
     assert 'Delete 1 feedback form?' in manager.get(path).text
     assert manager.post(path, data={'_csrf': token, 'code': 'wrong'}).status_code == 302
@@ -89,7 +89,7 @@ def test_dean_bulk_delete_exact_selection(app, world, monkeypatch):
     assert not sent
     review = submit([a, b, a])
     assert review.status_code == 200 and 'Delete 2 feedback forms?' in review.text
-    assert len(sent) == 1 and all(f'#{i}' in sent[0] for i in [a, b])
+    assert len(sent) == 1 and 'soft-delete 2' in sent[0].lower() and f'#{a}' not in sent[0]
     code = re.search(r'\b(\d{6})\b', sent[0].split('Confirmation code:')[1]).group(1)
     submit([a], code=code)
     with app.app_context():

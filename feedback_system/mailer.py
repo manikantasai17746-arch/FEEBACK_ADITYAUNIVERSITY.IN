@@ -483,9 +483,12 @@ def delete_forms_code_email(code, count, requested_by, minutes, *, dean_form=Non
     """Return (subject, text, html) for feedback-form deletion confirmation."""
     from html import escape
     actor = 'You (Dean)' if dean_form else 'An administrator'
-    forms = dean_form.split(' | ') if dean_form else []
-    form_text = 'Forms:\n' + ''.join(f'  - {f}\n' for f in forms) + '\n' if forms else ''
-    form_html = para('<br>'.join(escape(f) for f in forms)) if forms else ''
+    # Name only the department and phase; the full list is on the confirmation page.
+    groups = list(dict.fromkeys(' / '.join(f.split(' / ')[:2]) for f in dean_form.split(' | '))) if dean_form else []
+    more = f' and {len(groups) - 3} more' if len(groups) > 3 else ''
+    summary = ', '.join(groups[:3]) + more
+    form_text = f'Forms: {summary}\n\n' if summary else ''
+    form_html = para(f'Forms: {escape(summary)}') if summary else ''
     subject = f'Confirm deletion of {count} feedback form(s)'
     text = (f'{actor} ({requested_by}) asked to SOFT-DELETE {count} feedback form(s).\n\n'
             f'{form_text}'
@@ -496,8 +499,8 @@ def delete_forms_code_email(code, count, requested_by, minutes, *, dean_form=Non
     html = card('Confirm feedback-form deletion',
                 para(f'{actor} (<b style="color:#0A1F3D">{escape(requested_by)}</b>) asked to '
                      f'<b style="color:#0A1F3D">soft-delete {count} feedback form(s)</b>.')
-                + code_box(code, danger=True, minutes=minutes)
                 + form_html
+                + code_box(code, danger=True, minutes=minutes)
                 + para(f'Expires in {minutes} minutes. If you did not expect this, do not share the code.'),
                 danger=True)
     return subject, text, html
