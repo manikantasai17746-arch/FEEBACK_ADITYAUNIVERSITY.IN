@@ -11,6 +11,8 @@ import io
 import os
 from datetime import datetime, timedelta, timezone
 
+from flask import flash, g, has_request_context
+
 from . import db, scoring
 from . import semester_lifecycle as lifecycle
 from .security import audit
@@ -1084,6 +1086,13 @@ def write_form_status(conn, form_id, status, *, preserve_snapshot=False):
         lifecycle.assert_form_not_archived(conn, form_id)
     if status == 'open' and not preserve_snapshot:
         _snapshot(form_id, conn)
+    if status == 'open':
+        previous = conn.execute('SELECT status FROM feedback_forms WHERE id=?',
+                                (form_id,)).fetchone()
+        if previous and previous['status'] == 'closed':
+            from .hod_release import unrelease_for_reopen
+            if unrelease_for_reopen(conn, form_id) and has_request_context():
+                g.results_unreleased = True
     conn.execute(f'UPDATE feedback_forms SET status=?, updated_at=?{extra} WHERE id=?',
                  (status, now, *args, form_id))
     if status == 'open':
@@ -1093,6 +1102,11 @@ def write_form_status(conn, form_id, status, *, preserve_snapshot=False):
 def after_form_status(form_id, status, *, preserve_snapshot=False):
     """Run existing status hooks after all changes are committed."""
     audit(f'form.{status}', 'feedback_forms', form_id, f'Status set to {status}')
+    if status == 'open' and has_request_context() and g.pop('results_unreleased', False):
+        audit('results.unrelease_on_reopen', 'feedback_forms', form_id,
+              'Results withdrawn from the HOD because a form was reopened')
+        flash('Results were unpublished from the HOD because feedback is open again. '
+              'Publish them again after the forms close.', 'warning')
     if status in ('closed', 'archived'):
         from . import teacher_report
         teacher_report.switch_off_if_all_closed(form_id)
