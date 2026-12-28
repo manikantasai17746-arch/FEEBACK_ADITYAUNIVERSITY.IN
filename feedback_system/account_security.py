@@ -71,8 +71,8 @@ def regenerate_backup_codes():
     codes = authenticator.regenerate_backup_codes(uid)
     audit('user.backup_codes_regenerated', 'users', uid, 'Backup codes regenerated')
     try:
-        sent = mailer.security_notice(user.get('email'), user.get('name'),
-                                      'backup_codes_regenerated')
+        sent = mailer.mute_for(user.get('role')) or mailer.security_notice(
+            user.get('email'), user.get('name'), 'backup_codes_regenerated')
     except Exception:
         sent = False
     if not sent:

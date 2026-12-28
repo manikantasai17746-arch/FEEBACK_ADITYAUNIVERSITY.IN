@@ -122,6 +122,9 @@ def _deliver_once(person, send, to, link, lease=None):
 
 
 def _send(form_ids, only_pairs=None, lease=None):
+    if not mailer.student_mails_enabled():
+        return {'status': 'disabled', 'recipients': 0, 'sent': 0, 'failed': 0,
+                'no_email': 0, 'left': 0}
     if not current_app.testing and os.environ.get('VERCEL') and not mailer.is_configured():
         return {'status': 'not_configured', 'recipients': 0, 'sent': 0, 'failed': 0,
                 'no_email': 0, 'left': 0}
@@ -166,7 +169,7 @@ def notify_opened(form_ids, *, only_pairs=None, lease=None):
     forms are already published, and a mail problem must not turn that into an error.
     """
     form_ids = [i for i in (form_ids or []) if i]
-    if not form_ids:
+    if not form_ids or not mailer.student_mails_enabled():
         return {}
     try:
         if lease:
@@ -181,12 +184,16 @@ def notify_opened(form_ids, *, only_pairs=None, lease=None):
 
 def enqueue(conn, form_id, publisher_id, batch_key):
     """Commit with the form. A delayed start also recovers interrupted batches."""
+    if not mailer.student_mails_enabled():
+        return
     conn.execute("""INSERT INTO form_open_jobs(form_id,publisher_id,batch_key,ready_at)
                     VALUES(?,?,?,?)""", (form_id, publisher_id, batch_key, int(time.time()) + 180))
 
 
 def release_batch(batch_key):
     """Let workers start once the last category has finished publishing."""
+    if not mailer.student_mails_enabled():
+        return False
     try:
         return db.execute("UPDATE form_open_jobs SET ready_at=? WHERE batch_key=? AND lease IS NULL",
                           (int(time.time()), batch_key)).rowcount > 0
@@ -198,6 +205,8 @@ def release_batch(batch_key):
 
 def process_queue(publisher_id=None):
     """Claim a single batch. A failed or interrupted worker leaves a retryable job."""
+    if not mailer.student_mails_enabled():
+        return {'status': 'disabled'}
     from uuid import uuid4
 
     now = int(time.time())

@@ -104,6 +104,25 @@ def is_valid_email(value):
     return bool(clean_email(value))
 
 
+def student_mails_enabled():
+    """Master switch for every e-mail sent to students (STUDENT_MAILS=on|off).
+
+    Notices, reminders and the 6-digit login/verification codes all honour it.  When the
+    variable is not set, mail to students is OFF on the live site (the SMTP quota is far
+    smaller than the student body) and ON while testing.
+    """
+    value = os.environ.get('STUDENT_MAILS')
+    if value is None or not value.strip():
+        from flask import current_app, has_app_context
+        return bool(has_app_context() and current_app.testing)
+    return value.strip().lower() in ('1', 'on', 'true', 'yes', 'enabled')
+
+
+def mute_for(role):
+    """True when a notice to this role must not be sent (students while the switch is off)."""
+    return role == 'student' and not student_mails_enabled()
+
+
 def is_configured():
     return bool(os.environ.get('MAIL_USER') and os.environ.get('MAIL_APP_PASSWORD'))
 

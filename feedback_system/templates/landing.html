@@ -391,8 +391,10 @@
       <h2 id="lpLoginTitle-student">Welcome back</h2>
       <p class="lp-login-sub">Sign in with your college account to give feedback. Your responses are <strong>anonymous</strong> — teachers never see your name or roll number.</p>
       <a class="lp-btn lp-btn-primary lp-btn-block" id="lpStudentMicrosoft" href="{{ url_for('auth.student_sso_start', next=login_next) if login_next else url_for('auth.student_sso_start') }}">Continue with Microsoft</a>
+      {% if student_mails_enabled() %}
       <div class="lp-otp-gap"></div>
       <button type="button" class="lp-mail-toggle lp-another-way" id="lpStudentAnotherWay" data-show-role="student-code">Try another way</button>
+      {% endif %}
     </div>
 
     {% if otp_step == 'verify' %}

@@ -782,7 +782,8 @@ def reset_student_authenticator(uid):
           'Administrator reset the student authenticator' if removed
           else 'Administrator reset a student authenticator (none was set up)')
     try:
-        sent = mailer.authenticator_notice(target['email'], target['name'], 'reset')
+        sent = mailer.mute_for(target['role']) or mailer.authenticator_notice(
+            target['email'], target['name'], 'reset')
     except Exception:
         sent = False
     if not sent:

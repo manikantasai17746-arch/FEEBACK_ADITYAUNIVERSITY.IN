@@ -511,6 +511,8 @@ def _notify_authenticator(user, action):
     """
     if action == 'added' and user.get('role') == 'student':
         return
+    if mailer.mute_for(user.get('role')):
+        return
     try:
         sent = mailer.authenticator_notice(user.get('email'), user.get('name'), action)
     except Exception:
@@ -1211,8 +1213,8 @@ def _email_login_allowed(action, email):
 def student_login_code_send():
     if session.get('uid'):
         return redirect(url_for('auth.student_login'))
-    if not current_app.testing and not (os.getenv('MAIL_USER', '').strip()
-                                        and os.getenv('MAIL_APP_PASSWORD', '').strip()):
+    if not mailer.student_mails_enabled() or (not current_app.testing and not (
+            os.getenv('MAIL_USER', '').strip() and os.getenv('MAIL_APP_PASSWORD', '').strip())):
         return _student_login_failed('Email sign-in is unavailable. Please continue with Microsoft.')
     email = _clean_student_email(request.form.get('student_email'))
     if (not email or not re.fullmatch('[a-z0-9]+@adityauniversity[.]in', email)

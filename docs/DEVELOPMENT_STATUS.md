@@ -2271,3 +2271,8 @@ non-Latin characters in names would not render. Live deployment untested.
 Same flow as the appreciation letters (preview, PDF, Word), filling `assets/improvement_letter.docx`;
 HOD routes are `/hod/performance/bands/letters`, `letters.pdf` and `download.docx`, limited to the
 HOD's own departments and released phases. Appreciation letters stay Dean only. No migration.
+
+## 2026-12-28 — STUDENT_MAILS switch (stop all mail to students)
+- New env variable `STUDENT_MAILS` (`on`/`off`; `mailer.student_mails_enabled()`). **When unset it is OFF on the live site** (SMTP quota ≪ student count) and ON under tests. Off stops: form-opened notices (incl. queued jobs), pending-feedback reminders (HOD gets a "switched off" notice), student e-mail login codes (landing hides "Try another way"; Microsoft sign-in only) and student suggestion/feedback e-mail codes. Staff, Dean and HOD mail is unaffected.
+- Tests: `tests/test_student_mails_switch.py`, `test_form_open_mail*.py`, `test_hod_pending_reminder.py` pass; full suite not run; not tried on the live site.
+- Also muted for students when off: authenticator change/reset notices and security notices (backup codes regenerated, lost-device reset; `mailer.mute_for`). **Deliberately NOT muted: the lost-device recovery code mail** (`lost_device._send_mailbox_code`), because a student who lost their phone and backup codes would have no way back in; students use Microsoft sign-in otherwise.

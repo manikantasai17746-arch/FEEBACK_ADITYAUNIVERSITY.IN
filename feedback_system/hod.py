@@ -1720,6 +1720,9 @@ def pending_remind():
     import time
     from flask import session
     from . import mailer
+    if not mailer.student_mails_enabled():
+        flash('E-mails to students are switched off, so no reminder was sent.', 'warning')
+        return redirect(request.referrer or url_for('hod.dashboard'))
     user = current_user()
     branches, branch_id, scope_ids = _selected_branch(user)
     args = {k: request.args[k] for k in ('branch_id', 'pg_sem', 'pg_tt', 'pg_phase')
