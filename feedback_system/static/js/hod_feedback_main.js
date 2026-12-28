@@ -13,6 +13,8 @@
   // The server re-checks every id, so this only drives what the screen offers.
   var deptId = parseInt(A('data-branch-id'), 10) || null;
   var multiDept = A('data-multi-dept') === '1';
+  // Semester chosen on the Overview (?semester_id=): only its sections are offered.
+  var onlySem = parseInt(new URLSearchParams(window.location.search).get('semester_id'), 10) || null;
   // One wizard for all three feedback types: 'main' (default), 'second' or 'lab'.
   // Second rows are keyed by second_faculty_assignments.id, Main and Lab rows by class_sessions.id.
   var kind = A('data-kind') || 'main';
@@ -140,6 +142,7 @@
   }
   function baseRows() {
     if (mode === 'single') return rows.filter(function (r) { return r.sid === preselect; });
+    if (onlySem) return rows.filter(function (r) { return r.term.split('-')[1] === String(onlySem); });
     return rows;
   }
   // With "All departments", the first ticked section locks the form to its department.
@@ -185,7 +188,7 @@
     if (semSel === null || list.indexOf(semSel) === -1) semSel = list.length ? list[0] : '';
     sel.innerHTML = list.map(function (s) {
       return '<option value="' + esc(s) + '"' + (s === semSel ? ' selected' : '') + '>' + esc(s || 'No semester') + '</option>';
-    }).join('');
+    }).join('') || (onlySem ? '<option>No sections in this semester</option>' : '');
     var codes = subjectsOf(activeRows()).map(function (c) { return c.code; });
     if (codes.indexOf(activeSubject) === -1) activeSubject = codes.length ? codes[0] : null;
   }
@@ -362,7 +365,7 @@
         var pre = preselect && rows.filter(function (r) { return r.sid === preselect; })[0];
         if (preselect && !pre) { mode = 'all'; preselect = null; }
         if (pre) { selected[pre.sid] = pre; activeSubject = pre.subject_code; semSel = pre.semester || ''; }
-        else if (rows.length) { activeSubject = rows[0].subject_code; }
+        else if (baseRows().length) { activeSubject = baseRows()[0].subject_code; }
         renderAll();
         restoreDraft();
       }).catch(function () { alertBox('Network error while loading sessions.', 'error'); });
@@ -377,7 +380,7 @@
   if (deptSel) deptSel.addEventListener('change', function () {
     deptId = parseInt(deptSel.value, 10) || null;      // new shared value
     // Changing department clears the selection and starts again from step 1.
-    selected = {}; previews = []; preselect = null; mode = 'all'; activeSubject = null; semSel = null;
+    selected = {}; previews = []; preselect = null; mode = 'all'; activeSubject = null; semSel = null; onlySem = null;
     $('hfRowFilter').value = ''; $('hfSubjectSearch').value = '';
     var opt = deptSel.options[deptSel.selectedIndex], hint = $('hfDeptHint');
     if (hint) hint.textContent = deptId
@@ -386,10 +389,12 @@
     try {                                              // keep the URL (and links) on the shared value
       var u = new URL(window.location.href);
       u.searchParams.delete('session_id'); u.searchParams.delete('assignment_id');
+      u.searchParams.delete('semester_id');    // another department: the Overview semester no longer applies
       if (deptId) u.searchParams.set('branch_id', deptId); else u.searchParams.delete('branch_id');
       window.history.replaceState(null, '', u.pathname + u.search + u.hash);
       root.querySelectorAll('a[data-dept-link]').forEach(function (a) {
         var l = new URL(a.getAttribute('href'), window.location.origin);
+        l.searchParams.delete('semester_id');
         if (deptId) l.searchParams.set('branch_id', deptId); else l.searchParams.delete('branch_id');
         a.setAttribute('href', l.pathname + l.search);
       });

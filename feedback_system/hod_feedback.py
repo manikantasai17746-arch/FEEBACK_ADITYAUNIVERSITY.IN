@@ -54,11 +54,14 @@ def _back_link(kind):
     overview, Lab to the Theory screen, Second Faculty to the Lab screen (a guided run
     keeps its ?batch=1)."""
     extra = {'batch': 1} if request.args.get('batch') == '1' else {}
+    semester_id = request.args.get('semester_id', type=int)     # chosen on the Overview
+    if semester_id:
+        extra['semester_id'] = semester_id
     if kind == 'lab':
         return 'Back to Theory Faculty', _wizard_url('hod_feedback.main_create', **extra)
     if kind == 'second':
         return 'Back to Lab Faculty', _wizard_url('hod_feedback.lab_create', **extra)
-    return 'Back to overview', _wizard_url('hod.dashboard')
+    return 'Back to overview', _wizard_url('hod.dashboard', **extra if semester_id else {})
 
 
 def _hod_or_abort():
