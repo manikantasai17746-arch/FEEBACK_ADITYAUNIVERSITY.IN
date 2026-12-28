@@ -5,6 +5,11 @@
 {% set total = namespace(n=0) %}{% for g in groups %}{% set total.n = total.n + g.allowed_students %}{% endfor %}
 <header class="admin-page-head"><h1 class="admin-title">Student e-mails</h1></header>
 
+<div class="card mb mail-quota" id="mail-quota">
+  <strong>Mails sent today: {{ mails_sent_today }} of {{ mail_daily_limit }}</strong>
+  <p class="sub" style="margin:0">All e-mails count together (students, HOD, Dean and admin). The count starts again from 0 at 9 AM India time.{% if mails_sent_today >= mail_daily_limit %} The limit is reached, so no e-mail is sent until 9 AM.{% endif %}</p>
+</div>
+
 <div class="flash flash-{{ 'success' if mails_on else 'error' }}" role="status" id="mail-status">
   {% if mails_on %}{{ total.n }} students can get e-mails.
   {% else %}E-mails are OFF. No student gets e-mail.{% endif %}

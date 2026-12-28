@@ -48,7 +48,9 @@ def student_emails():
     for group in groups.values():
         group['all_on'] = all(t['allowed'] for t in group['terms'])
         group['allowed_students'] = sum(t['students'] for t in group['terms'] if t['allowed'])
-    return render_template('admin_student_mails.html', groups=list(groups.values()))
+    return render_template('admin_student_mails.html', groups=list(groups.values()),
+                           mails_sent_today=mailer.mail_sent_today(),
+                           mail_daily_limit=mailer.MAIL_DAILY_LIMIT)
 
 
 @bp.post('/student-mails')
