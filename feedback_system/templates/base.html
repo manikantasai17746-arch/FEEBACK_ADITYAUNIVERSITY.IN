@@ -38,6 +38,7 @@
           ('admin.dashboard', 'Dashboard', ep == 'admin.dashboard'),
           ('admin.forms', 'Forms', ep.startswith(('admin.form', 'admin.bulk_', 'admin.requirement', 'admin.feedback_requirements'))),
           ('admin.tracking', 'Tracking', ep.startswith('admin.tracking')),
+          ('admin.student_emails', 'Student e-mails', ep.startswith(('admin.student_emails', 'admin.update_student_mail'))),
           ('admin.student_complaints', 'Suggestions to Management', ep.startswith(('admin.student_complaints', 'admin.complaint')))] %}
         <a{% if active %} class="active" aria-current="page"{% endif %} href="{{ url_for(endpoint) }}">{{ label }}</a>
         {% endfor %}

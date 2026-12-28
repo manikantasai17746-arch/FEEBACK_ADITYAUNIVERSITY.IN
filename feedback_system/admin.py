@@ -27,6 +27,14 @@ def admin_or_dean(view):
     return role_required('admin', 'dean')(view)
 
 
+@bp.get('/student-emails')
+@admin_only
+def student_emails():
+    return render_template('admin_student_mails.html', branches=services.branches(),
+                           mail_branch_ids=mailer.mail_branch_ids() or set(),
+                           mail_student_counts=mailer.students_per_branch())
+
+
 @bp.post('/student-mails')
 @admin_only
 def update_student_mails():
@@ -38,7 +46,7 @@ def update_student_mails():
     state = 'on' if value == '1' else 'off'
     audit('admin.student_mails', 'mail_settings', 1, state)
     flash(f'Student e-mails are now {state}.', 'success')
-    return redirect(url_for('admin.dashboard'))
+    return redirect(url_for('admin.student_emails'))
 
 
 @bp.post('/student-mail-departments')
@@ -47,13 +55,22 @@ def update_student_mail_departments():
     valid = {b['id'] for b in db.query('SELECT id FROM branches')}
     chosen = sorted({int(v) for v in request.form.getlist('branch_id') if v.isdigit()} & valid)
     db.execute('DELETE FROM mail_departments')
-    for bid in chosen:
+    if not chosen:
+        # Switching off the last department switches student e-mails off altogether.
+        db.execute('INSERT INTO mail_settings(id, student_mails) VALUES(1, 0) '
+                   'ON CONFLICT(id) DO UPDATE SET student_mails=0')
+        audit('admin.student_mails', 'mail_settings', 1, 'off')
+        flash('Student e-mails are now off.', 'success')
+        return redirect(url_for('admin.student_emails'))
+    everyone = set(chosen) == valid
+    # "Every department" is stored as no rows, so departments added later are included.
+    for bid in [] if everyone else chosen:
         db.execute('INSERT INTO mail_departments(branch_id) VALUES(?)', (bid,))
     audit('admin.student_mail_departments', 'mail_settings', 1,
-          ','.join(map(str, chosen)) or 'all departments')
-    flash('Student e-mails will go to the selected departments only.' if chosen
-          else 'Student e-mails will go to all departments.', 'success')
-    return redirect(url_for('admin.dashboard'))
+          'all departments' if everyone else ','.join(map(str, chosen)))
+    flash('Student e-mails will go to all departments.' if everyone
+          else 'Student e-mails will go to the selected departments only.', 'success')
+    return redirect(url_for('admin.student_emails'))
 
 
 @bp.post('/question-sets/hod-extras')
@@ -197,8 +214,6 @@ def dashboard():
                            scope_args=scope_args,
                            years=services.academic_years(), semesters=services.semesters(),
                            branches=all_branches, deans=deans, dean=dean,
-                           mail_branch_ids=mailer.mail_branch_ids() or set(),
-                           mail_student_counts=mailer.students_per_branch(),
                            departments=departments, department=department,
                            hod_names=hod_names,
                            timetables=services.timetables(),

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Student e-mails{% endblock %}
+{% block body %}
+{% set mails_on = student_mails_enabled() %}
+{% set allowed = branches|selectattr('id', 'in', mail_branch_ids)|list if mail_branch_ids else branches %}
+{% set total = namespace(n=0) %}{% for b in allowed %}{% set total.n = total.n + mail_student_counts.get(b.id, 0) %}{% endfor %}
+<header class="admin-page-head"><h1 class="admin-title">Student e-mails</h1></header>
+
+<div class="flash flash-{{ 'success' if mails_on else 'error' }}" role="status" id="mail-status">
+  {% if mails_on %}{{ total.n }} students can get e-mails: {{ allowed|map(attribute='code')|join(', ') }}
+  {% else %}E-mails are OFF. No student gets e-mail.{% endif %}
+</div>
+
+<form class="card mb mail-master" method="post" action="{{ url_for('admin.update_student_mails') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="enabled" value="{{ 0 if mails_on else 1 }}">
+  <div><strong>All student e-mails: {{ 'ON' if mails_on else 'OFF' }}</strong>
+    <p class="sub" style="margin:0">Form notices, reminders and verification codes. Staff, HOD and Dean e-mails are not affected.</p></div>
+  <button class="mail-switch" type="submit" role="switch" aria-checked="{{ 'true' if mails_on else 'false' }}" aria-label="All student e-mails"></button>
+</form>
+
+<form class="card" method="post" action="{{ url_for('admin.update_student_mail_departments') }}" id="mail-departments">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div style="overflow-x:auto">
+    <table style="width:100%">
+      <thead><tr><th>Department</th><th>Students</th><th>Status</th><th>Allow</th></tr></thead>
+      <tbody>
+      {% for b in branches %}
+      {% set gets = mails_on and (not mail_branch_ids or b.id in mail_branch_ids) %}
+      <tr>
+        <td><strong>{{ b.code }}</strong></td>
+        <td>{{ mail_student_counts.get(b.id, 0) }}</td>
+        <td><span class="mail-pill{{ ' on' if gets }}">{{ 'Gets e-mail' if gets else 'No e-mail' }}</span></td>
+        <td><input class="mail-switch" type="checkbox" name="branch_id" value="{{ b.id }}" aria-label="Allow {{ b.code }}"{% if gets %} checked{% endif %}{% if not mails_on %} disabled{% endif %}></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="sub">{% if mails_on %}Changes save at once. Switching off the last department turns all student e-mails off.
+    {% else %}Turn on all student e-mails to choose departments.{% endif %}</p>
+  <noscript><button class="btn" type="submit">Save departments</button></noscript>
+</form>
+{% endblock %}

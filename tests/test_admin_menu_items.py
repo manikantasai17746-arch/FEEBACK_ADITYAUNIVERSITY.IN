@@ -9,7 +9,7 @@ def test_admin_menu_has_no_performance_students_teachers_or_import(app):
     page = client.get('/admin/').get_data(as_text=True)
     nav = re.search(r'<nav class="topnav".*?</nav>', page, re.S).group(0)
     labels = re.findall(r'<a[^>]*>([^<]+)</a>', nav)
-    assert labels[:4] == ['Dashboard', 'Forms', 'Tracking', 'Suggestions to Management']
+    assert labels[:5] == ['Dashboard', 'Forms', 'Tracking', 'Student e-mails', 'Suggestions to Management']
     for gone in ('Faculty Performance', 'Students', 'Teachers', 'Import'):
         assert gone not in labels
 

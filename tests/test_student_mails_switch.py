@@ -97,8 +97,8 @@ def test_security_page_tells_students_to_use_the_old_authenticator_when_mails_ar
 def test_admin_switch_overrides_the_env_variable(app, admin, monkeypatch):
     from helpers import get_csrf
     monkeypatch.setenv('STUDENT_MAILS', 'off')
-    page = admin.get('/admin/').get_data(as_text=True)
-    assert 'Student e-mails: OFF' in page
+    page = admin.get('/admin/student-emails').get_data(as_text=True)
+    assert 'All student e-mails: OFF' in page
     for value, expected in (('1', True), ('0', False)):
         r = admin.post('/admin/student-mails', data={'_csrf': get_csrf(page), 'enabled': value},
                        follow_redirects=True)
@@ -127,12 +127,13 @@ def test_admin_can_limit_student_mails_to_chosen_departments(app, admin, monkeyp
         stu = {r['roll']: r['id'] for r in db.query("SELECT id, roll FROM users WHERE roll IN ('SX001','SX002')")}
         assert mailer.mail_branch_ids() is None           # nothing chosen = every department
         assert mailer.student_mail_ok(stu['SX001']) and mailer.student_mail_ok(stu['SX002'])
-    page = admin.get('/admin/').get_data(as_text=True)
-    assert 'Which departments?' in page
+    assert 'id="mail-departments"' not in admin.get('/admin/').get_data(as_text=True)
+    page = admin.get('/admin/student-emails').get_data(as_text=True)
+    assert 'href="/admin/student-emails"' in page
     with app.app_context():
         counts = mailer.students_per_branch()
     for code in ('CSE', 'ECE'):
-        assert f'{code} <span class="sub">({counts[ids[code]]} students)</span>' in page
+        assert f'<strong>{code}</strong>' in page
         assert counts[ids[code]] >= 1
     r = admin.post('/admin/student-mail-departments',
                    data={'_csrf': get_csrf(page), 'branch_id': [str(ids['CSE']), '999999', 'x']},
@@ -148,8 +149,13 @@ def test_admin_can_limit_student_mails_to_chosen_departments(app, admin, monkeyp
     monkeypatch.setenv('STUDENT_MAILS', 'off')            # the global switch still wins
     with app.app_context():
         assert mailer.student_mail_ok(stu['SX001']) is False
-    shown = ' '.join(admin.get('/admin/').get_data(as_text=True).split())
-    assert 'Activated now:</strong>' in shown and 'all departments (' not in shown
+    assert 'E-mails are OFF' in admin.get('/admin/student-emails').get_data(as_text=True)
+    monkeypatch.setenv('STUDENT_MAILS', 'on')
+    everyone = [str(i) for i in ids.values()]
+    admin.post('/admin/student-mail-departments', data={'_csrf': get_csrf(page), 'branch_id': everyone})
+    with app.app_context():
+        assert mailer.mail_branch_ids() is None and mailer.student_mails_enabled()
     admin.post('/admin/student-mail-departments', data={'_csrf': get_csrf(page)})
     with app.app_context():
-        assert mailer.mail_branch_ids() is None
+        assert mailer.mail_branch_ids() is None and not mailer.student_mails_enabled()
+        db.execute('DELETE FROM mail_settings')   # the test database is shared
