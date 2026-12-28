@@ -237,10 +237,11 @@ def process_queue(publisher_id=None):
         raise
     if jobs:
         result = notify_opened([job['form_id'] for job in jobs], lease=lease)
-        failed = result['status'] != 'ok' or result['failed'] or result['no_email']
+        # A student with no e-mail address is not a mail failure, so it must not slow the queue.
+        failed = result['status'] != 'ok' or result['failed']
         if failed or result['left']:
-            failures = 0 if result['sent'] else jobs[0]['failures'] + 1
-            delay = 0 if not failures else min(3600, 30 * 2 ** min(7, failures - 1))
+            failures = 0 if result['sent'] or not result['failed'] else jobs[0]['failures'] + 1
+            delay = 0 if not failures else min(3600, 5 * 2 ** min(7, failures - 1))
             db.execute("""UPDATE form_open_jobs SET lease=NULL,ready_at=?,failures=?
                           WHERE lease=?""", (int(time.time()) + delay, failures, lease))
         else:
