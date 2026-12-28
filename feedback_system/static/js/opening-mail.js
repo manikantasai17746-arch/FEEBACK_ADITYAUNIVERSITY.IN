@@ -27,7 +27,7 @@
     busy = false;
     if (again) { again = false; delay = 1; }
     if (delay === null) mark(false);
-    else timer = setTimeout(deliver, Math.min(delay || 30, 30) * 1000);
+    else timer = setTimeout(deliver, Math.min(delay || 5, 5) * 1000);
   }
   window.addEventListener('opening-mail-queued', function () { mark(true); deliver(); });
   try { if (localStorage.getItem(key)) deliver(); } catch (_) {}
