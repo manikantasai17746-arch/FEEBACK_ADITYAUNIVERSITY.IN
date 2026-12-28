@@ -440,6 +440,7 @@ def list_timetable_imports(conn):
         counts, blockers = cache[key]
         out.append({'id': r[0], 'filename': r[1], 'semester': r[2], 'academic_year': r[3],
                     'status': r[4], 'started_ts': r[5], 'counts': counts,
+                    'stuck': r[4] == 'importing' and r[5] < time.time() - 3600,
                     'blockers': blockers,
                     'imported_at': time.strftime('%d %b %Y, %H:%M UTC', time.gmtime(r[5])),
                     'siblings': sum(1 for x in rows if (x[2], x[3]) == key) - 1})

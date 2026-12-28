@@ -133,7 +133,13 @@
       <td>{{ i.counts.students }}</td>
       <td>{{ i.counts.teachers }}</td>
       <td style="white-space:nowrap">
-        {% if i.status != 'completed' %}
+        {% if i.stuck %}
+          <form method="post" action="{{ url_for('admin.import_clear_stuck', import_id=i.id) }}"
+                onsubmit="return window.confirm('Remove this unfinished entry from the import history? Imported data is not deleted.');">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button class="btn btn-sm" type="submit">Clear stuck import</button>
+          </form>
+        {% elif i.status != 'completed' %}
           <span class="muted">In progress</span>
         {% elif i.blockers %}
           <span class="muted" title="{% for label, n in i.blockers %}{{ n }} {{ label }}{% if not loop.last %}; {% endif %}{% endfor %}">

@@ -2,6 +2,7 @@
 import hashlib
 import os
 import json
+import time
 from datetime import datetime
 
 from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
@@ -2380,6 +2381,25 @@ def _completed_import_or_redirect(import_id):
         flash('Only completed imports can be deleted.', 'error')
         return None, redirect(url_for('admin.import_excel'))
     return row, None
+
+
+@bp.route('/import/<int:import_id>/clear-stuck', methods=['POST'])
+@admin_only
+def import_clear_stuck(import_id):
+    """Remove the history row of an import that never finished. No data is deleted."""
+    conn = db.get_db()
+    row = conn.execute(
+        """DELETE FROM timetable_imports
+           WHERE id=? AND status='importing' AND started_ts < ?
+           RETURNING filename""",
+        (import_id, int(time.time()) - 3600)).fetchone()
+    conn.commit()
+    if row:
+        audit('import_clear_stuck', 'timetable', import_id, row[0])
+        flash('Unfinished import entry removed. No imported data was deleted.', 'success')
+    else:
+        flash('Only an import unfinished for more than an hour can be cleared.', 'error')
+    return redirect(url_for('admin.import_excel'))
 
 
 @bp.route('/import/<int:import_id>/delete/request', methods=['POST'])

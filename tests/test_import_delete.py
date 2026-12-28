@@ -221,3 +221,35 @@ def test_user_reference_list_matches_schema(iapp):
             if fk[2] == 'users':
                 live.add((table, fk[3]))
     assert live == set(USER_REFERENCES)
+
+
+def test_clear_stuck_import_removes_only_old_unfinished_history(iapp, sent):
+    c = _admin(iapp)
+    _do_import(c)
+    with iapp.app_context():
+        conn = db.get_db()
+        iid = conn.execute('SELECT id FROM timetable_imports').fetchone()[0]
+        sessions = conn.execute('SELECT COUNT(*) FROM class_sessions').fetchone()[0]
+        conn.execute("UPDATE timetable_imports SET status='importing' WHERE id=?", (iid,))
+        conn.commit()
+
+    def clear():
+        tok = token_from(c, '/admin/import')
+        return c.post(f'/admin/import/{iid}/clear-stuck', data={'_csrf': tok})
+
+    def count(table):
+        with iapp.app_context():
+            return db.get_db().execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+
+    # Just started: no button, and a direct request is refused.
+    assert b'Clear stuck import' not in c.get('/admin/import').data
+    clear()
+    assert count('timetable_imports') == 1
+
+    with iapp.app_context():
+        db.get_db().execute('UPDATE timetable_imports SET started_ts=started_ts-7200')
+        db.get_db().commit()
+    assert b'Clear stuck import' in c.get('/admin/import').data
+    clear()
+    assert count('timetable_imports') == 0
+    assert count('class_sessions') == sessions
