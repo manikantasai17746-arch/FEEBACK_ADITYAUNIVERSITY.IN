@@ -30,9 +30,18 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from flask import has_app_context
 
 log = logging.getLogger(__name__)
+
+# ---- Daily e-mail limit ----------------------------------------------------------------
+# Every real outgoing message (admin, HOD, Dean, student, codes and notices) counts toward one
+# shared daily quota. When the quota is used up, sending stops until 9 AM India time, and the
+# count starts again from 0 for the new window.
+MAIL_DAILY_LIMIT = 450
+MAIL_RESET_HOUR = 9
+_IST = timezone(timedelta(hours=5, minutes=30))
 
 PROVIDERS = {
     'gmail': ('smtp.gmail.com', 465),
@@ -409,6 +418,35 @@ def send_dean_email(to, subject, text, html):
     return send_email(to, subject, text + '\n\n' + plain, html=html, inline_images=images)
 
 
+def mail_day_key(now=None):
+    """Label of the current quota window (9 AM to 9 AM, India time), e.g. '2026-12-28'."""
+    current = (now or datetime.now(_IST)).astimezone(_IST)
+    return (current - timedelta(hours=MAIL_RESET_HOUR)).date().isoformat()
+
+
+def mail_sent_today(now=None):
+    """How many mails the current window has sent so far."""
+    from . import db
+    row = db.query('SELECT sent FROM mail_quota WHERE day=?', (mail_day_key(now),), one=True)
+    return int(row['sent']) if row else 0
+
+
+def _reserve_mail_slot():
+    """Count one outgoing mail. Returns the window label, or None when the day's limit is used up."""
+    from . import db
+    day = mail_day_key()
+    db.execute('INSERT INTO mail_quota(day, sent) VALUES(?, 0) ON CONFLICT(day) DO NOTHING', (day,))
+    cur = db.execute('UPDATE mail_quota SET sent = sent + 1 WHERE day=? AND sent < ?',
+                     (day, MAIL_DAILY_LIMIT))
+    return day if cur.rowcount == 1 else None
+
+
+def _release_mail_slot(day):
+    """Give back a counted slot when the send failed, so failures do not use up the quota."""
+    from . import db
+    db.execute('UPDATE mail_quota SET sent = sent - 1 WHERE day=? AND sent > 0', (day,))
+
+
 def send_email(to, subject, text, html=None, attachments=None, inline_images=None, *, _batch=None):
     """Send one message. Returns True on success, False otherwise (never raises).
 
@@ -469,6 +507,14 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
         maintype, _, subtype = (mimetype or 'application/octet-stream').partition('/')
         msg.add_attachment(data, maintype=maintype, subtype=subtype or 'octet-stream',
                            filename=filename)
+    slot_day = None
+    if has_app_context():
+        slot_day = _reserve_mail_slot()
+        if slot_day is None:
+            _failure.reason = (f'the daily e-mail limit of {MAIL_DAILY_LIMIT} is used up; '
+                               'sending resumes at 9 AM')
+            log.warning('Daily e-mail limit of %s reached; message not sent', MAIL_DAILY_LIMIT)
+            return False
     connection = _batch or _MailConnection()
     try:
         try:
@@ -485,6 +531,8 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
         return True
     except Exception as exc:
         connection.close()
+        if slot_day:
+            _release_mail_slot(slot_day)
         code = getattr(exc, 'smtp_code', None)
         if isinstance(exc, smtplib.SMTPRecipientsRefused):
             code = next(iter(exc.recipients.values()), (None,))[0]

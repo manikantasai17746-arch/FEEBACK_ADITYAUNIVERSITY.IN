@@ -1279,4 +1279,9 @@ MIGRATIONS = [
             branch_id INTEGER PRIMARY KEY REFERENCES branches(id) ON DELETE CASCADE
         )""",
     ]),
+    (68, "Daily e-mail quota: count per 9 AM to 9 AM window (India time)", [
+        """CREATE TABLE IF NOT EXISTS mail_quota(
+            day TEXT PRIMARY KEY,
+            sent INTEGER NOT NULL DEFAULT 0)""",
+    ]),
 ]
