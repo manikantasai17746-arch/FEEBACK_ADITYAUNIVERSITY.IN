@@ -1182,3 +1182,9 @@
     }
   });
 })();
+
+/* Admin dashboard: ticking a student e-mail department saves it straight away. */
+document.addEventListener('change', function (e) {
+  var form = e.target.form;
+  if (form && form.id === 'mail-departments') form.requestSubmit();
+});

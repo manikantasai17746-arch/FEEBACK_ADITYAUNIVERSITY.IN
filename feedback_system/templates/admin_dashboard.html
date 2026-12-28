@@ -44,7 +44,7 @@
   <form method="post" action="{{ url_for('admin.update_student_mail_departments') }}" id="mail-departments" style="margin-top:1rem">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <h3 style="margin:0 0 .25rem">Which departments?</h3>
-    <p class="sub">Tick the departments whose students may receive e-mail. Leave all unticked for every department.
+    <p class="sub">Tick the departments whose students may receive e-mail. Each tick is saved at once. Leave all unticked for every department.
       {% if not mails_on %}This only applies once student e-mails are on.{% endif %}</p>
     <div style="display:flex;flex-wrap:wrap;gap:8px 20px;margin:.5rem 0 .75rem">
       {% for b in branches %}
