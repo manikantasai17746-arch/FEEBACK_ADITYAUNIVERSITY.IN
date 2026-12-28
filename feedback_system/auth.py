@@ -303,6 +303,10 @@ def _enforce_account_setup():
 
 def _send_code(user_id, purpose, email):
     """Issue + e-mail a code. Returns (ok, message_if_not_ok)."""
+    if purpose in ('verify_email', AUTH_SETUP_PURPOSE) and not mailer.student_mails_enabled():
+        who = db.query('SELECT role FROM users WHERE id=?', (user_id,), one=True)
+        if who and who['role'] == 'student':
+            return False, 'Email codes are switched off. Please continue with Microsoft.'
     try:
         code = verification.issue(user_id, purpose, email)
     except verification.Cooldown as c:

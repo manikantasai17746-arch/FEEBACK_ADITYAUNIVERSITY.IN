@@ -53,3 +53,18 @@ def test_security_and_authenticator_notices_to_students_are_muted_when_off(app, 
     monkeypatch.setenv('STUDENT_MAILS', 'on')
     with app.app_context():
         assert mailer.mute_for('student') is False
+
+
+def test_first_login_and_authenticator_setup_codes_to_students_are_off(app, monkeypatch):
+    from feedback_system import auth, db
+    monkeypatch.setenv('STUDENT_MAILS', 'off')
+    sent = []
+    monkeypatch.setattr(mailer, 'send_email', lambda to, *a, **k: sent.append(to) or True)
+    with app.app_context():
+        db.execute("INSERT INTO users(username,name,role,is_active,password_hash) "
+                   "VALUES('s9','S','student',1,'x')")
+        sid = db.query("SELECT id FROM users WHERE username='s9'", one=True)['id']
+        for purpose in ('verify_email', auth.AUTH_SETUP_PURPOSE):
+            ok, msg = auth._send_code(sid, purpose, 's9@adityauniversity.in')
+            assert not ok and 'switched off' in msg
+    assert sent == []
