@@ -45,10 +45,18 @@
     </form>
     {% endif %}
     {% if role in ('student', 'hod', 'dean') %}
+    {% if role == 'student' and not student_mails_enabled() %}
+    <div class="flash flash-info" id="student-mails-off-note" style="margin-top:1rem">
+      <p style="margin:0"><strong>E-mail codes are switched off.</strong> To change your authenticator app,
+        please use your old authenticator account: enter the current 6-digit code from it above.
+        Keep the old authenticator account on your phone until the new one is set up.</p>
+    </div>
+    {% else %}
     <div class="flash flash-info" style="margin-top:1rem">
       <p style="margin:0 0 .75rem"><strong>Lost your phone?</strong> We email a 6-digit code to your registered address, then you can set up the authenticator again.</p>
       <a class="btn btn-block" href="{{ url_for('lost_device.lost_phone_no_codes', role=role) }}">Email me a recovery code</a>
     </div>
+    {% endif %}
     {% if role == 'student' %}
     <p class="sub">Changing your password does not remove this authenticator.</p>
     {% else %}

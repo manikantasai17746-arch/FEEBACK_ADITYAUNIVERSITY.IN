@@ -68,3 +68,24 @@ def test_first_login_and_authenticator_setup_codes_to_students_are_off(app, monk
             ok, msg = auth._send_code(sid, purpose, 's9@adityauniversity.in')
             assert not ok and 'switched off' in msg
     assert sent == []
+
+
+def test_security_page_tells_students_to_use_the_old_authenticator_when_mails_are_off(
+        app, monkeypatch):
+    from flask import render_template
+    page = {}
+    for value in ('off', 'on'):
+        monkeypatch.setenv('STUDENT_MAILS', value)
+        for role in ('student', 'hod'):
+            with app.test_request_context('/account/security'):
+                page[value, role] = render_template(
+                    'account_security.html', role=role, active=True, remaining=5, total=10,
+                    locked=0)
+    off = page['off', 'student']
+    assert 'student-mails-off-note' in off and 'old authenticator account' in off
+    assert 'Email me a recovery code' not in off
+    # switch on, and staff pages, keep the e-mail recovery box
+    assert 'Email me a recovery code' in page['on', 'student']
+    assert 'student-mails-off-note' not in page['on', 'student']
+    assert 'Email me a recovery code' in page['off', 'hod']
+    assert 'student-mails-off-note' not in page['off', 'hod']
