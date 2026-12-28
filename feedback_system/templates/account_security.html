@@ -46,8 +46,8 @@
     {% endif %}
     {% if role in ('student', 'hod', 'dean') %}
     {% if role == 'student' and not student_mails_enabled() %}
-    <div class="flash flash-info" id="student-mails-off-note" style="margin-top:1rem">
-      <p style="margin:0"><strong>E-mail codes are switched off.</strong> To change your authenticator app,
+    <div class="flash flash-error" id="student-mails-off-note" role="alert" style="margin-top:1rem">
+      <p style="margin:0"><strong>No mails are being sent right now.</strong> To change your authenticator app,
         please use your old authenticator account: enter the current 6-digit code from it above.
         Keep the old authenticator account on your phone until the new one is set up.</p>
     </div>

@@ -83,6 +83,7 @@ def test_security_page_tells_students_to_use_the_old_authenticator_when_mails_ar
                     locked=0)
     off = page['off', 'student']
     assert 'student-mails-off-note' in off and 'old authenticator account' in off
+    assert 'No mails are being sent right now.' in off and 'flash-error' in off
     assert 'Email me a recovery code' not in off
     # switch on, and staff pages, keep the e-mail recovery box
     assert 'Email me a recovery code' in page['on', 'student']
