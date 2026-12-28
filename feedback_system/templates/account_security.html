@@ -49,14 +49,14 @@
     <div class="flash flash-error" id="student-mails-off-note" role="alert" style="margin-top:1rem">
       <p style="margin:0"><strong>No mails are being sent right now.</strong> To change your authenticator app,
         please use your old authenticator account: enter the current 6-digit code from it above.
-        Keep the old authenticator account on your phone until the new one is set up.</p>
+        Keep the old authenticator account on your phone until the new one is set up.
+        Only the lost-phone recovery code below is still e-mailed.</p>
     </div>
-    {% else %}
+    {% endif %}
     <div class="flash flash-info" style="margin-top:1rem">
       <p style="margin:0 0 .75rem"><strong>Lost your phone?</strong> We email a 6-digit code to your registered address, then you can set up the authenticator again.</p>
       <a class="btn btn-block" href="{{ url_for('lost_device.lost_phone_no_codes', role=role) }}">Email me a recovery code</a>
     </div>
-    {% endif %}
     {% if role == 'student' %}
     <p class="sub">Changing your password does not remove this authenticator.</p>
     {% else %}
