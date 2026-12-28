@@ -82,10 +82,11 @@ def test_security_page_tells_students_to_use_the_old_authenticator_when_mails_ar
                     'account_security.html', role=role, active=True, remaining=5, total=10,
                     locked=0)
     off = page['off', 'student']
-    assert 'student-mails-off-note' in off and 'old authenticator account' in off
+    assert 'student-mails-off-note' in off and 'without any e-mail code' in off
     assert 'No mails are being sent right now.' in off and 'flash-error' in off
-    # a student who lost the phone can still reach the recovery code (it stays e-mailed)
-    assert 'Email me a recovery code' in off and 'lost-phone recovery code' in off
+    # a student who lost the phone resets directly: no e-mail code is offered
+    assert 'student-direct-reset' in off and 'Reset authenticator' in off
+    assert 'Email me a recovery code' not in off
     # switch on, and staff pages, keep the e-mail recovery box and show no note
     assert 'Email me a recovery code' in page['on', 'student']
     assert 'student-mails-off-note' not in page['on', 'student']

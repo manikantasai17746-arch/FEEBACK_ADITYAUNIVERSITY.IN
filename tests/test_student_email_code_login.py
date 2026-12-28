@@ -590,3 +590,38 @@ def test_feedback_email_rechecks_address_and_expires(app, client, sent):
     client.post(path, data=data)
     with client.session_transaction() as state:
         assert not state.get('feedback_code_ok')
+
+
+def test_direct_reset_removes_the_authenticator_without_a_code_when_mails_are_off(
+        app, client, sent, monkeypatch):
+    monkeypatch.setenv('STUDENT_MAILS', 'off')
+    uid, _secret, _codes = _enroll_student_for_security(app, client, sent)
+    page = client.get('/account/security').get_data(as_text=True)
+    assert 'student-direct-reset' in page and 'Reset authenticator' in page
+    with client.session_transaction() as s:
+        token = s['token']
+    r = client.post('/setup/authenticator/reset', data={'_csrf': token})
+    assert r.status_code == 302 and r.headers['Location'].endswith('/setup/authenticator')
+    with app.app_context():
+        assert not authenticator.is_active(uid)
+        assert authenticator.needs_reenrollment(uid)
+        assert authenticator.backup_codes_remaining(uid) == 0
+        assert trusted_devices.count(uid) == 0
+        assert db.query("SELECT 1 FROM audit_log WHERE action='user.authenticator_reset_direct' "
+                        "AND entity_id=?", (uid,), one=True)
+    assert sent == []                                   # no e-mail of any kind
+    # no setup key is shown until the student signs in with Microsoft again
+    nxt = client.get('/setup/authenticator')
+    assert nxt.status_code == 302 and 'reauth=1' in nxt.headers['Location']
+
+
+def test_direct_reset_is_refused_while_student_mails_are_on(app, client, sent, monkeypatch):
+    monkeypatch.setenv('STUDENT_MAILS', 'on')
+    uid, _secret, _codes = _enroll_student_for_security(app, client, sent)
+    with client.session_transaction() as s:
+        token = s['token']
+    r = client.post('/setup/authenticator/reset', data={'_csrf': token})
+    assert r.status_code == 302 and '/account/security' in r.headers['Location']
+    with app.app_context():
+        assert authenticator.is_active(uid)
+        assert authenticator.backup_codes_remaining(uid) == authenticator.BACKUP_CODE_COUNT

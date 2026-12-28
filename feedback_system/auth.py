@@ -675,6 +675,48 @@ def setup_authenticator_confirm():
     return redirect(url_for('auth.setup_authenticator'))
 
 
+@bp.route('/setup/authenticator/reset', methods=['POST'])
+@role_required('student')
+def reset_student_authenticator():
+    """Direct reset while student e-mails are off: no code and no e-mail.
+
+    The old authenticator and backup codes are removed at once.  No enrollment proof is
+    granted, so ``setup_authenticator`` sends the student through a fresh Microsoft
+    sign-in before a new setup key is shown.
+    """
+    user = current_user()
+    uid = user['id']
+    if mailer.student_mails_enabled():
+        flash('Use the code from your current authenticator app, or the e-mailed recovery '
+              'code, to change it.', 'warning')
+        return redirect(url_for('account_security.index'))
+    if not authenticator.is_active(uid):
+        flash('There is no active authenticator to reset. Set one up first.', 'warning')
+        return redirect(url_for('auth.setup_authenticator'))
+    if not reserve_login_attempt(f'student-auth-reset:{uid}', 5, 900):
+        flash('Too many reset attempts. Try again in 15 minutes.', 'error')
+        return redirect(url_for('account_security.index'))
+    try:
+        replaced = authenticator.replace_active_authenticator(uid)
+    except authenticator.AuthenticatorConfigError:
+        flash('The authenticator cannot be reset right now. Please contact the administrator.',
+              'error')
+        return redirect(url_for('account_security.index'))
+    if not replaced:
+        flash('Your authenticator changed in another request. Refresh Security and try again.',
+              'warning')
+        return redirect(url_for('account_security.index'))
+    for key in ('auth_setup_until', 'auth_pw_until', 'feedback_code_ok'):
+        session.pop(key, None)
+    audit('user.authenticator_reset_direct', 'users', uid,
+          'Student reset the authenticator without a code (e-mail codes are off); '
+          'Microsoft re-sign-in required for the new setup')
+    _notify_authenticator(user, 'replaced')
+    flash('Your old authenticator and backup codes were removed. Sign in with Microsoft '
+          'again to set up your new authenticator.', 'success')
+    return redirect(url_for('auth.setup_authenticator'))
+
+
 @bp.route('/setup/authenticator/replace', methods=['POST'])
 @role_required('student')
 def replace_student_authenticator():
