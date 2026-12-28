@@ -30,9 +30,18 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from flask import has_app_context
 
 log = logging.getLogger(__name__)
+
+# ---- Daily e-mail limit ----------------------------------------------------------------
+# Every real outgoing message (admin, HOD, Dean, student, codes and notices) counts toward one
+# shared daily quota. When the quota is used up, sending stops until 9 AM India time, and the
+# count starts again from 0 for the new window.
+MAIL_DAILY_LIMIT = 450
+MAIL_RESET_HOUR = 9
+_IST = timezone(timedelta(hours=5, minutes=30))
 
 PROVIDERS = {
     'gmail': ('smtp.gmail.com', 465),
@@ -125,14 +134,34 @@ def student_mails_enabled():
     return value.strip().lower() in ('1', 'on', 'true', 'yes', 'enabled')
 
 
-def mail_branch_ids():
-    """Departments (branch ids) whose students may be mailed; None means every department."""
+def mail_pairs():
+    """Allowed (branch_id, semester_id) pairs; None means every class may be mailed."""
     from flask import has_app_context
     if not has_app_context():
         return None
     from . import db
-    ids = {r['branch_id'] for r in db.query('SELECT branch_id FROM mail_departments')}
-    return ids or None
+    pairs = {(r['branch_id'], r['semester_id'])
+             for r in db.query('SELECT branch_id, semester_id FROM mail_semesters')}
+    return pairs or None
+
+
+def mail_branch_ids():
+    """Departments that have at least one allowed semester; None means every department."""
+    pairs = mail_pairs()
+    return None if pairs is None else {b for b, _ in pairs}
+
+
+def students_per_term():
+    """{(branch_id, semester_id): number of distinct active students in those classes}"""
+    from . import db
+    rows = db.query("""SELECT t.branch_id AS branch_id, t.semester_id AS semester_id,
+                              COUNT(DISTINCT ss.student_user_id) AS n
+                       FROM session_students ss
+                       JOIN users u ON u.id=ss.student_user_id AND u.is_active=1
+                       JOIN class_sessions cs ON cs.id=ss.session_id
+                       JOIN timetables t ON t.id=cs.timetable_id
+                       GROUP BY t.branch_id, t.semester_id""")
+    return {(r['branch_id'], r['semester_id']): r['n'] for r in rows}
 
 
 def students_per_branch():
@@ -148,26 +177,26 @@ def students_per_branch():
 
 
 def branch_mail_ok(branch_id):
-    """May students of this department be e-mailed?  (global switch + department list)"""
+    """May students of this department be e-mailed?  (global switch + allowed semesters)"""
     if not student_mails_enabled():
         return False
-    allowed = mail_branch_ids()
-    return allowed is None or branch_id in allowed
+    pairs = mail_pairs()
+    return pairs is None or any(b == branch_id for b, _ in pairs)
 
 
 def student_mail_ok(student_id):
-    """May this student be e-mailed?  Their department must be on the Admin's list."""
+    """May this student be e-mailed?  One of their (department, semester) pairs must be allowed."""
     if not student_mails_enabled():
         return False
-    allowed = mail_branch_ids()
-    if allowed is None:
+    pairs = mail_pairs()
+    if pairs is None:
         return True
     from . import db
-    rows = db.query("""SELECT DISTINCT t.branch_id FROM session_students ss
+    rows = db.query("""SELECT DISTINCT t.branch_id, t.semester_id FROM session_students ss
                        JOIN class_sessions cs ON cs.id=ss.session_id
                        JOIN timetables t ON t.id=cs.timetable_id
                        WHERE ss.student_user_id=?""", (student_id,))
-    return any(r['branch_id'] in allowed for r in rows)
+    return any((r['branch_id'], r['semester_id']) in pairs for r in rows)
 
 
 def mute_for(role, user_id=None):
@@ -409,6 +438,35 @@ def send_dean_email(to, subject, text, html):
     return send_email(to, subject, text + '\n\n' + plain, html=html, inline_images=images)
 
 
+def mail_day_key(now=None):
+    """Label of the current quota window (9 AM to 9 AM, India time), e.g. '2026-12-28'."""
+    current = (now or datetime.now(_IST)).astimezone(_IST)
+    return (current - timedelta(hours=MAIL_RESET_HOUR)).date().isoformat()
+
+
+def mail_sent_today(now=None):
+    """How many mails the current window has sent so far."""
+    from . import db
+    row = db.query('SELECT sent FROM mail_quota WHERE day=?', (mail_day_key(now),), one=True)
+    return int(row['sent']) if row else 0
+
+
+def _reserve_mail_slot():
+    """Count one outgoing mail. Returns the window label, or None when the day's limit is used up."""
+    from . import db
+    day = mail_day_key()
+    db.execute('INSERT INTO mail_quota(day, sent) VALUES(?, 0) ON CONFLICT(day) DO NOTHING', (day,))
+    cur = db.execute('UPDATE mail_quota SET sent = sent + 1 WHERE day=? AND sent < ?',
+                     (day, MAIL_DAILY_LIMIT))
+    return day if cur.rowcount == 1 else None
+
+
+def _release_mail_slot(day):
+    """Give back a counted slot when the send failed, so failures do not use up the quota."""
+    from . import db
+    db.execute('UPDATE mail_quota SET sent = sent - 1 WHERE day=? AND sent > 0', (day,))
+
+
 def send_email(to, subject, text, html=None, attachments=None, inline_images=None, *, _batch=None):
     """Send one message. Returns True on success, False otherwise (never raises).
 
@@ -469,6 +527,14 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
         maintype, _, subtype = (mimetype or 'application/octet-stream').partition('/')
         msg.add_attachment(data, maintype=maintype, subtype=subtype or 'octet-stream',
                            filename=filename)
+    slot_day = None
+    if has_app_context():
+        slot_day = _reserve_mail_slot()
+        if slot_day is None:
+            _failure.reason = (f'the daily e-mail limit of {MAIL_DAILY_LIMIT} is used up; '
+                               'sending resumes at 9 AM')
+            log.warning('Daily e-mail limit of %s reached; message not sent', MAIL_DAILY_LIMIT)
+            return False
     connection = _batch or _MailConnection()
     try:
         try:
@@ -485,6 +551,8 @@ def send_email(to, subject, text, html=None, attachments=None, inline_images=Non
         return True
     except Exception as exc:
         connection.close()
+        if slot_day:
+            _release_mail_slot(slot_day)
         code = getattr(exc, 'smtp_code', None)
         if isinstance(exc, smtplib.SMTPRecipientsRefused):
             code = next(iter(exc.recipients.values()), (None,))[0]

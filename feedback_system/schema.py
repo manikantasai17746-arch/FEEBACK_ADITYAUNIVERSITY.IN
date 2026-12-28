@@ -1279,4 +1279,19 @@ MIGRATIONS = [
             branch_id INTEGER PRIMARY KEY REFERENCES branches(id) ON DELETE CASCADE
         )""",
     ]),
+    (68, "Daily e-mail quota: count per 9 AM to 9 AM window (India time)", [
+        """CREATE TABLE IF NOT EXISTS mail_quota(
+            day TEXT PRIMARY KEY,
+            sent INTEGER NOT NULL DEFAULT 0)""",
+    ]),
+    (69, "Student e-mails per department and semester", [
+        """CREATE TABLE IF NOT EXISTS mail_semesters(
+            branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+            semester_id INTEGER NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+            PRIMARY KEY(branch_id, semester_id))""",
+        """INSERT INTO mail_semesters(branch_id, semester_id)
+           SELECT DISTINCT t.branch_id, t.semester_id FROM timetables t
+           WHERE t.branch_id IN (SELECT branch_id FROM mail_departments)
+           ON CONFLICT(branch_id, semester_id) DO NOTHING""",
+    ]),
 ]

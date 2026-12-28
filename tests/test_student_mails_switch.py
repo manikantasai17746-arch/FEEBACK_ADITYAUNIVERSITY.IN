@@ -135,8 +135,11 @@ def test_admin_can_limit_student_mails_to_chosen_departments(app, admin, monkeyp
     for code in ('CSE', 'ECE'):
         assert f'<strong>{code}</strong>' in page
         assert counts[ids[code]] >= 1
+    with app.app_context():
+        terms = {(r['branch_id'], r['semester_id']) for r in db.query('SELECT DISTINCT branch_id, semester_id FROM timetables')}
+    cse_pairs = [f"{b}:{s}" for b, s in terms if b == ids['CSE']]
     r = admin.post('/admin/student-mail-departments',
-                   data={'_csrf': get_csrf(page), 'branch_id': [str(ids['CSE']), '999999', 'x']},
+                   data={'_csrf': get_csrf(page), 'pair': cse_pairs + ['999999:1', 'x']},
                    follow_redirects=True)
     assert r.status_code == 200
     with app.app_context():
@@ -151,8 +154,8 @@ def test_admin_can_limit_student_mails_to_chosen_departments(app, admin, monkeyp
         assert mailer.student_mail_ok(stu['SX001']) is False
     assert 'E-mails are OFF' in admin.get('/admin/student-emails').get_data(as_text=True)
     monkeypatch.setenv('STUDENT_MAILS', 'on')
-    everyone = [str(i) for i in ids.values()]
-    admin.post('/admin/student-mail-departments', data={'_csrf': get_csrf(page), 'branch_id': everyone})
+    everyone = [f"{b}:{s}" for b, s in terms]
+    admin.post('/admin/student-mail-departments', data={'_csrf': get_csrf(page), 'pair': everyone})
     with app.app_context():
         assert mailer.mail_branch_ids() is None and mailer.student_mails_enabled()
     admin.post('/admin/student-mail-departments', data={'_csrf': get_csrf(page)})
