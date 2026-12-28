@@ -1725,6 +1725,9 @@ def pending_remind():
         return redirect(request.referrer or url_for('hod.dashboard'))
     user = current_user()
     branches, branch_id, scope_ids = _selected_branch(user)
+    if branch_id and not mailer.branch_mail_ok(branch_id):
+        flash('E-mails are not enabled for this department, so no reminder was sent.', 'warning')
+        return redirect(request.referrer or url_for('hod.dashboard'))
     args = {k: request.args[k] for k in ('branch_id', 'pg_sem', 'pg_tt', 'pg_phase')
             if k in request.args}
     if request.form.get('from') == 'pending':

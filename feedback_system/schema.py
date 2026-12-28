@@ -1274,4 +1274,9 @@ MIGRATIONS = [
             student_mails INTEGER CHECK (student_mails IN (0,1))
         )""",
     ]),
+    (67, "Admin chooses which departments' students receive e-mail", [
+        """CREATE TABLE IF NOT EXISTS mail_departments (
+            branch_id INTEGER PRIMARY KEY REFERENCES branches(id) ON DELETE CASCADE
+        )""",
+    ]),
 ]

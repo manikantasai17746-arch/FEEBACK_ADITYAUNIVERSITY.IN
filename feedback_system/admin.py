@@ -41,6 +41,21 @@ def update_student_mails():
     return redirect(url_for('admin.dashboard'))
 
 
+@bp.post('/student-mail-departments')
+@admin_only
+def update_student_mail_departments():
+    valid = {b['id'] for b in db.query('SELECT id FROM branches')}
+    chosen = sorted({int(v) for v in request.form.getlist('branch_id') if v.isdigit()} & valid)
+    db.execute('DELETE FROM mail_departments')
+    for bid in chosen:
+        db.execute('INSERT INTO mail_departments(branch_id) VALUES(?)', (bid,))
+    audit('admin.student_mail_departments', 'mail_settings', 1,
+          ','.join(map(str, chosen)) or 'all departments')
+    flash('Student e-mails will go to the selected departments only.' if chosen
+          else 'Student e-mails will go to all departments.', 'success')
+    return redirect(url_for('admin.dashboard'))
+
+
 @bp.post('/question-sets/hod-extras')
 @admin_or_dean
 def update_hod_extras():
@@ -182,6 +197,7 @@ def dashboard():
                            scope_args=scope_args,
                            years=services.academic_years(), semesters=services.semesters(),
                            branches=all_branches, deans=deans, dean=dean,
+                           mail_branch_ids=mailer.mail_branch_ids() or set(),
                            departments=departments, department=department,
                            hod_names=hod_names,
                            timetables=services.timetables(),
@@ -796,7 +812,7 @@ def reset_student_authenticator(uid):
           'Administrator reset the student authenticator' if removed
           else 'Administrator reset a student authenticator (none was set up)')
     try:
-        sent = mailer.mute_for(target['role']) or mailer.authenticator_notice(
+        sent = mailer.mute_for(target['role'], target['id']) or mailer.authenticator_notice(
             target['email'], target['name'], 'reset')
     except Exception:
         sent = False

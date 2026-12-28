@@ -41,6 +41,19 @@
     <input type="hidden" name="enabled" value="{{ 0 if mails_on else 1 }}">
     <button class="btn{% if mails_on %} btn-ghost{% endif %}" type="submit">Turn {{ 'off' if mails_on else 'on' }}</button>
   </form>
+  <form method="post" action="{{ url_for('admin.update_student_mail_departments') }}" id="mail-departments" style="margin-top:1rem">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h3 style="margin:0 0 .25rem">Which departments?</h3>
+    <p class="sub">Tick the departments whose students may receive e-mail. Leave all unticked for every department.
+      {% if not mails_on %}This only applies once student e-mails are on.{% endif %}</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px 20px;margin:.5rem 0 .75rem">
+      {% for b in branches %}
+      <label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" style="width:auto" name="branch_id" value="{{ b.id }}"{% if b.id in mail_branch_ids %} checked{% endif %}> {{ b.code }}</label>
+      {% endfor %}
+    </div>
+    <button class="btn btn-ghost" type="submit">Save departments</button>
+    <span class="sub">Now: {% if mail_branch_ids %}{{ mail_branch_ids|length }} selected{% else %}all departments{% endif %}</span>
+  </form>
 </div>
 
 <div class="card">

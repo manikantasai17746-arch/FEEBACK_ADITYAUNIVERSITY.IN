@@ -341,7 +341,7 @@ def _register_jinja(app):
     @app.context_processor
     def inject_globals():
         from .auth import current_user
-        from .mailer import student_mails_enabled
+        from .mailer import student_mails_enabled, student_mail_ok
         user = current_user()
         dean_scope = None
         if user and user['role'] == 'dean':
@@ -367,6 +367,7 @@ def _register_jinja(app):
                 admin_unarchive_pending = 0
         return {
             'student_mails_enabled': student_mails_enabled,
+            'student_mail_ok': student_mail_ok,
             'csrf_token': csrf_token,
             'current_user': user,
             'dean_scope': dean_scope,

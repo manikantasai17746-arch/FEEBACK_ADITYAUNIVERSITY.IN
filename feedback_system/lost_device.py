@@ -63,7 +63,7 @@ def _ip_allowed(prefix):
 def _notify(addresses, name, event, uid):
     """Best-effort security notice to each distinct address. Failures are audited."""
     owner = db.query('SELECT role FROM users WHERE id=?', (uid,), one=True)
-    if owner and mailer.mute_for(owner['role']):
+    if owner and mailer.mute_for(owner['role'], uid):
         return
     seen = set()
     for to in addresses:

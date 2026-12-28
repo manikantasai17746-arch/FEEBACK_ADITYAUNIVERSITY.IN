@@ -125,9 +125,44 @@ def student_mails_enabled():
     return value.strip().lower() in ('1', 'on', 'true', 'yes', 'enabled')
 
 
-def mute_for(role):
-    """True when a notice to this role must not be sent (students while the switch is off)."""
-    return role == 'student' and not student_mails_enabled()
+def mail_branch_ids():
+    """Departments (branch ids) whose students may be mailed; None means every department."""
+    from flask import has_app_context
+    if not has_app_context():
+        return None
+    from . import db
+    ids = {r['branch_id'] for r in db.query('SELECT branch_id FROM mail_departments')}
+    return ids or None
+
+
+def branch_mail_ok(branch_id):
+    """May students of this department be e-mailed?  (global switch + department list)"""
+    if not student_mails_enabled():
+        return False
+    allowed = mail_branch_ids()
+    return allowed is None or branch_id in allowed
+
+
+def student_mail_ok(student_id):
+    """May this student be e-mailed?  Their department must be on the Admin's list."""
+    if not student_mails_enabled():
+        return False
+    allowed = mail_branch_ids()
+    if allowed is None:
+        return True
+    from . import db
+    rows = db.query("""SELECT DISTINCT t.branch_id FROM session_students ss
+                       JOIN class_sessions cs ON cs.id=ss.session_id
+                       JOIN timetables t ON t.id=cs.timetable_id
+                       WHERE ss.student_user_id=?""", (student_id,))
+    return any(r['branch_id'] in allowed for r in rows)
+
+
+def mute_for(role, user_id=None):
+    """True when a notice to this user must not be sent (a student whose mail is off)."""
+    if role != 'student':
+        return False
+    return not (student_mail_ok(user_id) if user_id else student_mails_enabled())
 
 
 def is_configured():

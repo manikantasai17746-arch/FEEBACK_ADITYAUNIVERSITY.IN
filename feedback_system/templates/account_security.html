@@ -45,7 +45,7 @@
     </form>
     {% endif %}
     {% if role in ('student', 'hod', 'dean') %}
-    {% if role == 'student' and not student_mails_enabled() %}
+    {% if role == 'student' and not student_mail_ok(uid) %}
     <div class="flash flash-error" id="student-mails-off-note" role="alert" style="margin-top:1rem">
       <p style="margin:0"><strong>No mails are being sent right now.</strong> You can change your
         authenticator with the current code above, or reset it below without any e-mail code.</p>

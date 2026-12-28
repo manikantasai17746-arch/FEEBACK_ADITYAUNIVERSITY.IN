@@ -43,6 +43,7 @@ def _recipients(form_ids, only_pairs=None):
         ph = ','.join('?' * len(part))
         rows += db.query(f"""
             SELECT DISTINCT u.id AS student_id, u.roll, u.email, f.id AS form_id, f.deadline_at,
+                   t.branch_id AS branch_id,
                    COALESCE(sm.number, f.snapshot_semester, 0) AS semester_number,
                    COALESCE(f.academic_year_id, t.academic_year_id, 0) AS year_id,
                    COALESCE(NULLIF(f.phase, ''), 'custom') AS mail_phase
@@ -66,7 +67,10 @@ def _recipients(form_ids, only_pairs=None):
               AND NOT EXISTS (SELECT 1 FROM submissions s WHERE s.form_id=f.id
                               AND s.student_user_id=u.id)""", (*part, services._utc_now_iso()))
     people = {}
+    allowed = mailer.mail_branch_ids()
     for r in rows:
+        if allowed is not None and r['branch_id'] not in allowed:
+            continue
         if only_pairs is not None and (r['form_id'], r['student_id']) not in only_pairs:
             continue
         key = (r['student_id'], r['year_id'], r['semester_number'])

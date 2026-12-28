@@ -92,7 +92,7 @@ def _student_code(email, challenge, code, purpose, expected_uid=None):
 
 
 def send_student_code(user, email, purpose, binding=''):
-    if not mailer.student_mails_enabled():
+    if not mailer.student_mail_ok(user['id']):
         return 'Email codes are switched off. Use your authenticator or Microsoft sign-in.'
     if not current_app.testing and not (os.getenv('MAIL_USER', '').strip()
                                         and os.getenv('MAIL_APP_PASSWORD', '').strip()):

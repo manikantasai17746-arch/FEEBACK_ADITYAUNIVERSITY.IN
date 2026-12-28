@@ -303,9 +303,9 @@ def _enforce_account_setup():
 
 def _send_code(user_id, purpose, email):
     """Issue + e-mail a code. Returns (ok, message_if_not_ok)."""
-    if purpose in ('verify_email', AUTH_SETUP_PURPOSE) and not mailer.student_mails_enabled():
+    if purpose in ('verify_email', AUTH_SETUP_PURPOSE):
         who = db.query('SELECT role FROM users WHERE id=?', (user_id,), one=True)
-        if who and who['role'] == 'student':
+        if who and who['role'] == 'student' and not mailer.student_mail_ok(user_id):
             return False, 'Email codes are switched off. Please continue with Microsoft.'
     try:
         code = verification.issue(user_id, purpose, email)
@@ -515,7 +515,7 @@ def _notify_authenticator(user, action):
     """
     if action == 'added' and user.get('role') == 'student':
         return
-    if mailer.mute_for(user.get('role')):
+    if mailer.mute_for(user.get('role'), user.get('id')):
         return
     try:
         sent = mailer.authenticator_notice(user.get('email'), user.get('name'), action)
@@ -686,7 +686,7 @@ def reset_student_authenticator():
     """
     user = current_user()
     uid = user['id']
-    if mailer.student_mails_enabled():
+    if mailer.student_mail_ok(uid):
         flash('Use the code from your current authenticator app, or the e-mailed recovery '
               'code, to change it.', 'warning')
         return redirect(url_for('account_security.index'))
@@ -1267,6 +1267,10 @@ def student_login_code_send():
             or student_college_email(email.split('@')[0]) != email):
         _flash_bad_college_mail()
         return _render_landing_login('student', otp_step='email')
+    known = db.query("SELECT id FROM users WHERE role='student' AND (LOWER(roll)=? OR LOWER(username)=?)",
+                     (email.split('@')[0], email.split('@')[0]), one=True)
+    if known and not mailer.student_mail_ok(known['id']):
+        return _student_login_failed('Email sign-in is unavailable. Please continue with Microsoft.')
     pending = session.get('student_code') or {}
     if pending.get('email') != email or pending.get('until', 0) <= time.time():
         pending = {'email': email, 'challenge': secrets.token_urlsafe(24)}

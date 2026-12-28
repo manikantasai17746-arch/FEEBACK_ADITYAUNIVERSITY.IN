@@ -31,7 +31,7 @@ def index():
     active = authenticator.is_active(uid)
     state, until = authenticator.enforcement_state(user['role'], current_app.config)
     return render_template(
-        'account_security.html', role=user['role'], active=active,
+        'account_security.html', role=user['role'], uid=user['id'], active=active,
         remaining=authenticator.backup_codes_remaining(uid) if active else 0,
         total=authenticator.BACKUP_CODE_COUNT, state=state, until=until,
         locked=authenticator.otp_locked_seconds(uid) if active else 0,
@@ -71,7 +71,7 @@ def regenerate_backup_codes():
     codes = authenticator.regenerate_backup_codes(uid)
     audit('user.backup_codes_regenerated', 'users', uid, 'Backup codes regenerated')
     try:
-        sent = mailer.mute_for(user.get('role')) or mailer.security_notice(
+        sent = mailer.mute_for(user.get('role'), user.get('id')) or mailer.security_notice(
             user.get('email'), user.get('name'), 'backup_codes_regenerated')
     except Exception:
         sent = False

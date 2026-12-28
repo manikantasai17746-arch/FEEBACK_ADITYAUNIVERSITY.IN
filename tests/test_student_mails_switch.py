@@ -111,3 +111,38 @@ def test_admin_switch_overrides_the_env_variable(app, admin, monkeypatch):
     with app.app_context():
         from feedback_system import db
         db.execute('DELETE FROM mail_settings')   # the test database is shared
+
+
+def test_admin_can_limit_student_mails_to_chosen_departments(app, admin, monkeypatch):
+    from feedback_system import db
+    from feedback_system.import_data import import_timetable
+    from helpers import get_csrf
+    monkeypatch.setenv('STUDENT_MAILS', 'on')
+    data = ([('CSE', 'A', 'CS1', 'Programming', 'FA701', 'Faculty One', 'SX001'),
+             ('ECE', 'A', 'EC1', 'Circuits', 'FA702', 'Faculty Two', 'SX002')],
+            {'CSE': 'Computer Science', 'ECE': 'Electronics'})
+    with app.app_context():
+        import_timetable(app, 1, '2026-27', raw_data=data)
+        ids = {r['code']: r['id'] for r in db.query('SELECT id, code FROM branches')}
+        stu = {r['roll']: r['id'] for r in db.query("SELECT id, roll FROM users WHERE roll IN ('SX001','SX002')")}
+        assert mailer.mail_branch_ids() is None           # nothing chosen = every department
+        assert mailer.student_mail_ok(stu['SX001']) and mailer.student_mail_ok(stu['SX002'])
+    page = admin.get('/admin/').get_data(as_text=True)
+    assert 'Which departments?' in page
+    r = admin.post('/admin/student-mail-departments',
+                   data={'_csrf': get_csrf(page), 'branch_id': [str(ids['CSE']), '999999', 'x']},
+                   follow_redirects=True)
+    assert r.status_code == 200
+    with app.app_context():
+        assert mailer.mail_branch_ids() == {ids['CSE']}
+        assert mailer.student_mail_ok(stu['SX001']) is True
+        assert mailer.student_mail_ok(stu['SX002']) is False
+        assert mailer.branch_mail_ok(ids['CSE']) and not mailer.branch_mail_ok(ids['ECE'])
+        assert mailer.mute_for('student', stu['SX002']) and not mailer.mute_for('student', stu['SX001'])
+        assert not mailer.mute_for('hod', stu['SX002'])
+    monkeypatch.setenv('STUDENT_MAILS', 'off')            # the global switch still wins
+    with app.app_context():
+        assert mailer.student_mail_ok(stu['SX001']) is False
+    admin.post('/admin/student-mail-departments', data={'_csrf': get_csrf(page)})
+    with app.app_context():
+        assert mailer.mail_branch_ids() is None
