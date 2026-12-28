@@ -135,6 +135,18 @@ def mail_branch_ids():
     return ids or None
 
 
+def students_per_branch():
+    """{branch_id: number of distinct active students in that department's classes}"""
+    from . import db
+    rows = db.query("""SELECT t.branch_id AS branch_id, COUNT(DISTINCT ss.student_user_id) AS n
+                       FROM session_students ss
+                       JOIN users u ON u.id=ss.student_user_id AND u.is_active=1
+                       JOIN class_sessions cs ON cs.id=ss.session_id
+                       JOIN timetables t ON t.id=cs.timetable_id
+                       GROUP BY t.branch_id""")
+    return {r['branch_id']: r['n'] for r in rows}
+
+
 def branch_mail_ok(branch_id):
     """May students of this department be e-mailed?  (global switch + department list)"""
     if not student_mails_enabled():

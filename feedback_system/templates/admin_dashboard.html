@@ -48,7 +48,7 @@
       {% if not mails_on %}This only applies once student e-mails are on.{% endif %}</p>
     <div style="display:flex;flex-wrap:wrap;gap:8px 20px;margin:.5rem 0 .75rem">
       {% for b in branches %}
-      <label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" style="width:auto" name="branch_id" value="{{ b.id }}"{% if b.id in mail_branch_ids %} checked{% endif %}> {{ b.code }}</label>
+      <label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" style="width:auto" name="branch_id" value="{{ b.id }}"{% if b.id in mail_branch_ids %} checked{% endif %}> {{ b.code }} <span class="sub">({{ mail_student_counts.get(b.id, 0) }} students)</span></label>
       {% endfor %}
     </div>
     <button class="btn btn-ghost" type="submit">Save departments</button>

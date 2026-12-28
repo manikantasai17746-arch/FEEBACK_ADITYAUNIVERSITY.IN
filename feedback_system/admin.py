@@ -198,6 +198,7 @@ def dashboard():
                            years=services.academic_years(), semesters=services.semesters(),
                            branches=all_branches, deans=deans, dean=dean,
                            mail_branch_ids=mailer.mail_branch_ids() or set(),
+                           mail_student_counts=mailer.students_per_branch(),
                            departments=departments, department=department,
                            hod_names=hod_names,
                            timetables=services.timetables(),

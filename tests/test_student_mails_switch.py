@@ -129,6 +129,11 @@ def test_admin_can_limit_student_mails_to_chosen_departments(app, admin, monkeyp
         assert mailer.student_mail_ok(stu['SX001']) and mailer.student_mail_ok(stu['SX002'])
     page = admin.get('/admin/').get_data(as_text=True)
     assert 'Which departments?' in page
+    with app.app_context():
+        counts = mailer.students_per_branch()
+    for code in ('CSE', 'ECE'):
+        assert f'{code} <span class="sub">({counts[ids[code]]} students)</span>' in page
+        assert counts[ids[code]] >= 1
     r = admin.post('/admin/student-mail-departments',
                    data={'_csrf': get_csrf(page), 'branch_id': [str(ids['CSE']), '999999', 'x']},
                    follow_redirects=True)
