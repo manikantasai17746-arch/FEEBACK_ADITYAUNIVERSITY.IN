@@ -2,12 +2,11 @@
 {% block title %}Student e-mails{% endblock %}
 {% block body %}
 {% set mails_on = student_mails_enabled() %}
-{% set allowed = branches|selectattr('id', 'in', mail_branch_ids)|list if mail_branch_ids else branches %}
-{% set total = namespace(n=0) %}{% for b in allowed %}{% set total.n = total.n + mail_student_counts.get(b.id, 0) %}{% endfor %}
+{% set total = namespace(n=0) %}{% for g in groups %}{% set total.n = total.n + g.allowed_students %}{% endfor %}
 <header class="admin-page-head"><h1 class="admin-title">Student e-mails</h1></header>
 
 <div class="flash flash-{{ 'success' if mails_on else 'error' }}" role="status" id="mail-status">
-  {% if mails_on %}{{ total.n }} students can get e-mails: {{ allowed|map(attribute='code')|join(', ') }}
+  {% if mails_on %}{{ total.n }} students can get e-mails.
   {% else %}E-mails are OFF. No student gets e-mail.{% endif %}
 </div>
 
@@ -21,24 +20,30 @@
 
 <form class="card" method="post" action="{{ url_for('admin.update_student_mail_departments') }}" id="mail-departments">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <div style="overflow-x:auto">
-    <table style="width:100%">
-      <thead><tr><th>Department</th><th>Students</th><th>Status</th><th>Allow</th></tr></thead>
-      <tbody>
-      {% for b in branches %}
-      {% set gets = mails_on and (not mail_branch_ids or b.id in mail_branch_ids) %}
-      <tr>
-        <td><strong>{{ b.code }}</strong></td>
-        <td>{{ mail_student_counts.get(b.id, 0) }}</td>
-        <td><span class="mail-pill{{ ' on' if gets }}">{{ 'Gets e-mail' if gets else 'No e-mail' }}</span></td>
-        <td><input class="mail-switch" type="checkbox" name="branch_id" value="{{ b.id }}" aria-label="Allow {{ b.code }}"{% if gets %} checked{% endif %}{% if not mails_on %} disabled{% endif %}></td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  <p class="sub">{% if mails_on %}Changes save at once. Switching off the last department turns all student e-mails off.
-    {% else %}Turn on all student e-mails to choose departments.{% endif %}</p>
-  <noscript><button class="btn" type="submit">Save departments</button></noscript>
+  {% for g in groups %}
+  <details class="card mail-group" open>
+    <summary>
+      <strong>{{ g.code }}</strong>
+      <small>· {{ g.allowed_students }} students get e-mail</small>
+    </summary>
+    <label class="mail-term mail-term-all">
+      <span><strong>All semesters</strong></span>
+      <input class="mail-switch mail-all" type="checkbox" data-group="{{ g.id }}" aria-label="All semesters of {{ g.code }}"{% if g.all_on %} checked{% endif %}{% if not mails_on %} disabled{% endif %}>
+    </label>
+    {% for t in g.terms %}
+    <label class="mail-term">
+      <span>Semester {{ t.number }} <small>{{ t.students }} students</small></span>
+      <input class="mail-switch mail-term-box" type="checkbox" name="pair" value="{{ g.id }}:{{ t.semester_id }}" data-group="{{ g.id }}" aria-label="Semester {{ t.number }} of {{ g.code }}"{% if t.allowed %} checked{% endif %}{% if not mails_on %} disabled{% endif %}>
+    </label>
+    {% endfor %}
+  </details>
+  {% else %}
+  <p class="sub">No classes yet. Import a timetable first.</p>
+  {% endfor %}
+  <p class="sub">{% if mails_on %}Tick the semesters that should get e-mails, then save.
+    {% else %}Turn on all student e-mails to choose semesters.{% endif %}</p>
+  {% if mails_on %}<button class="btn" type="submit">Save choices</button>{% endif %}
+  <noscript><button class="btn" type="submit">Save choices</button></noscript>
 </form>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/admin_mail_terms.js') }}" defer></script>{% endblock %}

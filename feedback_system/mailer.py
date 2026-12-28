@@ -134,14 +134,34 @@ def student_mails_enabled():
     return value.strip().lower() in ('1', 'on', 'true', 'yes', 'enabled')
 
 
-def mail_branch_ids():
-    """Departments (branch ids) whose students may be mailed; None means every department."""
+def mail_pairs():
+    """Allowed (branch_id, semester_id) pairs; None means every class may be mailed."""
     from flask import has_app_context
     if not has_app_context():
         return None
     from . import db
-    ids = {r['branch_id'] for r in db.query('SELECT branch_id FROM mail_departments')}
-    return ids or None
+    pairs = {(r['branch_id'], r['semester_id'])
+             for r in db.query('SELECT branch_id, semester_id FROM mail_semesters')}
+    return pairs or None
+
+
+def mail_branch_ids():
+    """Departments that have at least one allowed semester; None means every department."""
+    pairs = mail_pairs()
+    return None if pairs is None else {b for b, _ in pairs}
+
+
+def students_per_term():
+    """{(branch_id, semester_id): number of distinct active students in those classes}"""
+    from . import db
+    rows = db.query("""SELECT t.branch_id AS branch_id, t.semester_id AS semester_id,
+                              COUNT(DISTINCT ss.student_user_id) AS n
+                       FROM session_students ss
+                       JOIN users u ON u.id=ss.student_user_id AND u.is_active=1
+                       JOIN class_sessions cs ON cs.id=ss.session_id
+                       JOIN timetables t ON t.id=cs.timetable_id
+                       GROUP BY t.branch_id, t.semester_id""")
+    return {(r['branch_id'], r['semester_id']): r['n'] for r in rows}
 
 
 def students_per_branch():
@@ -157,26 +177,26 @@ def students_per_branch():
 
 
 def branch_mail_ok(branch_id):
-    """May students of this department be e-mailed?  (global switch + department list)"""
+    """May students of this department be e-mailed?  (global switch + allowed semesters)"""
     if not student_mails_enabled():
         return False
-    allowed = mail_branch_ids()
-    return allowed is None or branch_id in allowed
+    pairs = mail_pairs()
+    return pairs is None or any(b == branch_id for b, _ in pairs)
 
 
 def student_mail_ok(student_id):
-    """May this student be e-mailed?  Their department must be on the Admin's list."""
+    """May this student be e-mailed?  One of their (department, semester) pairs must be allowed."""
     if not student_mails_enabled():
         return False
-    allowed = mail_branch_ids()
-    if allowed is None:
+    pairs = mail_pairs()
+    if pairs is None:
         return True
     from . import db
-    rows = db.query("""SELECT DISTINCT t.branch_id FROM session_students ss
+    rows = db.query("""SELECT DISTINCT t.branch_id, t.semester_id FROM session_students ss
                        JOIN class_sessions cs ON cs.id=ss.session_id
                        JOIN timetables t ON t.id=cs.timetable_id
                        WHERE ss.student_user_id=?""", (student_id,))
-    return any(r['branch_id'] in allowed for r in rows)
+    return any((r['branch_id'], r['semester_id']) in pairs for r in rows)
 
 
 def mute_for(role, user_id=None):

@@ -30,9 +30,25 @@ def admin_or_dean(view):
 @bp.get('/student-emails')
 @admin_only
 def student_emails():
-    return render_template('admin_student_mails.html', branches=services.branches(),
-                           mail_branch_ids=mailer.mail_branch_ids() or set(),
-                           mail_student_counts=mailer.students_per_branch())
+    pairs = mailer.mail_pairs()
+    counts = mailer.students_per_term()
+    groups = {}
+    for r in db.query("""SELECT DISTINCT t.branch_id AS branch_id, b.code AS code,
+                                t.semester_id AS semester_id, s.number AS number, s.label AS label
+                         FROM timetables t
+                         JOIN branches b ON b.id=t.branch_id
+                         JOIN semesters s ON s.id=t.semester_id
+                         WHERE t.is_deleted=0
+                         ORDER BY b.code, s.number"""):
+        key = (r['branch_id'], r['semester_id'])
+        group = groups.setdefault(r['branch_id'], {'id': r['branch_id'], 'code': r['code'], 'terms': []})
+        group['terms'].append({'semester_id': r['semester_id'], 'number': r['number'],
+                               'label': r['label'], 'students': counts.get(key, 0),
+                               'allowed': pairs is None or key in pairs})
+    for group in groups.values():
+        group['all_on'] = all(t['allowed'] for t in group['terms'])
+        group['allowed_students'] = sum(t['students'] for t in group['terms'] if t['allowed'])
+    return render_template('admin_student_mails.html', groups=list(groups.values()))
 
 
 @bp.post('/student-mails')
@@ -52,24 +68,31 @@ def update_student_mails():
 @bp.post('/student-mail-departments')
 @admin_only
 def update_student_mail_departments():
-    valid = {b['id'] for b in db.query('SELECT id FROM branches')}
-    chosen = sorted({int(v) for v in request.form.getlist('branch_id') if v.isdigit()} & valid)
-    db.execute('DELETE FROM mail_departments')
+    """Save the chosen (department, semester) pairs; each value is 'branch_id:semester_id'."""
+    valid = {(r['branch_id'], r['semester_id'])
+             for r in db.query('SELECT DISTINCT branch_id, semester_id FROM timetables WHERE is_deleted=0')}
+    chosen = set()
+    for value in request.form.getlist('pair'):
+        branch, _, semester = value.partition(':')
+        if branch.isdigit() and semester.isdigit() and (int(branch), int(semester)) in valid:
+            chosen.add((int(branch), int(semester)))
+    db.execute('DELETE FROM mail_semesters')
     if not chosen:
-        # Switching off the last department switches student e-mails off altogether.
+        # Switching off the last class switches student e-mails off altogether.
         db.execute('INSERT INTO mail_settings(id, student_mails) VALUES(1, 0) '
                    'ON CONFLICT(id) DO UPDATE SET student_mails=0')
         audit('admin.student_mails', 'mail_settings', 1, 'off')
         flash('Student e-mails are now off.', 'success')
         return redirect(url_for('admin.student_emails'))
-    everyone = set(chosen) == valid
-    # "Every department" is stored as no rows, so departments added later are included.
-    for bid in [] if everyone else chosen:
-        db.execute('INSERT INTO mail_departments(branch_id) VALUES(?)', (bid,))
-    audit('admin.student_mail_departments', 'mail_settings', 1,
-          'all departments' if everyone else ','.join(map(str, chosen)))
-    flash('Student e-mails will go to all departments.' if everyone
-          else 'Student e-mails will go to the selected departments only.', 'success')
+    everyone = chosen == valid
+    # "Every class" is stored as no rows, so classes added later are included.
+    if not everyone:
+        db.executemany('INSERT INTO mail_semesters(branch_id, semester_id) VALUES(?, ?)',
+                       sorted(chosen))
+    audit('admin.student_mail_terms', 'mail_settings', 1,
+          'all classes' if everyone else ';'.join(f'{b}:{s}' for b, s in sorted(chosen)))
+    flash('Student e-mails will go to all classes.' if everyone
+          else 'Student e-mails will go to the selected semesters only.', 'success')
     return redirect(url_for('admin.student_emails'))
 
 
