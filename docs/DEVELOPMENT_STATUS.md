@@ -2277,3 +2277,8 @@ HOD's own departments and released phases. Appreciation letters stay Dean only. 
 - Tests: `tests/test_student_mails_switch.py`, `test_form_open_mail*.py`, `test_hod_pending_reminder.py` pass; full suite not run; not tried on the live site.
 - Also muted for students when off: authenticator change/reset notices and security notices (backup codes regenerated, lost-device reset; `mailer.mute_for`). **Deliberately NOT muted: the lost-device recovery code mail** (`lost_device._send_mailbox_code`), because a student who lost their phone and backup codes would have no way back in; students use Microsoft sign-in otherwise.
 - Also muted for students when off: the first-login e-mail confirmation code (`verify_email`) and the authenticator-setup code (`_send_code` in `auth.py`); both pages offer Microsoft sign-in instead. Staff codes are unchanged.
+
+## 2026-12-28 — Admin switch for student e-mails
+- Dashboard card turns student e-mails on/off (`POST /admin/student-mails`, admin only, audited). The saved choice overrides `STUDENT_MAILS`; until one is saved the variable still applies.
+- Migration 66 adds `mail_settings`.
+- Related mail/login tests run; 2 failures also occur without this change (`test_student_can_replace_authenticator_after_current_code_and_reenroll`, `test_migration_soft_deletes_only_hod_drafts`). Full suite and live PostgreSQL not tested.

@@ -1268,4 +1268,10 @@ MIGRATIONS = [
         )""",
         "CREATE INDEX ix_open_jobs_ready ON form_open_jobs(ready_at, batch_key)",
     ]),
+    (66, "Admin switch for student e-mails", [
+        """CREATE TABLE IF NOT EXISTS mail_settings (
+            id INTEGER PRIMARY KEY CHECK (id=1),
+            student_mails INTEGER CHECK (student_mails IN (0,1))
+        )""",
+    ]),
 ]

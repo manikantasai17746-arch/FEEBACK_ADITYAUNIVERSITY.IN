@@ -105,15 +105,22 @@ def is_valid_email(value):
 
 
 def student_mails_enabled():
-    """Master switch for every e-mail sent to students (STUDENT_MAILS=on|off).
+    """Master switch for every e-mail sent to students.
+
+    The admin's choice on the dashboard wins; until one is saved, STUDENT_MAILS=on|off decides.
 
     Notices, reminders and the 6-digit login/verification codes all honour it.  When the
     variable is not set, mail to students is OFF on the live site (the SMTP quota is far
     smaller than the student body) and ON while testing.
     """
+    from flask import current_app, has_app_context
+    if has_app_context():
+        from . import db
+        row = db.query('SELECT student_mails FROM mail_settings WHERE id=1', one=True)
+        if row and row['student_mails'] is not None:
+            return bool(row['student_mails'])
     value = os.environ.get('STUDENT_MAILS')
     if value is None or not value.strip():
-        from flask import current_app, has_app_context
         return bool(has_app_context() and current_app.testing)
     return value.strip().lower() in ('1', 'on', 'true', 'yes', 'enabled')
 

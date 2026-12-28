@@ -27,6 +27,20 @@ def admin_or_dean(view):
     return role_required('admin', 'dean')(view)
 
 
+@bp.post('/student-mails')
+@admin_only
+def update_student_mails():
+    value = request.form.get('enabled')
+    if value not in ('0', '1'):
+        abort(400)
+    db.execute('INSERT INTO mail_settings(id, student_mails) VALUES(1, ?) '
+               'ON CONFLICT(id) DO UPDATE SET student_mails=excluded.student_mails', (int(value),))
+    state = 'on' if value == '1' else 'off'
+    audit('admin.student_mails', 'mail_settings', 1, state)
+    flash(f'Student e-mails are now {state}.', 'success')
+    return redirect(url_for('admin.dashboard'))
+
+
 @bp.post('/question-sets/hod-extras')
 @admin_or_dean
 def update_hod_extras():

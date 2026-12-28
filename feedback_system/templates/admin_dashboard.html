@@ -31,6 +31,18 @@
   <div class="tile"><div class="num">{{ stats.submissions }}</div><div class="lbl">Submissions</div></div>
 </div>
 
+<div class="card mb">
+  {% set mails_on = student_mails_enabled() %}
+  <h2>Student e-mails: {{ 'ON' if mails_on else 'OFF' }}</h2>
+  <p class="sub">{% if mails_on %}Students receive form notices, reminders and verification codes.
+    {% else %}No e-mail is sent to students. Staff, HOD and Dean e-mails are not affected.{% endif %}</p>
+  <form method="post" action="{{ url_for('admin.update_student_mails') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="enabled" value="{{ 0 if mails_on else 1 }}">
+    <button class="btn{% if mails_on %} btn-ghost{% endif %}" type="submit">Turn {{ 'off' if mails_on else 'on' }}</button>
+  </form>
+</div>
+
 <div class="card">
   <h2>Quick Actions{% if department %} <span class="sub">· {{ department.code }} only</span>{% endif %}</h2>
   <div class="quick-actions">

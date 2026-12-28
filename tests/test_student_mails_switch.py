@@ -92,3 +92,22 @@ def test_security_page_tells_students_to_use_the_old_authenticator_when_mails_ar
     assert 'student-mails-off-note' not in page['on', 'student']
     assert 'Email me a recovery code' in page['off', 'hod']
     assert 'student-mails-off-note' not in page['off', 'hod']
+
+
+def test_admin_switch_overrides_the_env_variable(app, admin, monkeypatch):
+    from helpers import get_csrf
+    monkeypatch.setenv('STUDENT_MAILS', 'off')
+    page = admin.get('/admin/').get_data(as_text=True)
+    assert 'Student e-mails: OFF' in page
+    for value, expected in (('1', True), ('0', False)):
+        r = admin.post('/admin/student-mails', data={'_csrf': get_csrf(page), 'enabled': value},
+                       follow_redirects=True)
+        page = r.get_data(as_text=True)
+        assert r.status_code == 200
+        with app.app_context():
+            assert mailer.student_mails_enabled() is expected
+    assert admin.post('/admin/student-mails',
+                      data={'_csrf': get_csrf(page), 'enabled': 'x'}).status_code == 400
+    with app.app_context():
+        from feedback_system import db
+        db.execute('DELETE FROM mail_settings')   # the test database is shared
