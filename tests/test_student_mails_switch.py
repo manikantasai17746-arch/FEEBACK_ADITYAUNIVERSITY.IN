@@ -148,6 +148,8 @@ def test_admin_can_limit_student_mails_to_chosen_departments(app, admin, monkeyp
     monkeypatch.setenv('STUDENT_MAILS', 'off')            # the global switch still wins
     with app.app_context():
         assert mailer.student_mail_ok(stu['SX001']) is False
+    shown = ' '.join(admin.get('/admin/').get_data(as_text=True).split())
+    assert 'Activated now:</strong>' in shown and 'all departments (' not in shown
     admin.post('/admin/student-mail-departments', data={'_csrf': get_csrf(page)})
     with app.app_context():
         assert mailer.mail_branch_ids() is None

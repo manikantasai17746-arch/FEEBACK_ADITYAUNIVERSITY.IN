@@ -51,8 +51,11 @@
       <label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" style="width:auto" name="branch_id" value="{{ b.id }}"{% if b.id in mail_branch_ids %} checked{% endif %}> {{ b.code }} <span class="sub">({{ mail_student_counts.get(b.id, 0) }} students)</span></label>
       {% endfor %}
     </div>
+    <p class="sub" style="margin:0 0 .75rem"><strong>Activated now:</strong>
+      {% if not mails_on %}none (student e-mails are off)
+      {% elif mail_branch_ids %}{{ branches|selectattr('id', 'in', mail_branch_ids)|map(attribute='code')|join(', ') }}
+      {% else %}all departments ({{ branches|map(attribute='code')|join(', ') }}){% endif %}</p>
     <button class="btn btn-ghost" type="submit">Save departments</button>
-    <span class="sub">Now: {% if mail_branch_ids %}{{ mail_branch_ids|length }} selected{% else %}all departments{% endif %}</span>
   </form>
 </div>
 
