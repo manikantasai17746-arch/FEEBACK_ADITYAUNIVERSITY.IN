@@ -306,3 +306,36 @@ def report(dean_id, hods, raw_term, branch_id=None):
     order = {term['key']: i for i, term in enumerate(offered)}
     rows.sort(key=lambda r: (order[r['term']['key']], r['department'], (r['name'] or '').lower()))
     return offered, picked, rows
+
+
+def hod_pending(hod_id):
+    """Forms a Dean asked this HOD for that are still not published (drafts count as pending).
+
+    One row per term, department and requested phase that has something missing.
+    """
+    mails = db.query(
+        """SELECT m.phase, m.academic_year_id AS ay, m.semester_id AS sem,
+                  y.name AS year, s.number AS number
+           FROM dean_request_mails m
+           JOIN academic_years y ON y.id = m.academic_year_id
+           JOIN semesters s ON s.id = m.semester_id
+           WHERE m.hod_id=? ORDER BY y.name DESC, s.number DESC""", (hod_id,))
+    terms = {}
+    for m in mails:
+        terms.setdefault((m['ay'], m['sem']), []).append(m)
+    out = []
+    for (ay, sem), requests in terms.items():
+        departments = {}
+        for t in _hod_timetables(hod_id, ay, sem):
+            departments.setdefault((t['branch_id'], t['department']), []).append(t['id'])
+        for (branch_id, department), tt_ids in sorted(departments.items(), key=lambda d: d[0][1]):
+            for phase in _check(tt_ids, _requested_phases(requests)):
+                missing = [(t['label'], len(t['missing'])) for t in phase['types'] if t['missing']]
+                if missing:
+                    out.append({'phase': phase['label'], 'year': requests[0]['year'],
+                                'semester': requests[0]['number'], 'semester_id': sem,
+                                'branch_id': branch_id, 'department': department,
+                                'missing': missing, 'total': sum(n for _, n in missing),
+                                'forms': [dict(a, type=t['label']) for t in phase['types']
+                                          for a in t['missing']]})
+    return out

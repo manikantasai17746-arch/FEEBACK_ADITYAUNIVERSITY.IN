@@ -410,6 +410,8 @@ def dashboard():
             branch_ids, _overview_timetable_ids(user, branch_ids, semester_id))
         stats['overview_semester_id'] = semester_id
 
+    pending_forms = dean_requests.hod_pending(user['id'])
+
     # Score bands and results cover only the departments the Dean has published.
     phase_releases = hod_release.released_phase_map()
     done = set(phase_releases)
@@ -463,7 +465,7 @@ def dashboard():
     band_default = next((b['key'] for b in bands if b['count']),
                         bands[0]['key'] if bands else None)
     return render_template(
-        'hod_dashboard.html', released=released, unpublished=unpublished, stats=stats, user=user, bands=bands, category=category,
+        'hod_dashboard.html', pending_forms=pending_forms, released=released, unpublished=unpublished, stats=stats, user=user, bands=bands, category=category,
         all_branches=all_branches, branch_id=branch_id,
         recent_branch_id=recent_branch_id, recent_semester_id=recent_semester_id,
         recent_semesters=recent_semesters,
