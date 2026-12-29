@@ -312,6 +312,7 @@ def hod_pending(hod_id):
     """Forms a Dean asked this HOD for that are still not published (drafts count as pending).
 
     One row per term, department and requested phase that has something missing.
+    A phase drops out once its latest student deadline has passed.
     """
     mails = db.query(
         """SELECT m.phase, m.academic_year_id AS ay, m.semester_id AS sem,
@@ -323,13 +324,17 @@ def hod_pending(hod_id):
     terms = {}
     for m in mails:
         terms.setdefault((m['ay'], m['sem']), []).append(m)
+    due = deadlines(hod_id)
     out = []
     for (ay, sem), requests in terms.items():
+        asked = _requested_phases(requests) or {key for key, _ in PHASES}
+        live = {p for p in asked
+                if not services.deadline_passed({'deadline_at': due.get((ay, sem, p))})}
         departments = {}
         for t in _hod_timetables(hod_id, ay, sem):
             departments.setdefault((t['branch_id'], t['department']), []).append(t['id'])
         for (branch_id, department), tt_ids in sorted(departments.items(), key=lambda d: d[0][1]):
-            for phase in _check(tt_ids, _requested_phases(requests)):
+            for phase in _check(tt_ids, live):
                 missing = [(t['label'], len(t['missing'])) for t in phase['types'] if t['missing']]
                 if missing:
                     out.append({'phase': phase['label'], 'year': requests[0]['year'],
