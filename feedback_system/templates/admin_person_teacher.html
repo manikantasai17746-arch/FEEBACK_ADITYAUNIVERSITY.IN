@@ -19,6 +19,15 @@
     </div>
     <a class="ts-link" href="#status-history">View history ↓</a>
   </header>
+  <form class="ts-panel" id="employee-id" method="post" action="{{ url_for('people.teacher_employee_id', uid=person.id) }}"
+        onsubmit="return confirm('Change this Employee ID? The teacher will sign in with the new ID.')">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <h2>Edit Employee ID</h2>
+    <div class="ts-fields">
+      <label>New Employee ID<input type="text" name="employee_id" required maxlength="32" pattern="[A-Za-z0-9_\-]+"></label>
+      <button class="btn" type="submit">Save ID</button>
+    </div>
+  </form>
 {% if person.status != 'active' %}
 <div class="ts-panel">
   <h2>Mark active again</h2>

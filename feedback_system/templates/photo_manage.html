@@ -40,6 +40,21 @@
     {% if next_url and current_user.role != 'admin' %}<a class="btn btn-ghost" href="{{ next_url }}">Skip for now</a>{% endif %}
   </form>
   {% if current_user.role == 'admin' %}
+  <form method="post" action="{{ url_for('photos.admin_change_details', emp_code=emp_code) }}"
+        style="margin-top:1.4rem" autocomplete="off"
+        onsubmit="return confirm('Save these details? A changed Employee ID is also the new sign-in ID.')">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <div class="field">
+      <label for="empName">Name</label>
+      <input type="text" id="empName" name="name" value="{{ emp.name }}" required maxlength="120">
+    </div>
+    <div class="field">
+      <label for="empCode">Employee ID</label>
+      <input type="text" id="empCode" name="employee_id" value="{{ emp_code }}" required maxlength="32">
+    </div>
+    <button class="btn" type="submit">Save name and ID</button>
+  </form>
   <form method="post" action="{{ url_for('photos.admin_change_email', emp_code=emp_code) }}"
         style="margin-top:1.4rem" autocomplete="off">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

@@ -405,3 +405,55 @@ def reactivate_teacher(teacher_id, when, reason, return_ids, actor_id):
             returned += 1
         return returned
     return _transaction(work)
+
+
+# Every column that stores an Employee ID as text (users.emp_code is handled separately).
+_EMP_COLUMNS = (
+    ('assignments', 'emp_code'), ('feedback', 'emp_code'),
+    ('second_faculty_assignments', 'main_emp_code'),
+    ('second_faculty_assignments', 'second_emp_code'),
+    ('second_faculty_import_staging', 'main_emp_code'),
+    ('second_faculty_import_staging', 'second_emp_code'),
+    ('lab_faculty_assignments', 'lab_emp_code'), ('employee_photos', 'emp_code'),
+    ('historical_scores', 'emp_code'), ('historical_faculty_scores', 'emp_code'))
+
+
+def change_employee_id(uid, new_code):
+    """Give a teacher a new, unused Employee ID and move their records to it.
+
+    HOD/Dean accounts of the same person (same old ID) move too. All or nothing.
+    Returns (old, new).
+    """
+    from . import db
+    from .photos import EMP_RE
+    conn = db.get_db()
+    person = conn.execute("SELECT emp_code FROM users WHERE id=? "
+                          "AND role IN ('teacher','hod','dean')", (uid,)).fetchone()
+    new = (new_code or '').strip().upper()
+    old = ((person[0] if person else '') or '').strip().upper()
+    if not person or not old:
+        raise PeopleError('This teacher has no Employee ID to change.')
+    if not EMP_RE.match(new):
+        raise PeopleError('Use only letters, numbers, - or _ (up to 32 characters).')
+    if new == old:
+        raise PeopleError('That is already the Employee ID.')
+    taken = conn.execute(
+        "SELECT name FROM users WHERE UPPER(TRIM(emp_code))=? OR UPPER(TRIM(username))=?",
+        (new, new)).fetchone()
+    if taken:
+        raise PeopleError(f'Employee ID {new} is already used by {taken[0]}. Nothing was changed.')
+    try:
+        conn.execute(
+            """UPDATE users SET username=CASE WHEN UPPER(TRIM(username))=? THEN ? ELSE username END,
+                   emp_code=? WHERE UPPER(TRIM(emp_code))=? AND role IN ('teacher','hod','dean')""",
+            (old, new, new, old))
+        for table, column in _EMP_COLUMNS:
+            conn.execute(f'UPDATE {table} SET {column}=? WHERE UPPER(TRIM({column}))=?', (new, old))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        from flask import current_app
+        current_app.logger.exception('Employee ID change failed')
+        raise PeopleError(f'Records already exist under {new}, or the change failed. '
+                          'Nothing was changed.')
+    return old, new

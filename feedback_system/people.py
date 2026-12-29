@@ -77,6 +77,22 @@ def _teacher_page(uid, form):
         away=ps.open_replacements(teacher_id=uid), history=ps.history(uid))
 
 
+@bp.route('/teachers/<int:uid>/employee-id', methods=['POST'])
+@role_required('admin')
+def teacher_employee_id(uid):
+    try:
+        old, new = ps.change_employee_id(uid, request.form.get('employee_id'))
+    except ps.PeopleError as exc:
+        flash(str(exc), 'error')
+    else:
+        audit('admin.teacher_employee_id', 'users', uid, f'{old} -> {new}')
+        from .photos import carry_legacy_photo
+        carry_legacy_photo(old, new, current_user()['id'])
+        flash(f'Employee ID changed from {old} to {new}. The teacher now signs in with {new}.',
+              'success')
+    return redirect(url_for('people.teacher', uid=uid))
+
+
 @bp.route('/teachers/<int:uid>/deactivate', methods=['POST'])
 @role_required('admin')
 def deactivate(uid):

@@ -753,6 +753,52 @@ def manage(emp_code):
         next_url=request.args.get('next', ''))
 
 
+def carry_legacy_photo(old, new, user_id):
+    """A photo shipped as a static file is named after the old ID: keep it under the new one."""
+    path = _legacy_static_path(old)
+    if not path or photo_meta(new):
+        return
+    with open(path, 'rb') as fh:
+        ok, _ = save_photo(new, fh.read(), user_id, employee=find_employee(new))
+    if not ok:
+        flash('Please upload the photo again for the new Employee ID.', 'error')
+
+
+@bp.route('/photos/manage/<emp_code>/details', methods=['POST'])
+@role_required('admin')
+def admin_change_details(emp_code):
+    """Administrator changes an employee's name and Employee ID."""
+    from . import people_service as ps
+    emp = find_employee(emp_code)
+    if not emp:
+        abort(404)
+    old = normalize_emp(emp_code)
+    name = ' '.join((request.form.get('name') or '').split())
+    new = (request.form.get('employee_id') or '').strip().upper()
+    nxt = request.form.get('next') or None
+    if not name or len(name) > 120:
+        flash('Enter a name (up to 120 characters). Nothing was changed.', 'error')
+        return redirect(url_for('photos.manage', emp_code=old, next=nxt))
+    changed_id = new != old
+    if changed_id:
+        try:
+            ps.change_employee_id(emp['id'], new)
+        except ps.PeopleError as exc:
+            flash(str(exc), 'error')
+            return redirect(url_for('photos.manage', emp_code=old, next=nxt))
+    code = new if changed_id else old
+    conn = db.get_db()
+    conn.execute("UPDATE users SET name=? WHERE UPPER(TRIM(emp_code))=? "
+                 "AND role IN ('teacher','hod','dean')", (name, code))
+    conn.execute('UPDATE assignments SET emp_name=? WHERE UPPER(TRIM(emp_code))=?', (name, code))
+    conn.commit()
+    if changed_id:
+        carry_legacy_photo(old, code, current_user()['id'])
+    audit('admin.employee_details', 'users', emp['id'], f'{old} {emp["name"]} -> {code} {name}')
+    flash('Details saved.' + (f' They now sign in with {code}.' if changed_id else ''), 'success')
+    return redirect(url_for('photos.manage', emp_code=code, next=nxt))
+
+
 def _teacher_for_emails(uid):
     teacher = db.query("SELECT id, emp_code, name, email FROM users "
                        "WHERE id=? AND role='teacher' AND is_active=1 "
