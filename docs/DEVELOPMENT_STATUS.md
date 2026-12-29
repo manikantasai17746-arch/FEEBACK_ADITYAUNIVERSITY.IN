@@ -1,5 +1,9 @@
 # Development Status
 
+## HOD pending-forms popup: Remind me later
+
+"Remind me later" (or Escape) now hides the popup until the HOD logs out and in again. It returns in the same login when the pending list changes, for example after publishing some of the forms. Stored in the session. No migration. Tests in tests/test_hod_pending_forms.py. Browser behaviour unverified.
+
 ## HOD pending-forms popup stops after the deadline
 
 The popup now drops a requested phase once the latest sent student submission deadline for that term and phase has passed. A later request with a new deadline brings it back. Requests without a deadline behave as before. The Dean's form count check is unchanged. No migration.
