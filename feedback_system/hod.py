@@ -5258,19 +5258,63 @@ def active_teacher_assignments():
         'Cache-Control': 'private, no-store'})
 
 
+def _semester_sheets(book, code, name, title=None):
+    """Add one department's two sheets in the import template layout.
+
+    Shared by the blank template and the semester download so the two cannot drift apart.
+    """
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    def header(ws, row, labels, widths):
+        for i, (label, width) in enumerate(zip(labels, widths), 1):
+            column = ws.column_dimensions[ws.cell(row, i).column_letter]
+            column.width = width
+            column.number_format = '@'
+            cell = ws.cell(row, i, label)
+            cell.font = Font(bold=True, color='FFFFFF')
+            cell.fill = PatternFill('solid', fgColor='00539B')
+        ws.row_dimensions[row].height = 24
+        ws.freeze_panes = f'A{row + 1}'
+
+    def choices(ws, cells, values):
+        rule = DataValidation(type='list', formula1=f'"{values}"', allow_blank=True)
+        ws.add_data_validation(rule)
+        rule.add(cells)
+
+    # Student sheet: three title rows, then one row per student and subject.
+    sheet = book.create_sheet(title or code)
+    for row, text in ((2, 'Time Table Selection List'), (3, f'{code}, {name}')):
+        sheet.cell(row, 1, text).font = Font(bold=True)
+        sheet.cell(row, 1).alignment = Alignment(horizontal='center')
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=9)
+    header(sheet, 4, ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Emp.Code',
+                      'Emp.Name', 'Roll.No', 'Room No', 'Course Type'],
+           (8, 19, 18, 36, 14, 32, 18, 14, 14))
+    choices(sheet, 'I5:I1048576', 'I,L')
+
+    # Lab sections only: one row per timetable, subject and theory teacher.
+    second = book.create_sheet(f'{code[:16]} Second Faculty')
+    header(second, 1, ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Theory Emp.Code',
+                       'Lab', 'Course Type', 'Second Emp.Code', 'Second Emp.Name', 'Room No'],
+           (8, 19, 18, 36, 18, 10, 14, 23, 40, 14))
+    choices(second, 'F2:F1048576', 'YES,NO')
+    choices(second, 'G2:G1048576', 'I,L')
+    return sheet, second
+
+
 @bp.get('/import/export/<int:semester>.xlsx')
 @role_required('hod')
 def export_imported_semester(semester):
-    """Download an imported semester as it stands now, in the same layout as the import file.
+    """Download an imported semester as it stands now, in the import template layout.
 
-    One sheet per department, one row per student and subject, so the file can be edited and
+    Per department: a student sheet and a Second Faculty sheet, so the file can be edited and
     imported again. Scoped exactly like the roll lists: only the HOD's own departments and,
     for an HOD working from claimed allocations, only the claimed timetables.
     """
     from io import BytesIO
     from flask import send_file
     from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill
 
     user = current_user()
     ids = [b['id'] for b in _hod_branches(user)]
@@ -5283,7 +5327,8 @@ def export_imported_semester(semester):
     rows = db.query(
         f"""SELECT b.code AS department, b.name AS department_name, t.code AS timetable,
                    cs.subject_code, cs.subject_name, u.emp_code, u.name AS teacher,
-                   cs.course_type, ts.lab_status, ts.room,
+                   cs.id AS session_id, cs.course_type, ts.lab_status, ts.room,
+                   sf.room AS second_room,
                    su.emp_code AS second_code, su.name AS second_name,
                    COALESCE(NULLIF(TRIM(st.roll), ''), st.username) AS roll
             FROM timetables t
@@ -5300,42 +5345,44 @@ def export_imported_semester(semester):
             LEFT JOIN users su ON su.id=sf.second_teacher_user_id
             WHERE t.is_deleted=0 AND t.branch_id IN ({','.join('?' * len(ids))}){scope}
               AND {' AND '.join(filters)}
-            ORDER BY b.code, t.code, cs.subject_code, cs.id, roll""", (*ids, *args, *params))
+            ORDER BY b.code, t.code, cs.subject_code, cs.id, roll, su.emp_code""", (*ids, *args, *params))
     if not rows:
         flash('There is no imported data to download for that semester.', 'warning')
         return redirect(url_for('hod.import_semester'))
-    headers = ('Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name', 'Roll.No',
-               'Lab', 'Course Type', 'Second Emp.Code', 'Second Emp.Name', 'Room No')
-    widths = (14, 14, 38, 12, 28, 16, 8, 12, 16, 28, 12)
+    # A session with several Second Faculty returns one query row per person.
+    sessions = {}
+    for r in rows:
+        s = sessions.setdefault(r['session_id'], {'row': r, 'rolls': {}, 'seconds': {}})
+        s['rolls'][r['roll']] = True
+        if r['second_code']:
+            s['seconds'].setdefault(r['second_code'], (r['second_name'], r['second_room']))
     book = Workbook()
     book.remove(book.active)
     sheets = {}
-    for r in rows:
+    for s in sessions.values():
+        r = s['row']
         code = r['department']
-        sheet = sheets.get(code)
-        if sheet is None:
-            sheet = sheets[code] = book.create_sheet(code[:31])
-            sheet['A2'] = 'Time Table Selection List'
-            sheet['A2'].font = Font(bold=True, size=13)
-            sheet['A3'] = f"{code}, {r['department_name'] or code}"
-            for i, (label, width) in enumerate(zip(headers, widths), 1):
-                cell = sheet.cell(4, i, label)
-                cell.font = Font(bold=True, color='FFFFFF')
-                cell.fill = PatternFill('solid', fgColor='00539B')
-                sheet.column_dimensions[cell.column_letter].width = width
-                sheet.column_dimensions[cell.column_letter].number_format = '@'
-            sheet.freeze_panes = 'A5'
-        sheet.append([r['timetable'], r['subject_code'], r['subject_name'], r['emp_code'],
-                      r['teacher'], r['roll'],
-                      'Yes' if r['lab_status'] == 'available' else '',
-                      r['course_type'] or '', r['second_code'] or '', r['second_name'] or '',
-                      r['room'] or ''])
+        if code not in sheets:
+            sheets[code] = _semester_sheets(book, code, r['department_name'] or code, code[:31])
+        sheet, second = sheets[code]
+        for roll in s['rolls']:
+            sheet.append([sheet.max_row - 3, r['timetable'], r['subject_code'], r['subject_name'],
+                          r['emp_code'], r['teacher'], roll, r['room'] or '',
+                          r['course_type'] or ''])
+        lab = r['lab_status'] == 'available'
+        if lab or s['seconds']:
+            people = s['seconds'].items()
+            second.append([second.max_row, r['timetable'], r['subject_code'], r['subject_name'],
+                           r['emp_code'], 'YES' if lab else 'NO', r['course_type'] or '',
+                           ';'.join(c for c, _v in people),
+                           ';'.join(v[0] or c for c, v in people),
+                           next((v[1] for _c, v in people if v[1]), None) or r['room'] or ''])
     out = BytesIO()
     book.save(out)
     out.seek(0)
     label = f"semester-{semester}-{(year or 'term').replace('/', '-')}"
     audit('hod.import.export', 'timetables', None,
-          f'Downloaded imported data for semester {semester} {year or ""}: {len(rows)} rows')
+          f'Downloaded imported data for semester {semester} {year or ""}: {sum(len(s['rolls']) for s in sessions.values())} rows')
     return send_file(out, as_attachment=True, download_name=f'imported-{label}.xlsx',
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                      max_age=0)
@@ -5348,60 +5395,22 @@ def import_template(branch_id):
     from io import BytesIO
     from flask import send_file
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
-    from openpyxl.worksheet.datavalidation import DataValidation
-
     branch = next((b for b in _hod_branches(current_user()) if b['id'] == branch_id), None)
     if branch is None:
         abort(403)
     from .department_years import describe
     public = describe([branch])[0]
     code, name = public['code'], public['name']
+    # "<code> Second Faculty" must also fit Excel's 31-character sheet name limit.
     book = Workbook()
-    sheet = book.active
+    book.remove(book.active)
     try:
-        # "<code> Second Faculty" must also fit Excel's 31-character sheet name limit.
         if len(code) > 16:
             raise ValueError
-        sheet.title = code
+        _semester_sheets(book, code, name)
     except ValueError:
         flash('Contact Admin to set a department code valid as an Excel sheet name.', 'warning')
         return redirect(url_for('hod.import_semester'))
-
-    def header(ws, row, labels, widths):
-        for i, (label, width) in enumerate(zip(labels, widths), 1):
-            column = ws.column_dimensions[ws.cell(row, i).column_letter]
-            column.width = width
-            column.number_format = '@'
-            cell = ws.cell(row, i, label)
-            cell.font = Font(bold=True, color='FFFFFF')
-            cell.fill = PatternFill('solid', fgColor='00539B')
-        ws.row_dimensions[row].height = 24
-        ws.freeze_panes = f'A{row + 1}'
-
-    # Student sheet: three title rows, then one row per student and subject.
-    for row, text in ((2, 'Time Table Selection List'), (3, f'{code}, {name}')):
-        sheet.cell(row, 1, text).font = Font(bold=True)
-        sheet.cell(row, 1).alignment = Alignment(horizontal='center')
-        sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=9)
-    header(sheet, 4, ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Emp.Code',
-                      'Emp.Name', 'Roll.No', 'Room No', 'Course Type'],
-           (8, 19, 18, 36, 14, 32, 18, 14, 14))
-    student_type = DataValidation(type='list', formula1='"I,L"', allow_blank=True)
-    sheet.add_data_validation(student_type)
-    student_type.add('I5:I1048576')
-
-    # Lab sections only: one row per timetable, subject and theory teacher.
-    second = book.create_sheet(f'{code} Second Faculty')
-    header(second, 1, ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Theory Emp.Code',
-                       'Lab', 'Course Type', 'Second Emp.Code', 'Second Emp.Name', 'Room No'],
-           (8, 19, 18, 36, 18, 10, 14, 23, 40, 14))
-    lab = DataValidation(type='list', formula1='"YES,NO"', allow_blank=True)
-    second.add_data_validation(lab)
-    lab.add('F2:F1048576')
-    second_type = DataValidation(type='list', formula1='"I,L"', allow_blank=True)
-    second.add_data_validation(second_type)
-    second_type.add('G2:G1048576')
     output = BytesIO()
     book.save(output)
     output.seek(0)

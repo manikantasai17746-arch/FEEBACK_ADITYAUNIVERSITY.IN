@@ -240,22 +240,27 @@ def test_imported_semester_downloads_as_an_importable_workbook(app):  # noqa: F8
 
     response = client.get(path)
     assert response.status_code == 200 and 'imported-semester-4-2026-27.xlsx' in response.headers['Content-Disposition']
-    sheets = openpyxl.load_workbook(BytesIO(response.data)).worksheets
-    assert [s.title for s in sheets] == ['CSE']
-    rows = [[c.value for c in r] for r in sheets[0].iter_rows(min_row=4)]
-    assert rows[0][:6] == ['Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name', 'Roll.No']
-    body = rows[1:]
-    assert sorted((r[0], r[5]) for r in body) == [('T1', '26A001'), ('T2', '26A002')]
-    assert all(r[3] == '9001' and r[6] == 'Yes' and r[8] == '9002' for r in body)
+    book = openpyxl.load_workbook(BytesIO(response.data))
+    assert book.sheetnames == ['CSE', 'CSE Second Faculty']
+    rows = [[c.value for c in r] for r in book['CSE'].iter_rows(min_row=4)]
+    assert rows[0] == ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Emp.Code',
+                       'Emp.Name', 'Roll.No', 'Room No', 'Course Type']
+    assert [r[0] for r in rows[1:]] == [1, 2]
+    assert sorted((r[1], r[6]) for r in rows[1:]) == [('T1', '26A001'), ('T2', '26A002')]
+    labs = [[c.value for c in r] for r in book['CSE Second Faculty'].iter_rows()]
+    assert labs[0][4:8] == ['Theory Emp.Code', 'Lab', 'Course Type', 'Second Emp.Code']
+    assert all(r[4] == '9001' and r[5] == 'YES' and r[7] == '9002' for r in labs[1:])
+    assert len(labs) == 3
 
     # It reflects later updates and reads back through the importer.
     with app.app_context():
         db.execute("UPDATE users SET name='Renamed' WHERE emp_code='9001'")
-    changed = openpyxl.load_workbook(BytesIO(client.get(path).data)).worksheets[0]
-    assert changed['E5'].value == 'Renamed'
+    changed = openpyxl.load_workbook(BytesIO(client.get(path).data))['CSE']
+    assert changed['F5'].value == 'Renamed'
     from feedback_system.import_data import read_workbook
-    raw, _names, _report = read_workbook(BytesIO(client.get(path).data))
+    raw, _names, report = read_workbook(BytesIO(client.get(path).data))
     assert len(raw) == 2
+    assert all(e['lab'] and e['second_code'] == '9002' for e in report['extras'].values())
 
     assert client.get('/hod/import/export/5.xlsx?year=2026-27').status_code == 302   # nothing there
     _, other = _hod(app, code='OTHER', dept='ECE')
