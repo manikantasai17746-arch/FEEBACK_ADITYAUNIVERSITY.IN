@@ -1,5 +1,11 @@
 # Development Status
 
+## HOD pending-forms popup stops after the deadline
+
+The popup now drops a requested phase once the latest sent student submission deadline for that term and phase has passed. A later request with a new deadline brings it back. Requests without a deadline behave as before. The Dean's form count check is unchanged. No migration.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q tests/test_hod_pending_forms.py tests/test_dean_request_tracking.py tests/test_dean_request_form.py` run locally. Browser layout unverified.
+
 ## Vercel project reconnected
 
 The Vercel project `feedback` (team abcd) is connected to FEEBACK_ADITYAUNIVERSITY.IN, branch main. It was previously connected to a separate snapshot repository, so recent pushes had not deployed. Environment variables and the tlfeedback.adityauniversity.in domain must be set on this project. Unverified from the repository.
