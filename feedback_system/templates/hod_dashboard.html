@@ -9,7 +9,7 @@
 {% endblock %}
 {% block body %}
 {% if pending_forms %}
-<dialog id="pending-forms-dialog" class="pf" aria-labelledby="pending-forms-title">
+<dialog id="pending-forms-dialog" class="pf" aria-labelledby="pending-forms-title" data-later-url="{{ url_for('hod.pending_later') }}">
   <header class="pf-head">
     <h2 id="pending-forms-title">Feedback forms still to publish</h2>
     <p>Your Dean requested these. Drafts and unticked forms are not published.</p>

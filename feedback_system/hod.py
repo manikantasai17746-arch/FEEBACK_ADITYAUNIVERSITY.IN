@@ -2,7 +2,7 @@
 import json
 import os
 from flask import (Blueprint, abort, current_app, flash, g, jsonify, redirect,
-                   render_template, request, url_for)
+                   render_template, request, session, url_for)
 
 from . import category_forms, db, dean_requests, form_open_mail, hod_release, services
 from . import semester_lifecycle as lifecycle
@@ -290,6 +290,14 @@ def _progress_rows(out, sessions, sub_pairs, group_of, code_of, compare, deadlin
     out['rows'] = rows
 
 
+@bp.route('/pending-forms/later', methods=['POST'])
+@role_required('hod')
+def pending_later():
+    rows = dean_requests.hod_pending(current_user()['id'])
+    session['pending_forms_later'] = dean_requests.pending_state(rows)
+    return '', 204
+
+
 @bp.route('/')
 @role_required('hod')
 def dashboard():
@@ -411,6 +419,9 @@ def dashboard():
         stats['overview_semester_id'] = semester_id
 
     pending_forms = dean_requests.hod_pending(user['id'])
+    # "Remind me later" lasts for this login, until the pending list changes.
+    if session.get('pending_forms_later') == dean_requests.pending_state(pending_forms):
+        pending_forms = []
 
     # Score bands and results cover only the departments the Dean has published.
     phase_releases = hod_release.released_phase_map()

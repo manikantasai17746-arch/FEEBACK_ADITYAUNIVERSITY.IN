@@ -10,6 +10,8 @@ on the session, as CRITICAL_RULES requires; ``lab_faculty_assignments`` is still
 elsewhere for display and setup counts, not for this check);
 Second = confirmed Second Faculty on a Lab Available session.
 """
+import hashlib
+
 from . import db, services
 from . import semester_lifecycle as lifecycle
 
@@ -306,6 +308,13 @@ def report(dean_id, hods, raw_term, branch_id=None):
     order = {term['key']: i for i, term in enumerate(offered)}
     rows.sort(key=lambda r: (order[r['term']['key']], r['department'], (r['name'] or '').lower()))
     return offered, picked, rows
+
+
+def pending_state(rows):
+    """Fingerprint of what is still pending; it changes once any of those forms is published."""
+    items = sorted((r['semester_id'], r['branch_id'], r['phase'], a['type'], a['key'])
+                   for r in rows for a in r['forms'])
+    return hashlib.sha256(repr(items).encode()).hexdigest()
 
 
 def hod_pending(hod_id):
