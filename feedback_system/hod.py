@@ -5258,6 +5258,89 @@ def active_teacher_assignments():
         'Cache-Control': 'private, no-store'})
 
 
+@bp.get('/import/export/<int:semester>.xlsx')
+@role_required('hod')
+def export_imported_semester(semester):
+    """Download an imported semester as it stands now, in the same layout as the import file.
+
+    One sheet per department, one row per student and subject, so the file can be edited and
+    imported again. Scoped exactly like the roll lists: only the HOD's own departments and,
+    for an HOD working from claimed allocations, only the claimed timetables.
+    """
+    from io import BytesIO
+    from flask import send_file
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    user = current_user()
+    ids = [b['id'] for b in _hod_branches(user)]
+    if not ids:
+        abort(403)
+    scope, args = timetable_scope_sql(user, 't.id')
+    year = request.args.get('year')
+    filters = ['sem.number=?', 'ay.name=?' if year is not None else 'ay.name IS NULL']
+    params = [semester] + ([year] if year is not None else [])
+    rows = db.query(
+        f"""SELECT b.code AS department, b.name AS department_name, t.code AS timetable,
+                   cs.subject_code, cs.subject_name, u.emp_code, u.name AS teacher,
+                   cs.course_type, ts.lab_status, ts.room,
+                   su.emp_code AS second_code, su.name AS second_name,
+                   COALESCE(NULLIF(TRIM(st.roll), ''), st.username) AS roll
+            FROM timetables t
+            JOIN department_labels b ON b.id=t.branch_id
+            JOIN semesters sem ON sem.id=t.semester_id
+            LEFT JOIN academic_years ay ON ay.id=t.academic_year_id
+            JOIN class_sessions cs ON cs.timetable_id=t.id AND cs.is_deleted=0
+            JOIN users u ON u.id=cs.teacher_user_id
+            JOIN session_students ss ON ss.session_id=cs.id
+            JOIN users st ON st.id=ss.student_user_id
+            LEFT JOIN teacher_subject_settings ts ON ts.session_id=cs.id AND ts.teacher_user_id=u.id
+            LEFT JOIN second_faculty_assignments sf ON sf.session_id=cs.id AND sf.timetable_id=t.id
+                 AND sf.status='confirmed' AND sf.removed_at IS NULL
+            LEFT JOIN users su ON su.id=sf.second_teacher_user_id
+            WHERE t.is_deleted=0 AND t.branch_id IN ({','.join('?' * len(ids))}){scope}
+              AND {' AND '.join(filters)}
+            ORDER BY b.code, t.code, cs.subject_code, cs.id, roll""", (*ids, *args, *params))
+    if not rows:
+        flash('There is no imported data to download for that semester.', 'warning')
+        return redirect(url_for('hod.import_semester'))
+    headers = ('Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name', 'Roll.No',
+               'Lab', 'Course Type', 'Second Emp.Code', 'Second Emp.Name', 'Room No')
+    widths = (14, 14, 38, 12, 28, 16, 8, 12, 16, 28, 12)
+    book = Workbook()
+    book.remove(book.active)
+    sheets = {}
+    for r in rows:
+        code = r['department']
+        sheet = sheets.get(code)
+        if sheet is None:
+            sheet = sheets[code] = book.create_sheet(code[:31])
+            sheet['A2'] = 'Time Table Selection List'
+            sheet['A2'].font = Font(bold=True, size=13)
+            sheet['A3'] = f"{code}, {r['department_name'] or code}"
+            for i, (label, width) in enumerate(zip(headers, widths), 1):
+                cell = sheet.cell(4, i, label)
+                cell.font = Font(bold=True, color='FFFFFF')
+                cell.fill = PatternFill('solid', fgColor='00539B')
+                sheet.column_dimensions[cell.column_letter].width = width
+                sheet.column_dimensions[cell.column_letter].number_format = '@'
+            sheet.freeze_panes = 'A5'
+        sheet.append([r['timetable'], r['subject_code'], r['subject_name'], r['emp_code'],
+                      r['teacher'], r['roll'],
+                      'Yes' if r['lab_status'] == 'available' else '',
+                      r['course_type'] or '', r['second_code'] or '', r['second_name'] or '',
+                      r['room'] or ''])
+    out = BytesIO()
+    book.save(out)
+    out.seek(0)
+    label = f"semester-{semester}-{(year or 'term').replace('/', '-')}"
+    audit('hod.import.export', 'timetables', None,
+          f'Downloaded imported data for semester {semester} {year or ""}: {len(rows)} rows')
+    return send_file(out, as_attachment=True, download_name=f'imported-{label}.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                     max_age=0)
+
+
 @bp.get('/import/template/<int:branch_id>.xlsx')
 @role_required('hod')
 def import_template(branch_id):

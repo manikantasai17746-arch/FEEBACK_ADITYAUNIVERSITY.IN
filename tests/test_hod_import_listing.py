@@ -219,3 +219,44 @@ def test_hod_cannot_archive_another_departments_semester(app):  # noqa: F811
     r = _archive(other, token)
     assert b'only archive semesters of your own department' in r.data
     assert 'imp-archived' not in client.get('/hod/import').data.decode()
+
+
+def test_imported_semester_downloads_as_an_importable_workbook(app):  # noqa: F811
+    uid, client = _hod(app)
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = 'CSE'
+    sheet.append(['Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name',
+                  'Roll.No', 'Lab', 'Second Emp.Code', 'Second Emp.Name'])
+    for i in (1, 2):
+        sheet.append([f'T{i}', f'C{i}', f'Course {i}', '9001', 'Main', f'26A00{i}',
+                      'YES', '9002', 'Second'])
+    buf = BytesIO()
+    book.save(buf)
+    assert _send(client, buf.getvalue()).status_code == 200
+    page = client.get('/hod/import').get_data(as_text=True)
+    path = '/hod/import/export/4.xlsx?year=2026-27'
+    assert path in page and 'Download this semester (Excel)' in page
+
+    response = client.get(path)
+    assert response.status_code == 200 and 'imported-semester-4-2026-27.xlsx' in response.headers['Content-Disposition']
+    sheets = openpyxl.load_workbook(BytesIO(response.data)).worksheets
+    assert [s.title for s in sheets] == ['CSE']
+    rows = [[c.value for c in r] for r in sheets[0].iter_rows(min_row=4)]
+    assert rows[0][:6] == ['Time Table', 'Course Code', 'Course Name', 'Emp.Code', 'Emp.Name', 'Roll.No']
+    body = rows[1:]
+    assert sorted((r[0], r[5]) for r in body) == [('T1', '26A001'), ('T2', '26A002')]
+    assert all(r[3] == '9001' and r[6] == 'Yes' and r[8] == '9002' for r in body)
+
+    # It reflects later updates and reads back through the importer.
+    with app.app_context():
+        db.execute("UPDATE users SET name='Renamed' WHERE emp_code='9001'")
+    changed = openpyxl.load_workbook(BytesIO(client.get(path).data)).worksheets[0]
+    assert changed['E5'].value == 'Renamed'
+    from feedback_system.import_data import read_workbook
+    raw, _names, _report = read_workbook(BytesIO(client.get(path).data))
+    assert len(raw) == 2
+
+    assert client.get('/hod/import/export/5.xlsx?year=2026-27').status_code == 302   # nothing there
+    _, other = _hod(app, code='OTHER', dept='ECE')
+    assert other.get(path).status_code == 302                                      # not their department

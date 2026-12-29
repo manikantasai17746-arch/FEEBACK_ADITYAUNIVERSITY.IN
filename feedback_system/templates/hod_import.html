@@ -203,6 +203,9 @@
       <span class="imp-chevron" aria-hidden="true"></span>
     </summary>
     <div class="imp-detail">
+    <p class="imp-note"><a class="btn btn-sm" download
+      href="{{ url_for('hod.export_imported_semester', semester=term.semester, **({'year': term.academic_year} if term.academic_year else {})) }}">Download this semester (Excel)</a>
+      Current data, including any updates since the import.</p>
     <div class="table-wrap"><table class="imp-table" aria-label="Semester {{ term.semester }} timetables, {{ term.academic_year }}">
       <thead><tr><th scope="col">Timetable</th><th scope="col">Subjects</th>
         <th scope="col">Theory faculty</th><th scope="col">Second faculty</th><th scope="col">Students</th></tr></thead>

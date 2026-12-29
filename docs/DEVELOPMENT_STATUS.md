@@ -1,5 +1,11 @@
 # Development Status
 
+## HOD: download an imported semester
+
+Each semester on the HOD Import page has a "Download this semester (Excel)" button. It exports the current data (so later updates to names, lab, room and Second Faculty are included) in the import file layout: one sheet per department, one row per student and subject, so it can be edited and imported again. Scope matches the roll lists (own departments, claimed timetables only, archived terms included). Read-only, audited as hod.import.export. No migration.
+
+`python -m pytest -o addopts="-p no:cacheprovider" -q tests/test_hod_import_listing.py` passed 9 tests, including reading the download back through the importer and a different department being refused. Browser layout unverified.
+
 ## Dean request mail: retry and failure reason
 
 When the Dean's request email to a HOD fails, the send now retries once on a dropped or timed-out connection, and the warning names a safe reason (login rejected, sending limit reached, server unreachable, not set up, no valid address) instead of only "mail error". Reasons never include addresses or server text. Delivery itself is unchanged: the real cause of the live failure on 2026-12-27 is unverified; a Gmail daily sending limit after the student mails is suspected. No migration.
