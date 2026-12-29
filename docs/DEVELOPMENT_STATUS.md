@@ -1,5 +1,9 @@
 # Development Status
 
+## Vercel project reconnected
+
+The Vercel project `feedback` (team abcd) is connected to FEEBACK_ADITYAUNIVERSITY.IN, branch main. It was previously connected to a separate snapshot repository, so recent pushes had not deployed. Environment variables and the tlfeedback.adityauniversity.in domain must be set on this project. Unverified from the repository.
+
 ## HOD: download an imported semester
 
 Each semester on the HOD Import page has a "Download this semester (Excel)" button. It exports the current data (so later updates to names, lab, room and Second Faculty are included) in the import file layout: one sheet per department, one row per student and subject, so it can be edited and imported again. Scope matches the roll lists (own departments, claimed timetables only, archived terms included). Read-only, audited as hod.import.export. No migration.
