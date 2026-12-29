@@ -5365,6 +5365,20 @@ def _check_promotion(user, branches, token, raw, semester, year):
             f'{len(uploaded - expected)} unexpected. Check the workbook.'])
 
 
+@bp.post('/import/clear-stuck/<int:import_id>')
+@role_required('hod')
+def clear_stuck_import(import_id):
+    """Remove an unfinished import entry so the file can be imported again."""
+    from .import_data import clear_stuck_timetable_import
+    name = clear_stuck_timetable_import(db.get_db(), import_id)
+    if name:
+        audit('import_clear_stuck', 'timetable', import_id, name)
+        flash('Unfinished import removed. Choose the file and import it again.', 'success')
+    else:
+        flash('Only an import unfinished for more than an hour can be removed.', 'error')
+    return redirect(url_for('hod.import_semester'))
+
+
 @bp.route('/import', methods=['GET', 'POST'])
 @role_required('hod')
 def import_semester():
@@ -5393,6 +5407,9 @@ def import_semester():
     def page(status=200):
         # Re-read on every render so a just-finished import shows up immediately.
         ctx['imported'] = _imported_terms(user, branches)
+        from .import_data import stuck_timetable_imports
+        ctx['stuck'] = [i for i in stuck_timetable_imports(db.get_db())
+                        if i['semester'] in ctx['allowed_semesters']]
         existing = {(b['branch_code'], t['semester'], t['academic_year'])
                     for t in ctx['imported'] for b in t['branches']}
         ctx['promotions'] = [b for t in ctx['imported'] for b in t['branches']

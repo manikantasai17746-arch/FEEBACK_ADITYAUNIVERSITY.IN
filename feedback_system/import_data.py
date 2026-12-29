@@ -447,6 +447,82 @@ def list_timetable_imports(conn):
     return out
 
 
+def stuck_timetable_imports(conn):
+    """Imports still unfinished after an hour (same limit as a retry claim)."""
+    return [{'id': r[0], 'filename': r[1], 'semester': r[2], 'academic_year': r[3]}
+            for r in conn.execute(
+                """SELECT id, filename, semester, academic_year FROM timetable_imports
+                   WHERE status='importing' AND started_ts < ? ORDER BY started_ts DESC""",
+                (int(time.time()) - 3600,)).fetchall()]
+
+
+def clear_stuck_timetable_import(conn, import_id):
+    """Remove only the history row. Returns its filename, or None if not stuck."""
+    row = conn.execute(
+        """DELETE FROM timetable_imports
+           WHERE id=? AND status='importing' AND started_ts < ? RETURNING filename""",
+        (import_id, int(time.time()) - 3600)).fetchone()
+    conn.commit()
+    return row[0] if row else None
+
+
+def unassigned_hod_terms(conn):
+    """Timetables no HOD owns, grouped by term, with the HODs who need them assigned.
+
+    Only HODs who already have assigned timetables are offered: an HOD with none sees
+    the whole department, and giving them one would hide all the others.
+    """
+    from .semester_lifecycle import archived_term_clause
+    rows = conn.execute(
+        f"""SELECT t.branch_id, t.semester_id, t.academic_year_id, b.code, s.number, a.name,
+                   COUNT(*)
+            FROM timetables t JOIN branches b ON b.id=t.branch_id
+            JOIN semesters s ON s.id=t.semester_id
+            JOIN academic_years a ON a.id=t.academic_year_id
+            WHERE t.is_deleted=0 AND NOT {archived_term_clause('t')}
+              AND NOT EXISTS (SELECT 1 FROM hod_allocations h WHERE h.timetable_id=t.id)
+            GROUP BY t.branch_id, t.semester_id, t.academic_year_id, b.code, s.number, a.name
+            ORDER BY a.name DESC, b.code, s.number""").fetchall()
+    out = []
+    for r in rows:
+        hods = [{'id': h[0], 'name': h[1], 'emp_code': h[2]} for h in conn.execute(
+            """SELECT u.id, u.name, u.emp_code FROM users u
+               WHERE u.role='hod' AND u.is_active=1
+                 AND EXISTS (SELECT 1 FROM hod_allocations x WHERE x.hod_user_id=u.id)
+                 AND u.id IN (SELECT user_id FROM user_department_scopes WHERE branch_id=?
+                              UNION SELECT hod_user_id FROM hod_allocations WHERE branch_id=?)
+               ORDER BY u.name""", (r[0], r[0])).fetchall()]
+        if hods:
+            out.append({'key': f'{r[2]}:{r[0]}:{r[1]}', 'branch': r[3], 'semester': r[4],
+                        'academic_year': r[5], 'timetables': r[6], 'hods': hods})
+    return out
+
+
+def assign_term_to_hod(conn, key, hod_id):
+    """Give a term's unowned timetables to an HOD. Returns (term, count) or None."""
+    term = next((t for t in unassigned_hod_terms(conn) if t['key'] == key), None)
+    if not term or hod_id not in {h['id'] for h in term['hods']}:
+        return None
+    ay, br, sem = (int(x) for x in key.split(':'))
+    ids = [r[0] for r in conn.execute(
+        """SELECT t.id FROM timetables t WHERE t.academic_year_id=? AND t.branch_id=?
+             AND t.semester_id=? AND t.is_deleted=0
+             AND NOT EXISTS (SELECT 1 FROM hod_allocations h WHERE h.timetable_id=t.id)""",
+        (ay, br, sem)).fetchall()]
+    for tid in ids:
+        conn.execute(
+            """INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id,
+                   semester_id, timetable_id, created_by) VALUES(?,?,?,?,?,?)""",
+            (hod_id, ay, br, sem, tid, hod_id))
+        conn.execute(
+            """INSERT INTO allocation_history(allocation_key, academic_year_id, branch_id,
+                   semester_id, timetable_id, new_hod_user_id, action, reason)
+               VALUES(?,?,?,?,?,?,'admin_assign','admin_import_page')""",
+            (f'{ay}:{br}:{sem}:{tid}', ay, br, sem, tid, hod_id))
+    conn.commit()
+    return term, len(ids)
+
+
 def get_timetable_import(conn, import_id):
     row = conn.execute(
         "SELECT id, filename, semester, academic_year, status, started_ts "

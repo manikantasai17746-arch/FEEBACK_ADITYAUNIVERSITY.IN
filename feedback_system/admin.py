@@ -2,7 +2,6 @@
 import hashlib
 import os
 import json
-import time
 from datetime import datetime
 
 from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
@@ -2023,13 +2022,15 @@ def _current_academic_year():
 def import_excel():
     """Upload a semester timetable workbook (.xlsx) and load it into the system."""
     from .import_data import (ImportErrorReport, list_timetable_imports, read_upload,
-                              run_upload_import, summarize, validate_semester_year)
+                              run_upload_import, summarize, unassigned_hod_terms,
+                              validate_semester_year)
 
     form = {'semester': request.form.get('semester', ''),
             'academic_year': request.form.get('academic_year') or _current_academic_year()}
     ctx = {'user': current_user(), 'form': form, 'preview': None, 'result': None,
            'problems': [], 'years': services.academic_years(),
-           'imports': list_timetable_imports(db.get_db())}
+           'imports': list_timetable_imports(db.get_db()),
+           'unassigned': unassigned_hod_terms(db.get_db())}
     if request.method == 'GET':
         return render_template('admin_import.html', **ctx)
 
@@ -2058,6 +2059,7 @@ def import_excel():
                          warnings=report['warnings'], filename=upload.filename)
     ctx['years'] = services.academic_years()
     ctx['imports'] = list_timetable_imports(db.get_db())     # now includes the new file
+    ctx['unassigned'] = unassigned_hod_terms(db.get_db())
     return render_template('admin_import.html', **ctx)
 
 
@@ -2387,18 +2389,30 @@ def _completed_import_or_redirect(import_id):
 @admin_only
 def import_clear_stuck(import_id):
     """Remove the history row of an import that never finished. No data is deleted."""
-    conn = db.get_db()
-    row = conn.execute(
-        """DELETE FROM timetable_imports
-           WHERE id=? AND status='importing' AND started_ts < ?
-           RETURNING filename""",
-        (import_id, int(time.time()) - 3600)).fetchone()
-    conn.commit()
-    if row:
-        audit('import_clear_stuck', 'timetable', import_id, row[0])
+    from .import_data import clear_stuck_timetable_import
+    name = clear_stuck_timetable_import(db.get_db(), import_id)
+    if name:
+        audit('import_clear_stuck', 'timetable', import_id, name)
         flash('Unfinished import entry removed. No imported data was deleted.', 'success')
     else:
         flash('Only an import unfinished for more than an hour can be cleared.', 'error')
+    return redirect(url_for('admin.import_excel'))
+
+
+@bp.route('/import/assign-hod', methods=['POST'])
+@admin_only
+def import_assign_hod():
+    """Give a semester's unassigned timetables to an HOD."""
+    from .import_data import assign_term_to_hod
+    hod_id = request.form.get('hod_id', type=int)
+    done = assign_term_to_hod(db.get_db(), request.form.get('term', ''), hod_id)
+    if done:
+        term, count = done
+        what = f"{term['branch']} semester {term['semester']}, {term['academic_year']}"
+        audit('hod_term_assign', 'user', hod_id, f'{what}: {count} timetables')
+        flash(f'Assigned {count} timetables of {what} to the HOD.', 'success')
+    else:
+        flash('Choose an HOD for a semester that is still unassigned.', 'error')
     return redirect(url_for('admin.import_excel'))
 
 

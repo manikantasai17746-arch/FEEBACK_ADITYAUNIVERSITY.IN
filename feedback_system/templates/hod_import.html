@@ -130,6 +130,22 @@
   </form>
 </div>
 
+{% if stuck %}
+<div class="card" id="stuck-imports">
+  <h2>Unfinished imports</h2>
+  <p class="sub">These have shown “importing” for more than an hour. Removing one deletes only
+    that entry, not any imported data. Then import the file again above.</p>
+  {% for i in stuck %}
+  <form method="post" action="{{ url_for('hod.clear_stuck_import', import_id=i.id) }}"
+        onsubmit="return window.confirm('Remove this unfinished import entry?');">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <p>{{ i.filename }} · Semester {{ i.semester }} · {{ i.academic_year }}
+      <button class="btn btn-sm" type="submit">Delete unfinished import</button></p>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
+
 <div class="card" id="imported-data">
   <div class="imp-heading">
     <h2>Imported data</h2>

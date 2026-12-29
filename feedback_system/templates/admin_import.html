@@ -110,6 +110,26 @@
   </form>
 </div>
 
+{% if unassigned %}
+<div class="card" id="assign-hod">
+  <h2>Semesters not assigned to an HOD</h2>
+  <p class="sub">An HOD who works from assigned timetables cannot see these until you assign them.</p>
+  {% for t in unassigned %}
+  <form method="post" action="{{ url_for('admin.import_assign_hod') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="term" value="{{ t.key }}">
+    <p><strong>{{ t.branch }}</strong> · Semester {{ t.semester }} · {{ t.academic_year }} ·
+      {{ t.timetables }} timetable{{ 's' if t.timetables != 1 }}
+      <select name="hod_id" required aria-label="HOD">
+        <option value="">Choose HOD</option>
+        {% for h in t.hods %}<option value="{{ h.id }}">{{ h.name }} ({{ h.emp_code }})</option>{% endfor %}
+      </select>
+      <button class="btn btn-sm" type="submit">Assign to HOD</button></p>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
+
 <div class="card" id="imported-files">
   <h2>Imported files</h2>
   <p class="sub">Every timetable workbook imported so far. Deleting removes the timetables,

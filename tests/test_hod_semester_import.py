@@ -447,3 +447,45 @@ def test_closed_phase_roster_after_late_import(app):
         assert len(services.not_submitted_students_for_form(first)) == 104
         assert '26A107' not in {r['roll'] for r in services.not_submitted_rolls(first)}
         assert '26A107' in {r['roll'] for r in services.not_submitted_rolls(second)}
+
+
+def test_hod_deletes_stuck_import_and_admin_assigns_term(app):
+    uid, hod = _hod(app)
+    data = _book({'CSE': [('T1', 'E1', 'R1')]})
+    assert _send(hod, data).status_code == 200
+    with app.app_context():
+        conn = db.get_db()
+        iid = conn.execute('SELECT id FROM timetable_imports').fetchone()[0]
+        conn.execute("UPDATE timetable_imports SET status='importing', started_ts=started_ts-7200")
+        conn.commit()
+    assert b'Delete unfinished import' in hod.get('/hod/import').data
+    hod.post(f'/hod/import/clear-stuck/{iid}', data={'_csrf': token_from(hod, '/hod/import')})
+    assert _count(app, 'timetable_imports') == 0
+    assert _send(hod, data).status_code == 200                # can be imported again
+
+    with app.app_context():
+        conn = db.get_db()
+        first = conn.execute('SELECT id FROM timetables').fetchone()[0]
+        # The HOD works from assignments (semester 4); semester 6 arrives unassigned.
+        conn.execute("""INSERT INTO hod_allocations(hod_user_id, academic_year_id, branch_id,
+                          semester_id, timetable_id)
+                        SELECT ?, academic_year_id, branch_id, semester_id, id
+                        FROM timetables WHERE id=?""", (uid, first))
+        sem6 = conn.execute('SELECT id FROM semesters WHERE number=6').fetchone()[0]
+        conn.execute("""INSERT INTO timetables(branch_id, semester_id, academic_year_id, code, name)
+                        SELECT branch_id, ?, academic_year_id, 'T6', 'T6' FROM timetables""", (sem6,))
+        conn.commit()
+        new = conn.execute("SELECT academic_year_id, branch_id, semester_id, id "
+                           "FROM timetables WHERE code='T6'").fetchone()
+        key = f'{new[0]}:{new[1]}:{new[2]}'
+    admin = app.test_client()
+    assert login(admin, '/admin/login',
+                 {'email': 'admin@college.edu', 'password': 'admin123'}).status_code == 302
+    assert b'Assign to HOD' in admin.get('/admin/import').data
+    admin.post('/admin/import/assign-hod', data={
+        '_csrf': token_from(admin, '/admin/import'), 'term': key, 'hod_id': uid})
+    with app.app_context():
+        ids = {r[0] for r in db.get_db().execute(
+            'SELECT timetable_id FROM hod_allocations WHERE hod_user_id=?', (uid,)).fetchall()}
+    assert ids == {first, new[3]}
+    assert b'Assign to HOD' not in admin.get('/admin/import').data
