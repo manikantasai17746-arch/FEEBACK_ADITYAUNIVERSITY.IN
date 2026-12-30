@@ -61,7 +61,7 @@
             {% for t in teachers %}<option value="{{ t.id }}" {{ 'selected' if filters.teacher_id == t.id }}>{{ t.name }}</option>{% endfor %}</select></label>
         <label>Subject
           <select name="subject_code"><option value="">All</option>
-            {% for s in subjects %}<option value="{{ s.course_code }}" {{ 'selected' if filters.subject_code == s.course_code }}>{{ s.course_code }}</option>{% endfor %}</select></label>
+            {% for s in subjects %}<option value="{{ s.course_code }}" {{ 'selected' if filters.subject_code == s.course_code }}>{{ s.course_name or s.course_code }}</option>{% endfor %}</select></label>
       </div>
     </details>
 

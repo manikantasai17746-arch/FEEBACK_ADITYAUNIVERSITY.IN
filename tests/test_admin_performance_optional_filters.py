@@ -84,3 +84,14 @@ def test_a_picked_value_is_still_applied_and_shown(seeded):
     page = client.get(_url(ids['AAA'], extra=f'&timetable_id={tt_b}')).get_data(as_text=True)
     assert f'value="{tt_b}" selected' in _select(page, 'timetable_id')      # not silently dropped
     assert 'No published feedback forms for the selected filters yet' in page
+
+
+def test_subject_list_shows_names_and_submits_codes(seeded):
+    client, ids, _ = seeded
+    with client.application.app_context():
+        conn = db.get_db()
+        conn.execute("UPDATE feedback_forms SET snapshot_subject_name='Operating Systems' "
+                     "WHERE snapshot_subject_code='SUBA3'")
+        conn.commit()
+    options = _select(client.get(_url(ids['AAA'])).get_data(as_text=True), 'subject_code')
+    assert re.search(r'value="SUBA3"\s*>Operating Systems</option>', options)

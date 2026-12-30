@@ -2,6 +2,7 @@
 import hashlib
 import os
 import json
+from collections import Counter
 from datetime import datetime
 
 from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
@@ -1500,6 +1501,8 @@ def _optional_filter_options(scope_ids, hod_pick, semester_id, category, phase):
     rows = [dict(r) for r in db.query(f"""
         SELECT DISTINCT ff.branch_id, ff.academic_year_id, ff.semester_id, ff.timetable_id,
                ff.snapshot_subject_code AS subject_code,
+               COALESCE(NULLIF(TRIM(ff.snapshot_subject_name), ''),
+                        TRIM(ff.subject_name)) AS subject_name,
                u.id AS teacher_user_id, u.name AS teacher_name
         FROM feedback_forms ff
         LEFT JOIN class_sessions cs ON cs.id = ff.session_id
@@ -1514,12 +1517,21 @@ def _optional_filter_options(scope_ids, hod_pick, semester_id, category, phase):
     year_ids = {r['academic_year_id'] for r in rows if r['academic_year_id'] is not None}
     timetable_ids = {r['timetable_id'] for r in rows if r['timetable_id'] is not None}
     teachers = {r['teacher_user_id']: r['teacher_name'] for r in rows if r['teacher_user_id']}
-    codes = sorted({(r['subject_code'] or '').strip() for r in rows} - {''})
+    names = {}
+    for r in sorted(rows, key=lambda r: r['subject_name'] or ''):
+        code = (r['subject_code'] or '').strip()
+        if code:
+            names[code] = names.get(code) or r['subject_name'] or code
+    # Two codes can share a name; show the code too so they can be told apart.
+    repeats = Counter(n.lower() for n in names.values())
+    subjects = sorted(
+        ({'course_code': c, 'course_name': f'{n} ({c})' if repeats[n.lower()] > 1 else n}
+         for c, n in names.items()), key=lambda s: s['course_name'].lower())
     return dict(
         years=[y for y in services.academic_years() if y['id'] in year_ids],
         timetables=[t for t in services.timetables() if t['id'] in timetable_ids],
         teachers=[{'id': i, 'name': n} for i, n in sorted(teachers.items(), key=lambda kv: (kv[1] or '').lower())],
-        subjects=[{'course_code': c} for c in codes])
+        subjects=subjects)
 
 
 def _keep_picked(options, academic_year_id, timetable_id, teacher_id, subject_code):
@@ -1533,7 +1545,10 @@ def _keep_picked(options, academic_year_id, timetable_id, teacher_id, subject_co
         if row:
             options['teachers'].append({'id': row['id'], 'name': row['name']})
     if subject_code and subject_code not in {s['course_code'] for s in options['subjects']}:
-        options['subjects'].append({'course_code': subject_code})
+        row = db.query('SELECT subject_name FROM class_sessions WHERE subject_code=? LIMIT 1',
+                       (subject_code,), one=True)
+        options['subjects'].append({'course_code': subject_code,
+                                    'course_name': row['subject_name'] if row else None})
 
 
 def _performance_context(args):
