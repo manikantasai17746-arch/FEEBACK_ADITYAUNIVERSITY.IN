@@ -299,7 +299,7 @@
       var dlSync = function () {
         var all = dlScope() === 'phase';
         dlForm.action = dlOne;
-        var msg = all ? 'Closed forms in this phase are not changed. Draft and published forms get the new deadline.'
+        var msg = all ? 'Draft and published forms get the new deadline. Forms closed by their deadline open again. Forms closed by hand are not changed.'
           : (dlStatus === 'closed' ? 'This form is closed. Saving a new future deadline will open it again for students.' : '');
         dlHint.textContent = msg; dlHint.hidden = !msg;
       };

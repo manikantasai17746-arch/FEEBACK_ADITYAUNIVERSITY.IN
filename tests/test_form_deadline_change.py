@@ -127,3 +127,22 @@ def test_dialog_offers_current_and_phase_scope(app, admin, pending_setup, manage
     assert f"/dean/forms/{ids['open']}/deadline" in html
     row = _forms_row(html, ids['open'])
     assert 'data-phase="phase1"' in row and 'data-phase-label="Phase 1"' in row
+
+
+def test_whole_phase_change_reopens_forms_closed_by_the_deadline(app, admin, pending_setup, manager):
+    ids = _phase_forms(app, admin, pending_setup)
+    # Earlier tests leave forms on this session; they would block publishing as duplicates.
+    _sql(app, "UPDATE feedback_forms SET is_deleted=1 WHERE id NOT IN (?,?)", (ids['open'], ids['closed']))
+    _sql(app, "DELETE FROM form_sessions WHERE form_id=?", (ids['closed'],))
+    _sql(app, "UPDATE feedback_forms SET status='closed', deadline_at='2020-01-01T10:00:00', "
+              "closed_at='2020-01-01T10:00:30' WHERE id=?", (ids['open'],))
+    _sql(app, "UPDATE feedback_forms SET deadline_at='2030-01-01T10:00:00', "
+              "closed_at='2020-01-01T09:00:00' WHERE id=?", (ids['closed'],))
+    new_local = future_deadline(20)
+    tok = token_from(manager, '/dean/recent-forms')
+    manager.post(f"/dean/forms/{ids['open']}/deadline",
+                 data={'_csrf': tok, 'scope': 'phase', 'deadline_at': new_local})
+    row = _row(app, ids['open'])
+    assert row['deadline_at'] == services.parse_deadline_input(new_local) and row['status'] == 'open'
+    assert _row(app, ids['closed'])['status'] == 'closed'      # closed by hand: left alone
+    assert _row(app, ids['closed'])['deadline_at'] == '2030-01-01T10:00:00'

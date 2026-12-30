@@ -1,5 +1,9 @@
 # Development Status
 
+## Dean: whole-phase deadline change reopens deadline-closed forms
+
+"All Phase N forms" now also gives the new deadline to forms that the deadline closed (closed_at on or after deadline_at) and reopens them if they pass the publish checks. Forms closed by hand stay closed. No migration. Not verified with a large live batch or in a browser.
+
 ## Admin Faculty Performance: Subject filter shows names
 
 The Subject dropdown lists subject names, sorted by name. The code is still the submitted value, so filtering is unchanged. Codes sharing one name show the code in brackets; a missing name falls back to the code. No migration. Browser layout unverified.
