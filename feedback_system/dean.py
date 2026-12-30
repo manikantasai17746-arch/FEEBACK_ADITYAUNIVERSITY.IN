@@ -278,8 +278,6 @@ def manage_form(fid, action):
         form_id = row['id']
         status = row['status']
         if action == 'deadline':
-            if bulk and status == 'closed':
-                continue
             services.set_form_deadline(form_id, cutoff)
             audit('dean.form.deadline', 'feedback_forms', form_id, f'Deadline -> {cutoff} UTC')
             changed += 1

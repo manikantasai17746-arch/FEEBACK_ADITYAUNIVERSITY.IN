@@ -293,3 +293,23 @@ def test_long_ticket_mail_shows_a_preview_and_view_all_link(app):
         lines, html = form_tickets._view_more(315, 10, 'dean.form_tickets_review')
         assert lines[0] == 'Showing 10 of 315 forms.'
         assert 'View all 315 forms' in html and '/dean/form-tickets' in html
+
+
+@pytest.mark.parametrize('by_deadline', [True, False])
+def test_deadline_ticket_after_the_deadline_passed(app, pending_setup, manager, by_deadline):
+    fid = pending_setup['fid']
+    _sql(app, "UPDATE feedback_forms SET deadline_at='2035-01-01T00:00:00' WHERE id=?", (fid,))
+    tid = _raise(app, pending_setup, 'deadline')
+    # The deadline runs out while the ticket is waiting.
+    past = '2020-01-01T10:00:00'
+    closed_at = '2020-01-01T10:00:30' if by_deadline else '2019-12-31T09:00:00'
+    _sql(app, "UPDATE form_tickets SET original_deadline=? WHERE id=?", (past, tid))
+    _sql(app, "UPDATE feedback_forms SET status='closed', deadline_at=?, closed_at=? WHERE id=?",
+         (past, closed_at, fid))
+    new = future_deadline(9)
+    assert _decide(manager, tid, deadline=new).status_code == 302
+    row = _row(app, fid)
+    if by_deadline:
+        assert row['status'] == 'open' and row['deadline_at'] == services.parse_deadline_input(new)
+    else:
+        assert row['status'] == 'closed' and row['deadline_at'] == past

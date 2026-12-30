@@ -1,5 +1,13 @@
 # Development Status
 
+## Deadline tickets approved after the deadline has passed
+
+A HOD "Change deadline" ticket can now be approved by the Dean or Admin even if the deadline ran out while it was pending; a form the deadline closed reopens (publish checks apply). Forms closed by hand still refuse the old ticket. Single-form deadline changes by Dean and Admin already worked after the deadline. No migration. Browser behaviour unverified.
+
+## Dean: whole-phase deadline change covers every form
+
+"All Phase N forms" gives the new deadline to every draft, published and closed form of that department, year, semester and phase. Closed forms, including ones closed by hand, reopen if they pass the publish checks. No migration. Not verified with a large live batch or in a browser.
+
 ## Admin Faculty Performance: Subject filter shows names
 
 The Subject dropdown lists subject names, sorted by name. The code is still the submitted value, so filtering is unchanged. Codes sharing one name show the code in brackets; a missing name falls back to the code. No migration. Browser layout unverified.
