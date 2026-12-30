@@ -155,7 +155,7 @@ def _managed_forms(user, branches, *, year=None, semester=None, hod=None, fid=No
             where.append(f'f.{field}=?')
             args.append(phase_of[field])
     rows = db.query(f"""SELECT f.id, f.title, f.branch_id, f.academic_year_id, f.semester_id,
-                        f.timetable_id, f.phase, f.status, f.category, f.deadline_at, f.closed_at,
+                        f.timetable_id, f.phase, f.status, f.category, f.deadline_at,
                         f.snapshot_subject_code, f.snapshot_subject_name, b.code AS department,
                         s.number AS semester,
                         COALESCE(ftt.code, f.snapshot_timetable) AS timetable,
@@ -278,11 +278,6 @@ def manage_form(fid, action):
         form_id = row['id']
         status = row['status']
         if action == 'deadline':
-            # A whole-phase change reopens forms the deadline closed, not ones closed by hand.
-            by_deadline = bool(row['closed_at'] and row['deadline_at']
-                               and str(row['closed_at']) >= str(row['deadline_at']))
-            if bulk and status == 'closed' and not by_deadline:
-                continue
             services.set_form_deadline(form_id, cutoff)
             audit('dean.form.deadline', 'feedback_forms', form_id, f'Deadline -> {cutoff} UTC')
             changed += 1

@@ -99,8 +99,7 @@ def test_change_whole_phase_deadline(app, admin, pending_setup, manager):
     want = services.parse_deadline_input(new_local)
     assert _row(app, ids['open'])['deadline_at'] == want            # published Phase 1: changed
     assert _row(app, ids['draft'])['deadline_at'] == want           # draft Phase 1: changed
-    assert _row(app, ids['closed'])['deadline_at'] == before['closed']['deadline_at']   # closed: kept
-    assert _row(app, ids['closed'])['status'] == 'closed'           # ...and NOT reopened
+    assert _row(app, ids['closed'])['deadline_at'] == want          # closed Phase 1: changed too
     assert _row(app, ids['p2'])['deadline_at'] == before['p2']['deadline_at']           # other phase
     assert _row(app, ids['other'])['deadline_at'] == before['other']['deadline_at']     # other department
     page = r.get_data(as_text=True)
@@ -129,7 +128,7 @@ def test_dialog_offers_current_and_phase_scope(app, admin, pending_setup, manage
     assert 'data-phase="phase1"' in row and 'data-phase-label="Phase 1"' in row
 
 
-def test_whole_phase_change_reopens_forms_closed_by_the_deadline(app, admin, pending_setup, manager):
+def test_whole_phase_change_reopens_every_closed_form(app, admin, pending_setup, manager):
     ids = _phase_forms(app, admin, pending_setup)
     # Earlier tests leave forms on this session; they would block publishing as duplicates.
     _sql(app, "UPDATE feedback_forms SET is_deleted=1 WHERE id NOT IN (?,?)", (ids['open'], ids['closed']))
@@ -144,8 +143,8 @@ def test_whole_phase_change_reopens_forms_closed_by_the_deadline(app, admin, pen
                  data={'_csrf': tok, 'scope': 'phase', 'deadline_at': new_local})
     row = _row(app, ids['open'])
     assert row['deadline_at'] == services.parse_deadline_input(new_local) and row['status'] == 'open'
-    assert _row(app, ids['closed'])['status'] == 'closed'      # closed by hand: left alone
-    assert _row(app, ids['closed'])['deadline_at'] == '2030-01-01T10:00:00'
+    closed = _row(app, ids['closed'])                          # closed by hand: included
+    assert closed['deadline_at'] == services.parse_deadline_input(new_local)
 
 
 def test_admin_can_change_an_expired_deadline(app, pending_setup):
@@ -161,3 +160,14 @@ def test_admin_can_change_an_expired_deadline(app, pending_setup):
     assert r.status_code == 302
     row = _row(app, fid)
     assert row['status'] == 'open' and row['deadline_at'] == services.parse_deadline_input(new_local)
+
+
+def test_whole_phase_change_reopens_a_form_closed_by_hand(app, admin, pending_setup, manager):
+    fid = pending_setup['fid']
+    _sql(app, "UPDATE feedback_forms SET is_deleted=1 WHERE id<>?", (fid,))
+    _sql(app, "UPDATE feedback_forms SET phase='phase1', status='closed', "
+              "deadline_at='2030-01-01T10:00:00', closed_at='2020-01-01T09:00:00' WHERE id=?", (fid,))
+    tok = token_from(manager, '/dean/recent-forms')
+    manager.post(f'/dean/forms/{fid}/deadline',
+                 data={'_csrf': tok, 'scope': 'phase', 'deadline_at': future_deadline(12)})
+    assert _row(app, fid)['status'] == 'open'

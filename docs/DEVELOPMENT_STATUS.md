@@ -4,9 +4,9 @@
 
 A HOD "Change deadline" ticket can now be approved by the Dean or Admin even if the deadline ran out while it was pending; a form the deadline closed reopens (publish checks apply). Forms closed by hand still refuse the old ticket. Single-form deadline changes by Dean and Admin already worked after the deadline. No migration. Browser behaviour unverified.
 
-## Dean: whole-phase deadline change reopens deadline-closed forms
+## Dean: whole-phase deadline change covers every form
 
-"All Phase N forms" now also gives the new deadline to forms that the deadline closed (closed_at on or after deadline_at) and reopens them if they pass the publish checks. Forms closed by hand stay closed. No migration. Not verified with a large live batch or in a browser.
+"All Phase N forms" gives the new deadline to every draft, published and closed form of that department, year, semester and phase. Closed forms, including ones closed by hand, reopen if they pass the publish checks. No migration. Not verified with a large live batch or in a browser.
 
 ## Admin Faculty Performance: Subject filter shows names
 
