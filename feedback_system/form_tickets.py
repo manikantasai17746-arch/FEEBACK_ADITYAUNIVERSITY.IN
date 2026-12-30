@@ -391,16 +391,25 @@ def _approval_error(ticket):
     form = dict(services.get_form(fid))
     expired = services.deadline_passed(form)
     auto_closed = (ticket['original_status'] == 'open' and form['status'] == 'closed'
-                   and expired and action == 'reopen')
+                   and expired and action in ('reopen', 'deadline'))
+    # A deadline request still stands if the deadline ran out while it waited for review.
+    late = (action == 'deadline' and ticket['original_status'] == 'open' and expired
+            and (form['status'] == 'open' or (auto_closed and bool(form['closed_at'])
+                 and str(form['closed_at']) >= str(form['deadline_at']))))
+    if action == 'deadline' and form['status'] == 'closed' and not late:
+        auto_closed = False
     if (form['deadline_at'] != ticket['original_deadline'] or
             (form['status'] != ticket['original_status'] and not auto_closed) or
-            action not in _choices(form)):
+            (action not in _choices(form) and not late)):
         return 'The form has changed. Reject this ticket and ask for a new request.'
     if action != 'close':
         error = services.deadline_error(ticket['proposed_deadline'])
         if error:
             return error
-    if action == 'reopen':
+    revive = late and form['status'] == 'closed'
+    if revive:
+        ticket['revive'] = True
+    if action == 'reopen' or revive:
         form['deadline_at'] = ticket['proposed_deadline']
         errors = services.validate_form_for_publish(fid, form=form)
         if errors:
@@ -472,8 +481,9 @@ def _decide(user, tid, back, reviewer):
                     conn.execute('UPDATE feedback_forms SET deadline_at=?, updated_at=? WHERE id=?',
                                  (ticket['proposed_deadline'], now, fid))
                     insert_audit(conn, 'form.deadline', 'feedback_forms', fid, f'Ticket #{tid}')
-                if target:
-                    services.write_form_status(conn, fid, target, preserve_snapshot=True)
+                status_to = target or ('open' if dict(ticket).get('revive') else None)
+                if status_to:
+                    services.write_form_status(conn, fid, status_to, preserve_snapshot=True)
             conn.execute("""UPDATE form_tickets SET status=?, reviewed_by=?, reviewed_at=?, note=?,
                             proposed_deadline=COALESCE(?, proposed_deadline)
                             WHERE id=? AND status='pending'""",
@@ -484,10 +494,10 @@ def _decide(user, tid, back, reviewer):
     except Exception:
         conn.rollback()
         raise
-    if target:
-        for ticket in rows:
-            if ticket['form_id'] in selected:
-                services.after_form_status(ticket['form_id'], target, preserve_snapshot=True)
+    for ticket in rows:
+        status_to = target or ('open' if dict(ticket).get('revive') else None)
+        if status_to and ticket['form_id'] in selected:
+            services.after_form_status(ticket['form_id'], status_to, preserve_snapshot=True)
     approved = [r for r in rows if r['form_id'] in selected]
     rejected = [r for r in rows if r['form_id'] not in selected]
     for verdict, items in (('approved', approved), ('rejected', rejected)):

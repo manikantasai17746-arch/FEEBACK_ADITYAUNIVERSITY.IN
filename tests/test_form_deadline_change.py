@@ -146,3 +146,18 @@ def test_whole_phase_change_reopens_forms_closed_by_the_deadline(app, admin, pen
     assert row['deadline_at'] == services.parse_deadline_input(new_local) and row['status'] == 'open'
     assert _row(app, ids['closed'])['status'] == 'closed'      # closed by hand: left alone
     assert _row(app, ids['closed'])['deadline_at'] == '2030-01-01T10:00:00'
+
+
+def test_admin_can_change_an_expired_deadline(app, pending_setup):
+    from helpers import login
+    fid = pending_setup['fid']
+    _sql(app, "UPDATE feedback_forms SET status='closed', deadline_at='2020-01-01T10:00:00' WHERE id=?", (fid,))
+    _sql(app, "UPDATE feedback_forms SET is_deleted=1 WHERE id<>?", (fid,))
+    client = app.test_client()
+    login(client, '/admin/login', {'email': 'admin@college.edu', 'password': 'admin123'})
+    new_local = future_deadline(8)
+    r = client.post(f'/admin/forms/{fid}/deadline',
+                    data={'_csrf': token_from(client, '/admin/forms'), 'deadline_at': new_local})
+    assert r.status_code == 302
+    row = _row(app, fid)
+    assert row['status'] == 'open' and row['deadline_at'] == services.parse_deadline_input(new_local)
