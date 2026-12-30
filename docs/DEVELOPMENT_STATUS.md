@@ -1,5 +1,9 @@
 # Development Status
 
+## Admin Faculty Performance: Subject filter shows names
+
+The Subject dropdown lists subject names, sorted by name. The code is still the submitted value, so filtering is unchanged. Codes sharing one name show the code in brackets; a missing name falls back to the code. No migration. Browser layout unverified.
+
 ## HOD pending-forms popup: Remind me later
 
 "Remind me later" (or Escape) now hides the popup until the HOD logs out and in again. It returns in the same login when the pending list changes, for example after publishing some of the forms. Stored in the session. No migration. Tests in tests/test_hod_pending_forms.py. Browser behaviour unverified.
