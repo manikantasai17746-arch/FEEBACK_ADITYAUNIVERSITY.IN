@@ -331,8 +331,10 @@ def raise_ticket(fid=None):
         ids = sorted({int(v) for v in raw})
     else:
         ids = [fid]
+        # The selection list also arrives by POST; only the second page submits.
+    submitting = request.method == 'POST' and request.form.get('step') != 'select'
     conn = db.get_db()
-    if request.method == 'POST':
+    if submitting:
         lifecycle.lock_lifecycle(conn)
     forms = _hod_forms(user, ids)
     if db.query(f"""SELECT id FROM form_tickets WHERE hod_id=? AND status='pending'
