@@ -326,7 +326,10 @@ def raise_ticket(fid=None):
     if fid is None:
         raw = (request.args if request.method == 'GET' else request.form).getlist('form_id')
         # Room for every form of a department ("Select all visible").
-        if not 1 <= len(raw) <= 2000 or any(not v.isdecimal() or len(v) > 18 for v in raw):
+        if len(raw) > 2000:
+            flash('You can select up to 2,000 forms at a time. Please select fewer and try again.', 'error')
+            return redirect(url_for('hod.dashboard', _anchor='sec-recent'))
+        if not raw or any(not v.isdecimal() or len(v) > 18 for v in raw):
             abort(400)
         ids = sorted({int(v) for v in raw})
     else:
@@ -378,7 +381,7 @@ def raise_ticket(fid=None):
             for tid, group in created.items():
                 _notify_admin(tid, group, user, action, deadline, reason)
             numbers = ', '.join(f'#{tid}' for tid in created)
-            flash(f'Submitted {numbers} for Dean review.', 'success')
+            flash(f'Success! Tickets raised for {len(forms)} form(s). Submitted {numbers} for Dean review.', 'success')
             return redirect(url_for('hod.form_tickets'))
         conn.rollback()
         flash(error, 'error')
