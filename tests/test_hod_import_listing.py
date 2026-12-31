@@ -244,7 +244,7 @@ def test_imported_semester_downloads_as_an_importable_workbook(app):  # noqa: F8
     assert book.sheetnames == ['CSE', 'CSE Second Faculty']
     rows = [[c.value for c in r] for r in book['CSE'].iter_rows(min_row=4)]
     assert rows[0] == ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Emp.Code',
-                       'Emp.Name', 'Roll.No', 'Room No', 'Course Type']
+                       'Emp.Name', 'Roll.No', 'Room No']
     assert [r[0] for r in rows[1:]] == [1, 2]
     assert sorted((r[1], r[6]) for r in rows[1:]) == [('T1', '26A001'), ('T2', '26A002')]
     labs = [[c.value for c in r] for r in book['CSE Second Faculty'].iter_rows()]

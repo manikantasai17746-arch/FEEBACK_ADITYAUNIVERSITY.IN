@@ -94,7 +94,7 @@ def test_blank_template_is_scoped_and_can_be_filled_and_checked(app):
     assert book.sheetnames == ['CSE', 'CSE Second Faculty']
     sheet = book['CSE']
     assert sheet.max_row == 4 and sheet.max_column == 8
-    assert book['CSE Second Faculty'].max_column == 9
+    assert book['CSE Second Faculty'].max_column == 10
     sheet.append([1, 'T1', 'C1', 'Course', '001', 'Teacher', '26A001', 'R1'])
     book['CSE Second Faculty'].append([1, 'T1', 'C1', 'Course', '001', 'YES', '002', 'Helper', 'R1'])
     output = io.BytesIO()

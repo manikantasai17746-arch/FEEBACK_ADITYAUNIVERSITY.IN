@@ -5298,11 +5298,10 @@ def _semester_sheets(book, code, name, title=None):
     for row, text in ((2, 'Time Table Selection List'), (3, f'{code}, {name}')):
         sheet.cell(row, 1, text).font = Font(bold=True)
         sheet.cell(row, 1).alignment = Alignment(horizontal='center')
-        sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=9)
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=8)
     header(sheet, 4, ['S.No', 'Time Table', 'Course Code', 'Course Name', 'Emp.Code',
-                      'Emp.Name', 'Roll.No', 'Room No', 'Course Type'],
-           (8, 19, 18, 36, 14, 32, 18, 14, 14))
-    choices(sheet, 'I5:I1048576', 'I,L')
+                      'Emp.Name', 'Roll.No', 'Room No'],
+           (8, 19, 18, 36, 14, 32, 18, 14))
 
     # Lab sections only: one row per timetable, subject and theory teacher.
     second = book.create_sheet(f'{code[:16]} Second Faculty')
@@ -5378,10 +5377,9 @@ def export_imported_semester(semester):
         sheet, second = sheets[code]
         for roll in s['rolls']:
             sheet.append([sheet.max_row - 3, r['timetable'], r['subject_code'], r['subject_name'],
-                          r['emp_code'], r['teacher'], roll, r['room'] or '',
-                          r['course_type'] or ''])
+                          r['emp_code'], r['teacher'], roll, r['room'] or ''])
         lab = r['lab_status'] == 'available'
-        if lab or s['seconds']:
+        if lab or s['seconds'] or r['course_type']:
             people = s['seconds'].items()
             second.append([second.max_row, r['timetable'], r['subject_code'], r['subject_name'],
                            r['emp_code'], 'YES' if lab else 'NO', r['course_type'] or '',
