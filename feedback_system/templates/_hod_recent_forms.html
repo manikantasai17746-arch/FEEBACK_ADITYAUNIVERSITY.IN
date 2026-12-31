@@ -116,7 +116,9 @@
     </div>
     {% if scope_filters %}
     <div id="rfResults" hidden>
-    <form id="rfTickets" method="get" action="{{ url_for('hod.raise_ticket') }}" class="rf-bar">
+    <form id="rfTickets" method="post" action="{{ url_for('hod.raise_ticket') }}" class="rf-bar">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="step" value="select">
       <label><input type="checkbox" id="rfSelectAll"> Select all visible</label>
       <span id="rfSelection" aria-live="polite">Select open or closed forms separately.</span>
       <button type="submit" class="btn btn-sm btn-primary" disabled>Raise ticket (0)</button>
