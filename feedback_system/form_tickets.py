@@ -326,7 +326,7 @@ def raise_ticket(fid=None):
     if fid is None:
         raw = (request.args if request.method == 'GET' else request.form).getlist('form_id')
         # Room for every form of a department ("Select all visible").
-        if not 1 <= len(raw) <= 500 or any(not v.isdecimal() or len(v) > 18 for v in raw):
+        if not 1 <= len(raw) <= 2000 or any(not v.isdecimal() or len(v) > 18 for v in raw):
             abort(400)
         ids = sorted({int(v) for v in raw})
     else:
