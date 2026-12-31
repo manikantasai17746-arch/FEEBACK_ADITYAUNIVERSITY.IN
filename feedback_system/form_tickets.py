@@ -348,7 +348,7 @@ def raise_ticket(fid=None):
     departments = {}
     for form in forms:
         departments.setdefault(form['branch_id'], []).append(form)
-        if submitting:
+    if submitting:
         action = request.form.get('action')
         reason = request.form.get('reason', '').strip()
         deadline = None
