@@ -91,6 +91,7 @@ def import_teachers(records, actor_id, *, combined=False, overwrite=False, updat
     skipped = updated = 0
     try:
         owners, teachers = set(), {}
+        accounts_by_code = {}
         emails = set()
         for u in conn.execute('SELECT id, role, username, emp_code, email, designation, is_active FROM users'):
             if u['role'] == 'teacher' and u['emp_code']:
@@ -98,6 +99,7 @@ def import_teachers(records, actor_id, *, combined=False, overwrite=False, updat
             for key in (u['username'], u['emp_code']):
                 if key:
                     owners.add(key.strip().upper())
+                    accounts_by_code.setdefault(key.strip().upper(), {})[u['id']] = u
             if u['email']:
                 emails.add(u['email'].strip().lower())
         stored = {row['emp_code'] for row in conn.execute('SELECT emp_code FROM employee_photos')}
@@ -115,9 +117,20 @@ def import_teachers(records, actor_id, *, combined=False, overwrite=False, updat
                 continue
             if not name or not email:
                 raise InvalidWorkbook(f'Row {n}: a new teacher requires a name and official email.')
-            if code in owners or email in emails:
+            username = code
+            if code in owners:
+                # An HOD who also teaches gets a second, teaching record with its own class email.
+                same = list(accounts_by_code[code].values())
+                if not all(u['role'] == 'hod' and u['is_active']
+                           and (u['emp_code'] or '').strip().upper() == code for u in same):
+                    raise InvalidWorkbook(f'Row {n}: employee ID or email belongs to another account.')
+                username = f"teacher:staff:{same[0]['id']}"
+                own = {(u['email'] or '').strip().lower() for u in same}
+            else:
+                own = set()
+            if email in emails and email not in own:
                 raise InvalidWorkbook(f'Row {n}: employee ID or email belongs to another account.')
-            accounts.append((code, code, name, designation, email, disabled_password))
+            accounts.append((username, code, name, designation, email, disabled_password))
             if picture and code not in stored:
                 pictures.append((code, *picture, actor_id))
             elif picture and overwrite:

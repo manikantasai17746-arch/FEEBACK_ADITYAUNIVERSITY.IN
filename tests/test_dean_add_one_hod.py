@@ -256,7 +256,7 @@ def test_imported_teacher_can_also_be_hod(monkeypatch):
         teacher = _existing_user('SH010', 'teacher')
         db.execute('UPDATE users SET email=? WHERE id=?', ('single@college.edu', teacher['id']))
         db.get_db().commit()
-    _form(dean, official_email='wrong@college.edu')
+    _form(dean, official_email='d1@college.edu')  # someone else's email
     with app.app_context():
         assert not _existing_user('SH010', 'hod')
     assert _form(dean).status_code == 302

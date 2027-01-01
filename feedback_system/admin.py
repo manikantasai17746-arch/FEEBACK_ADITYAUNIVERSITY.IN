@@ -2876,8 +2876,9 @@ def run_account_import(want_role, branches, back, creds_key, preview_page=None, 
                 faculty = next(iter(matches.values()))
                 if (faculty['role'] == 'teacher' and faculty['is_active']
                         and (faculty['emp_code'] or '').strip().upper() == emp):
+                    # An HOD's email may differ from the class email on the faculty account.
                     address = (faculty['email'] or '').strip().lower()
-                    if address and address != email:
+                    if role == 'dean' and address and address != email:
                         errors.append(f'Row {i}: use the official email on the faculty account ({emp})')
                         continue
                     teacher_id = faculty['id']
