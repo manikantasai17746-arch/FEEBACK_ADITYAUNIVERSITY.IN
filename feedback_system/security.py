@@ -284,6 +284,10 @@ def init_security_headers(app):
 
     @app.after_request
     def _security_headers(resp):
+        # A download leaves the page open, so tell the loading screen (loader.js) to hide.
+        if resp.headers.get('Content-Disposition', '').startswith('attachment'):
+            resp.set_cookie('ffs_download', '1', max_age=60, samesite='Lax',
+                            secure=app.config.get('SESSION_COOKIE_SECURE', False))
         nonce = g.get('csp_nonce', '')
         csp = '; '.join([
             "default-src 'self'",
