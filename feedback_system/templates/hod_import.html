@@ -100,7 +100,7 @@
         <select name="semester" required>
           <option value="">Select…</option>
           {% for n in allowed_semesters %}
-          <option value="{{ n }}" {{ 'selected' if form.semester|string == n|string }}>Semester {{ n }} · Year {{ (n+1)//2 }}</option>
+          <option value="{{ n }}" {{ 'selected' if form.semester|string == n|string }}>Year {{ (n+1)//2 }} · Semester {{ n }}</option>
           {% endfor %}
         </select></label>
       <label>Academic year
