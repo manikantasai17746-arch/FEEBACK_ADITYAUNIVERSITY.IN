@@ -142,7 +142,25 @@
              (!fname || r.getAttribute('data-name') === fname) &&
              (!term || (r.getAttribute('data-q') || '').indexOf(term) > -1);
     }
+    /* Timetable list offers only timetables that have forms under the other chosen filters. */
+    var ttOptions = ttSel ? [].slice.call(ttSel.options, 1) : [];
+    function syncTimetables() {
+      if (!ttSel) return;
+      var seen = {};
+      rows.forEach(function (r) {
+        if ((!department || !department.value || r.dataset.department === department.value) &&
+            (!sem || r.getAttribute('data-sem') === sem) &&
+            (!cat || r.getAttribute('data-cat') === cat) &&
+            (!fname || r.getAttribute('data-name') === fname) &&
+            (flt === 'all' || r.getAttribute('data-status') === flt)) seen[r.getAttribute('data-tt')] = 1;
+      });
+      if (tt && !seen[tt]) tt = '';
+      ttOptions.forEach(function (o) { o.remove(); });
+      ttOptions.forEach(function (o) { if (seen[o.value]) ttSel.appendChild(o); });
+      ttSel.value = tt;
+    }
     function apply() {                        /* status chip + semester + feedback form + form name + search together; counts follow the filters */
+      syncTimetables();
       var counts = { all: 0, draft: 0, open: 0, closed: 0, archived: 0 }, shown = 0;
       rows.forEach(function (r) {
         var st = r.getAttribute('data-status'), m = matches(r);
