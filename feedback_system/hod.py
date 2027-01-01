@@ -1691,9 +1691,10 @@ def pending_progress_excel():
                                     else f"feedback-progress-{progress['phase']}.xlsx"))
 
 
-# One click sends for at most this long, so the request ends before a serverless
-# timeout. If students are left over, the next click continues after the last one.
-_REMIND_SECONDS = 40
+# One click stops sending after this long, counted from the start of the request, so it
+# ends before the server's request timeout (gunicorn's default is 30 s). If students are
+# left over, the next click continues after the last one.
+_REMIND_SECONDS = 20
 
 
 def _open_form_ids(branch_ids):
@@ -1731,6 +1732,7 @@ def pending_remind():
     has not passed. The HOD only ever sees counts, never who the students are.
     """
     import time
+    started = time.monotonic()
     from flask import session
     from . import mailer
     if not mailer.student_mails_enabled():
@@ -1776,10 +1778,10 @@ def pending_remind():
 
     link = url_for('auth.landing', _external=True)
     sent = failed = no_email = done = streak = 0
-    started = time.monotonic()
     with mailer.import_sender() as send:
         for person in people:
-            if time.monotonic() - started > _REMIND_SECONDS or streak >= 5:
+            # Always try at least one student, so repeated clicks keep moving forward.
+            if (done and time.monotonic() - started > _REMIND_SECONDS) or streak >= 5:
                 break
             # A student's college address is their roll number; the stored
             # address is only used when there is no roll number.
