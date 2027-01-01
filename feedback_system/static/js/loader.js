@@ -1,12 +1,13 @@
 /* Loading screen: shows the university logo while the browser navigates or submits a
    form. It never blocks anything that does not leave the page (new tabs, downloads, '#'
-   links, forms that a script cancels), and it always hides itself again. */
+   links, forms that a script cancels). It stays until the next page arrives; a file download
+   (signalled by the ffs_download cookie), Escape or a 5-minute safety limit also hide it. */
 (function () {
   var template = document.getElementById('ffs-loader-template');
   if (!template) return;
   var feedbackArrival = template.hasAttribute('data-feedback-arrival');
   var feedbackPending = false;
-  var el = null, showTimer = null, hideTimer = null;
+  var el = null, showTimer = null, hideTimer = null, downloadTimer = null;
 
   function build() {
     if (el) return el;
@@ -23,13 +24,20 @@
     feedbackPending = Boolean(untilNavigation);
     clearTimeout(showTimer);
     clearTimeout(hideTimer);
+    clearInterval(downloadTimer);
+    if (!feedbackPending) {
+      document.cookie = 'ffs_download=; Max-Age=0; Path=/';
+      downloadTimer = setInterval(function () {
+        if (document.cookie.indexOf('ffs_download=1') > -1) hide();
+      }, 300);
+    }
     showTimer = setTimeout(function () {
       build().classList.add('is-on');
-      if (!feedbackPending) hideTimer = setTimeout(hide, 12000);
+      if (!feedbackPending) hideTimer = setTimeout(hide, 300000);
     }, feedbackPending ? 0 : 120);
   }
   function hide() {
-    clearTimeout(showTimer); clearTimeout(hideTimer);
+    clearTimeout(showTimer); clearTimeout(hideTimer); clearInterval(downloadTimer);
     feedbackPending = false;
     if (el) el.classList.remove('is-on');
   }
@@ -47,6 +55,10 @@
     if (url.origin !== location.origin) return;
     if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
     setTimeout(function () { if (!e.defaultPrevented) show(); }, 0);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !feedbackPending) hide();
   });
 
   document.addEventListener('submit', function (e) {
